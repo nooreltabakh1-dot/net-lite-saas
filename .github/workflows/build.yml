@@ -20,12 +20,17 @@ jobs:
         run: npm install --global npm@11.6.0
       - run: npm install --no-audit --no-fund
       - run: npm run build
+      - name: Point Wrangler to the Cloudflare Vite generated config
+        run: |
+          test -f original-site-copy/dist/wrangler.json
+          mkdir -p .wrangler/deploy
+          printf '{"configPath":"../../original-site-copy/dist/wrangler.json"}\\n' > .wrangler/deploy/config.json
       - name: Validate generated Worker deployment package
-        run: npm exec --workspace=original-site-copy -- wrangler deploy --dry-run
-      - name: Smoke-test the Worker preview runtime
+        run: npm exec -- wrangler deploy --dry-run
+      - name: Smoke-test the built Worker in the Cloudflare runtime
         shell: bash
         run: |
-          npm --workspace original-site-copy run preview -- --host 127.0.0.1 > /tmp/net-lite-preview.log 2>&1 &
+          npm exec -- wrangler dev --local --ip 127.0.0.1 --port 4173 > /tmp/net-lite-preview.log 2>&1 &
           preview_pid=$!
           trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
-          curl --fail --retry 12 --retry-delay 2 --retry-connrefused http://127.0.0.1:4173/
+          curl --fail --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:4173/
