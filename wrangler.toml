@@ -1,5 +1,5 @@
 name = "net-lite-saas"
-main = "original-site-copy/.output/server/index.mjs"
+main = "original-site-copy/src/server.ts"
 compatibility_date = "2026-12-09"
 compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
 
@@ -12,10 +12,6 @@ migrations_dir = "migrations"
 [vars]
 SUPABASE_URL = "https://jinagoojhznhrnsxexvb.supabase.co"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable_DX2Q1mwSfm1V6kVfZl3Lgg_i7GgOlyx"
-
-[assets]
-directory = "./original-site-copy/.output/public"
-binding = "ASSETS"
 
 [observability]
 enabled = true
