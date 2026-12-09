@@ -16,7 +16,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
+      - name: Upgrade npm to avoid Node 22 bundled npm resolver bug
+        run: npm install --global npm@11.6.0
+      - run: npm install --no-audit --no-fund
       - run: npm run build
       - name: Verify Cloudflare output
         run: |
