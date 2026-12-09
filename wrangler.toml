@@ -1,6 +1,7 @@
 name = "net-lite-saas"
-main = "src/index.ts"
+main = "original-site-copy/.output/server/index.mjs"
 compatibility_date = "2026-12-09"
+compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
 
 [[d1_databases]]
 binding = "DB"
@@ -8,8 +9,12 @@ database_name = "net-lite-db"
 database_id = "39816a58-42c9-425c-b1ed-3b2ab3bef846"
 migrations_dir = "migrations"
 
+[vars]
+SUPABASE_URL = "https://jinagoojhznhrnsxexvb.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_DX2Q1mwSfm1V6kVfZl3Lgg_i7GgOlyx"
+
 [assets]
-directory = "./public"
+directory = "./original-site-copy/.output/public"
 binding = "ASSETS"
 
 [observability]
