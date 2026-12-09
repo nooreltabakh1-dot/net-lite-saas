@@ -1,0 +1,10 @@
+# Dedicated Cloudflare Worker for the copied application.
+# This file is intentionally nested so Nitro does not inherit the root
+# net-lite-saas Worker configuration or its D1 database binding.
+name = "net-lite-site"
+compatibility_date = "2026-12-09"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[observability]
+enabled = true
