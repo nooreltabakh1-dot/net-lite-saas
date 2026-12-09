@@ -32,7 +32,7 @@ async function verifyPassword(password: string, stored: string): Promise<boolean
   const actual = new Uint8Array(bits), expected = unb64url(hashText);
   return actual.length === expected.length && actual.every((v, i) => v === expected[i]);
 }
-async function sign(payload: Session, secret: string): Promise<string> {
+async function sign(payload: unknown, secret: string): Promise<string> {
   const body = b64url(enc.encode(JSON.stringify(payload)));
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(body));
@@ -101,7 +101,7 @@ export default {
         state,
         prompt: "select_account"
       }).toString();
-      return redirectWithCookies(googleUrl.toString(), [googleStateCookie(state, 600)]);
+      return redirectWithCookies(googleUrl.toString(), [googleStateCookie(stateCookie, 600)]);
     }
 
     if (url.pathname === "/api/auth/google/callback" && request.method === "GET") {
@@ -130,9 +130,9 @@ export default {
         if (!tokenData.id_token) return fail("token");
         const verifyResponse = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(tokenData.id_token));
         if (!verifyResponse.ok) return fail("verify");
-        const claims = await verifyResponse.json() as { aud?: string; iss?: string; exp?: string; email?: string; email_verified?: string; name?: string };
+        const claims = await verifyResponse.json() as { aud?: string; iss?: string; exp?: string; email?: string; email_verified?: string; name?: string; nonce?: string };
         if (claims.aud !== env.GOOGLE_CLIENT_ID || !["accounts.google.com", "https://accounts.google.com"].includes(claims.iss || "") ||
-            Number(claims.exp || 0) * 1000 <= Date.now() || claims.email_verified !== "true" || !claims.email || !emailValid(claims.email)) return fail("verify");
+            Number(claims.exp || 0) * 1000 <= Date.now() || claims.email_verified !== "true" || claims.nonce !== oauth.nonce || !claims.email || !emailValid(claims.email)) return fail("verify");
         const email = claims.email.toLowerCase();
         const user = await env.DB.prepare("SELECT id, tenant_id, full_name, email, password_hash, role, is_active FROM users WHERE email = ?").bind(email).first<UserRow>();
         if (!user || !user.is_active) return fail("unauthorized");
