@@ -20,11 +20,11 @@ jobs:
         run: npm install --global npm@11.6.0
       - run: npm install --no-audit --no-fund
       - run: npm run build
-      - name: Point Wrangler to the Cloudflare Vite generated config
+      - name: Align generated Wrangler config with repository config
         run: |
-          test -f original-site-copy/dist/wrangler.json
+          test -f original-site-copy/.wrangler/deploy/config.json
           mkdir -p .wrangler/deploy
-          printf '{"configPath":"../../original-site-copy/dist/wrangler.json"}\\n' > .wrangler/deploy/config.json
+          cp original-site-copy/.wrangler/deploy/config.json .wrangler/deploy/config.json
       - name: Validate generated Worker deployment package
         run: npm exec -- wrangler deploy --dry-run
       - name: Smoke-test the built Worker in the Cloudflare runtime
