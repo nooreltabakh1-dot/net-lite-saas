@@ -56,6 +56,7 @@ async function readSession(request: Request, secret: string): Promise<Session | 
 const cookie = (value: string, maxAge: number) => `nl_session=${value}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`;
 const readCookie = (request: Request, name: string) => (request.headers.get("cookie") || "").split(";").map(v => v.trim()).find(v => v.startsWith(name + "="))?.slice(name.length + 1) || "";
 const googleStateCookie = (value: string, maxAge: number) => `nl_google_state=${value}; HttpOnly; Secure; SameSite=Lax; Path=/api/auth/google; Max-Age=${maxAge}`;
+const redirectWithCookies = (location: string, cookies: string[] = []) => { const headers = new Headers({ location, "cache-control": "no-store" }); for (const value of cookies) headers.append("set-cookie", value); return new Response(null, { status: 302, headers }); };
 async function bodyJson(request: Request): Promise<Record<string, unknown> | null> {
   try { const value = await request.json(); return value && typeof value === "object" ? value as Record<string, unknown> : null; } catch { return null; }
 }
@@ -100,11 +101,11 @@ export default {
         state,
         prompt: "select_account"
       }).toString();
-      return Response.redirect(googleUrl.toString(), 302, { "set-cookie": googleStateCookie(state, 600), "cache-control": "no-store" });
+      return redirectWithCookies(googleUrl.toString(), [googleStateCookie(state, 600)]);
     }
 
     if (url.pathname === "/api/auth/google/callback" && request.method === "GET") {
-      const fail = (reason: string) => Response.redirect(url.origin + "/?google_error=" + encodeURIComponent(reason), 302, { "set-cookie": googleStateCookie("", 0), "cache-control": "no-store" });
+      const fail = (reason: string) => redirectWithCookies(url.origin + "/?google_error=" + encodeURIComponent(reason), [googleStateCookie("", 0)]);
       const state = url.searchParams.get("state") || "";
       const savedState = readCookie(request, "nl_google_state");
       const code = url.searchParams.get("code") || "";
@@ -141,10 +142,7 @@ export default {
         }
         const session: Session = { sub: user.id, role: user.role, tenantId: user.tenant_id, exp: Date.now() + 8 * 60 * 60 * 1000 };
         const token = await sign(session, env.SESSION_SECRET);
-        return Response.redirect(url.origin + "/", 302, {
-          "set-cookie": [cookie(token, 8 * 60 * 60), googleStateCookie("", 0)],
-          "cache-control": "no-store"
-        });
+        return redirectWithCookies(url.origin + "/", [cookie(token, 8 * 60 * 60), googleStateCookie("", 0)]);
       } catch { return fail("server"); }
     }
 
