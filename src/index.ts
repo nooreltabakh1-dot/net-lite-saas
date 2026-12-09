@@ -3,6 +3,8 @@ export interface Env {
   ASSETS: Fetcher;
   SESSION_SECRET: string;
   BOOTSTRAP_SECRET: string;
+  GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET: string;
 }
 
 type Role = "platform_admin" | "owner" | "manager" | "staff";
@@ -52,6 +54,8 @@ async function readSession(request: Request, secret: string): Promise<Session | 
   } catch { return null; }
 }
 const cookie = (value: string, maxAge: number) => `nl_session=${value}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`;
+const readCookie = (request: Request, name: string) => (request.headers.get("cookie") || "").split(";").map(v => v.trim()).find(v => v.startsWith(name + "="))?.slice(name.length + 1) || "";
+const googleStateCookie = (value: string, maxAge: number) => `nl_google_state=${value}; HttpOnly; Secure; SameSite=Lax; Path=/api/auth/google; Max-Age=${maxAge}`;
 async function bodyJson(request: Request): Promise<Record<string, unknown> | null> {
   try { const value = await request.json(); return value && typeof value === "object" ? value as Record<string, unknown> : null; } catch { return null; }
 }
@@ -81,6 +85,67 @@ export default {
       const userId = id(), hash = await passwordHash(password);
       await env.DB.prepare("INSERT INTO users (id, tenant_id, full_name, email, password_hash, role) VALUES (?, NULL, ?, ?, ?, 'platform_admin')").bind(userId, name, email, hash).run();
       return json({ ok: true, message: "Platform administrator created. Remove the bootstrap secret after setup." }, 201);
+    }
+
+    if (url.pathname === "/api/auth/google/start" && request.method === "GET") {
+      if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return json({ error: "Google sign-in is not configured yet" }, 503);
+      const state = b64url(crypto.getRandomValues(new Uint8Array(32)));
+      const redirectUri = url.origin + "/api/auth/google/callback";
+      const googleUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+      googleUrl.search = new URLSearchParams({
+        client_id: env.GOOGLE_CLIENT_ID,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        scope: "openid email profile",
+        state,
+        prompt: "select_account"
+      }).toString();
+      return Response.redirect(googleUrl.toString(), 302, { "set-cookie": googleStateCookie(state, 600), "cache-control": "no-store" });
+    }
+
+    if (url.pathname === "/api/auth/google/callback" && request.method === "GET") {
+      const fail = (reason: string) => Response.redirect(url.origin + "/?google_error=" + encodeURIComponent(reason), 302, { "set-cookie": googleStateCookie("", 0), "cache-control": "no-store" });
+      const state = url.searchParams.get("state") || "";
+      const savedState = readCookie(request, "nl_google_state");
+      const code = url.searchParams.get("code") || "";
+      if (!state || !savedState || state !== savedState) return fail("state");
+      if (url.searchParams.get("error")) return fail("cancelled");
+      if (!code || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return fail("config");
+      try {
+        const redirectUri = url.origin + "/api/auth/google/callback";
+        const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            code,
+            client_id: env.GOOGLE_CLIENT_ID,
+            client_secret: env.GOOGLE_CLIENT_SECRET,
+            redirect_uri: redirectUri,
+            grant_type: "authorization_code"
+          })
+        });
+        if (!tokenResponse.ok) return fail("token");
+        const tokenData = await tokenResponse.json() as { id_token?: string };
+        if (!tokenData.id_token) return fail("token");
+        const verifyResponse = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(tokenData.id_token));
+        if (!verifyResponse.ok) return fail("verify");
+        const claims = await verifyResponse.json() as { aud?: string; iss?: string; exp?: string; email?: string; email_verified?: string; name?: string };
+        if (claims.aud !== env.GOOGLE_CLIENT_ID || !["accounts.google.com", "https://accounts.google.com"].includes(claims.iss || "") ||
+            Number(claims.exp || 0) * 1000 <= Date.now() || claims.email_verified !== "true" || !claims.email || !emailValid(claims.email)) return fail("verify");
+        const email = claims.email.toLowerCase();
+        const user = await env.DB.prepare("SELECT id, tenant_id, full_name, email, password_hash, role, is_active FROM users WHERE email = ?").bind(email).first<UserRow>();
+        if (!user || !user.is_active) return fail("unauthorized");
+        if (user.tenant_id) {
+          const tenant = await env.DB.prepare("SELECT status FROM tenants WHERE id = ?").bind(user.tenant_id).first<{status:string}>();
+          if (!tenant || tenant.status === "suspended") return fail("suspended");
+        }
+        const session: Session = { sub: user.id, role: user.role, tenantId: user.tenant_id, exp: Date.now() + 8 * 60 * 60 * 1000 };
+        const token = await sign(session, env.SESSION_SECRET);
+        return Response.redirect(url.origin + "/", 302, {
+          "set-cookie": [cookie(token, 8 * 60 * 60), googleStateCookie("", 0)],
+          "cache-control": "no-store"
+        });
+      } catch { return fail("server"); }
     }
 
     if (url.pathname === "/api/auth/login" && request.method === "POST") {
