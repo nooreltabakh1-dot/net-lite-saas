@@ -12,7 +12,7 @@
 <main class="wrap">
 <section id="login" class="panel login">
 <span class="tag">بوابة الدخول</span><h1 style="margin-top:16px">تسجيل الدخول</h1><p class="muted">ادخل بيانات حسابك للوصول إلى لوحة التحكم.</p>
-<form id="loginForm"><div class="field"><label for="email">البريد الإلكتروني</label><input id="email" type="email" required autocomplete="username"></div><div class="field"><label for="password">كلمة المرور</label><input id="password" type="password" required autocomplete="current-password"></div><button type="submit" style="width:100%">دخول</button><div id="loginMsg" class="error" role="alert"></div></form>
+<a href="/api/auth/google/start" class="btn secondary" style="display:block;text-align:center;text-decoration:none;width:100%;margin:14px 0">تسجيل الدخول باستخدام Google</a><div style="text-align:center;color:#718096;margin:12px 0">أو باستخدام البريد الإلكتروني</div><form id="loginForm"><div class="field"><label for="email">البريد الإلكتروني</label><input id="email" type="email" required autocomplete="username"></div><div class="field"><label for="password">كلمة المرور</label><input id="password" type="password" required autocomplete="current-password"></div><button type="submit" style="width:100%">دخول</button><div id="loginMsg" class="error" role="alert"></div></form>
 </section>
 <section id="app" class="hidden">
 <div class="headrow"><div><h1 id="welcome">لوحة التحكم</h1><p class="muted" id="subtitle">نظرة عامة على نشاطك</p></div><button id="logout" class="secondary">تسجيل الخروج</button></div>
@@ -25,7 +25,7 @@
 const $=id=>document.getElementById(id);let currentUser=null;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(path,options={}){const r=await fetch(path,{...options,headers:{"content-type":"application/json",...(options.headers||{})},credentials:"same-origin"});let data={};try{data=await r.json()}catch{}if(!r.ok)throw new Error(data.error||"حصل خطأ أثناء تنفيذ الطلب");return data}
-function showLogin(){ $("login").classList.remove("hidden");$("app").classList.add("hidden");$("topUser").textContent=""; }
+function showLogin(){ $("login").classList.remove("hidden");$("app").classList.add("hidden");$("topUser").textContent="";const q=new URLSearchParams(location.search);const e=q.get("google_error");if(e){$("loginMsg").textContent=({unauthorized:"هذا البريد غير مسجل في المنصة أو أن الحساب غير نشط.",suspended:"حساب الشركة موقوف حاليًا.",cancelled:"تم إلغاء تسجيل الدخول باستخدام Google.",config:"إعدادات Google غير مكتملة.",state:"انتهت صلاحية محاولة الدخول. حاول مرة أخرى.",token:"تعذر إكمال تسجيل الدخول من Google.",verify:"تعذر التحقق من حساب Google.",server:"حدث خطأ أثناء تسجيل الدخول."}[e]||"تعذر تسجيل الدخول باستخدام Google.");history.replaceState({},"",location.pathname)} }
 function showApp(){ $("login").classList.add("hidden");$("app").classList.remove("hidden");$("topUser").textContent=currentUser.name; $("welcome").textContent="أهلاً، "+currentUser.name; }
 $("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("loginMsg").textContent="جاري تسجيل الدخول...";try{const d=await api("/api/auth/login",{method:"POST",body:JSON.stringify({email:$("email").value,password:$("password").value})});currentUser=d.user;showApp();await renderHome()}catch(err){$("loginMsg").textContent=err.message}});
 $("logout").addEventListener("click",async()=>{try{await api("/api/auth/logout",{method:"POST"})}finally{currentUser=null;showLogin()}});
