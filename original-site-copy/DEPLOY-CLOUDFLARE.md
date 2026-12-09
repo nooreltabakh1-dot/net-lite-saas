@@ -1,57 +1,58 @@
-# Deploy the copied application to its own Cloudflare Worker
+# Net Lite: deploy the copied application on the existing Worker
 
-This application is intentionally deployed separately from the repository's root
-`net-lite-saas` Worker. Keep the root `wrangler.toml`, D1 database, and existing
-Worker unchanged.
+This application is being prepared to replace the test app on the existing
+Cloudflare Worker named `net-lite-saas`. The source repository
+`platform-to-platform-path` is read-only and is not changed by this setup.
 
 ## Architecture
 
-- Frontend and server rendering: this TanStack Start application on a dedicated Worker named `net-lite-site`.
-- Authentication and application data: the existing Supabase project.
-- The root Cloudflare Worker and its D1 database are not used by this application.
+- The root `wrangler.toml` continues to name the existing `net-lite-saas` Worker.
+- The TanStack Start app builds from this workspace into
+  `original-site-copy/.output`.
+- Supabase project: `net-lite-main` (`jinagoojhznhrnsxexvb`), region
+  `eu-central-1`.
+- The existing D1 binding and database ID are retained in the root Wrangler
+  configuration for now; the copied app uses Supabase for application data.
+- No customer, invoice, account, or backup records were copied into the new
+  Supabase project.
 
-The nested `wrangler.toml` is deliberate: it prevents Nitro from inheriting the
-root Worker's name and D1 binding.
+## Supabase configuration
 
-## Build-time public variables
+The Supabase URL and publishable key are public client configuration and are
+set in the Vite build configuration and root Wrangler vars. Never put a service
+role key in a `VITE_*` variable or commit it to Git.
 
-Set these in the build environment before running `npm run build`:
+In the Cloudflare dashboard, add the following as Worker secrets for the
+existing `net-lite-saas` Worker:
 
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_PUBLISHABLE_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` — required for server-only assistant/admin
+  operations that explicitly use the service-role client.
 
-The publishable key is intended for browser use. Never put a Supabase service-role
-or secret key in a `VITE_*` variable.
-
-## Runtime Worker secrets
-
-Configure these as Cloudflare Worker secrets for `net-lite-site`, never commit
-them to Git:
-
-- `SUPABASE_URL`
-- `SUPABASE_PUBLISHABLE_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY`
-
-Optional assistant features also read:
+Optional assistant secrets:
 
 - `GOOGLE_API_KEY`
 - `ASSISTANT_KEY_ENCRYPTION_SECRET`
 
-Do not paste secret values into chat, source files, or GitHub.
+Do not paste secret values into chat or GitHub. The service-role key must remain
+server-side only.
 
-## Build and verify before deployment
+## Build and deployment
 
-From this directory:
+The root package uses npm workspaces and its `deploy` script runs the app build
+before `wrangler deploy`. The existing Cloudflare build/deploy command should
+remain `npm run deploy`.
 
-1. Install dependencies with `npm install`.
-2. Provide the two build-time public Supabase variables.
-3. Run `npm run build`.
-4. Confirm the build produced `.output/server/index.mjs` and the generated
-   `.output/server/wrangler.json` names the Worker `net-lite-site`.
-5. Preview with Wrangler using the generated configuration.
-6. Only after the preview works and runtime secrets are configured, deploy the
-   dedicated Worker. Do not change the root Worker or its D1 database.
+Before switching live traffic, verify that the build produces:
 
-The current repository copy has not yet been built or deployed in this environment.
-A successful deployment must be verified separately before switching any live
-domain or replacing the existing test application.
+- `original-site-copy/.output/server/index.mjs`
+- `original-site-copy/.output/public`
+
+Then run a preview and smoke-test login, customer/package screens, invoice
+operations, storage uploads, and assistant features. The Worker configuration
+has not been deployed from this branch yet. Do not switch a live domain until
+those checks pass.
+
+## Important
+
+The original private repository is not modified. All integration edits are
+confined to the `same-worker-integration` branch in `net-lite-saas`.
