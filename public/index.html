@@ -36,7 +36,7 @@
 <script>
 const $=id=>document.getElementById(id);let currentUser=null;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function api(path,options={}){const r=await fetch(path,{...options,headers:{"content-type":"application/json",...(options.headers||{})},credentials:"same-origin"});let data={};try{data=await r.json()}catch{}if(!r.ok)throw new Error(data.error||"حصل خطأ أثناء تنفيذ الطلب");return data}
+async function api(path,options={}){let r;try{r=await fetch(path,{...options,headers:{"content-type":"application/json",...(options.headers||{})},credentials:"same-origin"})}catch(e){throw new Error("تعذر الاتصال بالسيرفر. تحقق من الاتصال وحاول مرة أخرى.")}const raw=await r.text();let data={};try{data=raw?JSON.parse(raw):{}}catch{}if(!r.ok)throw new Error(data.error||("خطأ من السيرفر (HTTP "+r.status+"). افتح سجل الأحداث في Cloudflare لمعرفة التفاصيل."));return data}
 function showLogin(){ $("login").classList.remove("hidden");$("setup").classList.add("hidden");$("app").classList.add("hidden");$("topUser").textContent=""; }
 $("showSetup").addEventListener("click",()=>{$("login").classList.add("hidden");$("setup").classList.remove("hidden");$("setupMsg").textContent="";});
 $("backLogin").addEventListener("click",()=>{$("setup").classList.add("hidden");$("login").classList.remove("hidden");});
