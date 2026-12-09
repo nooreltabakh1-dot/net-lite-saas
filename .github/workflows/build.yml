@@ -20,7 +20,12 @@ jobs:
         run: npm install --global npm@11.6.0
       - run: npm install --no-audit --no-fund
       - run: npm run build
-      - name: Verify Cloudflare output
+      - name: Validate generated Worker deployment package
+        run: npm exec --workspace=original-site-copy -- wrangler deploy --dry-run
+      - name: Smoke-test the Worker preview runtime
+        shell: bash
         run: |
-          test -f original-site-copy/.output/server/index.mjs
-          test -d original-site-copy/.output/public
+          npm --workspace original-site-copy run preview -- --host 127.0.0.1 > /tmp/net-lite-preview.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          curl --fail --retry 12 --retry-delay 2 --retry-connrefused http://127.0.0.1:4173/
