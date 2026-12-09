@@ -13,6 +13,18 @@
 <section id="login" class="panel login">
 <span class="tag">بوابة الدخول</span><h1 style="margin-top:16px">تسجيل الدخول</h1><p class="muted">ادخل بيانات حسابك للوصول إلى لوحة التحكم.</p>
 <form id="loginForm"><div class="field"><label for="email">البريد الإلكتروني</label><input id="email" type="email" required autocomplete="username"></div><div class="field"><label for="password">كلمة المرور</label><input id="password" type="password" required autocomplete="current-password"></div><button type="submit" style="width:100%">دخول</button><div id="loginMsg" class="error" role="alert"></div></form>
+<p class="muted" style="text-align:center;margin-top:18px">أول مرة تستخدم الموقع؟ <button type="button" class="secondary" id="showSetup">إنشاء حساب مدير المنصة</button></p>
+</section>
+<section id="setup" class="panel login hidden">
+<span class="tag">إعداد أول مرة</span><h1 style="margin-top:16px">إنشاء مدير المنصة</h1>
+<p class="muted">استخدم هذا النموذج لإنشاء أول حساب مدير فقط. أدخل مفتاح الإعداد الموجود في Cloudflare. لا تشاركه مع أي شخص.</p>
+<form id="setupForm">
+<div class="field"><label for="setupName">الاسم الكامل</label><input id="setupName" required maxlength="100"></div>
+<div class="field"><label for="setupEmail">بريدك الإلكتروني</label><input id="setupEmail" type="email" required autocomplete="email"></div>
+<div class="field"><label for="setupPassword">كلمة المرور (12 حرفًا على الأقل)</label><input id="setupPassword" type="password" required minlength="12" autocomplete="new-password"></div>
+<div class="field"><label for="bootstrapSecret">مفتاح الإعداد BOOTSTRAP_SECRET</label><input id="bootstrapSecret" type="password" required autocomplete="off"></div>
+<button type="submit" style="width:100%">إنشاء حساب المدير</button><div id="setupMsg" role="status"></div>
+</form><p><button type="button" class="secondary" id="backLogin">العودة لتسجيل الدخول</button></p>
 </section>
 <section id="app" class="hidden">
 <div class="headrow"><div><h1 id="welcome">لوحة التحكم</h1><p class="muted" id="subtitle">نظرة عامة على نشاطك</p></div><button id="logout" class="secondary">تسجيل الخروج</button></div>
@@ -25,7 +37,10 @@
 const $=id=>document.getElementById(id);let currentUser=null;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(path,options={}){const r=await fetch(path,{...options,headers:{"content-type":"application/json",...(options.headers||{})},credentials:"same-origin"});let data={};try{data=await r.json()}catch{}if(!r.ok)throw new Error(data.error||"حصل خطأ أثناء تنفيذ الطلب");return data}
-function showLogin(){ $("login").classList.remove("hidden");$("app").classList.add("hidden");$("topUser").textContent=""; }
+function showLogin(){ $("login").classList.remove("hidden");$("setup").classList.add("hidden");$("app").classList.add("hidden");$("topUser").textContent=""; }
+$("showSetup").addEventListener("click",()=>{$("login").classList.add("hidden");$("setup").classList.remove("hidden");$("setupMsg").textContent="";});
+$("backLogin").addEventListener("click",()=>{$("setup").classList.add("hidden");$("login").classList.remove("hidden");});
+$("setupForm").addEventListener("submit",async e=>{e.preventDefault();const msg=$("setupMsg");msg.className="muted";msg.textContent="جاري إنشاء الحساب...";try{await api("/api/setup/bootstrap",{method:"POST",body:JSON.stringify({fullName:$("setupName").value,email:$("setupEmail").value,password:$("setupPassword").value,bootstrapSecret:$("bootstrapSecret").value})});msg.className="success";msg.textContent="تم إنشاء حساب المدير بنجاح. ارجع لتسجيل الدخول واستخدم البريد وكلمة المرور اللذين أدخلتهما."; $("setupPassword").value="";$("bootstrapSecret").value="";}catch(err){msg.className="error";msg.textContent=err.message;}});
 function showApp(){ $("login").classList.add("hidden");$("app").classList.remove("hidden");$("topUser").textContent=currentUser.name; $("welcome").textContent="أهلاً، "+currentUser.name; }
 $("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("loginMsg").textContent="جاري تسجيل الدخول...";try{const d=await api("/api/auth/login",{method:"POST",body:JSON.stringify({email:$("email").value,password:$("password").value})});currentUser=d.user;showApp();await renderHome()}catch(err){$("loginMsg").textContent=err.message}});
 $("logout").addEventListener("click",async()=>{try{await api("/api/auth/logout",{method:"POST"})}finally{currentUser=null;showLogin()}});
