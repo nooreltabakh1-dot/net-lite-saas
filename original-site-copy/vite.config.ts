@@ -1,18 +1,28 @@
-// The Lovable TanStack helper configures React, TanStack Start, Tailwind and Nitro for Cloudflare.
-// Public Supabase settings are embedded at build time; the publishable key is designed for browser use.
-import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { cloudflare } from "@cloudflare/vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import viteReact from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+import tsconfigPaths from "vite-tsconfig-paths";
 
 const supabaseUrl = "https://jinagoojhznhrnsxexvb.supabase.co";
 const supabasePublishableKey = "sb_publishable_DX2Q1mwSfm1V6kVfZl3Lgg_i7GgOlyx";
 
 export default defineConfig({
-  vite: {
-    define: {
-      "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(supabaseUrl),
-      "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify(supabasePublishableKey),
-    },
-  },
-  tanstackStart: {
-    server: { entry: "server" },
+  plugins: [
+    cloudflare({
+      configPath: "../wrangler.toml",
+      viteEnvironment: { name: "ssr" },
+    }),
+    tailwindcss(),
+    tanstackStart({
+      server: { entry: "server" },
+    }),
+    viteReact(),
+    tsconfigPaths({ projects: ["./tsconfig.json"] }),
+  ],
+  define: {
+    "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(supabaseUrl),
+    "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify(supabasePublishableKey),
   },
 });
