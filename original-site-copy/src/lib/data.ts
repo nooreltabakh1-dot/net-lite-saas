@@ -1,0 +1,192 @@
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
+
+export type Customer = Tables<"customers">;
+export type Subscription = Tables<"subscriptions">;
+export type Invoice = Tables<"invoices">;
+export type Package = Tables<"packages">;
+export type FamilyGroup = Tables<"family_groups">;
+export type AppSettings = Tables<"app_settings">;
+export type PackageHistory = Tables<"package_history">;
+
+export type CustomerWithLines = Customer & { subscriptions: Subscription[] };
+export type InvoiceWithRefs = Invoice & {
+  customer: Pick<Customer, "id" | "name" | "whatsapp_number" | "renewal_number" | "status" | "is_vip"> | null;
+  subscription: Pick<
+    Subscription,
+    "id" | "package_name" | "package_type" | "size_gb" | "renewal_day" | "activation_number" | "label" | "family_number"
+  > & { line_number?: string } | null;
+};
+
+export interface DashboardStats {
+  active_customers: number;
+  reserved_customers: number;
+  archived_customers: number;
+  active_lines: number;
+  unpaid_invoices: number;
+  overdue_invoices: number;
+  debtors: number;
+  pending_amount: number;
+  paid_amount_month: number;
+  paid_count_month: number;
+  today: string;
+}
+
+const ERRORS: [RegExp, string][] = [
+  [/duplicate key.*invoice_number/i, "رقم الفاتورة مستخدم من قبل"],
+  [/duplicate key.*subscription_id_billing_period/i, "توجد فاتورة لنفس الخط في نفس الدورة"],
+  [/duplicate key.*group_number/i, "رقم المجموعة موجود بالفعل"],
+  [/duplicate key/i, "هذه البيانات موجودة بالفعل"],
+  [/row-level security|permission denied|غير مصرح/i, "ليس لديك صلاحية لتنفيذ هذه العملية"],
+  [/Failed to fetch|NetworkError|network/i, "تعذر الاتصال بالخادم، تحقق من الإنترنت وحاول مرة أخرى"],
+  [/violates foreign key/i, "لا يمكن الحذف لارتباطه ببيانات أخرى"],
+];
+
+export function arabicError(e: unknown): string {
+  const msg = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : String(e);
+  for (const [re, ar] of ERRORS) if (re.test(msg)) return ar;
+  return /[\u0600-\u06FF]/.test(msg) ? msg : "حدث خطأ غير متوقع، حاول مرة أخرى";
+}
+
+function check<T>(res: { data: T; error: unknown }): T {
+  if (res.error) throw new Error(arabicError(res.error));
+  return res.data;
+}
+
+/** Read every row past the 1000-row API cap, page by page. */
+async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const size = 1000;
+  const out: T[] = [];
+  for (let from = 0; ; from += size) {
+    const res = await page(from, from + size - 1);
+    const rows = check(res) ?? [];
+    out.push(...rows);
+    if (rows.length < size) break;
+  }
+  return out;
+}
+
+const INVOICE_SELECT =
+  "*, customer:customers(id,name,whatsapp_number,renewal_number,status,is_vip), subscription:subscriptions(id,package_name,package_type,size_gb,renewal_day,activation_number,line_number,label,family_number)";
+
+export const customersQuery = () =>
+  queryOptions({
+    queryKey: ["customers"],
+    queryFn: () =>
+      fetchAll<CustomerWithLines>((from, to) =>
+        supabase
+          .from("customers")
+          .select("*, subscriptions(*)")
+          .order("created_at", { ascending: false })
+          .range(from, to) as unknown as PromiseLike<{ data: CustomerWithLines[] | null; error: unknown }>,
+      ),
+    staleTime: 30_000,
+  });
+
+export const openInvoicesQuery = () =>
+  queryOptions({
+    queryKey: ["invoices", "open"],
+    queryFn: () =>
+      fetchAll<InvoiceWithRefs>((from, to) =>
+        supabase
+          .from("invoices")
+          .select(INVOICE_SELECT)
+          .eq("status", "pending")
+          .order("due_date", { ascending: true })
+          .range(from, to) as unknown as PromiseLike<{ data: InvoiceWithRefs[] | null; error: unknown }>,
+      ),
+    staleTime: 30_000,
+  });
+
+export interface InvoiceFilters {
+  month?: string | undefined; // YYYY-MM by due date
+  status?: "all" | "pending" | "paid" | undefined;
+}
+
+export const invoicesQuery = (f: InvoiceFilters) =>
+  queryOptions({
+    queryKey: ["invoices", "list", f],
+    queryFn: () =>
+      fetchAll<InvoiceWithRefs>((from, to) => {
+        let q = supabase.from("invoices").select(INVOICE_SELECT);
+        if (f.month) {
+          const [y = 2000, m = 1] = f.month.split("-").map(Number);
+          const end = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+          q = q.gte("due_date", `${f.month}-01`).lt("due_date", end);
+        }
+        if (f.status && f.status !== "all") q = q.eq("status", f.status);
+        return q.order("due_date", { ascending: false }).order("created_at", { ascending: false }).range(from, to) as unknown as PromiseLike<{
+          data: InvoiceWithRefs[] | null;
+          error: unknown;
+        }>;
+      }),
+  });
+
+export const customerInvoicesQuery = (customerId: string) =>
+  queryOptions({
+    queryKey: ["invoices", "customer", customerId],
+    queryFn: async () =>
+      check(
+        await supabase
+          .from("invoices")
+          .select(INVOICE_SELECT)
+          .eq("customer_id", customerId)
+          .order("due_date", { ascending: false }),
+      ) as unknown as InvoiceWithRefs[],
+  });
+
+export const invoiceQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["invoices", "one", id],
+    queryFn: async () =>
+      check(await supabase.from("invoices").select(INVOICE_SELECT).eq("id", id).maybeSingle()) as unknown as InvoiceWithRefs | null,
+  });
+
+export const historyQuery = (customerId: string) =>
+  queryOptions({
+    queryKey: ["history", customerId],
+    queryFn: async () =>
+      check(
+        await supabase
+          .from("package_history")
+          .select("*")
+          .eq("customer_id", customerId)
+          .order("created_at", { ascending: false })
+          .limit(50),
+      ) ?? [],
+  });
+
+export const packagesQuery = () =>
+  queryOptions({
+    queryKey: ["packages"],
+    queryFn: async () =>
+      check(await supabase.from("packages").select("*").order("type").order("size_gb")) ?? [],
+    staleTime: 60_000,
+  });
+
+export const groupsQuery = () =>
+  queryOptions({
+    queryKey: ["groups"],
+    queryFn: async () =>
+      check(await supabase.from("family_groups").select("*").order("group_number")) ?? [],
+    staleTime: 30_000,
+  });
+
+export const settingsQuery = () =>
+  queryOptions({
+    queryKey: ["settings"],
+    queryFn: async () => check(await supabase.from("app_settings").select("*").eq("id", 1).maybeSingle()),
+    staleTime: 5 * 60_000,
+  });
+
+export const statsQuery = () =>
+  queryOptions({
+    queryKey: ["stats"],
+    queryFn: async () => check(await supabase.rpc("dashboard_stats")) as unknown as DashboardStats,
+    staleTime: 15_000,
+  });
+
+export function refreshData(qc: QueryClient, keys: string[] = ["customers", "invoices", "stats", "groups", "history", "packages"]) {
+  return Promise.all(keys.map((k) => qc.invalidateQueries({ queryKey: [k] })));
+}

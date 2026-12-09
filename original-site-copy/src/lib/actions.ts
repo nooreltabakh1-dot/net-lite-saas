@@ -1,0 +1,268 @@
+import { supabase } from "@/integrations/supabase/client";
+import type { TablesInsert, TablesUpdate, Json } from "@/integrations/supabase/types";
+import { arabicError, type CustomerWithLines } from "./data";
+
+function ok<T>(res: { data: T; error: unknown }): T {
+  if (res.error) throw new Error(arabicError(res.error));
+  return res.data;
+}
+
+const clean = (s: string | null | undefined) => (s ?? "").trim();
+
+// ---------- Customers ----------
+export type CustomerInput = {
+  name: string;
+  whatsapp_number: string;
+  renewal_number: string;
+  notes: string;
+  status: "active" | "reserved";
+  is_vip: boolean;
+  auto_invoice: boolean;
+};
+
+export type LineInput = {
+  package_id: string | null;
+  package_type: "mobile" | "air";
+  package_name: string;
+  size_gb: number;
+  price: number;
+  label: string;
+  activation_number: string;
+  line_number: string;
+  imei: string;
+  family_number: string;
+  activation_date: string | null;
+  renewal_day: 1 | 15;
+  notes: string;
+};
+
+function lineRow(l: LineInput) {
+  return {
+    package_id: l.package_id,
+    package_type: l.package_type,
+    package_name: clean(l.package_name),
+    size_gb: Number(l.size_gb) || 0,
+    price: Number(l.price) || 0,
+    label: clean(l.label),
+    activation_number: clean(l.activation_number),
+    line_number: clean(l.line_number),
+    imei: clean(l.imei),
+    family_number: clean(l.family_number),
+    activation_date: l.activation_date || null,
+    renewal_day: l.renewal_day,
+    notes: clean(l.notes),
+  };
+}
+
+export async function createCustomer(c: CustomerInput, firstLine: LineInput | null) {
+  const row: TablesInsert<"customers"> = {
+    name: clean(c.name),
+    whatsapp_number: clean(c.whatsapp_number),
+    renewal_number: clean(c.renewal_number),
+    notes: clean(c.notes),
+    status: c.status,
+    is_vip: c.is_vip,
+    auto_invoice: c.auto_invoice,
+    activated_at: c.status === "active" ? new Date().toISOString() : null,
+  };
+  const created = ok(await supabase.from("customers").insert(row).select("id").single())!;
+  if (firstLine) {
+    const res = await supabase.from("subscriptions").insert({ ...lineRow(firstLine), customer_id: created.id });
+    if (res.error) {
+      await supabase.from("customers").delete().eq("id", created.id);
+      throw new Error(arabicError(res.error));
+    }
+  }
+  return ok(await supabase.from("customers").select("*, subscriptions(*)").eq("id", created.id).single()) as unknown as CustomerWithLines;
+}
+
+export async function updateCustomer(id: string, c: Partial<CustomerInput>) {
+  const patch: TablesUpdate<"customers"> = {};
+  if (c.name !== undefined) patch.name = clean(c.name);
+  if (c.whatsapp_number !== undefined) patch.whatsapp_number = clean(c.whatsapp_number);
+  if (c.renewal_number !== undefined) patch.renewal_number = clean(c.renewal_number);
+  if (c.notes !== undefined) patch.notes = clean(c.notes);
+  if (c.status !== undefined) patch.status = c.status;
+  if (c.is_vip !== undefined) patch.is_vip = c.is_vip;
+  if (c.auto_invoice !== undefined) patch.auto_invoice = c.auto_invoice;
+  ok(await supabase.from("customers").update(patch).eq("id", id));
+}
+
+export async function archiveCustomer(id: string, currentStatus: string) {
+  ok(
+    await supabase
+      .from("customers")
+      .update({ status: "archived", previous_status: currentStatus, archived_at: new Date().toISOString() })
+      .eq("id", id),
+  );
+}
+
+export async function restoreCustomer(id: string, previous: string | null) {
+  const status = previous === "reserved" ? "reserved" : "active";
+  ok(await supabase.from("customers").update({ status, archived_at: null, previous_status: null }).eq("id", id));
+}
+
+export async function deleteCustomer(id: string) {
+  const { data: imgs } = await supabase.from("invoices").select("image_path").eq("customer_id", id).not("image_path", "is", null);
+  ok(await supabase.from("customers").delete().eq("id", id));
+  const paths = (imgs ?? []).map((i) => i.image_path).filter(Boolean) as string[];
+  if (paths.length) await supabase.storage.from("invoice-images").remove(paths);
+}
+
+export async function activateCustomer(id: string, activation: { activation_date: string; numbers: Record<string, string> }) {
+  for (const [lineId, num] of Object.entries(activation.numbers)) {
+    const patch: TablesUpdate<"subscriptions"> = { activation_date: activation.activation_date };
+    if (clean(num)) patch.activation_number = clean(num);
+    ok(await supabase.from("subscriptions").update(patch).eq("id", lineId));
+  }
+  ok(await supabase.from("customers").update({ status: "active", activated_at: new Date().toISOString() }).eq("id", id));
+}
+
+// ---------- Lines ----------
+export async function createLine(customerId: string, l: LineInput) {
+  ok(await supabase.from("subscriptions").insert({ ...lineRow(l), customer_id: customerId }));
+}
+export async function updateLine(id: string, l: LineInput) {
+  ok(await supabase.from("subscriptions").update(lineRow(l)).eq("id", id));
+}
+export async function setLineStatus(id: string, status: "active" | "archived") {
+  ok(await supabase.from("subscriptions").update({ status }).eq("id", id));
+}
+export async function deleteLine(id: string) {
+  ok(await supabase.from("subscriptions").delete().eq("id", id));
+}
+
+// ---------- Invoices ----------
+export type InvoiceInput = {
+  customer_id: string;
+  subscription_id: string | null;
+  amount: number;
+  due_date: string;
+  billing_period: string | null;
+  payment_notes: string;
+};
+
+export async function createInvoice(i: InvoiceInput) {
+  return ok(
+    await supabase
+      .from("invoices")
+      .insert({
+        invoice_number: "",
+        customer_id: i.customer_id,
+        subscription_id: i.subscription_id,
+        amount: Number(i.amount) || 0,
+        due_date: i.due_date,
+        billing_period: i.billing_period,
+        payment_notes: clean(i.payment_notes),
+      })
+      .select("id")
+      .single(),
+  )!.id;
+}
+
+export async function updateInvoice(id: string, patch: TablesUpdate<"invoices">) {
+  ok(await supabase.from("invoices").update(patch).eq("id", id));
+}
+
+export async function uploadInvoiceImage(invoiceId: string, file: File, oldPath?: string | null) {
+  const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const path = `${invoiceId}/${Date.now()}.${ext}`;
+  const up = await supabase.storage.from("invoice-images").upload(path, file, { upsert: false, contentType: file.type });
+  if (up.error) throw new Error("تعذر رفع الصورة: " + arabicError(up.error));
+  ok(await supabase.from("invoices").update({ image_path: path }).eq("id", invoiceId));
+  if (oldPath) await supabase.storage.from("invoice-images").remove([oldPath]);
+  return path;
+}
+
+export async function removeInvoiceImage(invoiceId: string, path: string) {
+  ok(await supabase.from("invoices").update({ image_path: null }).eq("id", invoiceId));
+  await supabase.storage.from("invoice-images").remove([path]);
+}
+
+export async function invoiceImageUrl(path: string) {
+  const res = await supabase.storage.from("invoice-images").createSignedUrl(path, 60 * 10);
+  if (res.error) throw new Error("تعذر تحميل الصورة");
+  return res.data.signedUrl;
+}
+
+export async function markPaid(id: string, opts: { notes?: string; transfer_from?: string; file?: File | null; oldPath?: string | null }) {
+  ok(
+    await supabase
+      .from("invoices")
+      .update({
+        status: "paid",
+        paid_at: new Date().toISOString(),
+        payment_notes: clean(opts.notes),
+        transfer_from: clean(opts.transfer_from),
+      })
+      .eq("id", id),
+  );
+  if (opts.file) await uploadInvoiceImage(id, opts.file, opts.oldPath);
+}
+
+export async function markUnpaid(id: string) {
+  ok(await supabase.from("invoices").update({ status: "pending", paid_at: null }).eq("id", id));
+}
+
+export async function deleteInvoice(id: string, imagePath?: string | null) {
+  ok(await supabase.from("invoices").delete().eq("id", id));
+  if (imagePath) await supabase.storage.from("invoice-images").remove([imagePath]);
+}
+
+export async function markRequestSent(ids: string[]) {
+  if (!ids.length) return;
+  ok(await supabase.from("invoices").update({ payment_request_sent_at: new Date().toISOString() }).in("id", ids));
+}
+
+export async function generateInvoices(period: string) {
+  return ok(await supabase.rpc("generate_invoices", { p_period: period })) as number;
+}
+
+export async function generateDueInvoices() {
+  return ok(await supabase.rpc("generate_due_invoices")) as number;
+}
+
+// ---------- Packages ----------
+export type PackageInput = {
+  code: string;
+  name: string;
+  type: "mobile" | "air";
+  size_gb: number;
+  price: number;
+  is_active: boolean;
+  notes: string;
+};
+export async function savePackage(id: string | null, p: PackageInput) {
+  const row = { ...p, code: clean(p.code), name: clean(p.name), notes: clean(p.notes), size_gb: Number(p.size_gb) || 0, price: Number(p.price) || 0 };
+  if (id) ok(await supabase.from("packages").update(row).eq("id", id));
+  else ok(await supabase.from("packages").insert(row));
+}
+export async function deletePackage(id: string) {
+  ok(await supabase.from("packages").delete().eq("id", id));
+}
+
+// ---------- Groups ----------
+export async function saveGroup(id: string | null, g: { group_number: string; name: string; kind: "family" | "emerald"; expiry_date: string | null; notes: string }) {
+  const row = { ...g, group_number: clean(g.group_number), name: clean(g.name), notes: clean(g.notes), expiry_date: g.expiry_date || null };
+  if (id) ok(await supabase.from("family_groups").update(row).eq("id", id));
+  else ok(await supabase.from("family_groups").insert(row));
+}
+export async function deleteGroup(id: string) {
+  ok(await supabase.from("family_groups").delete().eq("id", id));
+}
+
+// ---------- Settings ----------
+export async function saveSettings(patch: TablesUpdate<"app_settings">) {
+  ok(await supabase.from("app_settings").update(patch).eq("id", 1));
+}
+
+export async function importBackup(payload: unknown) {
+  return ok(await supabase.rpc("import_backup", { payload: payload as Json })) as Record<string, Record<string, number>>;
+}
+
+export async function addAllowedEmail(email: string) {
+  ok(await supabase.from("allowed_emails").insert({ email: clean(email).toLowerCase() }));
+}
+export async function removeAllowedEmail(email: string) {
+  ok(await supabase.from("allowed_emails").delete().eq("email", email));
+}
