@@ -1,0 +1,26 @@
+import type { OwnerContext } from './auth.server';
+import { assertAssistantOwner } from './auth.server';
+import { decryptApiKey } from './crypto.server';
+import { z } from 'zod';
+export const DEFAULT_MODEL = 'gemini-2.5-flash';
+export async function assistantConfig(context: OwnerContext, rootKey: string | undefined, encryptionSecret: string | undefined) {
+  await assertAssistantOwner(context);
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const r = await supabaseAdmin.from('assistant_settings').select('model,encrypted_api_key').eq('owner_id',context.userId).maybeSingle();
+  if (r.error) throw new Error('تعذر قراءة إعدادات المساعد');
+  let apiKey = rootKey || '';
+  if (r.data?.encrypted_api_key) { if (!encryptionSecret) throw new Error('إعداد حماية المفتاح غير متاح'); apiKey = await decryptApiKey(r.data.encrypted_api_key,encryptionSecret); }
+  return { apiKey, model:r.data?.model || DEFAULT_MODEL };
+}
+export async function geminiModels(apiKey: string) {
+  if (!apiKey) return [];
+  const models: {id:string;name:string}[]=[]; let next='';
+  do {
+    const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000${next ? `&pageToken=${encodeURIComponent(next)}`:''}`,{headers:{'x-goog-api-key':apiKey}});
+    if(!res.ok) throw new Error(res.status===400||res.status===401||res.status===403?'مفتاح Gemini غير صالح أو لا يملك صلاحية الاستخدام':`تعذر قراءة موديلات Gemini (${res.status})`);
+    const parsed=z.object({models:z.array(z.object({name:z.string(),displayName:z.string().optional(),supportedGenerationMethods:z.array(z.string()).optional()})).default([]),nextPageToken:z.string().optional()}).parse(await res.json());
+    for(const m of parsed.models) if(m.name.startsWith('models/gemini-') && m.supportedGenerationMethods?.includes('generateContent') && !/image|tts|transcribe|robotics|computer-use/.test(m.name)) models.push({id:m.name.replace('models/',''),name:m.displayName||m.name});
+    next=parsed.nextPageToken||'';
+  } while(next);
+  return models;
+}

@@ -1,0 +1,54 @@
+import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import { MessageCircle, Phone } from "lucide-react";
+import { Card, CustomerStatusBadge, Num, PaymentBadge, VipCrown } from "./common";
+import type { CustomerWithLines } from "@/lib/data";
+import { money, packageLabel, type PaymentState } from "@/lib/rules";
+
+export function lineSummary(c: CustomerWithLines) {
+  const lines = c.subscriptions.filter((l) => l.status === "active");
+  if (lines.length === 0) return { text: "بدون خطوط نشطة", days: "" };
+  const total = lines.reduce((s, l) => s + Number(l.price), 0);
+  const days = Array.from(new Set(lines.map((l) => l.renewal_day))).sort().join(" و ");
+  if (lines.length === 1) return { text: `${packageLabel(lines[0]!)} · ${money(lines[0]!.price)}`, days };
+  return { text: `${lines.length} خطوط · ${money(total)}`, days };
+}
+
+export function CustomerCard({ c, payment, footer, showStatus }: { c: CustomerWithLines; payment?: PaymentState | undefined; footer?: ReactNode; showStatus?: boolean | undefined }) {
+  const sum = lineSummary(c);
+  return (
+    <Card className="p-0">
+      <Link to="/customers/$id" params={{ id: c.id }} className="block p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 truncate text-lg font-bold">
+              {c.is_vip && <VipCrown />}
+              {c.name}
+            </p>
+            <p className="mt-0.5 truncate text-sm text-muted-foreground">{sum.text}</p>
+          </div>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            {payment && <PaymentBadge state={payment} />}
+            {showStatus && <CustomerStatusBadge status={c.status} />}
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          {sum.days && <span className="text-muted-foreground">تجديد: يوم {sum.days}</span>}
+          {c.renewal_number && (
+            <span className="flex items-center gap-1 text-muted-foreground">
+              <Phone className="size-3.5" />
+              <Num>{c.renewal_number}</Num>
+            </span>
+          )}
+          {c.whatsapp_number && (
+            <span className="flex items-center gap-1 text-success">
+              <MessageCircle className="size-3.5" />
+              <Num>{c.whatsapp_number}</Num>
+            </span>
+          )}
+        </div>
+      </Link>
+      {footer && <div className="border-t p-3">{footer}</div>}
+    </Card>
+  );
+}

@@ -1,0 +1,49 @@
+<!-- LOVABLE:BEGIN -->
+> [!IMPORTANT]
+> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
+> published git history — force pushing, or rebasing/amending/squashing commits
+> that are already pushed — as it rewrites history on Lovable's side and the
+> user will likely lose their project history.
+>
+> Commits you push to the connected branch sync back to Lovable and show up in
+> the editor, so keep the branch in a working state.
+
+## What Lovable manages
+
+Rules outside this block are the project's own. Change the pieces below in
+Lovable, not by hand. With the [Lovable MCP](https://mcp.lovable.dev)
+connected, `send_message` asks Lovable to do it; otherwise ask the user to
+use the editor.
+
+- **Database.** Do not add or edit `supabase/migrations/` or `drizzle/`.
+  Ask Lovable to change the schema.
+- **Generated files.** Do not edit a file whose header says it is automatically
+  generated.
+- **AI gateway.** Keep model calls on Lovable's gateway, and keep
+  `LOVABLE_API_KEY` out of browser code.
+- **Connectors.** Lovable provides native connectors. `list_connectors` shows
+  which are enabled; `add_connector` only returns the dashboard link. When a
+  connector is enabled, calls go through the connector gateway and need
+  `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
+  own key and store it in Secrets.
+- **Secrets.** Lovable manages them. Do not put secret values in the repo.
+<!-- LOVABLE:END -->
+
+## Net Lite architecture rules
+- Single-owner app: every table's RLS is `public.is_owner()`; accounts can only be created for emails in `public.allowed_emails` (auth trigger rejects others). Why: the app is private to the business owner.
+- The browser reads/writes through the generated Supabase client with RLS; bulk/atomic logic lives in SQL functions (`generate_invoices`, `generate_due_invoices`, `import_backup`, `dashboard_stats`). Why: keeps rules enforced server-side and fast.
+- Renewal cycles are only day 1 or 15; each cycle's invoice is issued on its issue day (12th for the 15th, 28th of the previous month for the 1st) via SQL `invoice_issue_date` mirrored by `invoiceIssueDate` in rules.ts. Cycle invoices are unique per (subscription_id, billing_period = renewal date) and deleted ones are remembered in `invoice_skips`. Why: issue day and renewal day differ, and invoices must never duplicate or resurrect.
+- Package edits propagate to subscriptions via the `packages_propagate` trigger; never update prices client-side per customer. Why: single source of truth.
+- Import is idempotent via `legacy_id` (or own `id`) matching; VIP child records from the old system become extra lines under the parent. Why: re-importing must never duplicate data.
+- Pure business rules live in `src/lib/rules.ts` with tests in `src/lib/rules.test.ts`. Why: testable without UI/backend.
+- Receipt images live in the private `invoice-images` bucket and are loaded only on demand via short-lived signed URLs. Why: speed and privacy.
+- WhatsApp sending goes through Omdaa only from `src/lib/whatsapp.functions.ts` (owner-checked server functions, key/session in server secrets); every send is logged in `whatsapp_messages`, and the browser falls back to a wa.me link when direct sending is off or fails. Why: credentials never reach the browser and every message is traceable.
+- Phone install is manifest-only (`public/manifest.webmanifest` + icons), no service worker. Why: installable without stale-cache risk.
+
+- Snapshot payment_deadline_at on invoices with a SQL trigger; compute overdue from status and clock on read, mirrored in pure rules. Why: deadlines remain stable across later subscription edits without polling or destructive transitions.
+- Use a shared client clock and RenewalInvoice document for customer-facing invoice views; paymentMessage formats each invoice separately. Why: live deadline display and no mixed deadlines across multi-line customers.
+- Schedule SQL-only invoice generation twice monthly through a service-role-only function; preserve owner RPCs and invoice skips. Why: issue invoices while the app is closed without exposing a public write function.
+- Assistant threads are route-addressed and stored per authenticated account in browser storage; native provider tool history travels with each thread. Why: complete context without server-persisted conversation history.
+- Assistant capabilities use a fixed validated tool registry, authenticated owner reads, immutable staged actions, and a row-locked SQL confirmation executor. Why: no arbitrary model SQL, stale writes, or duplicate confirmed mutations.
+- Assistant provider configuration is encrypted with AES-GCM server-side; only owner-checked handlers access privileged configuration and staging rows. Why: editable private credentials must never be readable from browser database calls.
+- Existing and assistant WhatsApp sends share the same server-only provider helper; assistant recipients are claimed once and ambiguous outcomes are never automatically replayed. Why: keep the existing integration while preventing batch duplicates.

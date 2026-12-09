@@ -1,0 +1,4 @@
+import { createFileRoute, redirect } from '@tanstack/react-router';
+import { supabase } from '@/integrations/supabase/client';
+import { ensureThread } from '@/lib/assistant/storage';
+export const Route=createFileRoute('/_authenticated/assistant/')({loader:async()=>{const r=await supabase.auth.getUser();if(!r.data.user)throw new Error('يرجى تسجيل الدخول');const {thread}=ensureThread(r.data.user.id);throw redirect({to:'/assistant/$threadId',params:{threadId:thread.id},replace:true});},head:()=>({meta:[{title:'محادثات المساعد | NET LITE'},{name:'description',content:'محادثات المساعد الشخصي داخل NET LITE.'},{property:'og:title',content:'محادثات المساعد | NET LITE'},{property:'og:description',content:'محادثات المساعد الشخصي داخل NET LITE.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary'}]})});

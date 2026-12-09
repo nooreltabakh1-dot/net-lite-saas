@@ -1,0 +1,21 @@
+import { createServerFn } from '@tanstack/react-start';
+import { z } from 'zod';
+import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+export const getAssistantSettings = createServerFn({method:'GET'}).middleware([requireSupabaseAuth]).handler(async ({context})=>{
+  const { assistantConfig, geminiModels }=await import('./config.server');
+  const config=await assistantConfig(context,process.env['GOOGLE_API_KEY'],process.env['ASSISTANT_KEY_ENCRYPTION_SECRET']);
+  let models: {id:string;name:string}[]=[];let error='';try{models=await geminiModels(config.apiKey);}catch(e){error=e instanceof Error?e.message:'تعذر الاتصال بـ Gemini';}
+  return { hasKey:!!config.apiKey,model:config.model,models,error };
+});
+export const saveAssistantSettings = createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((input:{model:string;apiKey?:string})=>z.object({model:z.string().regex(/^gemini-[a-zA-Z0-9._-]+$/),apiKey:z.string().trim().min(20).max(500).optional()}).parse(input)).handler(async({data,context})=>{
+  const { assistantConfig,geminiModels }=await import('./config.server');
+  const config=await assistantConfig(context,process.env['GOOGLE_API_KEY'],process.env['ASSISTANT_KEY_ENCRYPTION_SECRET']);
+  const apiKey=data.apiKey||config.apiKey;
+  const models=await geminiModels(apiKey);if(!models.some(m=>m.id===data.model)) throw new Error('الموديل غير متاح لهذا المفتاح');
+  const secret=process.env['ASSISTANT_KEY_ENCRYPTION_SECRET'];if(data.apiKey&&!secret)throw new Error('حماية المفتاح غير جاهزة');
+  const { encryptApiKey }=await import('./crypto.server');
+  const { supabaseAdmin }=await import('@/integrations/supabase/client.server');
+  const values={owner_id:context.userId,model:data.model,updated_at:new Date().toISOString(),...(data.apiKey&&secret?{encrypted_api_key:await encryptApiKey(data.apiKey,secret)}:{})};
+  const r=await supabaseAdmin.from('assistant_settings').upsert(values);if(r.error)throw new Error('تعذر حفظ إعدادات المساعد');
+  return {ok:true};
+});

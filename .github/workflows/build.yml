@@ -1,0 +1,35 @@
+name: Build copied Net Lite app
+
+on:
+  push:
+    branches:
+      - same-worker-integration
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Upgrade npm to avoid Node 22 bundled npm resolver bug
+        run: npm install --global npm@11.6.0
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - name: Validate generated Worker deployment package
+        run: |
+          test -f original-site-copy/dist/server/wrangler.json
+          npm exec -- wrangler deploy --dry-run --config original-site-copy/dist/server/wrangler.json
+      - name: Smoke-test the built Worker in the Cloudflare runtime
+        shell: bash
+        run: |
+          npm exec -- wrangler dev --local --config original-site-copy/dist/server/wrangler.json --ip 127.0.0.1 --port 4173 > /tmp/net-lite-preview.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          curl --fail --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:4173/
+          curl --fail --retry 5 --retry-delay 1 http://127.0.0.1:4173/auth
+          curl --fail --retry 5 --retry-delay 1 http://127.0.0.1:4173/reset-password
