@@ -74,13 +74,18 @@ export default {
     if (url.pathname === "/api/setup/bootstrap" && request.method === "POST") {
       const input = await bodyJson(request);
       if (!input || !env.BOOTSTRAP_SECRET || text(input.bootstrapSecret, 300) !== env.BOOTSTRAP_SECRET) return json({ error: "Invalid setup authorization" }, 403);
-      const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'platform_admin'").first<{count:number}>();
-      if ((count?.count || 0) > 0) return json({ error: "Initial administrator already exists" }, 409);
-      const name = text(input.fullName, 100), email = text(input.email, 190).toLowerCase(), password = text(input.password, 200);
-      if (!name || !emailValid(email) || password.length < 12) return json({ error: "Enter a name, valid email, and password of at least 12 characters" }, 400);
-      const userId = id(), hash = await passwordHash(password);
-      await env.DB.prepare("INSERT INTO users (id, tenant_id, full_name, email, password_hash, role) VALUES (?, NULL, ?, ?, ?, 'platform_admin')").bind(userId, name, email, hash).run();
-      return json({ ok: true, message: "Platform administrator created. Remove the bootstrap secret after setup." }, 201);
+      try {
+        const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'platform_admin'").first<{count:number}>();
+        if ((count?.count || 0) > 0) return json({ error: "Initial administrator already exists" }, 409);
+        const name = text(input.fullName, 100), email = text(input.email, 190).toLowerCase(), password = text(input.password, 200);
+        if (!name || !emailValid(email) || password.length < 12) return json({ error: "Enter a name, valid email, and password of at least 12 characters" }, 400);
+        const userId = id(), hash = await passwordHash(password);
+        await env.DB.prepare("INSERT INTO users (id, tenant_id, full_name, email, password_hash, role) VALUES (?, NULL, ?, ?, ?, 'platform_admin')").bind(userId, name, email, hash).run();
+        return json({ ok: true, message: "Platform administrator created. Remove the bootstrap secret after setup." }, 201);
+      } catch (error) {
+        console.error("Bootstrap administrator creation failed:", error);
+        return json({ error: "تعذر إنشاء الحساب بسبب خطأ داخلي. راجع سجل Worker للحصول على تفاصيل الخطأ." }, 500);
+      }
     }
 
     if (url.pathname === "/api/auth/login" && request.method === "POST") {
