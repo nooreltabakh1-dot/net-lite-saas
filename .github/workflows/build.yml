@@ -31,3 +31,5 @@ jobs:
           preview_pid=$!
           trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
           curl --fail --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:4173/
+          curl --fail --retry 5 --retry-delay 1 http://127.0.0.1:4173/auth
+          curl --fail --retry 5 --retry-delay 1 http://127.0.0.1:4173/reset-password
