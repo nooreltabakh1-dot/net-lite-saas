@@ -1,0 +1,16 @@
+name = "net-lite-saas"
+main = "src/index.ts"
+compatibility_date = "2026-12-09"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "net-lite-db"
+database_id = "39816a58-42c9-425c-b1ed-3b2ab3bef846"
+migrations_dir = "migrations"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[observability]
+enabled = true
