@@ -1,0 +1,172 @@
+import type { ReactNode } from "react";
+import { Search, Loader2, Inbox, Crown } from "lucide-react";
+import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import type { PaymentState } from "@/lib/rules";
+
+export function PageHeader({ title, subtitle, action, icon }: { title: string; subtitle?: string; action?: ReactNode; icon?: ReactNode }) {
+  return (
+    <div className="mb-5 flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight md:text-3xl">
+          {icon}
+          {title}
+        </h1>
+        {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
+    </div>
+  );
+}
+
+export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+  return (
+    <div className="relative">
+      <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder ?? "ابحث بالاسم أو أي رقم..."}
+        className="ps-10"
+        inputMode="search"
+      />
+    </div>
+  );
+}
+
+export function Loading({ label = "جارٍ التحميل..." }: { label?: string }) {
+  return (
+    <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+      <Loader2 className="size-4 animate-spin" />
+      {label}
+    </div>
+  );
+}
+
+export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-card px-6 py-12 text-center">
+      <Inbox className="mb-3 size-8 text-muted-foreground" />
+      <p className="font-semibold">{title}</p>
+      {hint && <p className="mt-1 max-w-sm text-sm text-muted-foreground">{hint}</p>}
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
+}
+
+export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const msg = error instanceof Error ? error.message : "حدث خطأ أثناء التحميل";
+  return (
+    <div className="rounded-2xl border border-destructive/30 bg-destructive-soft p-4 text-sm text-destructive">
+      {msg}
+      {onRetry && (
+        <button onClick={onRetry} className="ms-3 font-semibold underline">
+          إعادة المحاولة
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function Card({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className={cn("rounded-2xl border bg-card p-4 text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,0.03)]", className)} {...rest}>
+      {children}
+    </div>
+  );
+}
+
+export function Num({ children, className }: { children: ReactNode; className?: string }) {
+  return <span className={cn("num", className)}>{children}</span>;
+}
+
+type Tone = "success" | "warning" | "destructive" | "info" | "muted" | "dark";
+const TONES: Record<Tone, string> = {
+  success: "bg-success-soft text-success",
+  warning: "bg-warning-soft text-warning",
+  destructive: "bg-destructive-soft text-destructive",
+  info: "bg-info-soft text-info",
+  muted: "bg-muted text-muted-foreground",
+  dark: "bg-primary text-primary-foreground",
+};
+
+export function Pill({ tone = "muted", children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
+  return (
+    <span className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold", TONES[tone], className)}>
+      {children}
+    </span>
+  );
+}
+
+export function PaymentBadge({ state }: { state: PaymentState }) {
+  if (state === "overdue") return <Pill tone="destructive">متأخر</Pill>;
+  if (state === "pending") return <Pill tone="warning">بانتظار الدفع</Pill>;
+  if (state === "paid") return <Pill tone="success">مدفوع</Pill>;
+  return <Pill tone="muted">بدون فواتير</Pill>;
+}
+
+export function CustomerStatusBadge({ status }: { status: string }) {
+  if (status === "reserved") return <Pill tone="info">محجوز</Pill>;
+  if (status === "archived") return <Pill tone="muted">مؤرشف</Pill>;
+  return <Pill tone="success">نشط</Pill>;
+}
+
+export function VipCrown({ className }: { className?: string }) {
+  return <Crown className={cn("size-4 text-vip", className)} aria-label="VIP" />;
+}
+
+export async function copyText(text: string, success = "تم النسخ") {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(success);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    const okCopy = document.execCommand("copy");
+    ta.remove();
+    if (okCopy) toast.success(success);
+    else toast.error("تعذر النسخ");
+  }
+}
+
+export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+  return (
+    <label className="block space-y-1.5">
+      <span className="text-sm font-medium">{label}</span>
+      {children}
+      {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+    </label>
+  );
+}
+
+export function Segmented<T extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string; count?: number }[];
+}) {
+  return (
+    <div className="flex gap-1 overflow-x-auto rounded-2xl bg-muted p-1 [scrollbar-width:none]">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          onClick={() => onChange(o.value)}
+          className={cn(
+            "flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+            value === o.value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {o.label}
+          {o.count !== undefined && <span className="ms-1 text-xs opacity-70">({o.count})</span>}
+        </button>
+      ))}
+    </div>
+  );
+}

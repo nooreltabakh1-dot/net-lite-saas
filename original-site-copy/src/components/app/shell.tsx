@@ -1,0 +1,242 @@
+import { useEffect, useState } from "react";
+import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  LayoutGrid,
+  Users,
+  CalendarClock,
+  Wallet,
+  Menu,
+  Layers,
+  BookmarkPlus,
+  FileText,
+  Network,
+  Search,
+  Archive,
+  Tags,
+  Settings,
+  LogOut,
+  Moon,
+  Sun,
+  ShieldAlert,
+  MessageCircle,
+} from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { Logo } from "./logo";
+import { Loading } from "./common";
+import { generateDueInvoices } from "@/lib/actions";
+import { refreshData } from "@/lib/data";
+import { todayCairo } from "@/lib/rules";
+
+type NavItem = { to: string; label: string; icon: typeof Users };
+
+const NAV: NavItem[] = [
+  { to: "/dashboard", label: "الرئيسية", icon: LayoutGrid },
+  { to: "/customers", label: "العملاء", icon: Users },
+  { to: "/subscriptions", label: "الاشتراكات", icon: Layers },
+  { to: "/bookings", label: "الحجوزات والتفعيل", icon: BookmarkPlus },
+  { to: "/renewals", label: "التجديدات", icon: CalendarClock },
+  { to: "/invoices", label: "الفواتير", icon: FileText },
+  { to: "/debts", label: "المديونيات", icon: Wallet },
+  { to: "/groups", label: "العيلة و Emerald", icon: Network },
+  { to: "/search", label: "البحث المتقدم", icon: Search },
+  { to: "/archive", label: "الأرشيف", icon: Archive },
+  { to: "/packages", label: "الباقات والأسعار", icon: Tags },
+  { to: "/settings", label: "الإعدادات", icon: Settings },
+  { to: "/assistant", label: "المساعد الذكي", icon: MessageCircle },
+];
+
+const BOTTOM: NavItem[] = [NAV[0]!, NAV[1]!, NAV[4]!, NAV[6]!];
+
+function isActive(path: string, to: string) {
+  return path === to || path.startsWith(to + "/");
+}
+
+function useOwnerCheck() {
+  return useQuery({
+    queryKey: ["is-owner"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("user_roles").select("role").eq("role", "owner").limit(1);
+      if (error) throw error;
+      return (data ?? []).length > 0;
+    },
+    staleTime: Infinity,
+  });
+}
+
+export function AppShell() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const [more, setMore] = useState(false);
+  const [dark, setDark] = useState(false);
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const owner = useOwnerCheck();
+
+  useEffect(() => {
+    setDark(document.documentElement.classList.contains("dark"));
+  }, []);
+
+  // Issue invoices for renewal cycles that are due (idempotent; once per day per device).
+  useEffect(() => {
+    if (!owner.data) return;
+    const key = `nl-gen-${todayCairo()}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+    generateDueInvoices()
+      .then((n) => {
+        if (n > 0) {
+          toast.success(`تم إصدار ${n} فاتورة جديدة لمواعيد التجديد`);
+          void refreshData(qc, ["invoices", "stats"]);
+        }
+      })
+      .catch(() => sessionStorage.removeItem(key));
+  }, [owner.data, qc]);
+
+  function toggleTheme() {
+    const next = !dark;
+    setDark(next);
+    document.documentElement.classList.toggle("dark", next);
+    localStorage.setItem("nl-theme", next ? "dark" : "light");
+  }
+
+  async function signOut() {
+    await qc.cancelQueries();
+    qc.clear();
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
+  }
+
+  return (
+    <div className="min-h-dvh bg-background">
+      {/* Desktop sidebar */}
+      <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex no-print">
+        <div className="flex h-16 items-center border-b px-5">
+          <Logo />
+        </div>
+        <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
+          {NAV.map((n) => (
+            <Link
+              key={n.to}
+              to={n.to}
+              className={cn(
+                "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+                isActive(path, n.to) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+            >
+              <n.icon className="size-4" />
+              {n.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="flex gap-2 border-t p-3">
+          <Button variant="outline" size="icon" onClick={toggleTheme} aria-label="الوضع الليلي">
+            {dark ? <Sun /> : <Moon />}
+          </Button>
+          <Button variant="outline" className="flex-1" onClick={signOut}>
+            <LogOut /> تسجيل الخروج
+          </Button>
+        </div>
+      </aside>
+
+      {/* Mobile header */}
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-background/90 px-4 backdrop-blur lg:hidden no-print">
+        <Link to="/dashboard">
+          <Logo />
+        </Link>
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" size="icon" asChild aria-label="البحث">
+            <Link to="/search">
+              <Search />
+            </Link>
+          </Button>
+          <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="الوضع الليلي">
+            {dark ? <Sun /> : <Moon />}
+          </Button>
+          <Button variant="ghost" size="icon" asChild aria-label="الإعدادات">
+            <Link to="/settings">
+              <Settings />
+            </Link>
+          </Button>
+        </div>
+      </header>
+
+      <main className="pb-28 lg:ms-64 lg:pb-10">
+        <div className="mx-auto max-w-5xl px-4 py-5 md:px-6 md:py-8">
+          {owner.isLoading ? (
+            <Loading />
+          ) : owner.data === false ? (
+            <div className="mx-auto mt-10 max-w-md rounded-2xl border bg-card p-6 text-center">
+              <ShieldAlert className="mx-auto mb-3 size-8 text-destructive" />
+              <p className="font-semibold">هذا الحساب غير مصرح له بالدخول إلى لوحة التحكم.</p>
+              <Button className="mt-4" variant="outline" onClick={signOut}>
+                تسجيل الخروج
+              </Button>
+            </div>
+          ) : (
+            <Outlet />
+          )}
+        </div>
+      </main>
+
+      {/* Mobile bottom navigation */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden no-print">
+        {BOTTOM.map((n) => (
+          <Link
+            key={n.to}
+            to={n.to}
+            className={cn(
+              "flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
+              isActive(path, n.to) ? "text-foreground" : "text-muted-foreground",
+            )}
+          >
+            <n.icon className={cn("size-5", isActive(path, n.to) && "stroke-[2.4]")} />
+            {n.label}
+          </Link>
+        ))}
+        <button
+          onClick={() => setMore(true)}
+          className={cn(
+            "flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
+            !BOTTOM.some((b) => isActive(path, b.to)) ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
+          <Menu className="size-5" />
+          المزيد
+        </button>
+      </nav>
+
+      <Sheet open={more} onOpenChange={setMore}>
+        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+          <SheetHeader>
+            <SheetTitle className="text-start">كل الأقسام</SheetTitle>
+          </SheetHeader>
+          <div className="grid grid-cols-3 gap-2 px-4">
+            {NAV.map((n) => (
+              <Link
+                key={n.to}
+                to={n.to}
+                onClick={() => setMore(false)}
+                className={cn(
+                  "flex flex-col items-center gap-2 rounded-2xl border p-3 text-center text-xs font-medium",
+                  isActive(path, n.to) ? "border-primary bg-primary text-primary-foreground" : "bg-card",
+                )}
+              >
+                <n.icon className="size-5" />
+                {n.label}
+              </Link>
+            ))}
+          </div>
+          <div className="px-4 pt-3">
+            <Button variant="outline" className="w-full" onClick={signOut}>
+              <LogOut /> تسجيل الخروج
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}
