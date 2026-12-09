@@ -1,0 +1,825 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.18"
+  }
+  public: {
+    Tables: {
+      allowed_emails: {
+        Row: {
+          created_at: string
+          email: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+        }
+        Relationships: []
+      }
+      app_settings: {
+        Row: {
+          auto_generate_invoices: boolean
+          booking_template: string
+          business_name: string
+          business_phone: string
+          id: number
+          invoice_footer: string
+          paid_template: string
+          payment_numbers: string
+          payment_template: string
+          updated_at: string
+          whatsapp_auto_booking: boolean
+          whatsapp_auto_paid: boolean
+          whatsapp_direct: boolean
+          whatsapp_last_attempt_at: string | null
+          whatsapp_last_success_at: string | null
+          whatsapp_test_number: string
+        }
+        ComputedFields: never
+        Insert: {
+          auto_generate_invoices?: boolean
+          booking_template?: string
+          business_name?: string
+          business_phone?: string
+          id?: number
+          invoice_footer?: string
+          paid_template?: string
+          payment_numbers?: string
+          payment_template?: string
+          updated_at?: string
+          whatsapp_auto_booking?: boolean
+          whatsapp_auto_paid?: boolean
+          whatsapp_direct?: boolean
+          whatsapp_last_attempt_at?: string | null
+          whatsapp_last_success_at?: string | null
+          whatsapp_test_number?: string
+        }
+        Update: {
+          auto_generate_invoices?: boolean
+          booking_template?: string
+          business_name?: string
+          business_phone?: string
+          id?: number
+          invoice_footer?: string
+          paid_template?: string
+          payment_numbers?: string
+          payment_template?: string
+          updated_at?: string
+          whatsapp_auto_booking?: boolean
+          whatsapp_auto_paid?: boolean
+          whatsapp_direct?: boolean
+          whatsapp_last_attempt_at?: string | null
+          whatsapp_last_success_at?: string | null
+          whatsapp_test_number?: string
+        }
+        Relationships: []
+      }
+      assistant_actions: {
+        Row: {
+          created_at: string
+          error: string | null
+          expires_at: string
+          id: string
+          kind: string
+          owner_id: string
+          payload: NonNullable<Json>
+          preview: NonNullable<Json>
+          result: Json | null
+          state: string
+          thread_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          error?: string | null
+          expires_at?: string
+          id?: string
+          kind: string
+          owner_id: string
+          payload: NonNullable<Json>
+          preview: NonNullable<Json>
+          result?: Json | null
+          state?: string
+          thread_id: string
+        }
+        Update: {
+          created_at?: string
+          error?: string | null
+          expires_at?: string
+          id?: string
+          kind?: string
+          owner_id?: string
+          payload?: NonNullable<Json>
+          preview?: NonNullable<Json>
+          result?: Json | null
+          state?: string
+          thread_id?: string
+        }
+        Relationships: []
+      }
+      assistant_recipients: {
+        Row: {
+          action_id: string
+          body: string
+          customer_id: string
+          customer_name: string
+          error: string | null
+          id: string
+          invoice_ids: string[]
+          kind: string
+          phone: string
+          provider_message_id: string | null
+          sent_at: string | null
+          state: string
+        }
+        ComputedFields: never
+        Insert: {
+          action_id: string
+          body: string
+          customer_id: string
+          customer_name: string
+          error?: string | null
+          id?: string
+          invoice_ids?: string[]
+          kind: string
+          phone: string
+          provider_message_id?: string | null
+          sent_at?: string | null
+          state?: string
+        }
+        Update: {
+          action_id?: string
+          body?: string
+          customer_id?: string
+          customer_name?: string
+          error?: string | null
+          id?: string
+          invoice_ids?: string[]
+          kind?: string
+          phone?: string
+          provider_message_id?: string | null
+          sent_at?: string | null
+          state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_recipients_action_id_fkey"
+            columns: ["action_id"]
+            isOneToOne: false
+            referencedRelation: "assistant_actions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_settings: {
+        Row: {
+          encrypted_api_key: string | null
+          model: string
+          owner_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          encrypted_api_key?: string | null
+          model?: string
+          owner_id: string
+          updated_at?: string
+        }
+        Update: {
+          encrypted_api_key?: string | null
+          model?: string
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      customers: {
+        Row: {
+          activated_at: string | null
+          archived_at: string | null
+          auto_invoice: boolean
+          created_at: string
+          id: string
+          is_vip: boolean
+          legacy_id: string | null
+          name: string
+          notes: string
+          previous_status: string | null
+          renewal_number: string
+          status: string
+          updated_at: string
+          whatsapp_number: string
+        }
+        ComputedFields: never
+        Insert: {
+          activated_at?: string | null
+          archived_at?: string | null
+          auto_invoice?: boolean
+          created_at?: string
+          id?: string
+          is_vip?: boolean
+          legacy_id?: string | null
+          name: string
+          notes?: string
+          previous_status?: string | null
+          renewal_number?: string
+          status?: string
+          updated_at?: string
+          whatsapp_number?: string
+        }
+        Update: {
+          activated_at?: string | null
+          archived_at?: string | null
+          auto_invoice?: boolean
+          created_at?: string
+          id?: string
+          is_vip?: boolean
+          legacy_id?: string | null
+          name?: string
+          notes?: string
+          previous_status?: string | null
+          renewal_number?: string
+          status?: string
+          updated_at?: string
+          whatsapp_number?: string
+        }
+        Relationships: []
+      }
+      family_groups: {
+        Row: {
+          created_at: string
+          expiry_date: string | null
+          group_number: string
+          id: string
+          kind: string
+          legacy_id: string | null
+          name: string
+          notes: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expiry_date?: string | null
+          group_number: string
+          id?: string
+          kind?: string
+          legacy_id?: string | null
+          name?: string
+          notes?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          expiry_date?: string | null
+          group_number?: string
+          id?: string
+          kind?: string
+          legacy_id?: string | null
+          name?: string
+          notes?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      invoice_skips: {
+        Row: {
+          billing_period: string
+          created_at: string
+          subscription_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          billing_period: string
+          created_at?: string
+          subscription_id: string
+        }
+        Update: {
+          billing_period?: string
+          created_at?: string
+          subscription_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_skips_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invoices: {
+        Row: {
+          amount: number
+          billing_period: string | null
+          created_at: string
+          customer_id: string
+          due_date: string
+          id: string
+          image_path: string | null
+          image_url: string | null
+          invoice_date: string
+          invoice_number: string
+          legacy_id: string | null
+          paid_at: string | null
+          payment_deadline_at: string | null
+          payment_notes: string
+          payment_request_sent_at: string | null
+          reminder_sent_at: string | null
+          status: string
+          subscription_id: string | null
+          transfer_from: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number
+          billing_period?: string | null
+          created_at?: string
+          customer_id: string
+          due_date?: string
+          id?: string
+          image_path?: string | null
+          image_url?: string | null
+          invoice_date?: string
+          invoice_number: string
+          legacy_id?: string | null
+          paid_at?: string | null
+          payment_deadline_at?: string | null
+          payment_notes?: string
+          payment_request_sent_at?: string | null
+          reminder_sent_at?: string | null
+          status?: string
+          subscription_id?: string | null
+          transfer_from?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          billing_period?: string | null
+          created_at?: string
+          customer_id?: string
+          due_date?: string
+          id?: string
+          image_path?: string | null
+          image_url?: string | null
+          invoice_date?: string
+          invoice_number?: string
+          legacy_id?: string | null
+          paid_at?: string | null
+          payment_deadline_at?: string | null
+          payment_notes?: string
+          payment_request_sent_at?: string | null
+          reminder_sent_at?: string | null
+          status?: string
+          subscription_id?: string | null
+          transfer_from?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoices_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      package_history: {
+        Row: {
+          created_at: string
+          customer_id: string
+          id: string
+          note: string
+          package_name: string
+          price: number
+          size_gb: number
+          subscription_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_id: string
+          id?: string
+          note?: string
+          package_name?: string
+          price?: number
+          size_gb?: number
+          subscription_id: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string
+          id?: string
+          note?: string
+          package_name?: string
+          price?: number
+          size_gb?: number
+          subscription_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "package_history_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "package_history_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      packages: {
+        Row: {
+          code: string
+          created_at: string
+          id: string
+          is_active: boolean
+          legacy_id: string | null
+          name: string
+          notes: string
+          price: number
+          size_gb: number
+          type: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          code?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          legacy_id?: string | null
+          name: string
+          notes?: string
+          price?: number
+          size_gb?: number
+          type?: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          legacy_id?: string | null
+          name?: string
+          notes?: string
+          price?: number
+          size_gb?: number
+          type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      subscriptions: {
+        Row: {
+          activation_date: string | null
+          activation_number: string
+          created_at: string
+          customer_id: string
+          family_number: string
+          id: string
+          imei: string
+          label: string
+          legacy_id: string | null
+          line_number: string
+          notes: string
+          package_id: string | null
+          package_name: string
+          package_type: string
+          price: number
+          renewal_day: number
+          size_gb: number
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          activation_date?: string | null
+          activation_number?: string
+          created_at?: string
+          customer_id: string
+          family_number?: string
+          id?: string
+          imei?: string
+          label?: string
+          legacy_id?: string | null
+          line_number?: string
+          notes?: string
+          package_id?: string | null
+          package_name?: string
+          package_type?: string
+          price?: number
+          renewal_day?: number
+          size_gb?: number
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          activation_date?: string | null
+          activation_number?: string
+          created_at?: string
+          customer_id?: string
+          family_number?: string
+          id?: string
+          imei?: string
+          label?: string
+          legacy_id?: string | null
+          line_number?: string
+          notes?: string
+          package_id?: string | null
+          package_name?: string
+          package_type?: string
+          price?: number
+          renewal_day?: number
+          size_gb?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscriptions_package_id_fkey"
+            columns: ["package_id"]
+            isOneToOne: false
+            referencedRelation: "packages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      whatsapp_messages: {
+        Row: {
+          body: string
+          created_at: string
+          customer_id: string | null
+          error: string | null
+          id: string
+          invoice_ids: string[]
+          kind: string
+          provider_message_id: string | null
+          status: string
+          to_number: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          customer_id?: string | null
+          error?: string | null
+          id?: string
+          invoice_ids?: string[]
+          kind: string
+          provider_message_id?: string | null
+          status: string
+          to_number: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          customer_id?: string | null
+          error?: string | null
+          id?: string
+          invoice_ids?: string[]
+          kind?: string
+          provider_message_id?: string | null
+          status?: string
+          to_number?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_messages_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      assistant_execute_action: {
+        Args: { p_approve: boolean; p_id: string }
+        Returns: Json
+      }
+      cairo_today: { Args: Record<PropertyKey, never>; Returns: string }
+      dashboard_stats: { Args: Record<PropertyKey, never>; Returns: Json }
+      generate_due_invoices: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      generate_invoices: { Args: { p_period: string }; Returns: number }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      import_backup: { Args: { payload: Json }; Returns: Json }
+      import_backup_internal: { Args: { payload: Json }; Returns: Json }
+      invoice_issue_date: { Args: { p_period: string }; Returns: string }
+      is_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
+      issue_scheduled_renewal_invoices: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      nl_date: { Args: { _v: string }; Returns: string }
+      nl_nearest_cycle: { Args: { _d: string; _day: number }; Returns: string }
+      nl_num: { Args: { _v: string }; Returns: number }
+      nl_ts: { Args: { _v: string }; Returns: string }
+      payment_deadline: {
+        Args: { p_issue: string; p_renewal_day: number }
+        Returns: string
+      }
+      signup_allowed: { Args: { _email: string }; Returns: boolean }
+    }
+    Enums: {
+      app_role: "owner"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {
+      app_role: ["owner"],
+    },
+  },
+} as const
