@@ -91,6 +91,10 @@ export default {
     if (url.pathname === "/api/auth/google/start" && request.method === "GET") {
       if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return json({ error: "Google sign-in is not configured yet" }, 503);
       const state = b64url(crypto.getRandomValues(new Uint8Array(32)));
+      const nonce = b64url(crypto.getRandomValues(new Uint8Array(32)));
+      const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+      const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(verifier))));
+      const stateCookie = await sign({ state, nonce, verifier, exp: Date.now() + 10 * 60 * 1000 }, env.SESSION_SECRET);
       const redirectUri = url.origin + "/api/auth/google/callback";
       const googleUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
       googleUrl.search = new URLSearchParams({
@@ -98,7 +102,8 @@ export default {
         redirect_uri: redirectUri,
         response_type: "code",
         scope: "openid email profile",
-        state,
+        nonce,
+        state, nonce, code_challenge: challenge, code_challenge_method: "S256",
         prompt: "select_account"
       }).toString();
       return redirectWithCookies(googleUrl.toString(), [googleStateCookie(stateCookie, 600)]);
@@ -109,7 +114,13 @@ export default {
       const state = url.searchParams.get("state") || "";
       const savedState = readCookie(request, "nl_google_state");
       const code = url.searchParams.get("code") || "";
-      if (!state || !savedState || state !== savedState) return fail("state");
+      let oauth: {state:string;nonce:string;verifier:string;exp:number}|null = null;
+      try {
+        const [payload, signature] = savedState.split(".");
+        const key = await crypto.subtle.importKey("raw", enc.encode(env.SESSION_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+        if (payload && signature && await crypto.subtle.verify("HMAC", key, unb64url(signature), enc.encode(payload))) oauth = JSON.parse(new TextDecoder().decode(unb64url(payload)));
+      } catch {}
+      if (!state || !oauth || state !== oauth.state || oauth.exp < Date.now()) return fail("state");
       if (url.searchParams.get("error")) return fail("cancelled");
       if (!code || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return fail("config");
       try {
@@ -122,7 +133,8 @@ export default {
             client_id: env.GOOGLE_CLIENT_ID,
             client_secret: env.GOOGLE_CLIENT_SECRET,
             redirect_uri: redirectUri,
-            grant_type: "authorization_code"
+            grant_type: "authorization_code",
+            code_verifier: oauth.verifier
           })
         });
         if (!tokenResponse.ok) return fail("token");
