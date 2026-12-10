@@ -25,7 +25,6 @@ import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedSubscriptionsRouteImport } from './routes/_authenticated/subscriptions'
 import { Route as AuthenticatedAssistantIndexRouteImport } from './routes/_authenticated/assistant/index'
 import { Route as AuthenticatedAssistantThreadIdRouteImport } from './routes/_authenticated/assistant/$threadId'
-import { Route as AuthenticatedAssistantActivityRouteImport } from './routes/_authenticated/assistant/activity'
 import { Route as AuthenticatedAssistantSettingsRouteImport } from './routes/_authenticated/assistant/settings'
 import { Route as AuthenticatedCustomersIndexRouteImport } from './routes/_authenticated/customers/index'
 import { Route as AuthenticatedCustomersIdRouteImport } from './routes/_authenticated/customers/$id'
@@ -118,12 +117,6 @@ const AuthenticatedAssistantThreadIdRoute =
     path: '/$threadId',
     getParentRoute: () => AuthenticatedAssistantRouteRoute,
   } as any)
-const AuthenticatedAssistantActivityRoute =
-  AuthenticatedAssistantActivityRouteImport.update({
-    id: '/activity',
-    path: '/activity',
-    getParentRoute: () => AuthenticatedAssistantRouteRoute,
-  } as any)
 const AuthenticatedAssistantSettingsRoute =
   AuthenticatedAssistantSettingsRouteImport.update({
     id: '/settings',
@@ -186,7 +179,6 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/subscriptions': typeof AuthenticatedSubscriptionsRoute
   '/assistant/$threadId': typeof AuthenticatedAssistantThreadIdRoute
-  '/assistant/activity': typeof AuthenticatedAssistantActivityRoute
   '/assistant/settings': typeof AuthenticatedAssistantSettingsRoute
   '/customers/$id': typeof AuthenticatedCustomersIdRoute
   '/groups/$number': typeof AuthenticatedGroupsNumberRoute
@@ -239,7 +231,6 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/subscriptions': typeof AuthenticatedSubscriptionsRoute
   '/_authenticated/assistant/$threadId': typeof AuthenticatedAssistantThreadIdRoute
-  '/_authenticated/assistant/activity': typeof AuthenticatedAssistantActivityRoute
   '/_authenticated/assistant/settings': typeof AuthenticatedAssistantSettingsRoute
   '/_authenticated/customers/$id': typeof AuthenticatedCustomersIdRoute
   '/_authenticated/groups/$number': typeof AuthenticatedGroupsNumberRoute
@@ -267,7 +258,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/subscriptions'
     | '/assistant/$threadId'
-    | '/assistant/activity'
     | '/assistant/settings'
     | '/customers/$id'
     | '/groups/$number'
@@ -292,7 +282,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/subscriptions'
     | '/assistant/$threadId'
-    | '/assistant/activity'
     | '/assistant/settings'
     | '/customers/$id'
     | '/groups/$number'
@@ -319,7 +308,6 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/_authenticated/subscriptions'
     | '/_authenticated/assistant/$threadId'
-    | '/_authenticated/assistant/activity'
     | '/_authenticated/assistant/settings'
     | '/_authenticated/customers/$id'
     | '/_authenticated/groups/$number'
@@ -453,13 +441,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAssistantThreadIdRouteImport
       parentRoute: typeof AuthenticatedAssistantRouteRoute
     }
-    '/_authenticated/assistant/activity': {
-      id: '/_authenticated/assistant/activity'
-      path: '/activity'
-      fullPath: '/assistant/activity'
-      preLoaderRoute: typeof AuthenticatedAssistantActivityRouteImport
-      parentRoute: typeof AuthenticatedAssistantRouteRoute
-    }
     '/_authenticated/assistant/settings': {
       id: '/_authenticated/assistant/settings'
       path: '/settings'
@@ -521,7 +502,6 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedAssistantRouteRouteChildren {
   AuthenticatedAssistantThreadIdRoute: typeof AuthenticatedAssistantThreadIdRoute
-  AuthenticatedAssistantActivityRoute: typeof AuthenticatedAssistantActivityRoute
   AuthenticatedAssistantSettingsRoute: typeof AuthenticatedAssistantSettingsRoute
   AuthenticatedAssistantIndexRoute: typeof AuthenticatedAssistantIndexRoute
 }
@@ -529,7 +509,6 @@ interface AuthenticatedAssistantRouteRouteChildren {
 const AuthenticatedAssistantRouteRouteChildren: AuthenticatedAssistantRouteRouteChildren =
   {
     AuthenticatedAssistantThreadIdRoute: AuthenticatedAssistantThreadIdRoute,
-    AuthenticatedAssistantActivityRoute: AuthenticatedAssistantActivityRoute,
     AuthenticatedAssistantSettingsRoute: AuthenticatedAssistantSettingsRoute,
     AuthenticatedAssistantIndexRoute: AuthenticatedAssistantIndexRoute,
   }
