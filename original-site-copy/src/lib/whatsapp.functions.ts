@@ -133,7 +133,7 @@ export const whatsappConnect = createServerFn({ method: "POST" })
           body: JSON.stringify({
             webhookUrl,
             secret: webhookSecret,
-            events: ["message.incoming", "session.connected", "session.disconnected"],
+            events: ["message.received", "session.connected", "session.disconnected"],
           }),
         });
       } catch (error) {
