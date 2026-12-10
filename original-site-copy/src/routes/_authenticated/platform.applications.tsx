@@ -1,0 +1,50 @@
+import { useMemo, useState } from "react";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ArrowRight, Search, Mail, Phone, CircleCheck, CircleX, RefreshCw } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, ErrorBox, Loading, EmptyState, Pill } from "@/components/app/common";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+export const Route = createFileRoute("/_authenticated/platform/applications")({
+  beforeLoad: async () => { const { data, error } = await supabase.rpc("is_owner"); if (error || data !== true) throw redirect({ to: "/dashboard" }); },
+  head: () => ({ meta: [{ title: "طلبات الانضمام | إدارة المنصة" }] }),
+  component: PlatformApplications,
+});
+
+type Filter = "pending" | "approved" | "rejected" | "all";
+function PlatformApplications() {
+  const qc=useQueryClient();
+  const [search,setSearch]=useState("");
+  const [filter,setFilter]=useState<Filter>("pending");
+  const applications=useQuery({queryKey:["platform-applications"],queryFn:async()=>{
+    const {data,error}=await supabase.from("tenant_applications").select("id,business_name,contact_name,email,phone,notes,status,created_at,reviewed_at").order("created_at",{ascending:false});
+    if(error) throw error; return data??[];
+  }});
+  const review=useMutation({
+    mutationFn:async({id,action}:{id:string;action:"approve"|"reject"})=>{
+      if(action==="approve"){const {data,error}=await supabase.functions.invoke("approve-tenant-application",{body:{applicationId:id}});if(error)throw error;if(data?.error)throw new Error(data.error);return data;}
+      const {data,error}=await supabase.from("tenant_applications").update({status:"rejected",reviewed_at:new Date().toISOString()}).eq("id",id).eq("status","pending").select("id").maybeSingle();
+      if(error)throw error;if(!data)throw new Error("الطلب لم يعد في حالة انتظار المراجعة.");return data;
+    },
+    onSuccess:(_,v)=>{toast.success(v.action==="approve"?"تم قبول الطلب وإرسال الدعوة.":"تم رفض الطلب.");void qc.invalidateQueries({queryKey:["platform-applications"]});void qc.invalidateQueries({queryKey:["platform-tenants"]});void qc.invalidateQueries({queryKey:["platform-memberships-count"]});},
+    onError:e=>toast.error(e instanceof Error?e.message:"تعذر تنفيذ الإجراء."),
+  });
+  const pending=applications.data?.filter(a=>a.status==="pending").length??0;
+  const visible=useMemo(()=>(applications.data??[]).filter(a=>(filter==="all"||a.status===filter)&&[a.business_name,a.contact_name,a.email,a.phone].some(v=>(v??"").toLowerCase().includes(search.trim().toLowerCase()))),[applications.data,filter,search]);
+  if(applications.isLoading)return <Loading label="جارٍ تحميل طلبات الانضمام..."/>;
+  if(applications.error)return <ErrorBox error={applications.error} onRetry={()=>void applications.refetch()}/>;
+  return <div className="space-y-5" dir="rtl">
+    <div className="flex items-center justify-between gap-3"><div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرجوع للنظرة العامة</Link><h1 className="text-2xl font-bold">طلبات انضمام التجار</h1><p className="mt-1 text-sm text-muted-foreground">راجع الطلبات الجديدة وقرر قبولها أو رفضها.</p></div><Button variant="outline" size="icon" onClick={()=>void applications.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button></div>
+    <div className="relative"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><Input className="pr-9" value={search} onChange={e=>setSearch(e.target.value)} placeholder="ابحث بالاسم أو البريد أو الهاتف"/></div>
+    <div className="flex gap-1 overflow-x-auto rounded-2xl bg-muted p-1">{([{value:"pending",label:"قيد المراجعة"},{value:"approved",label:"تمت الموافقة"},{value:"rejected",label:"مرفوض"},{value:"all",label:"الكل"}] as const).map(f=><button key={f.value} type="button" onClick={()=>setFilter(f.value)} className={`flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold ${filter===f.value?"bg-card text-foreground shadow-sm":"text-muted-foreground"}`}>{f.label}{f.value==="pending"?` (${pending})`:""}</button>)}</div>
+    {visible.length===0?<EmptyState title="لا توجد طلبات في هذا التصنيف" hint="طلبات التجار الجديدة هتظهر هنا."/>:<div className="grid gap-3">{visible.map(a=><Card key={a.id} className="space-y-3 p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2"><div><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold">{a.business_name}</h2><Pill tone={a.status==="approved"?"success":a.status==="rejected"?"destructive":"warning"}>{a.status==="pending"?"بانتظار المراجعة":a.status==="approved"?"تمت الموافقة":"مرفوض"}</Pill></div><p className="mt-1 text-sm text-muted-foreground">{a.contact_name}</p></div><span className="text-xs text-muted-foreground">{new Date(a.created_at).toLocaleString("ar-EG")}</span></div>
+      <div className="grid gap-2 text-sm sm:grid-cols-2"><p className="flex items-center gap-2 text-muted-foreground"><Mail className="size-4 shrink-0"/><span dir="ltr" className="truncate">{a.email}</span></p><p className="flex items-center gap-2 text-muted-foreground"><Phone className="size-4 shrink-0"/><span dir="ltr">{a.phone||"لا يوجد هاتف"}</span></p></div>
+      {a.notes&&<p className="rounded-xl bg-muted/70 p-3 text-sm leading-6">{a.notes}</p>}
+      {a.status==="pending"&&<div className="flex flex-col gap-2 border-t pt-3 sm:flex-row sm:justify-end"><Button disabled={review.isPending} onClick={()=>{if(window.confirm(`تأكيد قبول طلب ${a.business_name} وإنشاء مساحة وإرسال دعوة؟`))review.mutate({id:a.id,action:"approve"});}}><CircleCheck className="ms-1 size-4"/> قبول وإرسال دعوة</Button><Button variant="outline" className="text-destructive hover:text-destructive" disabled={review.isPending} onClick={()=>{if(window.confirm(`تأكيد رفض طلب ${a.business_name}؟`))review.mutate({id:a.id,action:"reject"});}}><CircleX className="ms-1 size-4"/> رفض الطلب</Button></div>}
+    </Card>)}</div>}
+  </div>;
+}
