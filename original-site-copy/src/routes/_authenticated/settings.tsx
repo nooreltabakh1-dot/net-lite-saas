@@ -20,6 +20,7 @@ import { arabicError, refreshData, settingsQuery } from "@/lib/data";
 import { importBackup, saveSettings } from "@/lib/actions";
 import { parseCSV } from "@/lib/csv";
 import { DEFAULT_BOOKING_TEMPLATE } from "@/lib/messages";
+import { OfflineSecuritySettingsPanel } from "@/components/app/offline-security-gate";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({ meta: [{ title: "الإعدادات | Net Lite" }, { name: "description", content: "الإعدادات وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "الإعدادات | Net Lite" }, { property: "og:description", content: "الإعدادات وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -340,6 +341,7 @@ function SettingsPage() {
           </div>
         )}
         <PushNotificationsPanel isPlatformOwner={platformOwner.data === true} />
+        {!platformOwner.data && <OfflineSecuritySettingsPanel />}
       </Section>}
 
       {activeSection === "password" && <Section icon={KeyRound} title="تغيير كلمة المرور">
