@@ -48,9 +48,12 @@ export async function prepareOperation(context:OwnerContext, threadId:string, in
   detail+=Object.entries(p).filter(([k])=>fieldLabels[k]).map(([k,v])=>`${fieldLabels[k]}: ${v}`).join('\n');
   return persistAction(context,threadId,p.kind,payload,{title:labels[p.kind]||p.kind,detail});
 }
-async function persistAction(context:OwnerContext,threadId:string,kind:string,payload:unknown,preview:{title:string;detail:string;recipients?:{name:string;phone:string;text:string}[];count?:number}):Promise<ActionPreview>{
-  await assertAssistantOwner(context);const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
-  const r=checked(await supabaseAdmin.from('assistant_actions').insert({owner_id:context.userId,thread_id:threadId,kind,payload:json(payload),preview:json(preview)}).select('id,state').single());return {...preview,id:r.id,kind,state:r.state};
+async function persistAction(context:OwnerContext,threadId:string,kind:string,payload:unknown,preview:{title:string;detail:string;recipients?:{name:string;phone:string;text:string}[];count?:number},tenantId?:string):Promise<ActionPreview>{
+  await assertAssistantOwner(context);
+  const tenantResult = tenantId ? { data: tenantId, error: null } : await context.supabase.rpc('current_tenant_id');
+  if (tenantResult.error || !tenantResult.data) throw new Error('تعذر تحديد مساحة النشاط الحالية');
+  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+  const r=checked(await supabaseAdmin.from('assistant_actions').insert({tenant_id:tenantResult.data,owner_id:context.userId,thread_id:threadId,kind,payload:json(payload),preview:json(preview)}).select('id,state').single());return {...preview,id:r.id,kind,state:r.state};
 }
 export async function prepareWhatsapp(context:OwnerContext,threadId:string,input:unknown):Promise<ActionPreview>{
   const p=whatsappSchema.parse(input);if(!p.filter&&!p.customer_ids?.length)throw new Error('حدد المستلمين أولًا');
@@ -63,8 +66,11 @@ export async function prepareWhatsapp(context:OwnerContext,threadId:string,input
   const invalid=rows.filter(r=>!/^\d{10,15}$/.test(r.phone));if(invalid.length)throw new Error(`لم يتم تجهيز الإرسال: ${invalid.length} عميل بدون رقم واتساب صحيح (${invalid.map(r=>r.customer_name).slice(0,10).join('، ')})`);
   if(rows.some(r=>r.body.length>4000))throw new Error('رسالة أحد العملاء تتجاوز طول الرسالة المسموح؛ حدد فواتير أقل');
   const recipients=deduplicateRecipients(rows);if(!recipients.length)throw new Error('لا يوجد مستلمون مطابقون');
-  const action=await persistAction(context,threadId,'send_whatsapp',{}, {title:'إرسال رسائل واتساب',detail:'لن تُرسل أي رسالة قبل التأكيد. النجاح هنا يعني قبول Omdaa للرسالة، وليس إثبات وصولها.',count:recipients.length,recipients:recipients.map(r=>({name:r.customer_name,phone:r.phone,text:r.body}))});
-  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');const r=await supabaseAdmin.from('assistant_recipients').insert(recipients.map(row=>({...row,action_id:action.id})));if(r.error){await supabaseAdmin.from('assistant_actions').update({state:'failed',error:'تعذر حفظ المستلمين'}).eq('id',action.id);throw new Error('تعذر حفظ قائمة المستلمين؛ لم يتم الإرسال');}return action;
+  const tenantResult = await context.supabase.rpc('current_tenant_id');
+  if (tenantResult.error || !tenantResult.data) throw new Error('تعذر تحديد مساحة النشاط الحالية');
+  const tenantId = tenantResult.data;
+  const action=await persistAction(context,threadId,'send_whatsapp',{}, {title:'إرسال رسائل واتساب',detail:'لن تُرسل أي رسالة قبل التأكيد. النجاح هنا يعني قبول Omdaa للرسالة، وليس إثبات وصولها.',count:recipients.length,recipients:recipients.map(r=>({name:r.customer_name,phone:r.phone,text:r.body}))},tenantId);
+  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');const r=await supabaseAdmin.from('assistant_recipients').insert(recipients.map(row=>({...row,action_id:action.id,tenant_id:tenantId})));if(r.error){await supabaseAdmin.from('assistant_actions').update({state:'failed',error:'تعذر حفظ المستلمين'}).eq('id',action.id);throw new Error('تعذر حفظ قائمة المستلمين؛ لم يتم الإرسال');}return action;
 }
 export async function readRecords(context:OwnerContext,input:unknown){
   const p=recordSchema.parse(input);const sb=context.supabase;const from=p.page*50;const to=from+49;
