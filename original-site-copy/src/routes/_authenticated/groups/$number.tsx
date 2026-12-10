@@ -15,7 +15,7 @@ import { deleteGroup } from "@/lib/actions";
 import { formatDate, money, packageLabel } from "@/lib/rules";
 
 export const Route = createFileRoute("/_authenticated/groups/$number")({
-  head: () => ({ meta: [{ title: "تفاصيل المجموعة | Net Lite" }, { name: "description", content: "تفاصيل المجموعة وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "تفاصيل المجموعة | Net Lite" }, { property: "og:description", content: "تفاصيل المجموعة وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "تفاصيل خط العائله | Net Lite" }, { name: "description", content: "تفاصيل خط العائله وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "تفاصيل خط العائله | Net Lite" }, { property: "og:description", content: "تفاصيل خط العائله وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: GroupPage,
 });
 
@@ -31,7 +31,7 @@ function GroupPage() {
   const members = useMemo(() => membersByGroup(cq.data ?? []).get(number) ?? [], [cq.data, number]);
 
   if (gq.isLoading || cq.isLoading) return <Loading />;
-  if (!group && members.length === 0) return <EmptyState title="المجموعة غير موجودة" action={<Button asChild><Link to="/groups">المجموعات</Link></Button>} />;
+  if (!group && members.length === 0) return <EmptyState title="خط العائله غير موجود" action={<Button asChild><Link to="/groups">خطوط العائله</Link></Button>} />;
 
   const nums = copyableNumbers(members);
   const sections = ([1, 15] as const).map((d) => ({
@@ -43,15 +43,14 @@ function GroupPage() {
   return (
     <div className="space-y-4">
       <Link to="/groups" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowRight className="size-4" /> العودة للمجموعات
+        <ArrowRight className="size-4" /> العودة لخطوط العائله
       </Link>
       <Card>
         <div className="flex items-start justify-between gap-3">
           <div>
             <h1 className="flex items-center gap-2 text-2xl font-bold">
               {group?.name || "بدون اسم"}
-              {group?.kind === "emerald" && <Pill tone="success">Emerald</Pill>}
-            </h1>
+                          </h1>
             <Num className="text-muted-foreground">{number}</Num>
           </div>
           {group && (
@@ -137,11 +136,11 @@ function GroupPage() {
         onOpenChange={setDel}
         destructive
         title="حذف المجموعة؟"
-        description="سيُحذف سجل المجموعة فقط (الاسم ومعاد الخصم). بيانات العملاء وخطوطهم لا تتأثر."
+        description="سيُحذف سجل خط العائله فقط (الاسم ومعاد الخصم). بيانات العملاء وخطوطهم لا تتأثر."
         confirmLabel="حذف"
         onConfirm={async () => {
           if (!group) return;
-          const r = await run(() => deleteGroup(group.id), "تم حذف المجموعة");
+          const r = await run(() => deleteGroup(group.id), "تم حذف خط العائله");
           if (r !== undefined) navigate({ to: "/groups", replace: true });
         }}
       />
