@@ -80,7 +80,7 @@ export const whatsappStatus = createServerFn({ method: "GET" })
     try {
       const body = await omdaaJson(`/sessions/${encodeURIComponent(saved.omdaa_session_id)}/status`);
       const d = body?.data ?? body ?? {};
-      const connected = !!(d.connected ?? d.isConnected ?? d.status === "connected" ?? false);
+      const connected = !!(d.connected ?? d.isConnected ?? (d.status === "connected"));
       const phone = String(d.user?.id ?? d.phoneNumber ?? saved.connected_phone ?? "").split(/[:@]/)[0];
       const name = String(d.user?.name ?? saved.connected_name ?? "");
       await supabaseAdmin.from("tenant_whatsapp_sessions").update({
@@ -111,7 +111,7 @@ export const whatsappConnect = createServerFn({ method: "POST" })
     if (error) throw new Error("تعذر قراءة جلسة واتساب الحالية");
     let sessionId = saved?.omdaa_session_id as string | undefined;
     if (!sessionId) {
-      const created = await omdaaJson("/sessions/create", { method: "POST", body: JSON.stringify({ deviceName: `Net Lite ${tenantId.slice(0, 8)}` }) });
+      const created = await omdaaJson("/sessions/create", { method: "POST", body: JSON.stringify({ deviceName: `Net Lite ${tenantId.slice(0, 8)}`, name: `Net Lite ${tenantId.slice(0, 8)}` }) });
       const d = created?.data ?? created;
       sessionId = d.sessionId ?? d.id ?? d.session?.id;
       if (typeof sessionId !== "string" || !sessionId) throw new Error("Omdaa لم تُرجع رقم الجلسة بعد الإنشاء");
