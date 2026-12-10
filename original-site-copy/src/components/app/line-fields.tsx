@@ -111,9 +111,6 @@ export function LineFields({ value, onChange, showLabel }: { value: LineInput; o
           ))}
         </datalist>
       </Field>
-      <Field label={isAir ? "رقم شريحة الراوتر" : "رقم الخط"}>
-        <Input inputMode="tel" dir="ltr" className="text-start" value={value.line_number} onChange={(e) => set({ line_number: e.target.value })} />
-      </Field>
       <Field label="تاريخ التفعيل">
         <Input type="date" value={value.activation_date ?? ""} onChange={(e) => set({ activation_date: e.target.value || null })} />
       </Field>
