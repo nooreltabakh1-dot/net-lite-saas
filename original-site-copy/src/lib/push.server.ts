@@ -15,6 +15,7 @@ type NotificationInput = {
   title: string;
   body: string;
   url?: string;
+  eventId?: string;
 };
 
 function vapidConfig(): VapidKeys | null {
@@ -30,6 +31,16 @@ function safeUrl(value?: string): string {
 
 export async function createAndSendUserNotification(input: NotificationInput) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  if (input.eventId) {
+    const { data: existing, error: duplicateError } = await db.from("user_notifications")
+      .select("id")
+      .eq("recipient_user_id", input.recipientUserId)
+      .eq("category", input.category)
+      .contains("payload", { eventId: input.eventId })
+      .maybeSingle();
+    if (duplicateError) throw new Error("تعذر فحص تكرار الإشعار: " + duplicateError.message);
+    if (existing) return { notificationId: existing.id as string, sent: 0, skipped: "duplicate" };
+  }
   const { data: saved, error: insertError } = await db.from("user_notifications").insert({
     recipient_user_id: input.recipientUserId,
     tenant_id: input.tenantId,
@@ -37,7 +48,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     category: input.category,
     title: input.title.slice(0, 160),
     body: input.body.slice(0, 500),
-    payload: { url: safeUrl(input.url) },
+    payload: { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}) },
   }).select("id").single();
   if (insertError) throw new Error(`تعذر حفظ الإشعار: ${insertError.message}`);
 
@@ -90,20 +101,20 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   return { notificationId: saved.id as string, sent };
 }
 
-export async function notifyPlatformOwner(category: NotificationCategory, title: string, body: string, url = "/") {
+export async function notifyPlatformOwner(category: NotificationCategory, title: string, body: string, url = "/", eventId?: string) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
   const { data: owners, error } = await db.from("user_roles").select("user_id").eq("role", "owner");
   if (error) throw new Error(`تعذر تحديد مالك المنصة: ${error.message}`);
   const results = [];
   for (const owner of owners ?? []) {
     results.push(await createAndSendUserNotification({
-      recipientUserId: owner.user_id, tenantId: null, audience: "owner", category, title, body, url,
+      recipientUserId: owner.user_id, tenantId: null, audience: "owner", category, title, body, url, eventId,
     }));
   }
   return results;
 }
 
-export async function notifyMerchantTenantOwner(tenantId: string, category: NotificationCategory, title: string, body: string, url = "/") {
+export async function notifyMerchantTenantOwner(tenantId: string, category: NotificationCategory, title: string, body: string, url = "/", eventId?: string) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
   const { data: members, error } = await db.from("tenant_memberships").select("user_id")
     .eq("tenant_id", tenantId).eq("role", "owner").eq("status", "active");
@@ -111,7 +122,7 @@ export async function notifyMerchantTenantOwner(tenantId: string, category: Noti
   const results = [];
   for (const member of members ?? []) {
     results.push(await createAndSendUserNotification({
-      recipientUserId: member.user_id, tenantId, audience: "merchant", category, title, body, url,
+      recipientUserId: member.user_id, tenantId, audience: "merchant", category, title, body, url, eventId,
     }));
   }
   return results;
