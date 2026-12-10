@@ -69,11 +69,15 @@ export async function createCustomer(c: CustomerInput, firstLine: LineInput | nu
   };
   const created = ok(await supabase.from("customers").insert(row).select("id").single())!;
   if (firstLine) {
-    const res = await supabase.from("subscriptions").insert({ ...lineRow(firstLine), activation_date: c.status === "active" ? todayCairo() : null, customer_id: created.id });
+    const res = await supabase.from("subscriptions")
+      .insert({ ...lineRow(firstLine), activation_date: c.status === "active" ? todayCairo() : null, customer_id: created.id })
+      .select("id").single();
     if (res.error) {
       await supabase.from("customers").delete().eq("id", created.id);
       throw new Error(arabicError(res.error));
     }
+    void notifyMerchantOfLineCreated({ data: { lineId: res.data.id } })
+      .catch((error) => console.warn("Could not notify merchant about first line creation", error));
   }
   void notifyMerchantOfCustomerCreated({ data: { customerId: created.id } })
     .catch((error) => console.warn("Could not notify merchant about customer creation", error));
