@@ -67,9 +67,6 @@ function PackageDialog({ open, onOpenChange, pkg, defaultType, subscribers }: { 
               <Input type="number" inputMode="decimal" min={0} value={f.price || ""} onChange={(e) => setF({ ...f, price: Number(e.target.value) })} />
             </Field>
           </div>
-          <Field label="كود الباقة (اختياري)">
-            <Input dir="ltr" className="text-start" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} />
-          </Field>
           <Field label="ملاحظات">
             <Textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
           </Field>
