@@ -19,13 +19,25 @@ function Metric({ title, value, hint, icon: Icon }: { title: string; value: numb
 }
 
 function PlatformOverview() {
-  const tenants = useQuery({ queryKey: ["platform-tenants"], queryFn: async () => {
-    const { data, error } = await supabase.from("tenants").select("id,status");
-    if (error) throw error; return data ?? [];
+  const tenants = useQuery({ queryKey: ["platform-dashboard-tenant-counts"], queryFn: async () => {
+    const [total, active, suspended] = await Promise.all([
+      supabase.from("tenants").select("id", { count: "exact", head: true }),
+      supabase.from("tenants").select("id", { count: "exact", head: true }).eq("status", "active"),
+      supabase.from("tenants").select("id", { count: "exact", head: true }).eq("status", "suspended"),
+    ]);
+    if (total.error) throw total.error;
+    if (active.error) throw active.error;
+    if (suspended.error) throw suspended.error;
+    return { total: total.count ?? 0, active: active.count ?? 0, suspended: suspended.count ?? 0 };
   }});
-  const applications = useQuery({ queryKey: ["platform-applications"], queryFn: async () => {
-    const { data, error } = await supabase.from("tenant_applications").select("id,status");
-    if (error) throw error; return data ?? [];
+  const applications = useQuery({ queryKey: ["platform-dashboard-application-counts"], queryFn: async () => {
+    const [total, pending] = await Promise.all([
+      supabase.from("tenant_applications").select("id", { count: "exact", head: true }),
+      supabase.from("tenant_applications").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    ]);
+    if (total.error) throw total.error;
+    if (pending.error) throw pending.error;
+    return { total: total.count ?? 0, pending: pending.count ?? 0 };
   }});
   const memberships = useQuery({ queryKey: ["platform-memberships-count"], queryFn: async () => {
     const { count, error } = await supabase.from("tenant_memberships").select("id", { count: "exact", head: true });
@@ -46,10 +58,9 @@ function PlatformOverview() {
   if (applications.error) return <ErrorBox error={applications.error} onRetry={() => void applications.refetch()} />;
   if (memberships.error) return <ErrorBox error={memberships.error} onRetry={() => void memberships.refetch()} />;
   if (issueReports.error) return <ErrorBox error={issueReports.error} onRetry={() => void issueReports.refetch()} />;
-  const all = tenants.data;
-  const pending = applications.data.filter(x => x.status === "pending").length;
-  const active = all.filter(x => x.status === "active").length;
-  const suspended = all.filter(x => x.status === "suspended").length;
+  const pending = applications.data.pending;
+  const active = tenants.data.active;
+  const suspended = tenants.data.suspended;
   return <div className="space-y-7" dir="rtl">
     <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary via-primary to-primary/80 p-5 text-primary-foreground shadow-lg sm:p-7">
       <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -60,12 +71,12 @@ function PlatformOverview() {
     </section>
     <section className="space-y-3"><div><h2 className="text-lg font-bold">ملخص المنصة</h2><p className="text-xs text-muted-foreground">أرقام عامة عن الأنشطة وطلبات الانضمام.</p></div>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Metric title="إجمالي الأنشطة" value={all.length} hint="مساحات التجار المسجلة" icon={Building2}/>
+        <Metric title="إجمالي الأنشطة" value={tenants.data.total} hint="مساحات التجار المسجلة" icon={Building2}/>
         <Metric title="الأنشطة النشطة" value={active} hint="يمكنها استخدام الموقع" icon={CheckCircle2}/>
         <Metric title="طلبات تنتظر قرارك" value={pending} hint="تحتاج مراجعة" icon={ClipboardList}/>
         <Metric title="عضويات التجار" value={memberships.data} hint="حسابات مرتبطة بالأنشطة" icon={Users}/>
       </div>
-      <div className="grid grid-cols-2 gap-3"><Card className="flex items-center justify-between p-4"><span className="text-sm text-muted-foreground">الأنشطة الموقوفة</span><Pill tone="destructive">{suspended}</Pill></Card><Card className="flex items-center justify-between p-4"><span className="text-sm text-muted-foreground">كل الطلبات</span><b className="text-lg"><Num>{applications.data.length}</Num></b></Card></div>
+      <div className="grid grid-cols-2 gap-3"><Card className="flex items-center justify-between p-4"><span className="text-sm text-muted-foreground">الأنشطة الموقوفة</span><Pill tone="destructive">{suspended}</Pill></Card><Card className="flex items-center justify-between p-4"><span className="text-sm text-muted-foreground">كل الطلبات</span><b className="text-lg"><Num>{applications.data.total}</Num></b></Card></div>
     </section>
     <section className="grid gap-3 md:grid-cols-2">
       <Card className="p-5"><div className="flex items-center gap-3"><span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div><h3 className="font-bold">إدارة التجار</h3><p className="text-xs text-muted-foreground">عرض الأنشطة والتحكم في تفعيلها وإيقافها.</p></div></div><Button asChild className="mt-4 w-full"><Link to="/platform/tenants">فتح إدارة التجار <ArrowLeft className="me-2 size-4"/></Link></Button></Card>
