@@ -4,10 +4,10 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const OMDAA = "https://omdaa.com/api/v1";
 
-type Ctx = { supabase: { rpc: (fn: "is_owner") => PromiseLike<{ data: boolean | null }> } };
+type Ctx = { supabase: { rpc: (fn: "is_tenant_admin") => PromiseLike<{ data: boolean | null }> } };
 
 async function assertOwner(context: Ctx) {
-  const { data } = await context.supabase.rpc("is_owner");
+  const { data } = await context.supabase.rpc("is_tenant_admin");
   if (!data) throw new Error("غير مسموح");
 }
 
