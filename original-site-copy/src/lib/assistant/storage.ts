@@ -38,13 +38,17 @@ export function saveThreads(ownerId: string, threads: Thread[]) {
   window.dispatchEvent(new Event('nl-assistant-change'));
 }
 
-export async function loadTenantThreads(): Promise<Thread[]> {
+export async function loadTenantThreads(ownerId?: string): Promise<Thread[]> {
   const { data, error } = await (supabase as any).from('tenant_assistant_threads')
     .select('thread_id,title,messages,contents,updated_at').order('updated_at', { ascending: false }).limit(2);
   if (error) throw new Error('تعذر تحميل سجل المحادثات من الخادم');
-  return (data || []).map((row: any) => ({
+  const saved = (data || []).map((row: any) => ({
     id: row.thread_id, title: row.title, messages: row.messages || [], contents: row.contents || [], updatedAt: row.updated_at,
   })) as Thread[];
+  if (saved.length || !ownerId) return saved;
+  const legacy = loadThreads(ownerId).filter(t => t.messages.length <= 20).slice(0, 2);
+  for (const thread of legacy) await saveTenantThread(thread);
+  return legacy;
 }
 
 export async function saveTenantThread(thread: Thread): Promise<void> {
