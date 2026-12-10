@@ -6,6 +6,13 @@ export const confirmAssistantAction=createServerFn({method:'POST'}).middleware([
   const r=await context.supabase.rpc('assistant_execute_action',{p_id:data.id,p_approve:data.approve});if(r.error)throw new Error(r.error.message);return r.data;
 });
 export const assistantActivity=createServerFn({method:'GET'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
+  if(context.scope==='platform'){
+    const {assertPlatformOwner}=await import('./auth.server');await assertPlatformOwner(context);
+    const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+    const r=await (supabaseAdmin as any).from('platform_assistant_logs').select('id,tool_name,summary,state,created_at').eq('owner_id',context.userId).order('created_at',{ascending:false}).limit(100);
+    if(r.error)throw new Error('تعذر قراءة سجل مساعد المنصة');
+    return (r.data||[]).map((row:any)=>({id:row.id,kind:row.tool_name,preview:{title:row.tool_name,detail:row.summary},state:row.state,result:null,error:null,created_at:row.created_at}));
+  }
   const {assertAssistantOwner}=await import('./auth.server');await assertAssistantOwner(context);
   const r=await context.supabase.from('assistant_actions').select('id,kind,preview,state,result,error,created_at').eq('owner_id',context.userId).order('created_at',{ascending:false}).limit(100);if(r.error)throw new Error('تعذر قراءة النشاط');return r.data;
 });
