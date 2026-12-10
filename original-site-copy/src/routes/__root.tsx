@@ -6,7 +6,6 @@ import {
   useRouter,
   HeadContent,
   Scripts,
-  useRouterState,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
@@ -142,7 +141,6 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
 
   // TanStack Router restores scroll for in-app history navigation. This small
   // supplement restores the last position after a browser refresh as well.
@@ -159,7 +157,7 @@ function RootComponent() {
 
       // Data-backed pages can grow after hydration, so retry briefly while
       // the initial query results are rendered.
-      const restore = () => window.scrollTo({ top: position.y, left: 0, behavior: "instant" });
+      const restore = () => window.scrollTo({ top: position.y, left: 0, behavior: "auto" });
       requestAnimationFrame(restore);
       window.setTimeout(restore, 250);
       window.setTimeout(restore, 800);
@@ -188,7 +186,7 @@ function RootComponent() {
       window.removeEventListener("scroll", savePosition);
       window.removeEventListener("pagehide", savePosition);
     };
-  }, [pathname]);
+  }, []);
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
