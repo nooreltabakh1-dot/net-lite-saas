@@ -52,7 +52,7 @@ export function InvoiceFormDialog({
       setSubId(invoice.subscription_id ?? "");
       setAmount(Number(invoice.amount));
       setDue(invoice.due_date);
-      setPeriod(invoice.billing_period ?? "");
+      setPeriod(invoice.subscription_id ? (invoice.billing_period ?? "") : "");
       setNotes(invoice.payment_notes);
     } else {
       const first = lines.find((l) => l.status === "active");
@@ -68,9 +68,9 @@ export function InvoiceFormDialog({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!(amount > 0)) return void toast.error("اكتب مبلغ الفاتورة");
-    if (period && !isValidCycleDate(period)) return void toast.error("دورة التجديد يجب أن تكون يوم 1 أو 15");
+    if (subId && period && !isValidCycleDate(period)) return void toast.error("دورة التجديد يجب أن تكون يوم 1 أو 15");
     const line = lines.find((l) => l.id === subId);
-    if (period && line && Number(period.slice(8, 10)) !== line.renewal_day) return void toast.error("دورة التجديد لا تطابق مجموعة الخط المختار");
+    if (subId && period && line && Number(period.slice(8, 10)) !== line.renewal_day) return void toast.error("دورة التجديد لا تطابق مجموعة الخط المختار");
     const r = await run(
       async () => {
         if (invoice)
@@ -78,7 +78,7 @@ export function InvoiceFormDialog({
             subscription_id: subId || null,
             amount,
             due_date: due,
-            billing_period: period || null,
+            billing_period: subId ? (period || null) : null,
             payment_notes: notes.trim(),
           });
         else
