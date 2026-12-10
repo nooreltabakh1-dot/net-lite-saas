@@ -11,6 +11,7 @@ import {
   omdaaWebhookHmacHex,
   parseOmdaaWebhookPayload,
   verifyOmdaaWebhookSignature,
+  verifyOmdaaWebhookSignatures,
 } from "./omdaa-webhook.server";
 
 describe("omdaa webhook", () => {
@@ -33,6 +34,8 @@ describe("omdaa webhook", () => {
     expect(await verifyOmdaaWebhookSignature(raw, `sha256=${hex}`, secret)).toBe(true);
     expect(await verifyOmdaaWebhookSignature(raw, hex, secret)).toBe(true);
     expect(await verifyOmdaaWebhookSignature(raw, `sha256=${hex}x`, secret)).toBe(false);
+    expect(await verifyOmdaaWebhookSignatures(raw, [`sha256=${hex}x`, hex], secret)).toBe(true);
+    expect(await verifyOmdaaWebhookSignatures(raw, [`sha256=${hex}x`, "invalid"], secret)).toBe(false);
   });
 
   it("parses official incoming payload fields", () => {

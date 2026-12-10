@@ -10,7 +10,7 @@ import {
   isOmdaaSessionLifecycleEvent,
   isOmdaaWebhookTimestampFresh,
   parseOmdaaWebhookPayload,
-  verifyOmdaaWebhookSignature,
+  verifyOmdaaWebhookSignatures,
 } from "@/lib/omdaa-webhook.server";
 import { normalizeEgyptPhone } from "@/lib/rules";
 
@@ -32,9 +32,11 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         const raw = await request.text();
         if (raw.length > 256_000) return Response.json({ error: "Payload too large" }, { status: 413 });
 
-        const signatureHeader =
-          request.headers.get("X-Webhook-Signature") ?? request.headers.get("X-Omdaa-Signature");
-        if (!(await verifyOmdaaWebhookSignature(raw, signatureHeader, secret))) {
+        const signatureHeaders = [
+          request.headers.get("X-Webhook-Signature"),
+          request.headers.get("X-Omdaa-Signature"),
+        ];
+        if (!(await verifyOmdaaWebhookSignatures(raw, signatureHeaders, secret))) {
           return Response.json({ error: "Invalid signature" }, { status: 401 });
         }
         if (!isOmdaaWebhookTimestampFresh(request.headers.get("X-Webhook-Timestamp"))) {
