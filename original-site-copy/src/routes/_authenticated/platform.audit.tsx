@@ -42,7 +42,7 @@ function PlatformAudit() {
       if (filter !== "all") query = query.eq("action", filter);
       if (search.trim()) {
         const term = search.trim().replace(/[,%()]/g, " ");
-        query = query.or(`entity_table.ilike.%${term}%,entity_id.ilike.%${term}%,actor_user_id::text.ilike.%${term}%`);
+        query = query.or(`entity_table.ilike.%${term}%,entity_id.ilike.%${term}%`);
       }
       const { data, error, count } = await query.range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
       if (error) throw error;
