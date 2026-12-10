@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { ArrowRight, ChevronLeft, ChevronRight, CreditCard, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformOwner } from "@/lib/platform-access";
@@ -96,11 +97,11 @@ function PlatformPayments() {
           <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">رقم التحويل منه</span>{row.transfer_from || "—"}</div>
         </div>
         {row.admin_note && <p className="rounded-lg bg-muted/60 p-3 text-xs">ملاحظة الإدارة: {row.admin_note}</p>}
-        {row.proof_path && <Button variant="outline" className="w-full sm:w-auto" onClick={() => void openProof(row.proof_path).catch(error => toastError(error))}><ExternalLink className="ms-2 size-4" /> عرض إثبات الدفع</Button>}
+        {row.proof_path && <Button variant="outline" className="w-full sm:w-auto" onClick={() => void openProof(row.proof_path).catch(error => toast.error(error instanceof Error ? error.message : "تعذر فتح إثبات الدفع"))}><ExternalLink className="ms-2 size-4" /> عرض إثبات الدفع</Button>}
         <p className="text-[11px] text-muted-foreground">آخر مراجعة: {date(row.reviewed_at)}</p>
       </Card>)}
       <div className="flex items-center justify-between rounded-xl border p-3 text-sm">
-        <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1)}><ChevronRight className="ms-1 size-4" /> السابق</Button>
+        <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronRight className="ms-1 size-4" /> السابق</Button>
         <span className="text-muted-foreground">صفحة {page + 1} من {pages}</span>
         <Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(value => Math.min(pages - 1, value + 1))}>التالي <ChevronLeft className="me-1 size-4" /></Button>
       </div>
@@ -108,7 +109,3 @@ function PlatformPayments() {
   </div>;
 }
 
-function toastError(error: unknown) {
-  const message = error instanceof Error ? error.message : "تعذر تنفيذ العملية";
-  import("sonner").then(({ toast }) => toast.error(message));
-}
