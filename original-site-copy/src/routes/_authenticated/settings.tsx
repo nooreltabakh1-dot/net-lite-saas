@@ -240,7 +240,7 @@ function SettingsPage() {
         }}>
           <LogOut /> تسجيل الخروج من هذا الجهاز
         </Button>
-      </Section>
+      </Section>}
 
       {activeSection === "business" && <Section icon={Building2} title="بيانات النشاط والفواتير">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -268,7 +268,7 @@ function SettingsPage() {
             <Switch checked={f.auto_generate_invoices} onCheckedChange={(v) => setF({ ...f, auto_generate_invoices: v })} />
           </label>
         </div>
-      </Section>
+      </Section>}
 
       {activeSection === "whatsapp" && <WhatsAppSection f={f} setF={setF} />}
       {activeSection === "install" && <InstallSection />}
@@ -288,7 +288,7 @@ function SettingsPage() {
         <Field label="رسالة تأكيد استلام المبلغ">
           <Textarea rows={12} value={f.paid_template} onChange={(e) => setF({ ...f, paid_template: e.target.value })} />
         </Field>
-      </Section>
+      </Section>}
 
       {(activeSection === "business" || activeSection === "templates" || activeSection === "whatsapp") && <Button size="lg" className="w-full" disabled={busy} onClick={() => run(() => saveSettings(f), "تم حفظ الإعدادات", ["settings"])}>
         {busy && <Loader2 className="animate-spin" />} حفظ الإعدادات
@@ -333,7 +333,7 @@ function SettingsPage() {
             </ul>
           </div>
         )}
-      </Section>
+      </Section>}
 
       {platformOwner.data && activeSection === "applications" && <Section icon={ShieldCheck} title="طلبات انضمام التجار">
         <p className="text-sm text-muted-foreground">
