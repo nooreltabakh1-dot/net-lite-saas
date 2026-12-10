@@ -19,7 +19,7 @@ import { useRun } from "@/components/app/use-run";
 import { arabicError, refreshData, settingsQuery } from "@/lib/data";
 import { importBackup, saveSettings } from "@/lib/actions";
 import { parseCSV } from "@/lib/csv";
-import { DEFAULT_BOOKING_TEMPLATE } from "@/lib/messages";
+import { DEFAULT_BOOKING_TEMPLATE, DEFAULT_PAYMENT_TEMPLATE } from "@/lib/messages";
 import { OfflineSecuritySettingsPanel } from "@/components/app/offline-security-gate";
 
 export const Route = createFileRoute("/_authenticated/settings")({
@@ -414,11 +414,11 @@ function SettingsPage() {
 
       {activeSection === "templates" && <Section icon={MessageSquare} title="قوالب الرسائل">
         <p className="text-xs text-muted-foreground">
-          المتغيرات المتاحة: {"{الاسم}"} {"{المبلغ}"} {"{الباقة}"} {"{الدورة}"} {"{أرقام_الدفع}"} {"{عدد_الفواتير}"}، وفي رسالة الحجز: {"{رقم_الواتساب}"} {"{رقم_الاشتراك}"} {"{موعد_التفعيل}"} {"{موعد_الفاتورة}"}، وفي فاتورة الدفع: {"{رقم_العائلة}"} {"{تاريخ_الدفع}"}.
+          بيانات العميل والباقة والسعر والرقم المشترك تُسحب تلقائيًا من الفاتورة والاشتراك، ورقم التحويل يُسحب من إعدادات التاجر نفسه. المتغيرات المستخدمة: {"{الاسم}"} {"{رقم_الاشتراك}"} {"{الباقة}"} {"{المبلغ}"} {"{أرقام_الدفع}"}، وفي رسالة الحجز: {"{رقم_الواتساب}"} {"{رقم_الاشتراك}"} {"{موعد_التفعيل}"} {"{موعد_الفاتورة}"}، وفي فاتورة الدفع: {"{رقم_العائلة}"} {"{تاريخ_الدفع}"}.
         </p>
         <Field label="نص طلب الدفع السابق (محفوظ)">
-          <Textarea rows={5} value={f.payment_template} readOnly />
-          <span className="block text-xs text-muted-foreground">فواتير التجديد تستخدم التنسيق المعتمد وموعد السداد وبيانات كل عميل؛ النص السابق محفوظ دون تغيير.</span>
+          <Textarea rows={18} value={DEFAULT_PAYMENT_TEMPLATE} readOnly />
+          <span className="block text-xs text-muted-foreground">يتم تخصيص اسم العميل ورقمه المشترك وباقته وسعره من بيانات الفاتورة، بينما رقم التحويل خاص بكل تاجر ويُقرأ من «بيانات النشاط وطرق الدفع».</span>
         </Field>
         <Field label="رسالة تأكيد الحجز (التنسيق المعتمد)">
           <Textarea rows={18} value={DEFAULT_BOOKING_TEMPLATE} readOnly />
