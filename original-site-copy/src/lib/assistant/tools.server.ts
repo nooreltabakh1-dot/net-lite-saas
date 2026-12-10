@@ -137,17 +137,6 @@ export async function runAssistantTool(context:OwnerContext,threadId:string,name
   if(name==='prepare_whatsapp')return prepareWhatsapp(context,threadId,args);
   throw new Error('أداة غير مسموح بها');
 }
-export async function auditTool(context:OwnerContext,threadId:string,name:string,args:unknown,result:unknown,error?:string){
-  if(context.scope==='platform'){
-    const {assertPlatformOwner}=await import('./auth.server');await assertPlatformOwner(context);
-    const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
-    const summary=error?'تعذر تنفيذ استعلام المنصة':'تم تنفيذ استعلام: '+(toolTitles[name]||name);
-    const saved=await (supabaseAdmin as any).from('platform_assistant_logs').insert({owner_id:context.userId,thread_id:threadId,tool_name:name,summary,state:error?'failed':'completed'});
-    if(saved.error){console.error('[Platform assistant audit] insert failed',{code:saved.error.code,message:saved.error.message});throw new Error('تعذر تسجيل نشاط مساعد المنصة');}
-    return;
-  }
-  const tenant=await context.supabase.rpc('current_tenant_id');
-  if(tenant.error||!tenant.data)throw new Error('تعذر تحديد مساحة النشاط لتسجيل العملية');
-  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
-  const r=await supabaseAdmin.from('assistant_actions').insert({tenant_id:tenant.data,owner_id:context.userId,thread_id:threadId,kind:`tool:${name}`,payload:json(args),preview:{title:toolTitles[name]||name,detail:'استعلام المساعد'},state:error?'failed':'completed',result:json(result),error:error||null});if(r.error){console.error('[Assistant audit] insert failed',{code:r.error.code,message:r.error.message,details:r.error.details,hint:r.error.hint});throw new Error('تعذر تسجيل نشاط المساعد');}
+export async function auditTool(_context:OwnerContext,_threadId:string,_name:string,_args:unknown,_result:unknown,_error?:string){
+  // Tool reads are intentionally not retained as a separate activity log.
 }
