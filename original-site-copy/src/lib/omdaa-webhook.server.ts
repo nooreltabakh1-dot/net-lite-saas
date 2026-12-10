@@ -179,7 +179,7 @@ export async function registerOmdaaWebhook(sessionId: string): Promise<void> {
       path: "/webhooks",
       body: {
         url: webhookUrl,
-        events: ["message.received", "message.incoming", "session.connected", "session.disconnected"],
+        events: ["message.received", "session.connected", "session.disconnected"],
         enabled: true,
         ...(webhookSecret ? { secret: webhookSecret } : {}),
       },
