@@ -1,4 +1,5 @@
 import type { Thread } from './contracts';
+import { supabase } from '@/integrations/supabase/client';
 
 const key = (ownerId: string) => `nl-assistant-threads-${ownerId}`;
 const TENANT_MAX_THREADS = 2;
@@ -7,13 +8,10 @@ const isPlatformStorage = (ownerId: string) => ownerId.endsWith(':platform');
 
 function retainTenantThreads(threads: Thread[]): Thread[] {
   const cutoff = Date.now() - TENANT_THREAD_TTL_MS;
-  return threads
-    .filter(t => {
-      const updatedAt = Date.parse(t.updatedAt);
-      return Number.isFinite(updatedAt) && updatedAt > cutoff;
-    })
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, TENANT_MAX_THREADS);
+  return threads.filter(t => {
+    const updatedAt = Date.parse(t.updatedAt);
+    return Number.isFinite(updatedAt) && updatedAt > cutoff;
+  }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, TENANT_MAX_THREADS);
 }
 
 export function loadThreads(ownerId: string): Thread[] {
@@ -27,9 +25,7 @@ export function loadThreads(ownerId: string): Thread[] {
     const threads = parsed.filter((t): t is Thread => !!t && typeof t === 'object' && typeof t.id === 'string' && typeof t.updatedAt === 'string' && Array.isArray(t.messages) && Array.isArray(t.contents));
     if (isPlatformStorage(ownerId)) return threads;
     const retained = retainTenantThreads(threads);
-    if (retained.length !== threads.length || retained.some((t, i) => t.id !== threads[i]?.id)) {
-      localStorage.setItem(storageKey, JSON.stringify(retained));
-    }
+    if (retained.length !== threads.length || retained.some((t, i) => t.id !== threads[i]?.id)) localStorage.setItem(storageKey, JSON.stringify(retained));
     return retained;
   } catch {
     throw new Error('تعذر قراءة سجل المحادثات المحفوظ؛ لم يتم حذفه.');
@@ -40,6 +36,30 @@ export function saveThreads(ownerId: string, threads: Thread[]) {
   const retained = isPlatformStorage(ownerId) ? threads : retainTenantThreads(threads);
   localStorage.setItem(key(ownerId), JSON.stringify(retained));
   window.dispatchEvent(new Event('nl-assistant-change'));
+}
+
+export async function loadTenantThreads(): Promise<Thread[]> {
+  const { data, error } = await (supabase as any).from('tenant_assistant_threads')
+    .select('thread_id,title,messages,contents,updated_at').order('updated_at', { ascending: false }).limit(2);
+  if (error) throw new Error('تعذر تحميل سجل المحادثات من الخادم');
+  return (data || []).map((row: any) => ({
+    id: row.thread_id, title: row.title, messages: row.messages || [], contents: row.contents || [], updatedAt: row.updated_at,
+  })) as Thread[];
+}
+
+export async function saveTenantThread(thread: Thread): Promise<void> {
+  if (thread.messages.length > 20) throw new Error('وصلت للحد الأقصى وهو 20 رسالة في هذه المحادثة.');
+  const { error } = await (supabase as any).rpc('save_tenant_assistant_thread', {
+    p_thread_id: thread.id, p_title: thread.title, p_messages: thread.messages, p_contents: thread.contents,
+  });
+  if (error) throw new Error(error.message?.includes('message limit') ? 'وصلت للحد الأقصى وهو 20 رسالة في هذه المحادثة.' : 'تعذر حفظ المحادثة على الخادم');
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('nl-assistant-change'));
+}
+
+export async function deleteTenantThread(threadId: string): Promise<void> {
+  const { error } = await (supabase as any).from('tenant_assistant_threads').delete().eq('thread_id', threadId);
+  if (error) throw new Error('تعذر حذف المحادثة من الخادم');
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('nl-assistant-change'));
 }
 
 export function createThread(): Thread {
