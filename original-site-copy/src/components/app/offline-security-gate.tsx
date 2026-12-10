@@ -50,13 +50,25 @@ export function OfflineSecurityGate() {
     try {
       if (configured) await unlockOfflineProtection(scope, pin);
       else await createOfflineProtection(scope, pin);
+      // Ask the browser to protect the encrypted IndexedDB snapshot and queue from
+      // automatic storage eviction. This is best-effort and never blocks unlocking.
+      let persistentStorage = false;
+      try {
+        persistentStorage = (await navigator.storage?.persist?.()) === true;
+      } catch {
+        // Browsers may not expose or grant persistent storage.
+      }
       setConfigured(true);
       setDismissed(true);
       window.dispatchEvent(new Event("nl:offline-unlocked"));
       setPin("");
       setConfirmPin("");
       await queryClient.invalidateQueries({ queryKey: ["customers"] });
-      toast.success(configured ? "تم فتح البيانات المحلية المشفرة" : "تم إعداد حماية البيانات المحلية");
+      toast.success(
+        persistentStorage
+          ? (configured ? "تم فتح البيانات المحلية المشفرة وحماية تخزينها" : "تم إعداد حماية البيانات المحلية وحماية تخزينها")
+          : (configured ? "تم فتح البيانات المحلية المشفرة" : "تم إعداد حماية البيانات المحلية"),
+      );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "تعذر إعداد حماية البيانات");
     } finally {
