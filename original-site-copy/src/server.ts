@@ -61,4 +61,9 @@ export default {
       });
     }
   },
+  scheduled(_controller: unknown, _env: unknown, context: { waitUntil: (promise: Promise<unknown>) => void }) {
+    context.waitUntil(
+      import("./lib/push.server").then(({ sendDailySubscriptionReminders }) => sendDailySubscriptionReminders()),
+    );
+  },
 };
