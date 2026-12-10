@@ -8,6 +8,7 @@ import { Card } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { notifyOwnerOfIssueReport } from "@/lib/push.functions";
 
 export const Route = createFileRoute("/_authenticated/report-issue")({
   head: () => ({ meta: [{ title: "الإبلاغ عن مشكلة | Net Lite" }] }),
@@ -28,13 +29,17 @@ function ReportIssue() {
       if (tenantError) throw tenantError;
       if (userError) throw userError;
       if (!tenantId || !userData.user) throw new Error("تعذر تحديد حساب التاجر. سجل الدخول مرة أخرى.");
-      const { error } = await (supabase as any).from("merchant_issue_reports").insert({
+      const { data: report, error } = await (supabase as any).from("merchant_issue_reports").insert({
         tenant_id: tenantId,
         submitted_by: userData.user.id,
         issue_description: description.trim(),
         issue_location: location.trim(),
-      });
+      }).select("id").single();
       if (error) throw error;
+      if (report?.id) {
+        try { await notifyOwnerOfIssueReport({ data: { reportId: report.id } }); }
+        catch (notificationError) { console.warn("Could not notify platform owner about issue report", notificationError); }
+      }
     },
     onSuccess: () => {
       toast.success("تم إرسال البلاغ إلى إدارة المنصة بنجاح.");
