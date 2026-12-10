@@ -569,7 +569,6 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
   const disconnectWhatsapp = useServerFn(whatsappDisconnect);
   const [qrImage, setQrImage] = useState("");
   const [connectionBusy, setConnectionBusy] = useState(false);
-  const qc = useQueryClient();
   const status = useQuery({ queryKey: ["wa-status"], queryFn: () => getStatus(), staleTime: 60_000, retry: false });
   const log = useQuery({
     queryKey: ["wa-log"],
