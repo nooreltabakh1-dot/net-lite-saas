@@ -81,6 +81,7 @@ function PlatformSubscriptions() {
   if(requests.isLoading||subscriptions.isLoading||methods.isLoading)return <Loading label="جارٍ تحميل الاشتراكات وطلبات الدفع..."/>;
   if(requests.error)return <ErrorBox error={requests.error} onRetry={()=>void requests.refetch()}/>;
   if(subscriptions.error)return <ErrorBox error={subscriptions.error} onRetry={()=>void subscriptions.refetch()}/>;
+  if(methods.error)return <ErrorBox error={methods.error} onRetry={()=>void methods.refetch()}/>;
   const pending=requests.data.filter((r:any)=>r.status==="pending");
   const active=subscriptions.data.filter((s:any)=>s.status==="active"&&new Date(s.ends_at).getTime()>Date.now());
   return <div className="space-y-6" dir="rtl">
