@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { TablesInsert, TablesUpdate, Json } from "@/integrations/supabase/types";
 import { arabicError, type CustomerWithLines } from "./data";
+import { todayCairo } from "./rules";
 
 function ok<T>(res: { data: T; error: unknown }): T {
   if (res.error) throw new Error(arabicError(res.error));
@@ -67,7 +68,7 @@ export async function createCustomer(c: CustomerInput, firstLine: LineInput | nu
   };
   const created = ok(await supabase.from("customers").insert(row).select("id").single())!;
   if (firstLine) {
-    const res = await supabase.from("subscriptions").insert({ ...lineRow(firstLine), customer_id: created.id });
+    const res = await supabase.from("subscriptions").insert({ ...lineRow(firstLine), activation_date: c.status === "active" ? todayCairo() : null, customer_id: created.id });
     if (res.error) {
       await supabase.from("customers").delete().eq("id", created.id);
       throw new Error(arabicError(res.error));
@@ -120,7 +121,8 @@ export async function activateCustomer(id: string, activation: { activation_date
 
 // ---------- Lines ----------
 export async function createLine(customerId: string, l: LineInput) {
-  ok(await supabase.from("subscriptions").insert({ ...lineRow(l), customer_id: customerId }));
+  const customer = ok(await supabase.from("customers").select("status").eq("id", customerId).single());
+  ok(await supabase.from("subscriptions").insert({ ...lineRow(l), activation_date: customer.status === "active" ? todayCairo() : null, customer_id: customerId }));
 }
 export async function updateLine(id: string, l: LineInput) {
   ok(await supabase.from("subscriptions").update(lineRow(l)).eq("id", id));
