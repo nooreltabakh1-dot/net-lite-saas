@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Upload, RefreshCw } from "lucide-react";
@@ -22,8 +22,9 @@ const daysLeft = (v?: string | null) => v ? Math.max(0, Math.ceil((new Date(v).g
 
 export function MerchantPlatformSubscription() {
   const navigate = useNavigate();
-  const requestPage = typeof window !== "undefined" && window.location.pathname.endsWith("/request");
-  const requestMode = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("mode") : null;
+  const location = useLocation();
+  const requestPage = location.pathname.endsWith("/request");
+  const requestMode = (location.search as Record<string, string | undefined>).mode ?? null;
   const qc = useQueryClient();
   const [capacity, setCapacity] = useState("10");
   const [step, setStep] = useState<1 | 2 | 3>(requestPage ? 2 : 1);
