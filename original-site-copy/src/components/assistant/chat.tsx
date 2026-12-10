@@ -19,7 +19,7 @@ import { PromptInput, PromptInputTextarea, PromptInputFooter, PromptInputSubmit 
 import { Tool, ToolHeader, ToolContent, ToolInput, ToolOutput } from '@/components/ai-elements/tool';
 import { Shimmer } from '@/components/ai-elements/shimmer';
 
-export function AssistantChat({initial,ownerId}:{initial:Thread;ownerId:string}){
+export function AssistantChat({initial,ownerId,scope='tenant'}:{initial:Thread;ownerId:string;scope?:'platform'|'tenant'}){
   const [thread,setThread]=useState(initial);const current=useRef(initial);const [input,setInput]=useState('');const [status,setStatus]=useState<ChatStatus>('ready');const [error,setError]=useState('');
   const textarea=useRef<HTMLTextAreaElement>(null);const abort=useRef<AbortController|null>(null);const busy=useRef(false);
   const confirm=useServerFn(confirmAssistantAction);const sendBatch=useServerFn(sendAssistantBatch);const qc=useQueryClient();
