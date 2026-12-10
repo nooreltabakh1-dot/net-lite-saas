@@ -100,7 +100,7 @@ const NAV: NavItem[] = [
   { to: "/renewals", label: "التجديدات", icon: CalendarClock },
   { to: "/invoices", label: "الفواتير", icon: FileText },
   { to: "/debts", label: "المديونيات", icon: Wallet },
-  { to: "/groups", label: "العيلة و Emerald", icon: Network },
+  { to: "/groups", label: "خطوط العائله", icon: Network },
   { to: "/search", label: "البحث المتقدم", icon: Search },
   { to: "/archive", label: "الأرشيف", icon: Archive },
   { to: "/packages", label: "الباقات والأسعار", icon: Tags },
