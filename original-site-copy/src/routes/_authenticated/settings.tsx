@@ -728,6 +728,25 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
 
   const enabled = device.data?.enabled === true;
   const registered = device.data?.registered === true;
+  type PreferenceCategory =
+    | "invoice_created" | "subscription_status" | "subscription_reminder"
+    | "customer_activity" | "line_activity" | "whatsapp_status"
+    | "merchant_application" | "subscription_request" | "capacity_request"
+    | "problem_report" | "payment_proof";
+  const preferenceOptions: Array<[PreferenceCategory, string]> = isPlatformOwner ? [
+    ["merchant_application", "طلبات انضمام التجار"],
+    ["subscription_request", "طلبات الاشتراك والتجديد"],
+    ["capacity_request", "طلبات زيادة السعة"],
+    ["problem_report", "بلاغات المشكلات"],
+    ["payment_proof", "إثباتات الدفع"],
+  ] : [
+    ["invoice_created", "إصدار فاتورة جديدة"],
+    ["subscription_status", "حالة الاشتراك"],
+    ["subscription_reminder", "تذكير بموعد انتهاء الاشتراك"],
+    ["customer_activity", "إضافة عميل أو نشاط العملاء"],
+    ["line_activity", "إضافة خط جديد"],
+    ["whatsapp_status", "حالة رسائل واتساب"],
+  ];
 
   async function togglePush() {
     if (busy) return;
@@ -816,20 +835,7 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
           <p className="text-xs text-destructive">تعذر تحميل تفضيلات الإشعارات.</p>
         ) : (
           <div className="space-y-2">
-            {(isPlatformOwner ? [
-              ["merchant_application", "طلبات انضمام التجار"],
-              ["subscription_request", "طلبات الاشتراك والتجديد"],
-              ["capacity_request", "طلبات زيادة السعة"],
-              ["problem_report", "بلاغات المشكلات"],
-              ["payment_proof", "إثباتات الدفع"],
-            ] : [
-              ["invoice_created", "إصدار فاتورة جديدة"],
-              ["subscription_status", "حالة الاشتراك"],
-              ["subscription_reminder", "تذكير بموعد انتهاء الاشتراك"],
-              ["customer_activity", "إضافة عميل أو نشاط العملاء"],
-              ["line_activity", "إضافة خط جديد"],
-              ["whatsapp_status", "حالة رسائل واتساب"],
-            ] as [string, string][]).map(([category, label]) => (
+            {preferenceOptions.map(([category, label]) => (
               <label key={category} className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
                 <span>{label}</span>
                 <Switch
@@ -837,7 +843,7 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
                   disabled={preferences.isFetching}
                   onCheckedChange={async (enabled) => {
                     try {
-                      await setPreference({ data: { category: category as never, enabled } });
+                      await setPreference({ data: { category, enabled } });
                       await qc.invalidateQueries({ queryKey: ["notification-preferences"] });
                     } catch (error) {
                       toast.error(arabicError(error));
