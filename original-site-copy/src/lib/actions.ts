@@ -73,7 +73,7 @@ export async function createCustomer(c: CustomerInput, firstLine: LineInput | nu
       throw new Error(arabicError(res.error));
     }
   }
-  return ok(await supabase.from("customers").select("*, subscriptions(*)").eq("id", created.id).single()) as unknown as CustomerWithLines;
+  return ok(await supabase.from("customers").select("*, subscriptions!subscriptions_tenant_customer_fkey(*)").eq("id", created.id).single()) as unknown as CustomerWithLines;
 }
 
 export async function updateCustomer(id: string, c: Partial<CustomerInput>) {
