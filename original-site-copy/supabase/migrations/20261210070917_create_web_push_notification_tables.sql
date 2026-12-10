@@ -118,5 +118,5 @@ with check (recipient_user_id = auth.uid() and (
 revoke all on public.push_subscriptions, public.notification_preferences, public.user_notifications from anon;
 grant select, insert, update, delete on public.push_subscriptions to authenticated;
 grant select, insert, update, delete on public.notification_preferences to authenticated;
-grant select, update on public.user_notifications to authenticated;
+grant select on public.user_notifications to authenticated;
 grant all on public.push_subscriptions, public.notification_preferences, public.user_notifications to service_role;
