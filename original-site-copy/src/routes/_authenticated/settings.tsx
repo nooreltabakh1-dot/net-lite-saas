@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Upload, User, MessageSquare, Building2, ShieldCheck, Loader2, KeyRound, FileJson, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, UserCheck, UserX, LogOut } from "lucide-react";
+import { Download, Upload, User, MessageSquare, Building2, ShieldCheck, Loader2, KeyRound, FileJson, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, UserCheck, UserX, LogOut, Trash2, AlertTriangle } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus } from "@/lib/whatsapp.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
@@ -64,6 +64,19 @@ function SettingsPage() {
     },
     staleTime: 5 * 60_000,
   });
+  const tenantMembership = useQuery({
+    queryKey: ["account-tenant-membership", user.data?.id],
+    enabled: !!user.data?.id && platformOwner.data === false,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("tenant_memberships")
+        .select("role, status")
+        .eq("user_id", user.data!.id)
+        .maybeSingle();
+      if (error) throw new Error(arabicError(error));
+      return data;
+    },
+  });
   const applications = useQuery({
     queryKey: ["tenant-applications"],
     enabled: platformOwner.data === true,
@@ -94,6 +107,9 @@ function SettingsPage() {
   const [result, setResult] = useState<Record<string, Record<string, number>> | null>(null);
   const [exporting, setExporting] = useState(false);
   const [pw, setPw] = useState({ current: "", next: "" });
+  const [resetBusy, setResetBusy] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -190,6 +206,44 @@ function SettingsPage() {
     }
   }
 
+  async function sendPasswordReset() {
+    const email = user.data?.email;
+    if (!email) return void toast.error("تعذر تحديد البريد الإلكتروني للحساب");
+    setResetBusy(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) throw error;
+      toast.success("لو البريد مسجل، هتوصلك رسالة فيها رابط إعادة تعيين كلمة المرور");
+    } catch (error) {
+      toast.error(arabicError(error));
+    } finally {
+      setResetBusy(false);
+    }
+  }
+
+  async function deleteMerchantAccount() {
+    setDeleteBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("delete-tenant-account", {
+        body: { confirmation: "DELETE" },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      await supabase.auth.signOut({ scope: "local" });
+      await qc.cancelQueries();
+      qc.clear();
+      toast.success("تم حذف الحساب وبيانات النشاط نهائيًا");
+      navigate({ to: "/auth", replace: true });
+    } catch (error) {
+      toast.error(arabicError(error));
+    } finally {
+      setDeleteBusy(false);
+      setDeleteConfirmOpen(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <PageHeader title="الإعدادات" />
@@ -231,15 +285,34 @@ function SettingsPage() {
             <KeyRound /> تغيير
           </Button>
         </form>
-        <Button type="button" variant="destructive" className="w-full sm:w-auto" onClick={async () => {
-          const { error } = await supabase.auth.signOut({ scope: "local" });
-          if (error) { toast.error("تعذر تسجيل الخروج. حاول مرة أخرى."); return; }
-          await qc.cancelQueries();
-          qc.clear();
-          navigate({ to: "/auth", replace: true });
-        }}>
-          <LogOut /> تسجيل الخروج من هذا الجهاز
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={sendPasswordReset} disabled={resetBusy || !user.data?.email}>
+            {resetBusy ? <Loader2 className="animate-spin" /> : <KeyRound />}
+            نسيت كلمة المرور؟
+          </Button>
+          <Button type="button" variant="destructive" className="w-full sm:w-auto" onClick={async () => {
+            const { error } = await supabase.auth.signOut({ scope: "local" });
+            if (error) { toast.error("تعذر تسجيل الخروج. حاول مرة أخرى."); return; }
+            await qc.cancelQueries();
+            qc.clear();
+            navigate({ to: "/auth", replace: true });
+          }}>
+            <LogOut /> تسجيل الخروج من هذا الجهاز
+          </Button>
+        </div>
+        {!platformOwner.data && tenantMembership.data?.role === "owner" && tenantMembership.data.status === "active" && (
+          <div className="space-y-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4">
+            <div className="flex items-center gap-2 font-semibold text-destructive">
+              <AlertTriangle className="size-5" /> حذف الحساب نهائيًا
+            </div>
+            <p className="text-sm text-muted-foreground">
+              حذف حسابك سيؤدي إلى حذف النشاط بالكامل، بما في ذلك العملاء والخطوط والفواتير والباقات والمجموعات والاشتراك وسجلات المساعد وبيانات واتساب. لا يمكن التراجع عن هذه العملية.
+            </p>
+            <Button type="button" variant="destructive" className="w-full sm:w-auto" onClick={() => setDeleteConfirmOpen(true)} disabled={deleteBusy}>
+              <Trash2 /> حذف الحساب نهائيًا
+            </Button>
+          </div>
+        )}
       </Section>}
 
       {activeSection === "business" && <Section icon={Building2} title="بيانات النشاط والفواتير">
@@ -391,6 +464,15 @@ function SettingsPage() {
         )}
       </Section>}
 
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        onOpenChange={(v) => !deleteBusy && setDeleteConfirmOpen(v)}
+        title="تأكيد حذف الحساب نهائيًا"
+        description="تحذير: سيتم حذف حساب الدخول ومساحة النشاط وجميع بياناتها نهائيًا، بما فيها العملاء والخطوط والفواتير والباقات والمجموعات والاشتراك. لا يمكن استرجاع أي من هذه البيانات بعد الحذف."
+        confirmLabel={deleteBusy ? "جارٍ الحذف..." : "نعم، احذف حسابي نهائيًا"}
+        destructive
+        onConfirm={deleteMerchantAccount}
+      />
       <ConfirmDialog
         open={!!pending}
         onOpenChange={(v) => !v && setPending(null)}
