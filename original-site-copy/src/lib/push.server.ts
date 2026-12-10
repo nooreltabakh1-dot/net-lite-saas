@@ -51,7 +51,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       .contains("payload", { eventId: input.eventId })
       .maybeSingle();
     if (duplicateError) throw new Error("تعذر فحص تكرار الإشعار: " + duplicateError.message);
-    if (existing?.payload?.pushSentAt) {
+    if (existing && (input.category === "merchant_application" || existing.payload?.pushSentAt)) {
       return { notificationId: existing.id as string, sent: 0, skipped: "duplicate" };
     }
     if (existing) notificationId = existing.id as string;
@@ -66,8 +66,27 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       body: input.body.slice(0, 500),
       payload: { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}) },
     }).select("id").single();
-    if (insertError) throw new Error(`تعذر حفظ الإشعار: ${insertError.message}`);
-    notificationId = saved.id as string;
+    if (insertError?.code === "23505" && input.eventId) {
+      // The unique event index closes the concurrent-request race. Reuse the
+      // committed notification rather than inserting or pushing a second copy.
+      const { data: existing, error: lookupError } = await db.from("user_notifications")
+        .select("id,payload")
+        .eq("recipient_user_id", input.recipientUserId)
+        .eq("category", input.category)
+        .contains("payload", { eventId: input.eventId })
+        .maybeSingle();
+      if (lookupError || !existing) {
+        throw new Error("تعذر التحقق من إشعار الحدث المكرر: " + (lookupError?.message ?? insertError.message));
+      }
+      if (input.category === "merchant_application" || existing.payload?.pushSentAt) {
+        return { notificationId: existing.id as string, sent: 0, skipped: "duplicate" };
+      }
+      notificationId = existing.id as string;
+    } else if (insertError) {
+      throw new Error(`تعذر حفظ الإشعار: ${insertError.message}`);
+    } else {
+      notificationId = saved.id as string;
+    }
   }
 
   if (inAppOnlyCategories.has(input.category)) return { notificationId, sent: 0, skipped: "in_app_only" };
