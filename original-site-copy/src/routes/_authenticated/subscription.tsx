@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CalendarClock, CheckCircle2, Clock3, CreditCard, Upload, RefreshCw } from "lucide-react";
+import { Upload, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
