@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
 
 export const Route = createFileRoute("/_authenticated/subscription")({
   head: () => ({ meta: [{ title: "اشتراك المنصة | Net Lite" }] }),
@@ -100,6 +101,8 @@ export function MerchantPlatformSubscription() {
         await supabase.storage.from("platform-subscription-proofs").remove([path]);
         throw inserted.error;
       }
+      try { await notifyOwnerOfSubscriptionRequest({ data: { requestId: inserted.data.id } }); }
+      catch (notificationError) { console.warn("Could not notify platform owner about subscription request", notificationError); }
       return inserted.data;
     },
     onSuccess: () => {
