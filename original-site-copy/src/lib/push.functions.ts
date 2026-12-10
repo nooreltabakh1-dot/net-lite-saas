@@ -80,6 +80,9 @@ export const savePushSubscription = createServerFn({ method: "POST" })
       enabled: true,
       updated_at: new Date().toISOString(),
     }, { onConflict: "endpoint" });
+    if (error?.code === "23505") {
+      throw new Error("هذا الجهاز مرتبط بحساب آخر. سجّل الدخول للحساب السابق وأوقف إشعاراته أولًا.");
+    }
     if (error) throw new Error(error.message);
     return { saved: true };
   });
