@@ -8,7 +8,7 @@ import { z } from 'zod';
 import type { ChatStatus } from 'ai';
 import { supabase } from '@/integrations/supabase/client';
 import { chatEventSchema, explicitDecision, type Thread, type ChatMessage, type ActionPreview } from '@/lib/assistant/contracts';
-import { loadThreads, saveThreads } from '@/lib/assistant/storage';
+import { loadThreads, saveThreads, saveTenantThread } from '@/lib/assistant/storage';
 import { confirmAssistantAction, sendAssistantBatch } from '@/lib/assistant/actions.functions';
 import { refreshData } from '@/lib/data';
 import { Button } from '@/components/ui/button';
@@ -24,7 +24,7 @@ export function AssistantChat({initial,ownerId,scope='tenant'}:{initial:Thread;o
   const textarea=useRef<HTMLTextAreaElement>(null);const abort=useRef<AbortController|null>(null);const busy=useRef(false);
   const confirm=useServerFn(confirmAssistantAction);const sendBatch=useServerFn(sendAssistantBatch);const qc=useQueryClient();
   useEffect(()=>{textarea.current?.focus();},[]);
-  function change(fn:(t:Thread)=>Thread,persist=false){const next=fn(current.current);current.current=next;setThread(next);if(persist){try{const threads=loadThreads(ownerId);const found=threads.some(t=>t.id===next.id);if(!found)return;saveThreads(ownerId,threads.map(t=>t.id===next.id?next:t).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)));}catch{setError('تعذر حفظ المحادثة في هذا المتصفح؛ قد لا تستعيد آخر الرسائل بعد الإغلاق.');}}}
+  function change(fn:(t:Thread)=>Thread,persist=false){const next=fn(current.current);current.current=next;setThread(next);if(persist){if(scope==='platform'){try{const threads=loadThreads(ownerId);const found=threads.some(t=>t.id===next.id);if(!found)return;saveThreads(ownerId,threads.map(t=>t.id===next.id?next:t).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)));}catch{setError('تعذر حفظ محادثة إدارة المنصة في هذا المتصفح.');}}else{void saveTenantThread(next).catch(e=>setError(e instanceof Error?e.message:'تعذر حفظ المحادثة على الخادم'));}}}
   function appendText(id:string,text:string){change(t=>({...t,messages:t.messages.map(m=>m.id===id?{...m,parts:m.parts.some(p=>p.type==='text')?m.parts.map(p=>p.type==='text'?{...p,text:p.text+text}:p):[{type:'text',text},...m.parts]}:m)}));}
   function actionState(id:string,state:string){change(t=>({...t,messages:t.messages.map(m=>({...m,parts:m.parts.map(p=>p.type==='data-approval'&&p.data.id===id?{...p,data:{...p.data,state}}:p)}))}),true);}
   function addResult(text:string){const message:ChatMessage={id:crypto.randomUUID(),role:'assistant',parts:[{type:'text',text}]};change(t=>({...t,messages:[...t.messages,message],contents:[...t.contents,{role:'model',parts:[{text}]}],updatedAt:new Date().toISOString()}),true);}
