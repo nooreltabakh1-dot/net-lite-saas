@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Upload, User, MessageSquare, Building2, ShieldCheck, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, UserCheck, UserX, LogOut, Trash2, AlertTriangle, Bell } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus } from "@/lib/whatsapp.functions";
-import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference } from "@/lib/push.functions";
+import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification } from "@/lib/push.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { formatDateTime } from "@/lib/rules";
 import { toast } from "sonner";
@@ -677,6 +677,7 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
   const setSubscriptionEnabled = useServerFn(setPushSubscriptionEnabled);
   const getPreferences = useServerFn(getNotificationPreferences);
   const setPreference = useServerFn(setNotificationPreference);
+  const sendTest = useServerFn(sendPushTestNotification);
   const qc = useQueryClient();
   const [endpoint, setEndpoint] = useState("");
   const [supported, setSupported] = useState(true);
@@ -747,6 +748,20 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
     ["line_activity", "إضافة خط جديد"],
     ["whatsapp_status", "حالة رسائل واتساب"],
   ];
+
+  async function testPush() {
+    if (busy || !enabled) return;
+    setBusy(true);
+    try {
+      const result = await sendTest();
+      if (result.sent > 0) toast.success("تم إرسال إشعار تجريبي إلى هذا الجهاز");
+      else toast.error("لم يتم العثور على جهاز نشط لاستقبال الإشعار");
+    } catch (error) {
+      toast.error(arabicError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function togglePush() {
     if (busy) return;
@@ -826,6 +841,7 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
         </div>
       )}
 
+      {enabled && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void testPush()}>إرسال إشعار تجريبي لهذا الجهاز</Button>}
       <div className="space-y-2 border-t pt-3">
         <p className="text-sm font-semibold">اختيار أنواع الإشعارات</p>
         <p className="text-xs text-muted-foreground">تقدر توقف نوع معين من التنبيهات من غير ما توقف باقي الإشعارات.</p>
