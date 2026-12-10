@@ -151,6 +151,13 @@ function RootComponent() {
     return () => data.subscription.unsubscribe();
   }, [router, queryClient]);
 
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((error) => {
+      console.warn("Net Lite service worker registration failed", error);
+    });
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <DirectionProvider dir="rtl">
