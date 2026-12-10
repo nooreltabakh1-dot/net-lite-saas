@@ -105,13 +105,13 @@ Deno.serve(async (req: Request) => {
     );
     invitedUserId = inviteData.user.id;
 
-    const { error: membershipError } = await admin.from("tenant_memberships").insert({
+    const { data: membership, error: membershipError } = await admin.from("tenant_memberships").insert({
       tenant_id: tenantId,
       user_id: invitedUserId,
       role: "owner",
       status: "active",
-    });
-    if (membershipError) throw new Error("تم إنشاء الدعوة لكن تعذر ربط الحساب بمساحة النشاط.");
+    }).select("id").single();
+    if (membershipError || !membership) throw new Error("تم إنشاء الدعوة لكن تعذر ربط الحساب بمساحة النشاط.");
 
     const { error: finishError } = await admin.from("tenant_applications")
       .update({ status: "approved", reviewed_at: new Date().toISOString(), reviewed_by: userData.user.id })
@@ -124,7 +124,7 @@ Deno.serve(async (req: Request) => {
       p_actor_user_id: userData.user.id,
       p_application_id: application.id,
       p_tenant_id: tenantId,
-      p_merchant_user_id: invitedUserId,
+      p_membership_id: membership.id,
     });
     if (auditError) {
       console.error("Could not record platform application approval audit event", auditError.message);
