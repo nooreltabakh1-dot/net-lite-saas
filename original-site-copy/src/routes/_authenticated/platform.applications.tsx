@@ -26,7 +26,7 @@ function PlatformApplications() {
   const applications=useQuery({queryKey:["platform-applications",filter,search,page],queryFn:async()=>{
     let query=supabase.from("tenant_applications").select("id,business_name,contact_name,email,phone,notes,status,created_at,reviewed_at",{count:"exact"}).order("created_at",{ascending:false});
     if(filter!=="all")query=query.eq("status",filter);
-    const term=search.trim().replace(/[,%()_*]/g," ").replace(/\\s+/g," ");
+    const term=search.trim().replace(/[,%()_*]/g," ").replace(/\s+/g," ");
     if(term)query=query.or(`business_name.ilike.%${term}%,contact_name.ilike.%${term}%,email.ilike.%${term}%,phone.ilike.%${term}%`);
     const [{data,error,count},{count:pendingCount,error:pendingError}]=await Promise.all([
       query.range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1),
