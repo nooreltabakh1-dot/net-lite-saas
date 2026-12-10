@@ -69,7 +69,7 @@ CREATE OR REPLACE FUNCTION public.send_platform_announcement(p_title text, p_bod
 RETURNS TABLE(announcement_id uuid, recipient_count integer)
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = pg_catalog, public, auth
 AS $function$
 DECLARE
   v_actor uuid := auth.uid();
