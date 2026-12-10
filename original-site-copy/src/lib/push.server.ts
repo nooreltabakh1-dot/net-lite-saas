@@ -159,14 +159,20 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     }
   }
   const completedAt = sent > 0 ? new Date().toISOString() : null;
-  const { error: completionError } = await db.from("user_notifications").update({
+  const { data: completion, error: completionError } = await db.from("user_notifications").update({
     push_sent_at: completedAt,
     push_claimed_at: null,
     ...(completedAt ? {
       payload: { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}), pushSentAt: completedAt },
     } : {}),
-  }).eq("id", notificationId);
+  })
+    .eq("id", notificationId)
+    // A worker whose lease expired must not clear or complete a newer worker's claim.
+    .eq("push_claimed_at", claimedAt.toISOString())
+    .select("id")
+    .maybeSingle();
   if (completionError) throw new Error(`تعذر حفظ نتيجة إرسال الإشعار: ${completionError.message}`);
+  if (!completion) return { notificationId, sent, skipped: "claim_lost" };
   return { notificationId, sent };
 }
 
