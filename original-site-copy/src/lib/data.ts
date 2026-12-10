@@ -1,6 +1,7 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { loadOfflineCustomers, resolveOfflineCustomerScope, saveOfflineCustomers } from "./offline-customer-cache";
 
 export type Customer = Tables<"customers">;
 export type Subscription = Tables<"subscriptions">;
@@ -93,14 +94,28 @@ const INVOICE_SELECT =
 export const customersQuery = () =>
   queryOptions({
     queryKey: ["customers"],
-    queryFn: () =>
-      fetchAll<CustomerWithLines>((from, to) =>
-        supabase
-          .from("customers")
-          .select("*, subscriptions!subscriptions_tenant_customer_fkey(*)")
-          .order("created_at", { ascending: false })
-          .range(from, to) as unknown as PromiseLike<{ data: CustomerWithLines[] | null; error: unknown }>,
-      ),
+    queryFn: async () => {
+      const scope = await resolveOfflineCustomerScope();
+      try {
+        const rows = await fetchAll<CustomerWithLines>((from, to) =>
+          supabase
+            .from("customers")
+            .select("*, subscriptions!subscriptions_tenant_customer_fkey(*)")
+            .order("created_at", { ascending: false })
+            .range(from, to) as unknown as PromiseLike<{ data: CustomerWithLines[] | null; error: unknown }>,
+        );
+        if (scope) await saveOfflineCustomers(scope, rows);
+        return rows;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const offline = typeof navigator !== "undefined" && !navigator.onLine;
+        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+        if (!scope || (!offline && !networkFailure)) throw error;
+        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+        if (cached) return cached;
+        throw error;
+      }
+    },
     staleTime: 30_000,
   });
 
