@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111111">
+  <title>Net Lite – بدون اتصال</title>
+  <style>
+    :root{color-scheme:light dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+    body{min-height:100vh;margin:0;display:grid;place-items:center;background:#f6f7f9;color:#171717}
+    main{width:min(90%,420px);box-sizing:border-box;padding:28px;border:1px solid #ddd;border-radius:20px;background:white;text-align:center}
+    h1{font-size:1.35rem;margin:0 0 12px}
+    p{line-height:1.9;color:#555;margin:0 0 20px}
+    button{border:0;border-radius:10px;padding:12px 22px;background:#171717;color:white;font:inherit;cursor:pointer}
+    @media(prefers-color-scheme:dark){body{background:#111;color:#f5f5f5}main{background:#1d1d1d;border-color:#333}p{color:#bbb}button{background:#f5f5f5;color:#111}}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>أنت غير متصل بالإنترنت</h1>
+    <p>تعذر تحميل لوحة التحكم. الملفات الأساسية المحفوظة متاحة، لكن بيانات العملاء والعمليات تحتاج إلى اتصال آمن بالخادم.</p>
+    <button type="button" onclick="location.reload()">إعادة المحاولة</button>
+  </main>
+</body>
+</html>

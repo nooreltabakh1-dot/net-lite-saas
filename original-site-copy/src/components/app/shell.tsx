@@ -15,7 +15,12 @@ import { Logo } from "@/components/app/logo";
 import { Loading } from "@/components/app/common";
 import { generateDueInvoices } from "@/lib/actions";
 import { refreshData } from "@/lib/data";
+import { OfflineSecurityGate } from "@/components/app/offline-security-gate";
+import { OfflineConflictReview } from "@/components/app/offline-conflict-review";
+import { readOfflineCustomerMutations, resolveOfflineCustomerScope } from "@/lib/offline-customer-cache";
+import { syncOfflineCustomerMutations } from "@/lib/offline-customer-sync";
 import { todayCairo } from "@/lib/rules";
+import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from "@/lib/offline-app-state";
 
 const items = [
   { to: "/platform", label: "نظرة عامة", icon: LayoutDashboard },
@@ -66,7 +71,10 @@ export function PlatformShell() {
         <div className="flex gap-1"><Button variant="ghost" size="icon" onClick={toggleTheme}>{dark ? <Sun /> : <Moon />}</Button><Button variant="ghost" size="icon" onClick={signOut}><LogOut /></Button></div>
       </header>
       <main className="pb-8 lg:ms-64">
-        <div className="mx-auto max-w-6xl px-4 py-5 md:px-6 md:py-8"><Outlet /></div>
+        <div className="mx-auto max-w-6xl px-4 py-5 md:px-6 md:py-8">
+          <OfflineNotice />
+          <Outlet />
+        </div>
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
         {items.map((item) => <Link key={item.to} to={item.to as "/platform"} className={cn("flex flex-col items-center gap-1 py-2 text-[10px] font-medium", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to))) ? "text-foreground" : "text-muted-foreground")}><item.icon className="size-5" />{item.label}</Link>)}
@@ -79,11 +87,23 @@ export function AppShell() {
   const owner = useQuery({
     queryKey: ["is-platform-owner"],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("is_owner");
-      if (error) throw error;
-      return data === true;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData.session?.user.id;
+      try {
+        const { data, error } = await supabase.rpc("is_owner");
+        if (error) throw error;
+        const isOwner = data === true;
+        if (userId) writeOfflineAppState(userId, { isPlatformOwner: isOwner });
+        return isOwner;
+      } catch (error) {
+        const cached = userId ? readOfflineAppState(userId) : null;
+        if (cached?.isPlatformOwner !== undefined && ((typeof navigator !== "undefined" && !navigator.onLine) || isNetworkUnavailable(error))) return cached.isPlatformOwner;
+        throw error;
+      }
     },
-    staleTime: Infinity,
+    networkMode: "always",
+    staleTime: 30_000,
+    refetchOnReconnect: true,
   });
   if (owner.isLoading) return <Loading />;
   if (owner.error) return <div className="p-6 text-center text-sm text-destructive">تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.</div>;
@@ -117,15 +137,77 @@ function isActive(path: string, to: string) {
   return path === to || path.startsWith(to + "/");
 }
 
+function OfflineNotice() {
+  const [online, setOnline] = useState<boolean | null>(null);
+  const [pending, setPending] = useState(0);
+  const [conflicts, setConflicts] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const refreshQueue = async () => {
+      try {
+        const scope = await resolveOfflineCustomerScope();
+        if (!scope) return;
+        const queue = await readOfflineCustomerMutations(scope);
+        if (!active) return;
+        setPending(queue.filter((item) => item.state === "pending").length);
+        setConflicts(queue.filter((item) => item.state === "conflict").length);
+      } catch {
+        // Queue status is informational; it must not block the app shell.
+      }
+    };
+    const update = () => {
+      setOnline(navigator.onLine);
+      void refreshQueue();
+    };
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    window.addEventListener("nl:offline-unlocked", refreshQueue);
+    window.addEventListener("nl:offline-queue-updated", refreshQueue);
+    return () => {
+      active = false;
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+      window.removeEventListener("nl:offline-unlocked", refreshQueue);
+      window.removeEventListener("nl:offline-queue-updated", refreshQueue);
+    };
+  }, []);
+
+  if (online !== false && pending === 0 && conflicts === 0) return null;
+
+  return (
+    <div role="status" className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm leading-6 text-amber-900 dark:text-amber-200">
+      {online === false
+        ? "أنت غير متصل بالإنترنت. يمكنك تعديل بيانات عميل سبق تحميله أو أرشفته أو استرجاعه أو حذفه؛ تُحفظ هذه العمليات مشفّرة على الجهاز. إضافة عميل أو خط أو فاتورة وخدمات واتساب تحتاج اتصالًا بالإنترنت."
+        : "اتصال الإنترنت متاح."}
+      {pending > 0 && <p className="mt-1 font-semibold">عمليات تنتظر المزامنة: {pending}</p>}
+      {conflicts > 0 && <p className="mt-1 font-semibold">عمليات متعارضة تحتاج مراجعة: {conflicts}. لم يتم استبدال بيانات الخادم.</p>}
+    </div>
+  );
+}
+
 function useOwnerCheck() {
   return useQuery({
     queryKey: ["is-tenant-admin"],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("is_tenant_admin");
-      if (error) throw error;
-      return data === true;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData.session?.user.id;
+      try {
+        const { data, error } = await supabase.rpc("is_tenant_admin");
+        if (error) throw error;
+        const isAdmin = data === true;
+        if (userId) writeOfflineAppState(userId, { isTenantAdmin: isAdmin });
+        return isAdmin;
+      } catch (error) {
+        const cached = userId ? readOfflineAppState(userId) : null;
+        if (cached?.isTenantAdmin !== undefined && ((typeof navigator !== "undefined" && !navigator.onLine) || isNetworkUnavailable(error))) return cached.isTenantAdmin;
+        throw error;
+      }
     },
-    staleTime: Infinity,
+    networkMode: "always",
+    staleTime: 30_000,
+    refetchOnReconnect: true,
   });
 }
 
@@ -151,11 +233,23 @@ function TenantAppShell() {
   const tenantStatus = useQuery({
     queryKey: ["current-user-tenant-status"],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("current_user_tenant_status");
-      if (error) throw error;
-      return data as string | null;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData.session?.user.id;
+      try {
+        const { data, error } = await supabase.rpc("current_user_tenant_status");
+        if (error) throw error;
+        const status = data as string | null;
+        if (userId) writeOfflineAppState(userId, { tenantStatus: status });
+        return status;
+      } catch (error) {
+        const cached = userId ? readOfflineAppState(userId) : null;
+        if (cached && "tenantStatus" in cached && ((typeof navigator !== "undefined" && !navigator.onLine) || isNetworkUnavailable(error))) return cached.tenantStatus ?? null;
+        throw error;
+      }
     },
-    staleTime: Infinity,
+    networkMode: "always",
+    staleTime: 30_000,
+    refetchOnReconnect: true,
   });
 
   const subscriptionEndMs = platformSubscription.data?.ends_at ? new Date(platformSubscription.data.ends_at).getTime() : 0;
@@ -171,9 +265,45 @@ function TenantAppShell() {
     setDark(document.documentElement.classList.contains("dark"));
   }, []);
 
+  useEffect(() => {
+    let running = false;
+    let disposed = false;
+    const syncNow = async () => {
+      if (running || !navigator.onLine || disposed) return;
+      running = true;
+      try {
+        const scope = await resolveOfflineCustomerScope();
+        if (!scope || disposed) return;
+        const result = await syncOfflineCustomerMutations(scope);
+        if (disposed) return;
+        if (result.synced > 0) {
+          await qc.invalidateQueries({ queryKey: ["customers"] });
+          toast.success(`تمت مزامنة ${result.synced} عملية محفوظة على الجهاز`);
+        }
+        if (result.conflicts > 0) {
+          toast.warning(`توجد ${result.conflicts} عملية متعارضة تحتاج مراجعة، ولم يتم استبدال بيانات الخادم`);
+        }
+      } catch (error) {
+        console.warn("Net Lite offline sync paused", error);
+      } finally {
+        running = false;
+      }
+    };
+    const onOnline = () => { void syncNow(); };
+    const onUnlocked = () => { void syncNow(); };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("nl:offline-unlocked", onUnlocked);
+    void syncNow();
+    return () => {
+      disposed = true;
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("nl:offline-unlocked", onUnlocked);
+    };
+  }, [qc]);
+
   // Issue invoices for renewal cycles that are due (idempotent; once per day per device).
   useEffect(() => {
-    if (!owner.data) return;
+    if (!owner.data || !navigator.onLine) return;
     const key = `nl-gen-${todayCairo()}`;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
@@ -314,6 +444,9 @@ function TenantAppShell() {
                   )}
                 </Link>
               )}
+              <OfflineNotice />
+              <OfflineSecurityGate />
+              <OfflineConflictReview />
               <Outlet />
             </>
           )}

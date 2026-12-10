@@ -3,13 +3,35 @@ import type { TablesInsert, TablesUpdate, Json } from "@/integrations/supabase/t
 import { arabicError, type CustomerWithLines } from "./data";
 import { todayCairo } from "./rules";
 import { notifyMerchantOfInvoiceCreated } from "./push.functions";
+import { queueOfflineCustomerMutation, resolveOfflineCustomerScope } from "./offline-customer-cache";
 
 function ok<T>(res: { data: T; error: unknown }): T {
   if (res.error) throw new Error(arabicError(res.error));
   return res.data;
 }
 
+
 const clean = (s: string | null | undefined) => (s ?? "").trim();
+
+function isNetworkFailure(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return /failed to fetch|networkerror|network request|load failed|timeout|fetch failed/i.test(message);
+}
+
+async function queueCustomerChange(
+  id: string,
+  kind: "update" | "archive" | "restore" | "delete",
+  payload: Record<string, unknown>,
+) {
+  const scope = await resolveOfflineCustomerScope();
+  if (!scope) throw new Error("تعذر تحديد حساب التاجر للنسخة المحلية. اتصل بالإنترنت.");
+  return queueOfflineCustomerMutation(scope, { customerId: id, kind, payload });
+}
+
+function shouldQueueOffline() {
+  return typeof navigator !== "undefined" && !navigator.onLine;
+}
+
 
 // ---------- Customers ----------
 export type CustomerInput = {
@@ -89,28 +111,50 @@ export async function updateCustomer(id: string, c: Partial<CustomerInput>) {
   if (c.status !== undefined) patch.status = c.status;
   if (c.is_vip !== undefined) patch.is_vip = c.is_vip;
   patch.auto_invoice = true;
-  ok(await supabase.from("customers").update(patch).eq("id", id));
+  if (shouldQueueOffline()) return queueCustomerChange(id, "update", { patch });
+  try {
+    ok(await supabase.from("customers").update(patch).eq("id", id));
+  } catch (error) {
+    if (isNetworkFailure(error)) return queueCustomerChange(id, "update", { patch });
+    throw error;
+  }
 }
 
 export async function archiveCustomer(id: string, currentStatus: string) {
-  ok(
-    await supabase
-      .from("customers")
-      .update({ status: "archived", previous_status: currentStatus, archived_at: new Date().toISOString() })
-      .eq("id", id),
-  );
+  const payload = { previousStatus: currentStatus, archivedAt: new Date().toISOString() };
+  if (shouldQueueOffline()) return queueCustomerChange(id, "archive", payload);
+  try {
+    ok(await supabase.from("customers").update({
+      status: "archived", previous_status: currentStatus, archived_at: payload.archivedAt,
+    }).eq("id", id));
+  } catch (error) {
+    if (isNetworkFailure(error)) return queueCustomerChange(id, "archive", payload);
+    throw error;
+  }
 }
 
 export async function restoreCustomer(id: string, previous: string | null) {
   const status = previous === "reserved" ? "reserved" : "active";
-  ok(await supabase.from("customers").update({ status, archived_at: null, previous_status: null }).eq("id", id));
+  if (shouldQueueOffline()) return queueCustomerChange(id, "restore", { previousStatus: previous });
+  try {
+    ok(await supabase.from("customers").update({ status, archived_at: null, previous_status: null }).eq("id", id));
+  } catch (error) {
+    if (isNetworkFailure(error)) return queueCustomerChange(id, "restore", { previousStatus: previous });
+    throw error;
+  }
 }
 
 export async function deleteCustomer(id: string) {
-  const { data: imgs } = await supabase.from("invoices").select("image_path").eq("customer_id", id).not("image_path", "is", null);
-  ok(await supabase.from("customers").delete().eq("id", id));
-  const paths = (imgs ?? []).map((i) => i.image_path).filter(Boolean) as string[];
-  if (paths.length) await supabase.storage.from("invoice-images").remove(paths);
+  if (shouldQueueOffline()) return queueCustomerChange(id, "delete", {});
+  try {
+    const { data: imgs } = await supabase.from("invoices").select("image_path").eq("customer_id", id).not("image_path", "is", null);
+    ok(await supabase.from("customers").delete().eq("id", id));
+    const paths = (imgs ?? []).map((i) => i.image_path).filter(Boolean) as string[];
+    if (paths.length) await supabase.storage.from("invoice-images").remove(paths);
+  } catch (error) {
+    if (isNetworkFailure(error)) return queueCustomerChange(id, "delete", {});
+    throw error;
+  }
 }
 
 export async function activateCustomer(id: string, activation: { activation_date: string; numbers: Record<string, string> }) {

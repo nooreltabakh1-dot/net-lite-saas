@@ -15,6 +15,8 @@ import { supabase } from "@/integrations/supabase/client";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { clearOfflineCustomerCache } from "../lib/offline-customer-cache";
+import { clearOfflineAppState } from "../lib/offline-app-state";
 
 function NotFoundComponent() {
   return (
@@ -142,11 +144,66 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
 
+  // TanStack Router restores scroll for in-app history navigation. This small
+  // supplement restores the last position after a browser refresh as well.
+  useEffect(() => {
+    const storageKey = "nl-scroll-position-v1";
+    const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (navigation?.type !== "reload") return;
+
+    try {
+      const saved = sessionStorage.getItem(storageKey);
+      if (!saved) return;
+      const position = JSON.parse(saved) as { pathname?: string; y?: number };
+      if (position.pathname !== window.location.pathname || typeof position.y !== "number" || position.y <= 0) return;
+
+      // Data-backed pages can grow after hydration, so retry briefly while
+      // the initial query results are rendered.
+      const restore = () => window.scrollTo({ top: position.y, left: 0, behavior: "auto" });
+      requestAnimationFrame(restore);
+      window.setTimeout(restore, 250);
+      window.setTimeout(restore, 800);
+      window.setTimeout(restore, 1600);
+    } catch {
+      // Ignore unavailable or malformed session storage; normal navigation remains usable.
+    }
+  }, []);
+
+  useEffect(() => {
+    const storageKey = "nl-scroll-position-v1";
+    const savePosition = () => {
+      try {
+        sessionStorage.setItem(storageKey, JSON.stringify({
+          pathname: window.location.pathname,
+          y: window.scrollY,
+        }));
+      } catch {
+        // Scroll restoration is an enhancement and must never block navigation.
+      }
+    };
+
+    window.addEventListener("scroll", savePosition, { passive: true });
+    window.addEventListener("pagehide", savePosition);
+    return () => {
+      window.removeEventListener("scroll", savePosition);
+      window.removeEventListener("pagehide", savePosition);
+    };
+  }, []);
+
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+      if (event === "SIGNED_OUT" || event === "SIGNED_IN") {
+        queryClient.clear();
+      } else {
+        void queryClient.invalidateQueries();
+      }
+      if (event === "SIGNED_OUT") {
+        void clearOfflineCustomerCache();
+        clearOfflineAppState();
+        navigator.serviceWorker?.controller?.postMessage({ type: "NET_LITE_CLEAR_APP_SHELL" });
+      }
     });
     return () => data.subscription.unsubscribe();
   }, [router, queryClient]);
