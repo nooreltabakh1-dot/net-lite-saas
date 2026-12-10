@@ -119,6 +119,14 @@ function PlatformSettings() {
         <p className="text-xs text-muted-foreground">أجهزة الإشعارات المفعّلة: {data.activeDevices.toLocaleString("ar-EG")}</p>
       </Card>
 
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div>
+          <p className="font-semibold">إدارة إشعارات الموبايل والأجهزة</p>
+          <p className="mt-1 text-xs text-muted-foreground">من إعدادات الحساب يمكنك تفعيل الإشعارات على هذا الجهاز، إرسال إشعار تجريبي، ومراجعة آخر التنبيهات الخاصة بالمالك.</p>
+        </div>
+        <Link to="/settings" className="inline-flex h-9 items-center justify-center rounded-md border px-3 text-sm font-medium transition-colors hover:bg-accent">فتح إعدادات الحساب</Link>
+      </Card>
+
       <section className="space-y-3">
         <h2 className="flex items-center gap-2 text-lg font-bold"><Bell className="size-5" /> إشعارات المنصة</h2>
         {categories.map((item) => (
