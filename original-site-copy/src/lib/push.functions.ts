@@ -202,11 +202,11 @@ export const notifyMerchantOfInvoiceCreated = createServerFn({ method: "POST" })
     if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
     const db = context.supabase as unknown as { from: (table: string) => any };
     const { data: invoice, error } = await db.from("invoices")
-      .select("id,amount,due_date,customer_id,created_at").eq("id", data.invoiceId).maybeSingle();
+      .select("id,amount,due_date,customer_id,created_at").eq("id", data.invoiceId).eq("tenant_id", tenantId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!invoice || !isRecentNotificationEvent(invoice.created_at)) return { notified: false };
     const { data: customer, error: customerError } = await db.from("customers")
-      .select("name").eq("id", invoice.customer_id).maybeSingle();
+      .select("name").eq("id", invoice.customer_id).eq("tenant_id", tenantId).maybeSingle();
     if (customerError) throw new Error(customerError.message);
     const { notifyMerchantTenantOwner } = await import("./push.server");
     await notifyMerchantTenantOwner(
@@ -228,7 +228,7 @@ export const notifyMerchantOfCustomerCreated = createServerFn({ method: "POST" }
     const tenantId = await resolvePushScope(context as unknown as PushContext);
     if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
     const db = context.supabase as unknown as { from: (table: string) => any };
-    const { data: customer, error } = await db.from("customers").select("id,name,created_at").eq("id", data.customerId).maybeSingle();
+    const { data: customer, error } = await db.from("customers").select("id,name,created_at").eq("id", data.customerId).eq("tenant_id", tenantId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!customer || !isRecentNotificationEvent(customer.created_at)) return { notified: false };
     const { notifyMerchantTenantOwner } = await import("./push.server");
@@ -244,10 +244,10 @@ export const notifyMerchantOfLineCreated = createServerFn({ method: "POST" })
     const tenantId = await resolvePushScope(context as unknown as PushContext);
     if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
     const db = context.supabase as unknown as { from: (table: string) => any };
-    const { data: line, error } = await db.from("subscriptions").select("id,package_name,customer_id,created_at").eq("id", data.lineId).maybeSingle();
+    const { data: line, error } = await db.from("subscriptions").select("id,package_name,customer_id,created_at").eq("id", data.lineId).eq("tenant_id", tenantId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!line || !isRecentNotificationEvent(line.created_at)) return { notified: false };
-    const { data: customer, error: customerError } = await db.from("customers").select("name").eq("id", line.customer_id).maybeSingle();
+    const { data: customer, error: customerError } = await db.from("customers").select("name").eq("id", line.customer_id).eq("tenant_id", tenantId).maybeSingle();
     if (customerError) throw new Error(customerError.message);
     const { notifyMerchantTenantOwner } = await import("./push.server");
     await notifyMerchantTenantOwner(tenantId, "line_activity", "تمت إضافة خط جديد", "تمت إضافة خط " + line.package_name + " للعميل " + (customer?.name ?? "") + ".", "/customers", line.id);
