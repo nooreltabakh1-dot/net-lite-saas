@@ -20,6 +20,7 @@ import { readOfflineCustomerMutations, resolveOfflineCustomerScope } from "@/lib
 import { syncOfflineCustomerMutations } from "@/lib/offline-customer-sync";
 import { todayCairo } from "@/lib/rules";
 import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from "@/lib/offline-app-state";
+import { isPlatformOwner } from "@/lib/platform-access";
 
 const items = [
   { to: "/platform", label: "نظرة عامة", icon: LayoutDashboard },
@@ -89,9 +90,7 @@ export function AppShell() {
       const { data: sessionData } = await supabase.auth.getSession();
       const userId = sessionData.session?.user.id;
       try {
-        const { data, error } = await supabase.rpc("is_owner");
-        if (error) throw error;
-        const isOwner = data === true;
+        const isOwner = await isPlatformOwner();
         if (userId) writeOfflineAppState(userId, { isPlatformOwner: isOwner });
         return isOwner;
       } catch (error) {

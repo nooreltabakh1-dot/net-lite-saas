@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, CheckCircle2, CreditCard, RefreshCw, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { isPlatformOwner } from "@/lib/platform-access";
 import { Card, EmptyState, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { notifyMerchantOfSubscriptionDecision } from "@/lib/push.functions";
 
 export const Route = createFileRoute("/_authenticated/platform/subscriptions")({
-  beforeLoad: async () => { const { data, error } = await supabase.rpc("is_owner"); if (error || data !== true) throw redirect({ to: "/dashboard" }); },
+  beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
   head: () => ({ meta: [{ title: "اشتراكات التجار | إدارة المنصة" }] }),
   component: PlatformSubscriptions,
 });

@@ -4,12 +4,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, Search, Store, Power, RefreshCw, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { isPlatformOwner } from "@/lib/platform-access";
 import { Card, ErrorBox, Loading, EmptyState, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants")({
-  beforeLoad: async () => { const { data, error } = await supabase.rpc("is_owner"); if (error || data !== true) throw redirect({ to: "/dashboard" }); },
+  beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
   head: () => ({ meta: [{ title: "إدارة التجار | إدارة المنصة" }] }),
   component: PlatformTenants,
 });
