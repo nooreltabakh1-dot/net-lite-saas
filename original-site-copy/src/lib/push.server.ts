@@ -31,7 +31,7 @@ function safeUrl(value?: string): string {
 
 export async function createAndSendUserNotification(input: NotificationInput) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
-  let notificationId: string;
+  let notificationId: string | null = null;
   if (input.eventId) {
     const { data: existing, error: duplicateError } = await db.from("user_notifications")
       .select("id,payload")
@@ -45,7 +45,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     }
     if (existing) notificationId = existing.id as string;
   }
-  if (!notificationId!) {
+  if (!notificationId) {
     const { data: saved, error: insertError } = await db.from("user_notifications").insert({
       recipient_user_id: input.recipientUserId,
       tenant_id: input.tenantId,
