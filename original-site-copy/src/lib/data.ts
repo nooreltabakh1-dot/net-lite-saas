@@ -56,15 +56,16 @@ function check<T>(res: { data: T; error: unknown }): T {
 
 async function cleanupInvoiceImageQueue() {
   try {
-    const queue = (supabase as any).from("invoice_image_cleanup_queue");
-    const { data, error } = await queue.select("id,path").order("created_at", { ascending: true }).limit(100);
+    const { data, error } = await (supabase as any).rpc("get_invoice_image_cleanup_batch");
     if (error || !data?.length) return;
     const paths = [...new Set(data.map((item: { path: string }) => item.path).filter(Boolean))];
     if (paths.length) {
       const { error: storageError } = await supabase.storage.from("invoice-images").remove(paths);
       if (storageError) return;
     }
-    await queue.delete().in("id", data.map((item: { id: string }) => item.id));
+    await (supabase as any).rpc("complete_invoice_image_cleanup", {
+      p_ids: data.map((item: { id: string }) => item.id),
+    });
   } catch {
     // Image cleanup is best-effort and must never block invoice viewing.
   }
