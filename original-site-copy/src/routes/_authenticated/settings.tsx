@@ -896,11 +896,11 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
           <p className="text-xs text-muted-foreground">جارٍ تحميل الإشعارات...</p>
         ) : history.error ? (
           <p className="text-xs text-destructive">تعذر تحميل سجل الإشعارات.</p>
-        ) : history.data.length === 0 ? (
+        ) : (history.data?.length ?? 0) === 0 ? (
           <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">لا توجد إشعارات حتى الآن.</p>
         ) : (
           <div className="space-y-2">
-            {history.data.map((item: { id: string; title: string; body: string; created_at: string }) => (
+            {(history.data ?? []).map((item: { id: string; title: string; body: string; created_at: string }) => (
               <div key={item.id} className="rounded-lg border p-3">
                 <p className="text-sm font-semibold">{item.title}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{item.body}</p>
