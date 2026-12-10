@@ -182,13 +182,13 @@ export async function sendDailySubscriptionReminders() {
 }
 
 
-export async function sendPushTestToUser(recipientUserId: string, tenantId: string | null) {
+export async function sendPushTestToUser(recipientUserId: string, tenantId: string | null, endpoint: string) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
   const vapid = vapidConfig();
   if (!vapid) throw new Error("مفاتيح الإشعارات غير مضبوطة على الخادم");
 
   let query = db.from("push_subscriptions").select("id,endpoint,p256dh,auth_secret,expiration_time")
-    .eq("user_id", recipientUserId).eq("enabled", true);
+    .eq("user_id", recipientUserId).eq("enabled", true).eq("endpoint", endpoint);
   query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
   const { data: subscriptions, error } = await query;
   if (error) throw new Error(error.message);
