@@ -221,6 +221,8 @@ export async function sendPushTestToUser(recipientUserId: string, tenantId: stri
       await db.from("push_subscriptions").update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", row.id);
     } else if (response.ok) {
       sent += 1;
+    } else {
+      throw new Error("رفضت خدمة الإشعارات طلب الاختبار (" + response.status + ")");
     }
   }
   return { sent };
