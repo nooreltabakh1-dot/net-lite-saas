@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Upload, User, MessageSquare, Building2, ShieldCheck, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, UserCheck, UserX, LogOut, Trash2, AlertTriangle, Bell } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus } from "@/lib/whatsapp.functions";
-import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled } from "@/lib/push.functions";
+import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference } from "@/lib/push.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { formatDateTime } from "@/lib/rules";
 import { toast } from "sonner";
@@ -339,7 +339,7 @@ function SettingsPage() {
             </Button>
           </div>
         )}
-        <PushNotificationsPanel />
+        <PushNotificationsPanel isPlatformOwner={platformOwner.data === true} />
       </Section>}
 
       {activeSection === "password" && <Section icon={KeyRound} title="تغيير كلمة المرور">
@@ -670,11 +670,13 @@ function decodeApplicationServerKey(value: string): Uint8Array {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
-function PushNotificationsPanel() {
+function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean }) {
   const getPublicKey = useServerFn(getPushPublicKey);
   const getDeviceState = useServerFn(getPushSubscriptionState);
   const saveSubscription = useServerFn(savePushSubscription);
   const setSubscriptionEnabled = useServerFn(setPushSubscriptionEnabled);
+  const getPreferences = useServerFn(getNotificationPreferences);
+  const setPreference = useServerFn(setNotificationPreference);
   const qc = useQueryClient();
   const [endpoint, setEndpoint] = useState("");
   const [supported, setSupported] = useState(true);
@@ -691,6 +693,12 @@ function PushNotificationsPanel() {
     queryKey: ["push-device-state", endpoint],
     queryFn: () => getDeviceState({ data: { endpoint } }),
     enabled: !!endpoint,
+    retry: false,
+  });
+  const preferences = useQuery({
+    queryKey: ["notification-preferences"],
+    queryFn: () => getPreferences(),
+    staleTime: 60_000,
     retry: false,
   });
 
@@ -798,6 +806,49 @@ function PushNotificationsPanel() {
           </Button>
         </div>
       )}
+
+      <div className="space-y-2 border-t pt-3">
+        <p className="text-sm font-semibold">اختيار أنواع الإشعارات</p>
+        <p className="text-xs text-muted-foreground">تقدر توقف نوع معين من التنبيهات من غير ما توقف باقي الإشعارات.</p>
+        {preferences.isLoading ? (
+          <p className="text-xs text-muted-foreground">جارٍ تحميل التفضيلات...</p>
+        ) : preferences.error ? (
+          <p className="text-xs text-destructive">تعذر تحميل تفضيلات الإشعارات.</p>
+        ) : (
+          <div className="space-y-2">
+            {(isPlatformOwner ? [
+              ["merchant_application", "طلبات انضمام التجار"],
+              ["subscription_request", "طلبات الاشتراك والتجديد"],
+              ["capacity_request", "طلبات زيادة السعة"],
+              ["problem_report", "بلاغات المشكلات"],
+              ["payment_proof", "إثباتات الدفع"],
+            ] : [
+              ["invoice_created", "إصدار فاتورة جديدة"],
+              ["subscription_status", "حالة الاشتراك"],
+              ["subscription_reminder", "تذكير بموعد انتهاء الاشتراك"],
+              ["customer_activity", "إضافة عميل أو نشاط العملاء"],
+              ["line_activity", "إضافة خط جديد"],
+              ["whatsapp_status", "حالة رسائل واتساب"],
+            ] as [string, string][]).map(([category, label]) => (
+              <label key={category} className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+                <span>{label}</span>
+                <Switch
+                  checked={preferences.data?.[category] ?? true}
+                  disabled={preferences.isFetching}
+                  onCheckedChange={async (enabled) => {
+                    try {
+                      await setPreference({ data: { category: category as never, enabled } });
+                      await qc.invalidateQueries({ queryKey: ["notification-preferences"] });
+                    } catch (error) {
+                      toast.error(arabicError(error));
+                    }
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
       <p className="text-xs text-muted-foreground">إيقاف الإشعارات من هنا لا يحذف بيانات الجهاز. وتسجيل الخروج وحده لا يوقفها.</p>
     </div>
   );
