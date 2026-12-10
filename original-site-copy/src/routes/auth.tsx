@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/app/common";
 import { Logo } from "@/components/app/logo";
 
@@ -29,8 +30,6 @@ export const Route = createFileRoute("/auth")({
 const authErr = (m: string) => {
   if (/Invalid login credentials/i.test(m)) return "البريد أو كلمة المرور غير صحيحة";
   if (/Email not confirmed/i.test(m)) return "لم يتم تأكيد البريد بعد. افتح رسالة التأكيد في بريدك.";
-  if (/already registered/i.test(m)) return "هذا البريد مسجل بالفعل، سجّل الدخول.";
-  if (/التسجيل مغلق|Database error saving new user/i.test(m)) return "التسجيل مغلق: هذا البريد غير مسموح له بإنشاء حساب.";
   if (/Password should be/i.test(m)) return "كلمة المرور ضعيفة، استخدم 8 أحرف على الأقل.";
   if (/rate limit/i.test(m)) return "محاولات كثيرة، انتظر قليلًا ثم حاول.";
   return "تعذر إتمام العملية، حاول مرة أخرى";
@@ -50,9 +49,13 @@ function safeRedirect(r?: string) {
 function AuthPage() {
   const { redirect } = Route.useSearch();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
+  const [mode, setMode] = useState<"login" | "request" | "forgot">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [contactName, setContactName] = useState("");
+  const [businessName, setBusinessName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
 
@@ -67,13 +70,21 @@ function AuthPage() {
         const { error } = await supabase.auth.signInWithPassword({ email: em, password });
         if (error) return void toast.error(authErr(error.message));
         navigate({ href: safeRedirect(redirect), replace: true });
-      } else if (mode === "signup") {
-        if (password.length < 8) return void toast.error("كلمة المرور يجب ألا تقل عن 8 أحرف");
-        const { data: allowed } = await supabase.rpc("signup_allowed", { _email: em });
-        if (!allowed) return void toast.error("التسجيل مغلق: هذا البريد غير مسموح له بإنشاء حساب.");
-        const { error } = await supabase.auth.signUp({ email: em, password, options: { emailRedirectTo: window.location.origin } });
-        if (error) return void toast.error(authErr(error.message));
-        setSent("أرسلنا رسالة تأكيد إلى بريدك. افتحها ثم سجّل الدخول.");
+      } else if (mode === "request") {
+        if (contactName.trim().length < 2) return void toast.error("اكتب اسمك بشكل صحيح");
+        if (businessName.trim().length < 2) return void toast.error("اكتب اسم النشاط");
+        const { error } = await supabase.from("tenant_applications").insert({
+          contact_name: contactName.trim(),
+          business_name: businessName.trim(),
+          email: em,
+          phone: phone.trim(),
+          notes: notes.trim(),
+        });
+        if (error) {
+          if (error.code === "23505") return void toast.error("لديك طلب انضمام قيد المراجعة بالفعل.");
+          return void toast.error("تعذر إرسال الطلب، حاول مرة أخرى.");
+        }
+        setSent("وصل طلبك بنجاح. هنراجع بياناتك، ولو تمت الموافقة هنتواصل معاك على البريد الإلكتروني.");
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(em, { redirectTo: `${window.location.origin}/reset-password` });
         if (error) return void toast.error(authErr(error.message));
@@ -84,6 +95,7 @@ function AuthPage() {
     }
   }
 
+  const isRequest = mode === "request";
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-10">
       <div className="w-full max-w-sm">
@@ -93,7 +105,7 @@ function AuthPage() {
         </div>
         <div className="rounded-3xl border bg-card p-6 shadow-sm">
           <h1 className="mb-5 text-xl font-bold">
-            {mode === "login" ? "تسجيل الدخول" : mode === "signup" ? "إنشاء حساب المالك" : "نسيت كلمة المرور"}
+            {mode === "login" ? "تسجيل الدخول" : isRequest ? "طلب الانضمام إلى Net Lite" : "نسيت كلمة المرور"}
           </h1>
           {sent ? (
             <div className="space-y-4">
@@ -104,24 +116,38 @@ function AuthPage() {
             </div>
           ) : (
             <form onSubmit={submit} className="space-y-4">
+              {isRequest && (
+                <>
+                  <Field label="اسمك">
+                    <Input autoComplete="name" value={contactName} onChange={(e) => setContactName(e.target.value)} />
+                  </Field>
+                  <Field label="اسم النشاط التجاري">
+                    <Input value={businessName} onChange={(e) => setBusinessName(e.target.value)} />
+                  </Field>
+                </>
+              )}
               <Field label="البريد الإلكتروني">
                 <Input type="email" dir="ltr" className="text-start" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
               </Field>
-              {mode !== "forgot" && (
+              {isRequest && (
+                <>
+                  <Field label="رقم الهاتف أو واتساب">
+                    <Input type="tel" dir="ltr" className="text-start" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                  </Field>
+                  <Field label="ملاحظات إضافية (اختياري)">
+                    <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="عرفنا باختصار طبيعة نشاطك..." />
+                  </Field>
+                  <p className="text-xs text-muted-foreground">إرسال الطلب لا ينشئ حسابًا تلقائيًا. دخول المنصة متاح بعد مراجعة الطلب والموافقة عليه.</p>
+                </>
+              )}
+              {mode !== "forgot" && !isRequest && (
                 <Field label="كلمة المرور">
-                  <Input
-                    type="password"
-                    dir="ltr"
-                    className="text-start"
-                    autoComplete={mode === "login" ? "current-password" : "new-password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
+                  <Input type="password" dir="ltr" className="text-start" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
                 </Field>
               )}
               <Button type="submit" size="lg" className="w-full" disabled={busy}>
                 {busy && <Loader2 className="animate-spin" />}
-                {mode === "login" ? "دخول" : mode === "signup" ? "إنشاء الحساب" : "إرسال رابط الاستعادة"}
+                {mode === "login" ? "دخول" : isRequest ? "إرسال طلب الانضمام" : "إرسال رابط الاستعادة"}
               </Button>
             </form>
           )}
@@ -129,17 +155,11 @@ function AuthPage() {
             <div className="mt-5 flex flex-col items-center gap-2 text-sm">
               {mode === "login" ? (
                 <>
-                  <button className="text-muted-foreground hover:text-foreground" onClick={() => setMode("forgot")}>
-                    نسيت كلمة المرور؟
-                  </button>
-                  <button className="font-medium hover:underline" onClick={() => setMode("signup")}>
-                    أول مرة؟ إنشاء حساب المالك
-                  </button>
+                  <button className="text-muted-foreground hover:text-foreground" onClick={() => setMode("forgot")}>نسيت كلمة المرور؟</button>
+                  <button className="font-medium hover:underline" onClick={() => setMode("request")}>طلب الانضمام كتاجر جديد</button>
                 </>
               ) : (
-                <button className="font-medium hover:underline" onClick={() => setMode("login")}>
-                  لديك حساب؟ تسجيل الدخول
-                </button>
+                <button className="font-medium hover:underline" onClick={() => setMode("login")}>لديك حساب؟ تسجيل الدخول</button>
               )}
             </div>
           )}
