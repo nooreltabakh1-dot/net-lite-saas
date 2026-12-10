@@ -7,7 +7,7 @@ export type Subscription = Tables<"subscriptions">;
 export type Invoice = Tables<"invoices">;
 export type Package = Tables<"packages">;
 export type FamilyGroup = Tables<"family_groups">;
-export type AppSettings = Tables<"app_settings">;
+export type AppSettings = Tables<"tenant_settings">;
 export type PackageHistory = Tables<"package_history">;
 
 export type CustomerWithLines = Customer & { subscriptions: Subscription[] };
@@ -176,7 +176,7 @@ export const groupsQuery = () =>
 export const settingsQuery = () =>
   queryOptions({
     queryKey: ["settings"],
-    queryFn: async () => check(await (supabase.from("tenant_settings" as any) as any).select("*").maybeSingle()),
+    queryFn: async () => check(await supabase.from("tenant_settings").select("*").maybeSingle()),
     staleTime: 5 * 60_000,
   });
 
