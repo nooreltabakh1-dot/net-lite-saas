@@ -3,16 +3,12 @@
 const OMDAA = "https://omdaa.com/api/v1";
 
 export const OMDAA_INCOMING_EVENTS = [
-  "message.incoming",
   "message.received",
-  "message:received",
 ] as const;
 
 export const OMDAA_SESSION_EVENTS = [
   "session.connected",
   "session.disconnected",
-  "session:open",
-  "session:close",
 ] as const;
 
 export function normalizeOmdaaEventName(event: string): string {
@@ -21,22 +17,17 @@ export function normalizeOmdaaEventName(event: string): string {
 
 export function isOmdaaIncomingMessageEvent(eventName: string): boolean {
   const n = normalizeOmdaaEventName(eventName);
-  return n === "message.incoming" || n === "message.received";
+  return n === "message.received";
 }
 
 export function isOmdaaSessionLifecycleEvent(eventName: string): boolean {
   const n = normalizeOmdaaEventName(eventName);
-  return (
-    n === "session.connected" ||
-    n === "session.disconnected" ||
-    n === "session.open" ||
-    n === "session.close"
-  );
+  return n === "session.connected" || n === "session.disconnected";
 }
 
 export function isOmdaaSessionConnected(eventName: string): boolean {
   const n = normalizeOmdaaEventName(eventName);
-  return n === "session.connected" || n === "session.open";
+  return n === "session.connected";
 }
 
 function timingSafeEqualStrings(a: string, b: string): boolean {
@@ -59,47 +50,15 @@ export async function omdaaWebhookHmacHex(secret: string, rawBody: string): Prom
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/**
- * Verifies X-Webhook-Signature per Omdaa docs (`sha256=<hmac_hex>` on raw body).
- * Also accepts bare hex and X-Omdaa-Signature for older samples.
- */
+/** Verifies X-Omdaa-Signature as HMAC-SHA256 hex of the raw UTF-8 request body. */
 export async function verifyOmdaaWebhookSignature(
   rawBody: string,
   signatureHeader: string | null,
   secret: string,
 ): Promise<boolean> {
-  const header = (signatureHeader ?? "").trim();
-  if (!header || !secret) return false;
-  const hex = await omdaaWebhookHmacHex(secret, rawBody);
-  const expectedPrefixed = `sha256=${hex}`;
-  if (timingSafeEqualStrings(header, expectedPrefixed)) return true;
-  const headerHex = header.replace(/^sha256=/i, "");
-  if (timingSafeEqualStrings(headerHex, hex)) return true;
-  return false;
-}
-
-/** Verify every supplied Omdaa signature header; providers may send both variants. */
-export async function verifyOmdaaWebhookSignatures(
-  rawBody: string,
-  signatureHeaders: Array<string | null>,
-  secret: string,
-): Promise<boolean> {
-  for (const header of signatureHeaders) {
-    if (await verifyOmdaaWebhookSignature(rawBody, header, secret)) return true;
-  }
-  return false;
-}
-
-/** Optional replay guard when Omdaa sends X-Webhook-Timestamp (Unix seconds). */
-export function isOmdaaWebhookTimestampFresh(
-  timestampHeader: string | null,
-  maxSkewSeconds = 300,
-  nowMs = Date.now(),
-): boolean {
-  if (!timestampHeader?.trim()) return true;
-  const ts = Number(timestampHeader.trim());
-  if (!Number.isFinite(ts)) return false;
-  return Math.abs(nowMs / 1000 - ts) <= maxSkewSeconds;
+  if (signatureHeader === null || !secret) return false;
+  const expectedSignature = await omdaaWebhookHmacHex(secret, rawBody);
+  return timingSafeEqualStrings(signatureHeader, expectedSignature);
 }
 
 export type ParsedOmdaaWebhook = {
@@ -107,6 +66,8 @@ export type ParsedOmdaaWebhook = {
   data: Record<string, unknown>;
   sessionId: string;
   rootSessionId: string;
+  timestamp: string;
+  userId: string;
 };
 
 export function parseOmdaaWebhookPayload(event: unknown): ParsedOmdaaWebhook {
@@ -121,6 +82,8 @@ export function parseOmdaaWebhookPayload(event: unknown): ParsedOmdaaWebhook {
     data,
     sessionId: nestedSessionId || rootSessionId,
     rootSessionId,
+    timestamp: typeof root["timestamp"] === "string" ? root["timestamp"] : "",
+    userId: typeof root["userId"] === "string" ? root["userId"] : "",
   };
 }
 
