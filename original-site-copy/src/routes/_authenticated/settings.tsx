@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Upload, User, MessageSquare, Building2, ShieldCheck, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, UserCheck, UserX, LogOut, Trash2, AlertTriangle, Bell } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
-import { whatsappStatus } from "@/lib/whatsapp.functions";
+import { whatsappStatus, whatsappConnect, whatsappDisconnect } from "@/lib/whatsapp.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification } from "@/lib/push.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { formatDateTime } from "@/lib/rules";
@@ -565,6 +565,10 @@ const KIND_LABEL: Record<string, string> = { payment_request: "طلب دفع", b
 
 function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => void }) {
   const getStatus = useServerFn(whatsappStatus);
+  const connectWhatsapp = useServerFn(whatsappConnect);
+  const disconnectWhatsapp = useServerFn(whatsappDisconnect);
+  const [qrImage, setQrImage] = useState("");
+  const [connectionBusy, setConnectionBusy] = useState(false);
   const status = useQuery({ queryKey: ["wa-status"], queryFn: () => getStatus(), staleTime: 60_000, retry: false });
   const log = useQuery({
     queryKey: ["wa-log"],
@@ -607,14 +611,58 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
             <XCircle className="size-4" /> {st?.error || "غير متصل"}
           </span>
         )}
-        <Button size="sm" variant="outline" onClick={() => status.refetch()} disabled={status.isFetching}>
-          <RefreshCw className={status.isFetching ? "animate-spin" : ""} /> اختبار الاتصال
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => status.refetch()} disabled={status.isFetching || connectionBusy}>
+            <RefreshCw className={status.isFetching ? "animate-spin" : ""} /> تحديث الحالة
+          </Button>
+          <Button size="sm" onClick={async () => {
+            if (connectionBusy) return;
+            setConnectionBusy(true);
+            try {
+              const result = await connectWhatsapp();
+              setQrImage(result.qr);
+              toast.success("تم تجهيز رمز QR؛ امسحه من واتساب على هاتف التاجر");
+              await status.refetch();
+            } catch (error) {
+              toast.error(arabicError(error));
+            } finally {
+              setConnectionBusy(false);
+            }
+          }} disabled={connectionBusy || status.isLoading}>
+            {connectionBusy ? <Loader2 className="animate-spin" /> : <Smartphone />} {st?.hasSession ? "عرض / تحديث رمز QR" : "ربط رقم واتساب"}
+          </Button>
+          {st?.connected && <Button size="sm" variant="destructive" onClick={async () => {
+            if (connectionBusy) return;
+            setConnectionBusy(true);
+            try {
+              await disconnectWhatsapp();
+              setQrImage("");
+              await status.refetch();
+              toast.success("تم فصل رقم واتساب الخاص بالنشاط");
+            } catch (error) {
+              toast.error(arabicError(error));
+            } finally {
+              setConnectionBusy(false);
+            }
+          }} disabled={connectionBusy}><LogOut /> فصل واتساب</Button>}
+        </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        مفتاح Omdaa ورقم الجلسة محفوظان بشكل آمن في إعدادات الخادم ولا يظهران داخل التطبيق.
-        {st && (!st.hasKey || !st.hasSession) && " (أحدهما غير مضبوط)"}
+        كل تاجر يربط رقم واتساب الخاص بنشاطه من هنا. رمز QR يظهر داخل موقعك فقط، ومفتاح Omdaa محفوظ على الخادم ولا يظهر للتاجر.
+        {st && !st.hasKey && " مفتاح Omdaa غير مضبوط على الخادم."}
       </p>
+      {!!qrImage && !st?.connected && (
+        <div className="flex flex-col items-center gap-3 rounded-xl border p-4 text-center">
+          <p className="text-sm font-semibold">امسح الرمز من واتساب على الهاتف الذي تريد ربطه</p>
+          <img src={qrImage} alt="رمز QR لربط واتساب" className="h-64 w-64 rounded-lg object-contain" />
+          <Button size="sm" variant="outline" onClick={async () => {
+            setConnectionBusy(true);
+            try { const result = await connectWhatsapp(); setQrImage(result.qr); }
+            catch (error) { toast.error(arabicError(error)); }
+            finally { setConnectionBusy(false); }
+          }} disabled={connectionBusy}><RefreshCw /> تحديث رمز QR</Button>
+        </div>
+      )}
       {toggle("whatsapp_direct", "إرسال الرسائل مباشرة من التطبيق", "زر «إرسال طلب دفع» و«رسالة الحجز» يرسلان فورًا عبر Omdaa بدل فتح واتساب.")}
       {toggle("whatsapp_auto_booking", "إرسال رسالة الحجز تلقائيًا", "عند تسجيل حجز جديد تُرسل رسالة الحجز للعميل مباشرة.")}
       {toggle("whatsapp_auto_paid", "إرسال تأكيد استلام المبلغ تلقائيًا", "يكون مفعّلًا افتراضيًا في نافذة تأكيد الدفع، ويمكن إلغاؤه لكل فاتورة.")}

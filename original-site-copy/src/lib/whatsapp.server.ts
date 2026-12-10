@@ -2,7 +2,24 @@ import type { z } from "zod";
 import type { sendSchema } from "./whatsapp.functions";
 import { bookingSendBlocked, normalizeEgyptPhone } from "./rules";
 import { assertAssistantOwner, type OwnerContext } from "./assistant/auth.server";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
 const OMDAA = "https://omdaa.com/api/v1";
+export async function getTenantWhatsappCredentials(context: OwnerContext): Promise<{ key: string | undefined; session: string | undefined }> {
+  await assertAssistantOwner(context);
+  const tenant = await context.supabase.rpc("current_tenant_id");
+  if (tenant.error || !tenant.data) throw new Error("تعذر تحديد النشاط الحالي");
+  const { data, error } = await supabaseAdmin.from("tenant_whatsapp_sessions")
+    .select("omdaa_session_id,connection_status")
+    .eq("tenant_id", tenant.data)
+    .maybeSingle();
+  if (error) throw new Error("تعذر قراءة جلسة واتساب الخاصة بالنشاط");
+  if (!data?.omdaa_session_id || data.connection_status !== "connected") {
+    throw new Error("اربط رقم واتساب الخاص بنشاطك من الإعدادات أولًا");
+  }
+  const key = process.env["OMDAA_API_KEY"];
+  if (!key) throw new Error("مفتاح Omdaa غير مضبوط على الخادم");
+  return { key, session: data.omdaa_session_id };
+}
 function providerError(status: number, body: unknown): string {
   const msg = body && typeof body === "object" && "message" in body ? String((body as { message: unknown }).message) : "";
   if (status === 401 || status === 403) return "مفتاح Omdaa غير صحيح أو منتهي — حدّثه من الإعدادات";
