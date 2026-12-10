@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 export type OwnerContext = { supabase: SupabaseClient<Database>; userId: string };
-export async function assertAssistantOwner(context: OwnerContext) { const r = await context.supabase.rpc('is_owner'); if (r.error || !r.data) throw new Error('غير مسموح: المساعد متاح لمدير NET LITE فقط'); }
+export async function assertAssistantOwner(context: OwnerContext) { const r = await context.supabase.rpc('is_tenant_admin'); if (r.error || !r.data) throw new Error('غير مسموح: المساعد متاح لمدير النشاط فقط'); }
 export async function authenticateAssistant(request: Request, url: string, key: string): Promise<OwnerContext> {
   const auth = request.headers.get('authorization');
   if (!auth?.startsWith('Bearer ')) throw new Error('يرجى تسجيل الدخول');
