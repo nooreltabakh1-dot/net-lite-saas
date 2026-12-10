@@ -67,8 +67,11 @@ async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ dat
   return out;
 }
 
+// Use the composite tenant foreign keys explicitly. The schema has both
+// single-column and tenant-scoped FKs, so an unqualified embed is ambiguous
+// in PostgREST (HTTP 300).
 const INVOICE_SELECT =
-  "*, customer:customers(id,name,whatsapp_number,renewal_number,status,is_vip), subscription:subscriptions(id,package_name,package_type,size_gb,renewal_day,activation_number,line_number,label,family_number)";
+  "*, customer:customers!invoices_tenant_customer_fkey(id,name,whatsapp_number,renewal_number,status,is_vip), subscription:subscriptions!invoices_tenant_subscription_fkey(id,package_name,package_type,size_gb,renewal_day,activation_number,line_number,label,family_number)";
 
 export const customersQuery = () =>
   queryOptions({
@@ -77,7 +80,7 @@ export const customersQuery = () =>
       fetchAll<CustomerWithLines>((from, to) =>
         supabase
           .from("customers")
-          .select("*, subscriptions(*)")
+          .select("*, subscriptions!subscriptions_tenant_customer_fkey(*)")
           .order("created_at", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: CustomerWithLines[] | null; error: unknown }>,
       ),
