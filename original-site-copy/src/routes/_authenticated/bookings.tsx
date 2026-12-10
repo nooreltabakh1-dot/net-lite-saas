@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Copy, Plus, Send, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, SearchBox, copyText } from "@/components/app/common";
+import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, SearchBox, Segmented, copyText } from "@/components/app/common";
 import { CustomerCard, lineSummary } from "@/components/app/customer-card";
 import { CustomerDialog } from "@/components/app/customer-dialog";
 import { ActivateDialog } from "@/components/app/activate-dialog";
@@ -24,11 +24,16 @@ function Bookings() {
   const q = useQuery(customersQuery());
   const wa = useWhatsApp();
   const [search, setSearch] = useState("");
+  const [tab, setTab] = useState<"all" | "d1" | "d15">("all");
   const [add, setAdd] = useState(false);
   const [act, setAct] = useState<CustomerWithLines | null>(null);
   const reserved = useMemo(() => (q.data ?? []).filter((c) => c.status === "reserved"), [q.data]);
-  const list = useMemo(() => reserved.filter((c) => customerMatches(c, search)), [reserved, search]);
-  const { visible, more } = useShowMore(list, search);
+  const countFor = (day: 1 | 15) => reserved.filter((c) => c.subscriptions.some((s) => s.status === "active" && s.renewal_day === day)).length;
+  const list = useMemo(() => reserved.filter((c) => {
+    const matchesDay = tab === "all" || c.subscriptions.some((s) => s.status === "active" && s.renewal_day === (tab === "d1" ? 1 : 15));
+    return matchesDay && customerMatches(c, search);
+  }), [reserved, search, tab]);
+  const { visible, more } = useShowMore(list, `${tab}|${search}`);
 
   const msgFor = (c: CustomerWithLines) => bookingMessage(c, c.subscriptions.filter((s) => s.status === "active"));
 
@@ -47,14 +52,25 @@ function Bookings() {
         <span className="text-muted-foreground">عدد العملاء في قسم الحجز</span>
         <Num className="text-3xl font-bold text-info">{reserved.length}</Num>
       </Card>
-      <SearchBox value={search} onChange={setSearch} />
+      <Segmented
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "all", label: "كل الحجوزات", count: reserved.length },
+          { value: "d1", label: "حجز تفعيل يوم 1", count: countFor(1) },
+          { value: "d15", label: "حجز تفعيل يوم 15", count: countFor(15) },
+        ]}
+      />
+      <div className="mt-3">
+        <SearchBox value={search} onChange={setSearch} />
+      </div>
       <div className="mt-3">
         {q.isLoading ? (
           <Loading />
         ) : q.error ? (
           <ErrorBox error={q.error} onRetry={() => q.refetch()} />
         ) : list.length === 0 ? (
-          <EmptyState title="لا توجد حجوزات" hint="سجّل حجزًا جديدًا عندما يطلب عميل باقة قبل تفعيلها." />
+          <EmptyState title={tab === "all" ? "لا توجد حجوزات" : tab === "d1" ? "لا توجد حجوزات تفعيل يوم 1" : "لا توجد حجوزات تفعيل يوم 15"} hint="سجّل حجزًا جديدًا أو اختر قسمًا آخر." />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {visible.map((c) => (
