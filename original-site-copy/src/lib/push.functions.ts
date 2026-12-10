@@ -141,7 +141,7 @@ export const notifyOwnerOfSubscriptionRequest = createServerFn({ method: "POST" 
     if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
     const db = context.supabase as unknown as { from: (table: string) => any };
     const { data: request, error } = await db.from("platform_subscription_requests")
-      .select("id,request_type,status,requested_customer_limit,created_at").eq("id", data.requestId)
+      .select("id,request_type,status,requested_customer_limit,proof_path,created_at").eq("id", data.requestId)
       .eq("tenant_id", tenantId).eq("requested_by", context.userId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!request || request.status !== "pending" || !isRecentNotificationEvent(request.created_at)) return { notified: false };
@@ -153,13 +153,15 @@ export const notifyOwnerOfSubscriptionRequest = createServerFn({ method: "POST" 
       "/platform/subscriptions",
       request.id,
     );
-    await notifyPlatformOwner(
-      "payment_proof",
-      "إثبات دفع جديد",
-      "تم إرفاق إثبات تحويل مع طلب اشتراك أو تجديد جديد.",
-      "/platform/subscriptions",
-      request.id + ":proof",
-    );
+    if (request.proof_path) {
+      await notifyPlatformOwner(
+        "payment_proof",
+        "إثبات دفع جديد",
+        "تم إرفاق إثبات تحويل مع طلب اشتراك أو تجديد جديد.",
+        "/platform/subscriptions",
+        request.id + ":proof",
+      );
+    }
     return { notified: true };
   });
 
