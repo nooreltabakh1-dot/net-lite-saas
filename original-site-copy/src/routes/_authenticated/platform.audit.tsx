@@ -43,7 +43,7 @@ function PlatformAudit() {
       if (search.trim()) {
         const term = search.trim().replace(/[,%()]/g, " ");
         if (/^[0-9a-f-]{36}$/i.test(term)) {
-          query = query.eq("actor_user_id", term);
+          query = query.or(`actor_user_id.eq.${term},entity_id.eq.${term}`);
         } else {
           query = query.or(`entity_table.ilike.%${term}%,entity_id.ilike.%${term}%`);
         }
