@@ -94,6 +94,23 @@ Deno.serve(async (req: Request) => {
     if (error) return response({ error: "تعذر حذف صور الفواتير؛ لم يتم حذف الحساب." }, 500, corsOrigin);
   }
 
+  const proofPaths: string[] = [];
+  for (let from = 0; ; from += 500) {
+    const { data, error } = await admin
+      .from("platform_subscription_requests")
+      .select("proof_path")
+      .eq("tenant_id", membership.tenant_id)
+      .not("proof_path", "is", null)
+      .range(from, from + 499);
+    if (error) return response({ error: "تعذر تجهيز حذف إيصالات الدفع؛ لم يتم حذف الحساب." }, 500, corsOrigin);
+    proofPaths.push(...(data ?? []).map((row) => row.proof_path).filter((path): path is string => !!path));
+    if ((data ?? []).length < 500) break;
+  }
+  for (let i = 0; i < proofPaths.length; i += 100) {
+    const { error } = await admin.storage.from("platform-subscription-proofs").remove(proofPaths.slice(i, i + 100));
+    if (error) return response({ error: "تعذر حذف إيصالات الدفع؛ لم يتم حذف الحساب." }, 500, corsOrigin);
+  }
+
   const { error: cleanupError } = await admin.rpc("delete_tenant_account_data", { p_user_id: userId });
   if (cleanupError) return response({ error: "تعذر حذف بيانات النشاط بالكامل؛ لم يتم حذف حساب الدخول. تواصل مع الإدارة للمساعدة." }, 500, corsOrigin);
 
