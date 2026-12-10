@@ -15,7 +15,6 @@ import { Logo } from "@/components/app/logo";
 import { Loading } from "@/components/app/common";
 import { generateDueInvoices } from "@/lib/actions";
 import { refreshData } from "@/lib/data";
-import { OfflineSecurityGate } from "@/components/app/offline-security-gate";
 import { OfflineConflictReview } from "@/components/app/offline-conflict-review";
 import { readOfflineCustomerMutations, resolveOfflineCustomerScope } from "@/lib/offline-customer-cache";
 import { syncOfflineCustomerMutations } from "@/lib/offline-customer-sync";
@@ -445,7 +444,6 @@ function TenantAppShell() {
                 </Link>
               )}
               <OfflineNotice />
-              <OfflineSecurityGate />
               <OfflineConflictReview />
               <Outlet />
             </>

@@ -168,6 +168,35 @@ export async function hasOfflineProtection(scope: OfflineCustomerScope): Promise
   return !!(await readRecord<ProtectionRecord>(PROTECTION, scope.scopeKey));
 }
 
+export async function disableOfflineProtection(scope: OfflineCustomerScope): Promise<void> {
+  const db = await openOfflineDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([SNAPSHOTS, PROTECTION, MUTATIONS], "readwrite");
+      const mutationStore = tx.objectStore(MUTATIONS);
+      const request = mutationStore.getAll();
+      request.onsuccess = () => {
+        const queued = (request.result as OfflineCustomerMutationRecord[])
+          .some((item) => item.scopeKey === scope.scopeKey && item.userId === scope.userId && item.tenantId === scope.tenantId);
+        if (queued) {
+          tx.abort();
+          reject(new Error("لا يمكن إيقاف التشفير وهناك عمليات تنتظر المزامنة. اتصل بالإنترنت حتى تكتمل المزامنة أولاً."));
+          return;
+        }
+        tx.objectStore(SNAPSHOTS).delete(scope.scopeKey);
+        tx.objectStore(PROTECTION).delete(scope.scopeKey);
+      };
+      request.onerror = () => reject(request.error);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error("تعذر إيقاف حماية البيانات"));
+    });
+    unlockedKeys.delete(scope.scopeKey);
+  } finally {
+    db.close();
+  }
+}
+
 export async function createOfflineProtection(scope: OfflineCustomerScope, pin: string): Promise<void> {
   if (pin.length < 8) throw new Error("رمز الحماية يجب ألا يقل عن 8 أحرف أو أرقام");
   if (await hasOfflineProtection(scope)) throw new Error("تم إعداد رمز حماية لهذا الحساب بالفعل");
