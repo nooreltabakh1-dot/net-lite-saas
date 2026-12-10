@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Building2, Users, ClipboardList, CheckCircle2, Clock3, ArrowLeft, Bot, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, ErrorBox, Loading, PageHeader, Num } from "@/components/app/common";
@@ -11,6 +12,27 @@ export const Route = createFileRoute("/_authenticated/platform")({
 });
 
 function PlatformDashboard() {
+  const queryClient = useQueryClient();
+  const reviewApplication = useMutation({
+    mutationFn: async ({ applicationId, action }: { applicationId: string; action: "approve" | "reject" }) => {
+      if (action === "approve") {
+        const { data, error } = await supabase.functions.invoke("approve-tenant-application", { body: { applicationId } });
+        if (error) throw error;
+        if (data?.error) throw new Error(data.error);
+        return data;
+      }
+      const { error } = await supabase.from("tenant_applications").update({ status: "rejected", reviewed_at: new Date().toISOString() }).eq("id", applicationId).eq("status", "pending");
+      if (error) throw error;
+      return { success: true };
+    },
+    onSuccess: (_, variables) => {
+      toast.success(variables.action === "approve" ? "تم قبول الطلب وإرسال الدعوة." : "تم رفض الطلب.");
+      void queryClient.invalidateQueries({ queryKey: ["platform-applications"] });
+      void queryClient.invalidateQueries({ queryKey: ["platform-tenants"] });
+      void queryClient.invalidateQueries({ queryKey: ["platform-memberships-count"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر تنفيذ الإجراء."),
+  });
   const tenants = useQuery({
     queryKey: ["platform-tenants"],
     queryFn: async () => {
@@ -56,7 +78,7 @@ function PlatformDashboard() {
       </div>
       <section id="applications" className="mt-8 scroll-mt-20">
         <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-bold">طلبات الانضمام</h2><span className="text-sm text-muted-foreground">{applications.data.length} طلب</span></div>
-        {applications.data.length === 0 ? <Card className="text-sm text-muted-foreground">لا توجد طلبات انضمام حتى الآن.</Card> : <div className="space-y-2">{applications.data.map((a) => <Card key={a.id} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="font-semibold">{a.business_name}</p><p className="text-sm text-muted-foreground">{a.contact_name} · {a.email}</p><p className="text-xs text-muted-foreground">{a.phone || "لا يوجد رقم هاتف"} · {new Date(a.created_at).toLocaleDateString("ar-EG")}</p></div><span className="inline-flex w-fit items-center gap-1 rounded-full border px-2.5 py-1 text-xs"><Clock3 className="size-3"/>{a.status === "pending" ? "بانتظار المراجعة" : a.status === "approved" ? "تمت الموافقة" : a.status === "rejected" ? "مرفوض" : a.status}</span></Card>)}</div>}
+        {applications.data.length === 0 ? <Card className="text-sm text-muted-foreground">لا توجد طلبات انضمام حتى الآن.</Card> : <div className="space-y-2">{applications.data.map((a) => <Card key={a.id} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="font-semibold">{a.business_name}</p><p className="text-sm text-muted-foreground">{a.contact_name} · {a.email}</p><p className="text-xs text-muted-foreground">{a.phone || "لا يوجد رقم هاتف"} · {new Date(a.created_at).toLocaleDateString("ar-EG")}</p></div><div className="flex flex-wrap items-center gap-2"><span className="inline-flex w-fit items-center gap-1 rounded-full border px-2.5 py-1 text-xs"><Clock3 className="size-3"/>{a.status === "pending" ? "بانتظار المراجعة" : a.status === "approved" ? "تمت الموافقة" : a.status === "rejected" ? "مرفوض" : a.status}</span>{a.status === "pending" && <><Button size="sm" disabled={reviewApplication.isPending} onClick={() => { if (window.confirm("تأكيد قبول الطلب وإنشاء حساب التاجر وإرسال الدعوة؟")) reviewApplication.mutate({ applicationId: a.id, action: "approve" }); }}>قبول وإرسال دعوة</Button><Button size="sm" variant="outline" disabled={reviewApplication.isPending} onClick={() => { if (window.confirm("تأكيد رفض طلب الانضمام؟")) reviewApplication.mutate({ applicationId: a.id, action: "reject" }); }}>رفض</Button></>}</div></Card>)}</div>}
       </section>
       <section id="tenants" className="mt-8 scroll-mt-20">
         <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-bold">إدارة التجار</h2><span className="text-sm text-muted-foreground">{tenants.data.length} نشاط</span></div>
