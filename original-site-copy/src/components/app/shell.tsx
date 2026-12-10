@@ -1,63 +1,98 @@
 import { useEffect, useState } from "react";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  LayoutGrid,
-  Users,
-  CalendarClock,
-  Wallet,
-  Menu,
-  Layers,
-  BookmarkPlus,
-  FileText,
-  Network,
-  Search,
-  Archive,
-  Tags,
-  Settings,
-  LogOut,
-  Moon,
-  Sun,
-  ShieldAlert,
-  MessageCircle,
-} from "lucide-react";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
+import { LayoutDashboard, Store, ClipboardList, Bot, LogOut, Moon, Sun, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { Logo } from "@/components/app/logo";
+import { Loading } from "@/components/app/common";
 import { cn } from "@/lib/utils";
-import { Logo } from "./logo";
-import { Loading } from "./common";
-import { generateDueInvoices } from "@/lib/actions";
-import { refreshData } from "@/lib/data";
-import { todayCairo } from "@/lib/rules";
 
-type NavItem = { to: string; label: string; icon: typeof Users };
-
-const NAV: NavItem[] = [
-  { to: "/dashboard", label: "الرئيسية", icon: LayoutGrid },
-  { to: "/customers", label: "العملاء", icon: Users },
-  { to: "/subscriptions", label: "الاشتراكات", icon: Layers },
-  { to: "/bookings", label: "الحجوزات والتفعيل", icon: BookmarkPlus },
-  { to: "/renewals", label: "التجديدات", icon: CalendarClock },
-  { to: "/invoices", label: "الفواتير", icon: FileText },
-  { to: "/debts", label: "المديونيات", icon: Wallet },
-  { to: "/groups", label: "العيلة و Emerald", icon: Network },
-  { to: "/search", label: "البحث المتقدم", icon: Search },
-  { to: "/archive", label: "الأرشيف", icon: Archive },
-  { to: "/packages", label: "الباقات والأسعار", icon: Tags },
-  { to: "/settings", label: "الإعدادات", icon: Settings },
-  { to: "/assistant", label: "المساعد الذكي", icon: MessageCircle },
+const items = [
+  { to: "/platform", label: "نظرة عامة", icon: LayoutDashboard },
+  { to: "/platform#tenants", label: "إدارة التجار", icon: Store },
+  { to: "/platform#applications", label: "طلبات الانضمام", icon: ClipboardList },
+  { to: "/assistant", label: "المساعد الذكي", icon: Bot },
 ];
 
-const BOTTOM: NavItem[] = [NAV[0]!, NAV[1]!, NAV[4]!, NAV[6]!];
-
-function isActive(path: string, to: string) {
-  return path === to || path.startsWith(to + "/");
+export function PlatformShell() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const navigate = useNavigate();
+  const [dark, setDark] = useState(false);
+  useEffect(() => setDark(document.documentElement.classList.contains("dark")), []);
+  async function signOut() {
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
+  }
+  function toggleTheme() {
+    const next = !dark;
+    setDark(next);
+    document.documentElement.classList.toggle("dark", next);
+    localStorage.setItem("nl-theme", next ? "dark" : "light");
+  }
+  return (
+    <div className="min-h-dvh bg-background">
+      <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex">
+        <div className="flex h-16 items-center border-b px-5"><Logo /></div>
+        <div className="border-b px-5 py-4">
+          <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="size-4 text-primary" /> إدارة المنصة</div>
+          <p className="mt-1 text-xs text-muted-foreground">حساب مالك المنصة</p>
+        </div>
+        <nav className="flex-1 space-y-1 p-3">
+          {items.map((item) => (
+            <Link key={item.to} to={item.to as "/platform"} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium", path === item.to ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
+              <item.icon className="size-4" />{item.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="flex gap-2 border-t p-3">
+          <Button variant="outline" size="icon" onClick={toggleTheme} aria-label="الوضع الليلي">{dark ? <Sun /> : <Moon />}</Button>
+          <Button variant="outline" className="flex-1" onClick={signOut}><LogOut /> تسجيل الخروج</Button>
+        </div>
+      </aside>
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-background/90 px-4 backdrop-blur lg:hidden">
+        <div className="flex items-center gap-2"><Logo /><span className="text-xs font-semibold">إدارة المنصة</span></div>
+        <div className="flex gap-1"><Button variant="ghost" size="icon" onClick={toggleTheme}>{dark ? <Sun /> : <Moon />}</Button><Button variant="ghost" size="icon" onClick={signOut}><LogOut /></Button></div>
+      </header>
+      <main className="pb-8 lg:ms-64">
+        <div className="mx-auto max-w-6xl px-4 py-5 md:px-6 md:py-8"><Outlet /></div>
+      </main>
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+        {items.map((item) => <Link key={item.to} to={item.to as "/platform"} className={cn("flex flex-col items-center gap-1 py-2 text-[10px] font-medium", path === item.to ? "text-foreground" : "text-muted-foreground")}><item.icon className="size-5" />{item.label}</Link>)}
+      </nav>
+    </div>
+  );
 }
 
-function useOwnerCheck() {
-  return useQuery({
+export function AppShell() {
+  const owner = useQuery({
+    queryKey: ["is-platform-owner"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("is_owner");
+      if (error) throw error;
+      return data === true;
+    },
+    staleTime: Infinity,
+  });
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (owner.data && !path.startsWith("/platform") && !path.startsWith("/assistant")) {
+      void navigate({ to: "/platform", replace: true });
+    }
+  }, [owner.data, path, navigate]);
+  if (owner.isLoading) return <Loading />;
+  if (owner.error) return <div className="p-6 text-center text-sm text-destructive">تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.</div>;
+  if (owner.data) return <PlatformShell />;
+  return <TenantAppShell />;
+}
+
+function TenantAppShell() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const [more, setMore] = useState(false);
+  const [dark, setDark] = useState(false);
+  const navigate = useNavigate();
+  const owner = useQuery({
     queryKey: ["is-tenant-admin"],
     queryFn: async () => {
       const { data, error } = await supabase.rpc("is_tenant_admin");
@@ -66,177 +101,46 @@ function useOwnerCheck() {
     },
     staleTime: Infinity,
   });
-}
-
-export function AppShell() {
-  const path = useRouterState({ select: (s) => s.location.pathname });
-  const [more, setMore] = useState(false);
-  const [dark, setDark] = useState(false);
-  const navigate = useNavigate();
-  const qc = useQueryClient();
-  const owner = useOwnerCheck();
-
-  useEffect(() => {
-    setDark(document.documentElement.classList.contains("dark"));
-  }, []);
-
-  // Issue invoices for renewal cycles that are due (idempotent; once per day per device).
-  useEffect(() => {
-    if (!owner.data) return;
-    const key = `nl-gen-${todayCairo()}`;
-    if (sessionStorage.getItem(key)) return;
-    sessionStorage.setItem(key, "1");
-    generateDueInvoices()
-      .then((n) => {
-        if (n > 0) {
-          toast.success(`تم إصدار ${n} فاتورة جديدة لمواعيد التجديد`);
-          void refreshData(qc, ["invoices", "stats"]);
-        }
-      })
-      .catch(() => sessionStorage.removeItem(key));
-  }, [owner.data, qc]);
-
+  useEffect(() => setDark(document.documentElement.classList.contains("dark")), []);
   function toggleTheme() {
     const next = !dark;
     setDark(next);
     document.documentElement.classList.toggle("dark", next);
     localStorage.setItem("nl-theme", next ? "dark" : "light");
   }
-
   async function signOut() {
-    await qc.cancelQueries();
-    qc.clear();
     await supabase.auth.signOut();
     navigate({ to: "/auth", replace: true });
   }
-
+  const NAV = [
+    { to: "/dashboard", label: "الرئيسية", icon: LayoutDashboard },
+    { to: "/customers", label: "العملاء", icon: Store },
+    { to: "/subscriptions", label: "الاشتراكات", icon: Store },
+    { to: "/bookings", label: "الحجوزات والتفعيل", icon: ClipboardList },
+    { to: "/renewals", label: "التجديدات", icon: ClipboardList },
+    { to: "/invoices", label: "الفواتير", icon: ClipboardList },
+    { to: "/debts", label: "المديونيات", icon: ClipboardList },
+    { to: "/groups", label: "المجموعات", icon: Store },
+    { to: "/search", label: "البحث المتقدم", icon: Store },
+    { to: "/archive", label: "الأرشيف", icon: Store },
+    { to: "/packages", label: "الباقات والأسعار", icon: Store },
+    { to: "/settings", label: "الإعدادات", icon: Store },
+    { to: "/assistant", label: "المساعد الذكي", icon: Bot },
+  ];
+  if (owner.isLoading) return <Loading />;
   return (
     <div className="min-h-dvh bg-background">
-      {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex no-print">
-        <div className="flex h-16 items-center border-b px-5">
-          <Logo />
-        </div>
+      <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex">
+        <div className="flex h-16 items-center border-b px-5"><Logo /></div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
-          {NAV.map((n) => (
-            <Link
-              key={n.to}
-              to={n.to}
-              className={cn(
-                "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
-                isActive(path, n.to) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-            >
-              <n.icon className="size-4" />
-              {n.label}
-            </Link>
-          ))}
+          {NAV.map((n) => <Link key={n.to} to={n.to as "/dashboard"} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium", path === n.to || path.startsWith(n.to + "/") ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}><n.icon className="size-4" />{n.label}</Link>)}
         </nav>
-        <div className="flex gap-2 border-t p-3">
-          <Button variant="outline" size="icon" onClick={toggleTheme} aria-label="الوضع الليلي">
-            {dark ? <Sun /> : <Moon />}
-          </Button>
-          <Button variant="outline" className="flex-1" onClick={signOut}>
-            <LogOut /> تسجيل الخروج
-          </Button>
-        </div>
+        <div className="flex gap-2 border-t p-3"><Button variant="outline" size="icon" onClick={toggleTheme}>{dark ? <Sun /> : <Moon />}</Button><Button variant="outline" className="flex-1" onClick={signOut}><LogOut /> تسجيل الخروج</Button></div>
       </aside>
-
-      {/* Mobile header */}
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-background/90 px-4 backdrop-blur lg:hidden no-print">
-        <Link to="/dashboard">
-          <Logo />
-        </Link>
-        <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" asChild aria-label="البحث">
-            <Link to="/search">
-              <Search />
-            </Link>
-          </Button>
-          <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="الوضع الليلي">
-            {dark ? <Sun /> : <Moon />}
-          </Button>
-          <Button variant="ghost" size="icon" asChild aria-label="الإعدادات">
-            <Link to="/settings">
-              <Settings />
-            </Link>
-          </Button>
-        </div>
-      </header>
-
-      <main className="pb-28 lg:ms-64 lg:pb-10">
-        <div className="mx-auto max-w-5xl px-4 py-5 md:px-6 md:py-8">
-          {owner.isLoading ? (
-            <Loading />
-          ) : owner.data === false ? (
-            <div className="mx-auto mt-10 max-w-md rounded-2xl border bg-card p-6 text-center">
-              <ShieldAlert className="mx-auto mb-3 size-8 text-destructive" />
-              <p className="font-semibold">هذا الحساب غير مصرح له بالدخول إلى لوحة التحكم.</p>
-              <Button className="mt-4" variant="outline" onClick={signOut}>
-                تسجيل الخروج
-              </Button>
-            </div>
-          ) : (
-            <Outlet />
-          )}
-        </div>
-      </main>
-
-      {/* Mobile bottom navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden no-print">
-        {BOTTOM.map((n) => (
-          <Link
-            key={n.to}
-            to={n.to}
-            className={cn(
-              "flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
-              isActive(path, n.to) ? "text-foreground" : "text-muted-foreground",
-            )}
-          >
-            <n.icon className={cn("size-5", isActive(path, n.to) && "stroke-[2.4]")} />
-            {n.label}
-          </Link>
-        ))}
-        <button
-          onClick={() => setMore(true)}
-          className={cn(
-            "flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
-            !BOTTOM.some((b) => isActive(path, b.to)) ? "text-foreground" : "text-muted-foreground",
-          )}
-        >
-          <Menu className="size-5" />
-          المزيد
-        </button>
-      </nav>
-
-      <Sheet open={more} onOpenChange={setMore}>
-        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-          <SheetHeader>
-            <SheetTitle className="text-start">كل الأقسام</SheetTitle>
-          </SheetHeader>
-          <div className="grid grid-cols-3 gap-2 px-4">
-            {NAV.map((n) => (
-              <Link
-                key={n.to}
-                to={n.to}
-                onClick={() => setMore(false)}
-                className={cn(
-                  "flex flex-col items-center gap-2 rounded-2xl border p-3 text-center text-xs font-medium",
-                  isActive(path, n.to) ? "border-primary bg-primary text-primary-foreground" : "bg-card",
-                )}
-              >
-                <n.icon className="size-5" />
-                {n.label}
-              </Link>
-            ))}
-          </div>
-          <div className="px-4 pt-3">
-            <Button variant="outline" className="w-full" onClick={signOut}>
-              <LogOut /> تسجيل الخروج
-            </Button>
-          </div>
-        </SheetContent>
-      </Sheet>
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-background/90 px-4 backdrop-blur lg:hidden"><Logo /><div className="flex gap-1"><Button variant="ghost" size="icon" onClick={toggleTheme}>{dark ? <Sun /> : <Moon />}</Button><Button variant="ghost" size="icon" onClick={signOut}><LogOut /></Button></div></header>
+      <main className="pb-8 lg:ms-64"><div className="mx-auto max-w-5xl px-4 py-5 md:px-6 md:py-8">{owner.data === false ? <div className="rounded-xl border p-6 text-center"><p className="font-semibold">هذا الحساب غير مصرح له بإدارة النشاط.</p><Button className="mt-4" variant="outline" onClick={signOut}>تسجيل الخروج</Button></div> : <Outlet />}</div></main>
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">{NAV.slice(0,4).map((n)=><Link key={n.to} to={n.to as "/dashboard"} className={cn("flex flex-col items-center gap-1 py-2.5 text-[11px]",path===n.to?"text-foreground":"text-muted-foreground")}><n.icon className="size-5"/>{n.label}</Link>)}<button className="py-2 text-xs" onClick={()=>setMore(!more)}>المزيد</button></nav>
+      {more && <div className="fixed inset-x-2 bottom-16 z-40 rounded-xl border bg-background p-3 shadow-xl grid grid-cols-3 gap-2">{NAV.slice(4).map(n=><Link key={n.to} to={n.to as "/dashboard"} onClick={()=>setMore(false)} className="rounded-lg p-2 text-center text-xs hover:bg-accent">{n.label}</Link>)}</div>}
     </div>
   );
 }
