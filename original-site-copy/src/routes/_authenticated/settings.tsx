@@ -53,8 +53,18 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 function SettingsPage() {
   const sq = useQuery(settingsQuery());
   const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getUser()).data.user });
+  const platformOwner = useQuery({
+    queryKey: ["platform-owner"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("is_owner");
+      if (error) throw new Error(arabicError(error));
+      return !!data;
+    },
+    staleTime: 5 * 60_000,
+  });
   const applications = useQuery({
     queryKey: ["tenant-applications"],
+    enabled: platformOwner.data === true,
     queryFn: async () => {
       const { data, error } = await supabase.from("tenant_applications").select("*").order("created_at", { ascending: false });
       if (error) throw new Error(arabicError(error));
@@ -185,7 +195,7 @@ function SettingsPage() {
       <Section icon={User} title="الحساب الحالي">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span dir="ltr">{user.data?.email}</span>
-          <Pill tone="success">مالك النشاط</Pill>
+          <Pill tone="success">{platformOwner.data ? "مالك المنصة" : "مدير النشاط"}</Pill>
         </div>
         <form
           className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
@@ -262,30 +272,32 @@ function SettingsPage() {
         {busy && <Loader2 className="animate-spin" />} حفظ الإعدادات
       </Button>
 
-      <Section icon={FileJson} title="استيراد البيانات القديمة">
-        <p className="text-sm text-muted-foreground">
-          ارفع ملف النسخة الاحتياطية (JSON) من النظام القديم أو من هذا التطبيق، أو ملف الباقات (CSV). يمكن تكرار الاستيراد بأمان: العملاء والخطوط والفواتير الموجودة بالفعل لا تتكرر ولا تُستبدل بياناتها.
-        </p>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".json,.csv,application/json,text/csv"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void onFile(file);
-          }}
-        />
-        <div className="grid gap-2 sm:grid-cols-2">
-          <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={importing}>
-            {importing ? <Loader2 className="animate-spin" /> : <Upload />} اختيار ملف للاستيراد
-          </Button>
-          <Button variant="outline" onClick={doExport} disabled={exporting}>
-            {exporting ? <Loader2 className="animate-spin" /> : <Download />} تنزيل نسخة احتياطية
-          </Button>
-        </div>
-        {result && (
+      <Section icon={FileJson} title="النسخ الاحتياطي">
+        {platformOwner.data && (
+          <>
+            <p className="text-sm text-muted-foreground">
+              استيراد البيانات القديمة متاح لمالك المنصة فقط، حتى لا تنتقل بيانات بين أنشطة التجار.
+            </p>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".json,.csv,application/json,text/csv"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void onFile(file);
+              }}
+            />
+            <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={importing}>
+              {importing ? <Loader2 className="animate-spin" /> : <Upload />} اختيار ملف للاستيراد
+            </Button>
+          </>
+        )}
+        <Button variant="outline" onClick={doExport} disabled={exporting}>
+          {exporting ? <Loader2 className="animate-spin" /> : <Download />} تنزيل نسخة احتياطية لهذا النشاط
+        </Button>
+        {platformOwner.data && result && (
           <div className="rounded-xl bg-success-soft p-3 text-sm">
             <p className="mb-1 font-semibold text-success">نتيجة الاستيراد</p>
             <ul className="space-y-0.5">
@@ -300,7 +312,7 @@ function SettingsPage() {
         )}
       </Section>
 
-      <Section icon={ShieldCheck} title="طلبات انضمام التجار">
+      {platformOwner.data && <Section icon={ShieldCheck} title="طلبات انضمام التجار">
         <p className="text-sm text-muted-foreground">
           الطلبات الجديدة تظهر هنا. عند الضغط على «قبول وإرسال دعوة» ينشئ النظام مساحة مستقلة للنشاط ويرسل رابط تفعيل آمن إلى بريد التاجر.
         </p>
@@ -354,7 +366,7 @@ function SettingsPage() {
             ))}
           </div>
         )}
-      </Section>
+      </Section>}
 
       <ConfirmDialog
         open={!!pending}
