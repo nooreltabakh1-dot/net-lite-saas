@@ -49,7 +49,7 @@ export function CustomerDialog({
         notes: customer.notes,
         status: customer.status === "reserved" ? "reserved" : "active",
         is_vip: customer.is_vip,
-        auto_invoice: customer.auto_invoice,
+        auto_invoice: true,
       });
     } else {
       setForm(blank(defaultStatus));
@@ -126,10 +126,6 @@ export function CustomerDialog({
             <label className="flex items-center justify-between gap-3 rounded-xl border p-3">
               <span className="text-sm">عميل VIP (عدة خطوط)</span>
               <Switch checked={form.is_vip} onCheckedChange={(v) => set({ is_vip: v })} />
-            </label>
-            <label className="flex items-center justify-between gap-3 rounded-xl border p-3">
-              <span className="text-sm">إصدار الفواتير تلقائيًا</span>
-              <Switch checked={form.auto_invoice} onCheckedChange={(v) => set({ auto_invoice: v })} />
             </label>
           </div>
 
