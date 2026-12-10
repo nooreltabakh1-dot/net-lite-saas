@@ -125,6 +125,7 @@ async function writeRecord(store: string, value: unknown): Promise<void> {
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
     });
+    if (store === MUTATIONS && typeof window !== "undefined") window.dispatchEvent(new Event("nl:offline-queue-updated"));
   } finally {
     db.close();
   }
@@ -345,6 +346,7 @@ export async function updateOfflineMutationState(
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
     });
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("nl:offline-queue-updated"));
   } finally {
     db.close();
   }
@@ -360,6 +362,7 @@ export async function removeOfflineMutation(id: string): Promise<void> {
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
     });
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("nl:offline-queue-updated"));
   } finally {
     db.close();
   }
