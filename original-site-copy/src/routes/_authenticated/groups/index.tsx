@@ -13,7 +13,7 @@ import { formatDate, todayCairo } from "@/lib/rules";
 import { normalizeQuery } from "@/lib/search";
 
 export const Route = createFileRoute("/_authenticated/groups/")({
-  head: () => ({ meta: [{ title: "المجموعات العائلية و Emerald | Net Lite" }, { name: "description", content: "المجموعات العائلية و Emerald وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "المجموعات العائلية و Emerald | Net Lite" }, { property: "og:description", content: "المجموعات العائلية و Emerald وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "خطوط العائله | Net Lite" }, { name: "description", content: "خطوط العائله وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "المجموعات العائلية و Emerald | Net Lite" }, { property: "og:description", content: "المجموعات العائلية و Emerald وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Groups,
 });
 
@@ -45,9 +45,9 @@ function Groups() {
   return (
     <div>
       <PageHeader
-        title="المجموعات العائلية و Emerald"
+        title="خطوط العائله"
         action={
-          <Button size="icon" className="size-12 rounded-full" onClick={() => setAdd(true)} aria-label="مجموعة جديدة">
+          <Button size="icon" className="size-12 rounded-full" onClick={() => setAdd(true)} aria-label="خط عائله جديد">
             <Plus className="size-5" />
           </Button>
         }
@@ -68,7 +68,7 @@ function Groups() {
         ) : gq.error ? (
           <ErrorBox error={gq.error} onRetry={() => gq.refetch()} />
         ) : list.length === 0 ? (
-          <EmptyState title="لا توجد مجموعات" hint="تُنشأ المجموعة تلقائيًا عند كتابة رقم العيلة في بيانات أي خط." />
+          <EmptyState title="لا توجد خطوط عائله" hint="يُنشأ الخط تلقائيًا عند كتابة رقم العيلة في بيانات أي خط." />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {visible.map((g) => {
@@ -84,7 +84,6 @@ function Groups() {
                         <p className="flex items-center gap-2 truncate text-lg font-bold">
                           <Users className="size-4 text-muted-foreground" />
                           {g.name || "بدون اسم"}
-                          {g.kind === "emerald" && <Pill tone="success">Emerald</Pill>}
                         </p>
                         <Num className="text-sm text-muted-foreground">{g.group_number}</Num>
                       </div>
