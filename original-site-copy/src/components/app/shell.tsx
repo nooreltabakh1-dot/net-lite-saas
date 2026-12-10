@@ -66,7 +66,10 @@ export function PlatformShell() {
         <div className="flex gap-1"><Button variant="ghost" size="icon" onClick={toggleTheme}>{dark ? <Sun /> : <Moon />}</Button><Button variant="ghost" size="icon" onClick={signOut}><LogOut /></Button></div>
       </header>
       <main className="pb-8 lg:ms-64">
-        <div className="mx-auto max-w-6xl px-4 py-5 md:px-6 md:py-8"><Outlet /></div>
+        <div className="mx-auto max-w-6xl px-4 py-5 md:px-6 md:py-8">
+          <OfflineNotice />
+          <Outlet />
+        </div>
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
         {items.map((item) => <Link key={item.to} to={item.to as "/platform"} className={cn("flex flex-col items-center gap-1 py-2 text-[10px] font-medium", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to))) ? "text-foreground" : "text-muted-foreground")}><item.icon className="size-5" />{item.label}</Link>)}
@@ -115,6 +118,29 @@ const MORE_EXTRA = { to: "/report-issue", label: "الإبلاغ عن مشكلة
 
 function isActive(path: string, to: string) {
   return path === to || path.startsWith(to + "/");
+}
+
+function OfflineNotice() {
+  const [online, setOnline] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+
+  if (online !== false) return null;
+
+  return (
+    <div role="status" className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm leading-6 text-amber-900 dark:text-amber-200">
+      أنت غير متصل بالإنترنت. قد تظهر البيانات التي سبق تحميلها فقط، ولن تُحفظ التعديلات على الخادم حتى يعود الاتصال.
+    </div>
+  );
 }
 
 function useOwnerCheck() {
@@ -314,6 +340,7 @@ function TenantAppShell() {
                   )}
                 </Link>
               )}
+              <OfflineNotice />
               <Outlet />
             </>
           )}
