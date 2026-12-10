@@ -23,6 +23,8 @@ const daysLeft = (v?: string | null) => v ? Math.max(0, Math.ceil((new Date(v).g
 
 export function MerchantPlatformSubscription() {
   const navigate = useNavigate();
+  const openRequestPage = (mode: string) => window.location.assign(`/subscription/request?mode=${mode}`);
+  const openSubscriptionPage = () => window.location.assign("/subscription");
   const location = useLocation();
   const requestPage = location.pathname.endsWith("/request");
   const requestMode = (location.search as Record<string, string | undefined>)["mode"] ?? null;
@@ -142,13 +144,13 @@ export function MerchantPlatformSubscription() {
 
     {step === 1 && <Card className="space-y-4 p-4 sm:p-5">
       <div><h2 className="font-bold">ماذا تريد أن تفعل؟</h2><p className="mt-1 text-sm text-muted-foreground">اختر الخطوة المناسبة، وستظهر لك التفاصيل المطلوبة فقط.</p></div>
-      {!active && <Button className="w-full" onClick={() => navigate({ to: "/subscription/request", search: { mode: expired ? "renew" : "subscribe" } as any })}>{expired ? "جدد اشتراكك" : "اشترك في الخطة المدفوعة"}</Button>}
-      {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" onClick={() => navigate({ to: "/subscription/request", search: { mode: "upgrade" } as any })}>زيادة عدد العملاء</Button><Button className="w-full" variant="outline" onClick={() => navigate({ to: "/subscription/request", search: { mode: "renew" } as any })}>تجديد الاشتراك</Button></div>}
+      {!active && <Button className="w-full" onClick={() => openRequestPage(expired ? "renew" : "subscribe")}>{expired ? "جدد اشتراكك" : "اشترك في الخطة المدفوعة"}</Button>}
+      {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button><Button className="w-full" variant="outline" onClick={() => openRequestPage("renew")}>تجديد الاشتراك</Button></div>}
       {pending && <p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
       {!methods.data.length && <p className="text-center text-xs text-muted-foreground">طرق الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
     </Card>}
     {step === 2 && <Card className="space-y-4 p-4 sm:p-5">
-      {requestPage && <Button type="button" variant="outline" onClick={() => navigate({ to: "/subscription" })}>رجوع لاشتراك المنصة</Button>}
+      {requestPage && <Button type="button" variant="outline" onClick={openSubscriptionPage}>رجوع لاشتراك المنصة</Button>}
       <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? "تحديد تفاصيل التجديد أو الزيادة" : "تفاصيل الخطة المدفوعة"}</h2><p className="mt-1 text-xs text-muted-foreground">جنيه واحد لكل عميل شهريًا. عند زيادة السعة أثناء الاشتراك تُحسب الزيادة على المدة المتبقية فقط.</p></div>
       <ul className="grid gap-2 rounded-xl bg-muted/50 p-3 text-sm sm:grid-cols-2"><li>✓ مساعد الذكاء الاصطناعي</li><li>✓ ربط واتساب</li><li>✓ دعم فني</li><li>✓ حد عملاء حسب اختيارك</li></ul>
       <div className="space-y-2"><Label htmlFor="customer-capacity">عدد العملاء المطلوب</Label><Input id="customer-capacity" type="number" min={active ? limit : 10} step={1} disabled={requestMode === "renew"} value={active ? String(Math.max(limit, Number(capacity) || limit)) : capacity} onChange={e=>setCapacity(e.target.value)} /></div>
