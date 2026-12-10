@@ -31,6 +31,11 @@ type PushContext = {
   userId: string;
 };
 
+function isRecentNotificationEvent(createdAt: string): boolean {
+  const age = Date.now() - new Date(createdAt).getTime();
+  return Number.isFinite(age) && age >= 0 && age <= 10 * 60_000;
+}
+
 async function resolvePushScope(context: PushContext): Promise<string | null> {
   const owner = await context.supabase.rpc("is_owner");
   if (owner.error) throw new Error(owner.error.message);
@@ -126,10 +131,10 @@ export const notifyOwnerOfSubscriptionRequest = createServerFn({ method: "POST" 
     if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
     const db = context.supabase as unknown as { from: (table: string) => any };
     const { data: request, error } = await db.from("platform_subscription_requests")
-      .select("id,request_type,status,requested_customer_limit").eq("id", data.requestId)
+      .select("id,request_type,status,requested_customer_limit,created_at").eq("id", data.requestId)
       .eq("tenant_id", tenantId).eq("requested_by", context.userId).maybeSingle();
     if (error) throw new Error(error.message);
-    if (!request || request.status !== "pending") return { notified: false };
+    if (!request || request.status !== "pending" || !isRecentNotificationEvent(request.created_at)) return { notified: false };
     const { notifyPlatformOwner } = await import("./push.server");
     await notifyPlatformOwner(
       request.request_type === "upgrade" ? "capacity_request" : "subscription_request",
@@ -157,10 +162,10 @@ export const notifyOwnerOfIssueReport = createServerFn({ method: "POST" })
     if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
     const db = context.supabase as unknown as { from: (table: string) => any };
     const { data: report, error } = await db.from("merchant_issue_reports")
-      .select("id,issue_location,status,submitted_by").eq("id", data.reportId)
+      .select("id,issue_location,status,submitted_by,created_at").eq("id", data.reportId)
       .eq("tenant_id", tenantId).eq("submitted_by", context.userId).maybeSingle();
     if (error) throw new Error(error.message);
-    if (!report || report.status !== "open") return { notified: false };
+    if (!report || report.status !== "open" || !isRecentNotificationEvent(report.created_at)) return { notified: false };
     const { notifyPlatformOwner } = await import("./push.server");
     await notifyPlatformOwner(
       "problem_report",
@@ -181,9 +186,9 @@ export const notifyMerchantOfInvoiceCreated = createServerFn({ method: "POST" })
     if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
     const db = context.supabase as unknown as { from: (table: string) => any };
     const { data: invoice, error } = await db.from("invoices")
-      .select("id,amount,due_date,customer_id").eq("id", data.invoiceId).maybeSingle();
+      .select("id,amount,due_date,customer_id,created_at").eq("id", data.invoiceId).maybeSingle();
     if (error) throw new Error(error.message);
-    if (!invoice) return { notified: false };
+    if (!invoice || !isRecentNotificationEvent(invoice.created_at)) return { notified: false };
     const { data: customer, error: customerError } = await db.from("customers")
       .select("name").eq("id", invoice.customer_id).maybeSingle();
     if (customerError) throw new Error(customerError.message);
@@ -207,9 +212,9 @@ export const notifyMerchantOfCustomerCreated = createServerFn({ method: "POST" }
     const tenantId = await resolvePushScope(context as unknown as PushContext);
     if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
     const db = context.supabase as unknown as { from: (table: string) => any };
-    const { data: customer, error } = await db.from("customers").select("id,name").eq("id", data.customerId).maybeSingle();
+    const { data: customer, error } = await db.from("customers").select("id,name,created_at").eq("id", data.customerId).maybeSingle();
     if (error) throw new Error(error.message);
-    if (!customer) return { notified: false };
+    if (!customer || !isRecentNotificationEvent(customer.created_at)) return { notified: false };
     const { notifyMerchantTenantOwner } = await import("./push.server");
     await notifyMerchantTenantOwner(tenantId, "customer_activity", "تمت إضافة عميل جديد", "تمت إضافة العميل " + customer.name + ".", "/customers", customer.id);
     return { notified: true };
@@ -223,9 +228,9 @@ export const notifyMerchantOfLineCreated = createServerFn({ method: "POST" })
     const tenantId = await resolvePushScope(context as unknown as PushContext);
     if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
     const db = context.supabase as unknown as { from: (table: string) => any };
-    const { data: line, error } = await db.from("subscriptions").select("id,package_name,customer_id").eq("id", data.lineId).maybeSingle();
+    const { data: line, error } = await db.from("subscriptions").select("id,package_name,customer_id,created_at").eq("id", data.lineId).maybeSingle();
     if (error) throw new Error(error.message);
-    if (!line) return { notified: false };
+    if (!line || !isRecentNotificationEvent(line.created_at)) return { notified: false };
     const { data: customer, error: customerError } = await db.from("customers").select("name").eq("id", line.customer_id).maybeSingle();
     if (customerError) throw new Error(customerError.message);
     const { notifyMerchantTenantOwner } = await import("./push.server");
