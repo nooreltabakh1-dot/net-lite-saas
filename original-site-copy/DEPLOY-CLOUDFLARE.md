@@ -71,3 +71,13 @@ confined to the `same-worker-integration` branch in `net-lite-saas`.
 ### Required secret for per-account AI keys
 
 Add `ASSISTANT_KEY_ENCRYPTION_SECRET` as a **Worker secret** for the `net-lite-saas` Worker in Cloudflare (Settings → Variables and Secrets). Generate a random secret of at least 32 bytes and store it as a Secret, not a plain variable. Do not commit it to GitHub or paste it into chat. The application encrypts each tenant owner's Gemini key at rest with this server-only secret. Without it, saving a personal Gemini key is intentionally blocked. The shared `GOOGLE_API_KEY` fallback is not used for tenant assistant requests; each tenant must save its own key.
+
+
+## Omdaa inbound webhook for AI replies
+
+For tenant-isolated incoming WhatsApp replies, configure these server-side values on the existing Cloudflare Worker:
+
+- `OMDAA_WEBHOOK_URL` — the HTTPS URL of this app's `/api/webhooks/omdaa` endpoint.
+- `OMDAA_WEBHOOK_SECRET` — a new random secret shared with Omdaa for webhook HMAC verification.
+
+Keep `OMDAA_WEBHOOK_SECRET` as a Worker Secret. Never commit it or paste it into chat. The application registers the Omdaa webhook when a merchant requests a WhatsApp QR, if both values are configured. Incoming events without a trusted session ID are ignored rather than guessed, because the public Omdaa webhook example currently omits that field.

@@ -124,6 +124,22 @@ export const whatsappConnect = createServerFn({ method: "POST" })
     }
     const qr = await getQrImage(sessionId);
     await supabaseAdmin.from("tenant_whatsapp_sessions").update({ connection_status: "qr_pending", updated_at: new Date().toISOString() }).eq("tenant_id", tenantId);
+    const webhookUrl = process.env["OMDAA_WEBHOOK_URL"];
+    const webhookSecret = process.env["OMDAA_WEBHOOK_SECRET"];
+    if (webhookUrl && webhookSecret) {
+      try {
+        await omdaaJson("/webhooks/set", {
+          method: "POST",
+          body: JSON.stringify({
+            webhookUrl,
+            secret: webhookSecret,
+            events: ["message.incoming", "session.connected", "session.disconnected"],
+          }),
+        });
+      } catch (error) {
+        console.warn("Omdaa webhook configuration failed; QR connection remains available", error);
+      }
+    }
     return { qr };
   });
 
@@ -163,4 +179,35 @@ export const sendWhatsapp = createServerFn({ method: "POST" })
     const { getTenantWhatsappCredentials, sendOmdaa } = await import("./whatsapp.server");
     const credentials = await getTenantWhatsappCredentials(context);
     return sendOmdaa(data, context, credentials);
+  });
+
+
+/** Reads this merchant's WhatsApp AI auto-reply setting. Disabled by default. */
+export const whatsappAiAutoReplyStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const ctx = context as unknown as Ctx;
+    await assertOwner(ctx);
+    const tenantId = await assertPaidSubscription(ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await (supabaseAdmin as any).from("tenant_whatsapp_ai_settings")
+      .select("enabled,paused_until").eq("tenant_id", tenantId).maybeSingle();
+    if (error) throw new Error("تعذر قراءة إعداد الرد التلقائي");
+    return { enabled: data?.enabled === true, pausedUntil: data?.paused_until ?? null };
+  });
+
+/** Enables or pauses AI replies for the current merchant only. */
+export const setWhatsappAiAutoReply = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { enabled: boolean }) => z.object({ enabled: z.boolean() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const ctx = context as unknown as Ctx;
+    await assertOwner(ctx);
+    const tenantId = await assertPaidSubscription(ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await (supabaseAdmin as any).from("tenant_whatsapp_ai_settings").upsert({
+      tenant_id: tenantId, enabled: data.enabled, paused_until: null, updated_at: new Date().toISOString(),
+    }, { onConflict: "tenant_id" });
+    if (error) throw new Error("تعذر حفظ إعداد الرد التلقائي");
+    return { enabled: data.enabled };
   });
