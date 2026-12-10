@@ -236,8 +236,8 @@ export async function deleteGroup(id: string) {
 }
 
 // ---------- Settings ----------
-export async function saveSettings(patch: TablesUpdate<"app_settings">) {
-  ok(await (supabase.from("tenant_settings" as any) as any).update(patch));
+export async function saveSettings(patch: TablesUpdate<"tenant_settings">) {
+  ok(await supabase.from("tenant_settings").update(patch));
 }
 
 export async function importBackup(payload: unknown) {
