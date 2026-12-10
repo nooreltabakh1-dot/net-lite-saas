@@ -24,11 +24,27 @@ type ProtectionRecord = {
 
 type ActiveScope = { userId: string; tenantId: string };
 
+export type OfflineCustomerMutationRecord = {
+  id: string;
+  scopeKey: string;
+  userId: string;
+  tenantId: string;
+  customerId: string;
+  expectedUpdatedAt: string;
+  kind: "update" | "archive" | "restore" | "delete";
+  state: "pending" | "conflict";
+  conflictReason?: string;
+  createdAt: string;
+  iv: string;
+  ciphertext: string;
+};
+
 const DB_NAME = "net-lite-offline-v1";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const SNAPSHOTS = "customer-snapshots";
 const ACTIVE_SCOPES = "active-scopes";
 const PROTECTION = "protection";
+const MUTATIONS = "customer-mutations";
 const VERIFIER = "net-lite-offline-protection-check-v1";
 const PBKDF2_ITERATIONS = 310_000;
 const unlockedKeys = new Map<string, CryptoKey>();
@@ -45,6 +61,7 @@ function openOfflineDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(SNAPSHOTS)) db.createObjectStore(SNAPSHOTS, { keyPath: "scopeKey" });
       if (!db.objectStoreNames.contains(ACTIVE_SCOPES)) db.createObjectStore(ACTIVE_SCOPES, { keyPath: "userId" });
       if (!db.objectStoreNames.contains(PROTECTION)) db.createObjectStore(PROTECTION, { keyPath: "scopeKey" });
+      if (!db.objectStoreNames.contains(MUTATIONS)) db.createObjectStore(MUTATIONS, { keyPath: "id" });
       // Version 1 stored customer rows in plaintext. Never migrate those records.
       if (event.oldVersion > 0 && event.oldVersion < 2 && db.objectStoreNames.contains(SNAPSHOTS)) {
         request.transaction?.objectStore(SNAPSHOTS).clear();
@@ -189,6 +206,114 @@ export function lockOfflineProtection(scopeKey?: string): void {
   else unlockedKeys.clear();
 }
 
+
+async function encryptMutationPayload(key: CryptoKey, payload: Record<string, unknown>) {
+  const iv = randomBytes(12);
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    new TextEncoder().encode(JSON.stringify(payload)),
+  );
+  return { iv: toBase64(iv), ciphertext: toBase64(new Uint8Array(ciphertext)) };
+}
+
+export async function enqueueOfflineCustomerMutation(
+  scope: OfflineCustomerScope,
+  mutation: {
+    customerId: string;
+    expectedUpdatedAt: string;
+    kind: "update" | "archive" | "restore" | "delete";
+    payload: Record<string, unknown>;
+  },
+): Promise<void> {
+  const key = unlockedKeys.get(scope.scopeKey);
+  if (!key) throw new Error("افتح حماية البيانات المحلية أولاً");
+  const encrypted = await encryptMutationPayload(key, mutation.payload);
+  const record: OfflineCustomerMutationRecord = {
+    id: crypto.randomUUID(),
+    scopeKey: scope.scopeKey,
+    userId: scope.userId,
+    tenantId: scope.tenantId,
+    customerId: mutation.customerId,
+    expectedUpdatedAt: mutation.expectedUpdatedAt,
+    kind: mutation.kind,
+    state: "pending",
+    createdAt: new Date().toISOString(),
+    ...encrypted,
+  };
+  await writeRecord(MUTATIONS, record);
+}
+
+export async function readOfflineCustomerMutations(
+  scope: OfflineCustomerScope,
+): Promise<Array<OfflineCustomerMutationRecord & { payload: Record<string, unknown> }>> {
+  const key = unlockedKeys.get(scope.scopeKey);
+  if (!key) return [];
+  const db = await openOfflineDb();
+  try {
+    const rows = await new Promise<OfflineCustomerMutationRecord[]>((resolve, reject) => {
+      const request = db.transaction(MUTATIONS, "readonly").objectStore(MUTATIONS).getAll();
+      request.onsuccess = () => resolve(request.result as OfflineCustomerMutationRecord[]);
+      request.onerror = () => reject(request.error);
+    });
+    const result: Array<OfflineCustomerMutationRecord & { payload: Record<string, unknown> }> = [];
+    for (const row of rows) {
+      if (row.scopeKey !== scope.scopeKey || row.userId !== scope.userId || row.tenantId !== scope.tenantId) continue;
+      try {
+        const clear = await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: fromBase64(row.iv) },
+          key,
+          fromBase64(row.ciphertext),
+        );
+        result.push({ ...row, payload: JSON.parse(new TextDecoder().decode(clear)) as Record<string, unknown> });
+      } catch {
+        // Never send a queue item whose encrypted payload cannot be verified.
+      }
+    }
+    return result.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  } finally {
+    db.close();
+  }
+}
+
+export async function updateOfflineMutationState(
+  id: string,
+  state: "pending" | "conflict",
+  conflictReason?: string,
+): Promise<void> {
+  const db = await openOfflineDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(MUTATIONS, "readwrite");
+      const store = tx.objectStore(MUTATIONS);
+      const request = store.get(id);
+      request.onsuccess = () => {
+        if (request.result) store.put({ ...request.result, state, conflictReason });
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function removeOfflineMutation(id: string): Promise<void> {
+  const db = await openOfflineDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(MUTATIONS, "readwrite");
+      tx.objectStore(MUTATIONS).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
 export async function saveOfflineCustomers<T>(scope: OfflineCustomerScope, data: T): Promise<void> {
   const key = unlockedKeys.get(scope.scopeKey);
   if (!key) return;
@@ -233,10 +358,11 @@ export async function clearOfflineCustomerCache(): Promise<void> {
   try {
     db = await openOfflineDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db!.transaction([SNAPSHOTS, ACTIVE_SCOPES, PROTECTION], "readwrite");
+      const tx = db!.transaction([SNAPSHOTS, ACTIVE_SCOPES, PROTECTION, MUTATIONS], "readwrite");
       tx.objectStore(SNAPSHOTS).clear();
       tx.objectStore(ACTIVE_SCOPES).clear();
       tx.objectStore(PROTECTION).clear();
+      tx.objectStore(MUTATIONS).clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
