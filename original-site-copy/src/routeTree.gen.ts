@@ -23,6 +23,8 @@ import { Route as AuthenticatedRenewalsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedSearchRouteImport } from './routes/_authenticated/search'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedSubscriptionsRouteImport } from './routes/_authenticated/subscriptions'
+import { Route as AuthenticatedSubscriptionRouteImport } from './routes/_authenticated/subscription'
+import { Route as AuthenticatedSubscriptionRequestRouteImport } from './routes/_authenticated/subscription.request'
 import { Route as AuthenticatedReportIssueRouteImport } from './routes/_authenticated/report-issue'
 import { Route as AuthenticatedAssistantIndexRouteImport } from './routes/_authenticated/assistant/index'
 import { Route as AuthenticatedAssistantThreadIdRouteImport } from './routes/_authenticated/assistant/$threadId'
@@ -106,6 +108,16 @@ const AuthenticatedSubscriptionsRoute =
     path: '/subscriptions',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedSubscriptionRoute = AuthenticatedSubscriptionRouteImport.update({
+  id: '/subscription',
+  path: '/subscription',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedSubscriptionRequestRoute = AuthenticatedSubscriptionRequestRouteImport.update({
+  id: '/subscription/request',
+  path: '/subscription/request',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedReportIssueRoute = AuthenticatedReportIssueRouteImport.update({
   id: '/report-issue',
   path: '/report-issue',
@@ -185,6 +197,10 @@ export interface FileRoutesByFullPath {
   '/search': typeof AuthenticatedSearchRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/subscriptions': typeof AuthenticatedSubscriptionsRoute
+  '/subscription': typeof AuthenticatedSubscriptionRoute
+  '/subscription/request': typeof AuthenticatedSubscriptionRequestRoute
+  '/subscription': typeof AuthenticatedSubscriptionRoute
+  '/subscription/request': typeof AuthenticatedSubscriptionRequestRoute
   '/assistant/$threadId': typeof AuthenticatedAssistantThreadIdRoute
   '/assistant/settings': typeof AuthenticatedAssistantSettingsRoute
   '/customers/$id': typeof AuthenticatedCustomersIdRoute
@@ -237,6 +253,8 @@ export interface FileRoutesById {
   '/_authenticated/search': typeof AuthenticatedSearchRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/subscriptions': typeof AuthenticatedSubscriptionsRoute
+  '/_authenticated/subscription': typeof AuthenticatedSubscriptionRoute
+  '/_authenticated/subscription/request': typeof AuthenticatedSubscriptionRequestRoute
   '/_authenticated/report-issue': typeof AuthenticatedReportIssueRoute
   '/_authenticated/assistant/$threadId': typeof AuthenticatedAssistantThreadIdRoute
   '/_authenticated/assistant/settings': typeof AuthenticatedAssistantSettingsRoute
@@ -266,6 +284,10 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/subscriptions'
+    | '/subscription'
+    | '/subscription/request'
+    | '/subscription'
+    | '/subscription/request'
     | '/assistant/$threadId'
     | '/assistant/settings'
     | '/customers/$id'
@@ -317,6 +339,8 @@ export interface FileRouteTypes {
     | '/_authenticated/search'
     | '/_authenticated/settings'
     | '/_authenticated/subscriptions'
+    | '/_authenticated/subscription'
+    | '/_authenticated/subscription/request'
     | '/_authenticated/report-issue'
     | '/_authenticated/assistant/$threadId'
     | '/_authenticated/assistant/settings'
@@ -438,6 +462,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReportIssueRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/subscription': {
+      id: '/_authenticated/subscription'
+      path: '/subscription'
+      fullPath: '/subscription'
+      preLoaderRoute: typeof AuthenticatedSubscriptionRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/subscription/request': {
+      id: '/_authenticated/subscription/request'
+      path: '/subscription/request'
+      fullPath: '/subscription/request'
+      preLoaderRoute: typeof AuthenticatedSubscriptionRequestRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/subscriptions': {
       id: '/_authenticated/subscriptions'
       path: '/subscriptions'
@@ -547,6 +585,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSearchRoute: typeof AuthenticatedSearchRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedSubscriptionsRoute: typeof AuthenticatedSubscriptionsRoute
+  AuthenticatedSubscriptionRoute: typeof AuthenticatedSubscriptionRoute
+  AuthenticatedSubscriptionRequestRoute: typeof AuthenticatedSubscriptionRequestRoute
   AuthenticatedReportIssueRoute: typeof AuthenticatedReportIssueRoute
   AuthenticatedCustomersIdRoute: typeof AuthenticatedCustomersIdRoute
   AuthenticatedGroupsNumberRoute: typeof AuthenticatedGroupsNumberRoute
@@ -568,6 +608,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSearchRoute: AuthenticatedSearchRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedSubscriptionsRoute: AuthenticatedSubscriptionsRoute,
+  AuthenticatedSubscriptionRoute: AuthenticatedSubscriptionRoute,
+  AuthenticatedSubscriptionRequestRoute: AuthenticatedSubscriptionRequestRoute,
   AuthenticatedReportIssueRoute: AuthenticatedReportIssueRoute,
   AuthenticatedCustomersIdRoute: AuthenticatedCustomersIdRoute,
   AuthenticatedGroupsNumberRoute: AuthenticatedGroupsNumberRoute,

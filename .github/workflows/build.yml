@@ -6,6 +6,7 @@ on:
       - main
       - same-worker-integration
       - feat/web-push-notifications
+      - fix/merchant-subscription-navigation
   pull_request:
     branches:
       - main
