@@ -127,3 +127,33 @@ export async function notifyMerchantTenantOwner(tenantId: string, category: Noti
   }
   return results;
 }
+
+
+/** Runs from the Cloudflare daily cron; no browser or merchant session is required. */
+export async function sendDailySubscriptionReminders() {
+  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  const { data: subscriptions, error } = await db.from("platform_subscriptions")
+    .select("tenant_id,ends_at,status").eq("status", "active").not("ends_at", "is", null);
+  if (error) throw new Error("تعذر تحميل الاشتراكات للتذكير: " + error.message);
+
+  const now = Date.now();
+  const reminders = [];
+  for (const subscription of subscriptions ?? []) {
+    const endTime = new Date(subscription.ends_at).getTime();
+    if (!Number.isFinite(endTime)) continue;
+    const daysLeft = Math.ceil((endTime - now) / 86_400_000);
+    if (![5, 1, 0].includes(daysLeft)) continue;
+    const body = daysLeft === 0
+      ? "اشتراك نشاطك ينتهي اليوم. جدّد الآن حتى لا تتوقف التعديلات."
+      : "متبقي " + daysLeft + " أيام على انتهاء اشتراك نشاطك. يمكنك التجديد من قسم الاشتراك.";
+    reminders.push(await notifyMerchantTenantOwner(
+      subscription.tenant_id,
+      "subscription_reminder",
+      daysLeft === 0 ? "اشتراكك ينتهي اليوم" : "تذكير بموعد انتهاء الاشتراك",
+      body,
+      "/subscription",
+      "subscription-reminder:" + subscription.tenant_id + ":" + subscription.ends_at + ":" + daysLeft,
+    ));
+  }
+  return { tenantsNotified: reminders.length };
+}
