@@ -254,7 +254,7 @@ export async function queueOfflineCustomerMutation(
   },
 ): Promise<{ queuedOffline: true }> {
   const pending = await readOfflineCustomerMutations(scope);
-  if (pending.some((item) => item.customerId === mutation.customerId && item.state === "pending")) {
+  if (pending.some((item) => item.customerId === mutation.customerId)) {
     throw new Error("لدى هذا العميل عملية محفوظة تنتظر المزامنة بالفعل. اتصل بالإنترنت أولاً.");
   }
 
