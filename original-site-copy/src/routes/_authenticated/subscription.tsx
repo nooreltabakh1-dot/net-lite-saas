@@ -119,9 +119,10 @@ export function MerchantPlatformSubscription() {
     <div><h1 className="text-2xl font-bold">اشتراك المنصة</h1><p className="mt-1 text-sm text-muted-foreground">تابع عدد العملاء المسموح به وموعد انتهاء اشتراكك وطلبات الدفع.</p></div>
     <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex items-center justify-between gap-2"><h2 className="font-bold">حالة اشتراكك</h2><Pill tone={active ? "success" : expired ? "destructive" : "warning"}>{active ? "اشتراك مدفوع نشط" : expired ? "اشتراك منتهي" : "الخطة المجانية"}</Pill></div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">نوع الباقة</p><p className="mt-1 text-lg font-bold">{active ? "مدفوعة" : expired ? "منتهية" : "مجانية"}</p></div>
         <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">الحد المسموح للعملاء</p><p className="mt-1 text-2xl font-bold">{limit}</p></div>
-        <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">العملاء الحاليون</p><p className="mt-1 text-2xl font-bold">{customers.data ?? 0}</p></div>
+        <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">العملاء الذين أضفتهم</p><p className="mt-1 text-2xl font-bold">{customers.data ?? 0}</p></div>
       </div>
       {active ? <>
         <div className="flex items-center justify-between"><span className="text-sm font-semibold">الوقت المتبقي</span><strong className={left <= 5 ? "text-destructive" : "text-primary"}>{left} يوم</strong></div>
