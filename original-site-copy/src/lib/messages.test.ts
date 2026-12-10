@@ -9,7 +9,7 @@ describe("booking confirmation message", () => {
   const line = { package_name: "العيلة + 2600 دقيقة", package_type: "mobile", size_gb: 50, price: 330, renewal_day: 1, activation_number: "01033334444", line_number: "01122223333" };
 
   it("uses the customer's real data and maps renewal day 1 to activation day 1 and invoice day 28", () => {
-    const text = bookingMessage(customer, [line], { booking_template: "تاجر: {الاسم}" } as never);
+    const text = bookingMessage(customer, [line], { booking_template: "تاجر: {الاسم}\nرقم الواتساب: {رقم_الواتساب}\nالرقم المشترك: {رقم_الاشتراك}\nالباقة المحجوزة: {الباقة}\nسعر الباقة: {المبلغ} جنيه\nموعد التفعيل: {موعد_التفعيل}\nموعد نزول الفاتورة: {موعد_الفاتورة}" } as never);
     expect(text).toContain("تاجر: أحمد محمد");
     expect(text).toContain("رقم الواتساب: 01011112222");
     expect(text).toContain("الرقم المشترك: 01122223333");
