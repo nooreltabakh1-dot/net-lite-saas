@@ -6,6 +6,7 @@ import {
   useRouter,
   HeadContent,
   Scripts,
+  useRouterState,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
@@ -141,6 +142,53 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+
+  // TanStack Router restores scroll for in-app history navigation. This small
+  // supplement restores the last position after a browser refresh as well.
+  useEffect(() => {
+    const storageKey = "nl-scroll-position-v1";
+    const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (navigation?.type !== "reload") return;
+
+    try {
+      const saved = sessionStorage.getItem(storageKey);
+      if (!saved) return;
+      const position = JSON.parse(saved) as { pathname?: string; y?: number };
+      if (position.pathname !== window.location.pathname || typeof position.y !== "number" || position.y <= 0) return;
+
+      // Data-backed pages can grow after hydration, so retry briefly while
+      // the initial query results are rendered.
+      const restore = () => window.scrollTo({ top: position.y, left: 0, behavior: "instant" });
+      requestAnimationFrame(restore);
+      window.setTimeout(restore, 250);
+      window.setTimeout(restore, 800);
+      window.setTimeout(restore, 1600);
+    } catch {
+      // Ignore unavailable or malformed session storage; normal navigation remains usable.
+    }
+  }, []);
+
+  useEffect(() => {
+    const storageKey = "nl-scroll-position-v1";
+    const savePosition = () => {
+      try {
+        sessionStorage.setItem(storageKey, JSON.stringify({
+          pathname: window.location.pathname,
+          y: window.scrollY,
+        }));
+      } catch {
+        // Scroll restoration is an enhancement and must never block navigation.
+      }
+    };
+
+    window.addEventListener("scroll", savePosition, { passive: true });
+    window.addEventListener("pagehide", savePosition);
+    return () => {
+      window.removeEventListener("scroll", savePosition);
+      window.removeEventListener("pagehide", savePosition);
+    };
+  }, [pathname]);
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
