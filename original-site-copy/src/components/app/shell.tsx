@@ -30,7 +30,8 @@ export function PlatformShell() {
   const [dark, setDark] = useState(false);
   useEffect(() => setDark(document.documentElement.classList.contains("dark")), []);
   async function signOut() {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) { toast.error("تعذر تسجيل الخروج. حاول مرة أخرى."); return; }
     navigate({ to: "/auth", replace: true });
   }
   function toggleTheme() {
@@ -160,9 +161,10 @@ function TenantAppShell() {
   }
 
   async function signOut() {
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) { toast.error("تعذر تسجيل الخروج. حاول مرة أخرى."); return; }
     await qc.cancelQueries();
     qc.clear();
-    await supabase.auth.signOut();
     navigate({ to: "/auth", replace: true });
   }
 
