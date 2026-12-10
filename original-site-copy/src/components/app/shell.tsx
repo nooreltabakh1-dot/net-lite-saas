@@ -132,6 +132,15 @@ function TenantAppShell() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const owner = useOwnerCheck();
+  const tenantStatus = useQuery({
+    queryKey: ["current-user-tenant-status"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("current_user_tenant_status");
+      if (error) throw error;
+      return data as string | null;
+    },
+    staleTime: Infinity,
+  });
 
   useEffect(() => {
     setDark(document.documentElement.classList.contains("dark"));
@@ -224,8 +233,19 @@ function TenantAppShell() {
 
       <main className="pb-28 lg:ms-64 lg:pb-10">
         <div className="mx-auto max-w-5xl px-4 py-5 md:px-6 md:py-8">
-          {owner.isLoading ? (
+          {owner.isLoading || (owner.data === false && tenantStatus.isLoading) ? (
             <Loading />
+          ) : owner.data === false && tenantStatus.data === "suspended" ? (
+            <div className="mx-auto mt-10 max-w-md rounded-2xl border bg-card p-6 text-center">
+              <ShieldAlert className="mx-auto mb-3 size-9 text-destructive" />
+              <h1 className="text-lg font-bold">تم إيقاف حسابك من قِبل إدارة المنصة</h1>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                تم إيقاف نشاطك مؤقتًا، ولذلك لن تتمكن من استخدام لوحة التحكم حاليًا. يُرجى التواصل مع إدارة المنصة للاستفسار.
+              </p>
+              <Button className="mt-5" variant="outline" onClick={signOut}>
+                تسجيل الخروج
+              </Button>
+            </div>
           ) : owner.data === false ? (
             <div className="mx-auto mt-10 max-w-md rounded-2xl border bg-card p-6 text-center">
               <ShieldAlert className="mx-auto mb-3 size-8 text-destructive" />
