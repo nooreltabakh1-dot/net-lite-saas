@@ -39,6 +39,9 @@ export function saveThreads(ownerId: string, threads: Thread[]) {
 }
 
 export async function loadTenantThreads(ownerId?: string): Promise<Thread[]> {
+  const expiredBefore = new Date(Date.now() - TENANT_THREAD_TTL_MS).toISOString();
+  const cleanup = await (supabase as any).from('tenant_assistant_threads').delete().lt('updated_at', expiredBefore);
+  if (cleanup.error) throw new Error('تعذر تنظيف المحادثات القديمة');
   const { data, error } = await (supabase as any).from('tenant_assistant_threads')
     .select('thread_id,title,messages,contents,updated_at').order('updated_at', { ascending: false }).limit(2);
   if (error) throw new Error('تعذر تحميل سجل المحادثات من الخادم');
