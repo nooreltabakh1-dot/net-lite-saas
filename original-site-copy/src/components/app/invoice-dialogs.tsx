@@ -191,7 +191,7 @@ export function PayDialog({ open, onOpenChange, invoice }: { open: boolean; onOp
           <Field label="تم التحويل من رقم (اختياري)">
             <Input inputMode="tel" dir="ltr" className="text-start" value={from} onChange={(e) => setFrom(e.target.value)} />
           </Field>
-          <p className="text-sm text-warning">صورة الإيصال وحدها لا تؤكد الدفع؛ اضغط تأكيد الدفع بعد التحقق من استلام المبلغ.</p>
+          <p className="text-sm text-warning">لا تؤكد حالة الدفع إلا بعد التحقق من استلام المبلغ فعليًا.</p>
           <Field label="ملاحظات">
             <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
