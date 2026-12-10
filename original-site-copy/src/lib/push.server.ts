@@ -77,7 +77,14 @@ export async function createAndSendUserNotification(input: NotificationInput) {
 
   let sent = 0;
   for (const row of subscriptions ?? []) {
-    if (typeof row.endpoint !== "string" || !row.endpoint.startsWith("https://")) continue;
+    if (typeof row.endpoint !== "string") continue;
+    let endpointHost = "";
+    try { endpointHost = new URL(row.endpoint).hostname.toLowerCase(); } catch { continue; }
+    if (![
+      "fcm.googleapis.com",
+      "updates.push.services.mozilla.com",
+      "web.push.apple.com",
+    ].includes(endpointHost) && !endpointHost.endsWith(".notify.windows.com")) continue;
     const subscription: PushSubscription = {
       endpoint: row.endpoint,
       expirationTime: typeof row.expiration_time === "number" ? row.expiration_time : null,
