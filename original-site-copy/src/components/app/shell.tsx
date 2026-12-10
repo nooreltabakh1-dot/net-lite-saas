@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard, Store, ClipboardList, Bot, LogOut, Moon, Sun, ShieldCheck,
   LayoutGrid, Users, CalendarClock, Wallet, Menu, Layers, BookmarkPlus, FileText, CreditCard,
-  Network, Search, Archive, Tags, Settings, ShieldAlert, MessageCircle,
+  Network, Search, Archive, Tags, Settings, ShieldAlert, MessageCircle, Bug,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -111,6 +111,7 @@ const NAV: NavItem[] = [
 
 const BOTTOM: NavItem[] = [NAV[0]!, NAV[1]!, NAV[4]!, NAV[6]!];
 const MORE_NAV = NAV.filter((item) => item.to !== "/subscriptions" && item.to !== "/search" && item.to !== "/settings" && item.to !== "/subscription" && item.to !== "/invoices" && !BOTTOM.some((bottomItem) => bottomItem.to === item.to));
+const MORE_EXTRA = { to: "/report-issue", label: "الإبلاغ عن مشكلة", icon: Bug };
 
 function isActive(path: string, to: string) {
   return path === to || path.startsWith(to + "/");
@@ -352,7 +353,7 @@ function TenantAppShell() {
             <SheetTitle className="text-start">كل الأقسام</SheetTitle>
           </SheetHeader>
           <div className="grid grid-cols-3 gap-2 px-4">
-            {MORE_NAV.map((n) => (
+            {[...MORE_NAV, MORE_EXTRA].map((n) => (
               <Link
                 key={n.to}
                 to={n.to}
