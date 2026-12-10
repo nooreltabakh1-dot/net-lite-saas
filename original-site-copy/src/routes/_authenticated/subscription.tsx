@@ -55,8 +55,9 @@ function MerchantPlatformSubscription() {
     return count ?? 0;
   }});
   const current = subscription.data;
+  const expired = current?.status === "expired" || (!!current?.ends_at && new Date(current.ends_at).getTime() <= Date.now());
   const active = current?.status === "active" && current.ends_at && new Date(current.ends_at).getTime() > Date.now();
-  const limit = current?.status === "expired" ? Number(current.customer_limit) : active ? Number(current.customer_limit) : 10;
+  const limit = expired ? Number(current?.customer_limit ?? 10) : active ? Number(current.customer_limit) : 10;
   const left = active ? daysLeft(current.ends_at) : 0;
   const pending = requests.data?.some((r: any) => r.status === "pending");
   const chosen = Math.max(active ? limit : 10, Math.floor(Number(capacity) || (active ? limit : 10)));
@@ -112,7 +113,7 @@ function MerchantPlatformSubscription() {
   return <div className="space-y-5" dir="rtl">
     <div><h1 className="text-2xl font-bold">اشتراك المنصة</h1><p className="mt-1 text-sm text-muted-foreground">تابع عدد العملاء المسموح به وموعد انتهاء اشتراكك وطلبات الدفع.</p></div>
     <Card className="space-y-4 p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-2"><h2 className="font-bold">حالة اشتراكك</h2><Pill tone={active ? "success" : "warning"}>{active ? "اشتراك مدفوع نشط" : "الخطة المجانية"}</Pill></div>
+      <div className="flex items-center justify-between gap-2"><h2 className="font-bold">حالة اشتراكك</h2><Pill tone={active ? "success" : expired ? "destructive" : "warning"}>{active ? "اشتراك مدفوع نشط" : expired ? "اشتراك منتهي" : "الخطة المجانية"}</Pill></div>
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">الحد المسموح للعملاء</p><p className="mt-1 text-2xl font-bold">{limit}</p></div>
         <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">العملاء الحاليون</p><p className="mt-1 text-2xl font-bold">{customers.data ?? 0}</p></div>
@@ -123,11 +124,11 @@ function MerchantPlatformSubscription() {
         <div className="flex justify-between text-xs text-muted-foreground"><span>البداية: {date(current.starts_at)}</span><span>الانتهاء: {date(current.ends_at)}</span></div>
       </> : <p className="text-sm text-muted-foreground">الخطة المجانية تسمح بإضافة 10 عملاء، ولا تشمل مساعد الذكاء الاصطناعي أو ربط واتساب.</p>}
       {active && left <= 5 && <p className="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-700">اشتراكك على وشك الانتهاء. يمكنك التجديد الآن دون فقدان الأيام المتبقية.</p>}
-      {current?.status === "expired" && <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">اشتراكك منتهي. بياناتك متاحة للعرض فقط، وجميع التعديلات متوقفة حتى التجديد.</p>}
+      {expired && <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">اشتراكك منتهي. بياناتك متاحة للعرض فقط، وجميع التعديلات متوقفة حتى التجديد.</p>}
     </Card>
 
     <Card className="space-y-4 p-4 sm:p-5">
-      <div><h2 className="font-bold">{active ? "تجديد الاشتراك أو زيادة عدد العملاء" : "اشترك في الخطة المدفوعة"}</h2><p className="mt-1 text-xs text-muted-foreground">جنيه واحد لكل عميل شهريًا. عند زيادة السعة أثناء الاشتراك تُحسب الزيادة على المدة المتبقية فقط.</p></div>
+      <div><h2 className="font-bold">{active ? "تجديد الاشتراك أو زيادة عدد العملاء" : "اشترك في الخطة المدفوعة"}</h2><p className="mt-1 text-xs text-muted-foreground">جنيه واحد لكل عميل شهريًا. عند زيادة السعة أثناء الاشتراك تُحسب الزيادة على المدة المتبقية فقط.</p><ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2"><li>✓ مساعد الذكاء الاصطناعي</li><li>✓ ربط واتساب</li><li>✓ دعم فني</li><li>✓ حد عملاء حسب اختيارك</li></ul></div>
       <div className="space-y-2"><Label htmlFor="customer-capacity">عدد العملاء المطلوب</Label><Input id="customer-capacity" type="number" min={active ? limit : 10} step={1} value={active ? String(Math.max(limit, Number(capacity) || limit)) : capacity} onChange={e=>setCapacity(e.target.value)} /></div>
       {active && <p className="text-xs text-muted-foreground">حدك الحالي {limit} عميل. اكتب عددًا أكبر لطلب الزيادة، أو اتركه كما هو للتجديد. لا يمكن تقليل الحد قبل انتهاء الاشتراك.</p>}
       <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>المبلغ المطلوب</span><strong className="text-xl text-primary">{money(amount)}</strong></div><p className="mt-1 text-xs text-muted-foreground">{kind === "upgrade" ? "قيمة الزيادة حتى موعد انتهاء اشتراكك الحالي." : "قيمة اشتراك شهر واحد."}</p></div>
