@@ -331,3 +331,43 @@ export const sendPushTestNotification = createServerFn({ method: "POST" })
     const { sendPushTestToUser } = await import("./push.server");
     return sendPushTestToUser(context.userId, tenantId, data.endpoint);
   });
+
+
+/** Send the first-approval push to a device registered before the merchant had an account. */
+export const notifyMerchantOfApplicationApproval = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { applicationId: string; tenantId: string; userId: string }) =>
+    z.object({
+      applicationId: z.string().uuid(),
+      tenantId: z.string().uuid(),
+      userId: z.string().uuid(),
+    }).parse(input))
+  .handler(async ({ data, context }) => {
+    const owner = await context.supabase.rpc("is_owner");
+    if (owner.error) throw new Error(owner.error.message);
+    if (owner.data !== true) throw new Error("غير مصرح بإرسال إشعار الموافقة");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
+    const { data: application, error: applicationError } = await db.from("tenant_applications")
+      .select("id,status").eq("id", data.applicationId).maybeSingle();
+    if (applicationError) throw new Error(applicationError.message);
+    if (!application || application.status !== "approved") return { notified: false };
+
+    const { data: membership, error: membershipError } = await db.from("tenant_memberships")
+      .select("user_id").eq("tenant_id", data.tenantId).eq("user_id", data.userId)
+      .eq("role", "owner").eq("status", "active").maybeSingle();
+    if (membershipError) throw new Error(membershipError.message);
+    if (!membership) throw new Error("حساب التاجر غير مرتبط بمساحة النشاط المعتمدة");
+
+    const { notifyMerchantTenantOwner } = await import("./push.server");
+    const results = await notifyMerchantTenantOwner(
+      data.tenantId,
+      "merchant_application",
+      "تم قبول طلب انضمامك إلى Net Lite",
+      "وافقت إدارة المنصة على طلبك. افتح بريدك الإلكتروني لتفعيل حسابك وبدء استخدام الموقع.",
+      "/auth",
+      "merchant-application-approved:" + data.applicationId,
+    );
+    return { notified: results.some((result: { sent?: number }) => (result.sent ?? 0) > 0) };
+  });
