@@ -31,7 +31,7 @@ function PlatformApplications() {
       const {data,error}=await supabase.from("tenant_applications").update({status:"rejected",reviewed_at:new Date().toISOString()}).eq("id",id).eq("status","pending").select("id").maybeSingle();
       if(error)throw error;if(!data)throw new Error("الطلب لم يعد في حالة انتظار المراجعة.");return data;
     },
-    onSuccess:(_,v)=>{toast.success(v.action==="approve"?"تم قبول الطلب وإرسال الدعوة.":"تم رفض الطلب.");void qc.invalidateQueries({queryKey:["platform-applications"]});void qc.invalidateQueries({queryKey:["platform-tenants"]});void qc.invalidateQueries({queryKey:["platform-memberships-count"]});},
+    onSuccess:(_,v)=>{toast.success(v.action==="approve"?"تم قبول الطلب وإرسال الدعوة.":"تم رفض الطلب.");void qc.invalidateQueries({queryKey:["platform-applications"]});void qc.invalidateQueries({queryKey:["platform-dashboard-application-counts"]});void qc.invalidateQueries({queryKey:["platform-tenants"]});void qc.invalidateQueries({queryKey:["platform-dashboard-tenant-counts"]});void qc.invalidateQueries({queryKey:["platform-memberships-count"]});},
     onError:e=>toast.error(e instanceof Error?e.message:"تعذر تنفيذ الإجراء."),
   });
   const pending=applications.data?.filter(a=>a.status==="pending").length??0;
