@@ -1,8 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, X, Send, Copy, ArrowLeft } from 'lucide-react';
-import { Link } from '@tanstack/react-router';
+import { Check, X, Send, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import type { ChatStatus } from 'ai';
@@ -80,7 +79,7 @@ export function AssistantChat({initial,ownerId,scope='tenant'}:{initial:Thread;o
     </MessageContent>{message.role==='assistant'&&message.parts.some(p=>p.type==='text')&&<MessageActions><MessageAction tooltip="نسخ الرد" label="نسخ الرد" onClick={()=>{void navigator.clipboard.writeText(message.parts.filter(p=>p.type==='text').map(p=>p.text).join('\n')).then(()=>toast.success('تم نسخ الرد'));}}><Copy className="size-3"/></MessageAction></MessageActions>}</Message>)}
     {status==='submitted'&&<div className="py-2 text-sm"><Shimmer>جارٍ مراجعة NET LITE…</Shimmer></div>}
   </ConversationContent><ConversationScrollButton aria-label="آخر الرسائل"/></Conversation>
-    {error&&<div role="alert" className="mb-2 flex flex-wrap items-center justify-between gap-2 border-s-2 border-destructive ps-3 text-sm text-destructive"><span>{error}</span><Button variant="link" size="sm" asChild><Link to="/assistant/activity">سجل النشاط<ArrowLeft/></Link></Button></div>}
+    {error&&<div role="alert" className="mb-2 flex flex-wrap items-center justify-between gap-2 border-s-2 border-destructive ps-3 text-sm text-destructive"><span>{error}</span></div>}
     <PromptInput accept="text/plain" onSubmit={({text})=>submit(text)} className="rounded-lg"><PromptInputTextarea ref={textarea} value={input} onChange={e=>setInput(e.target.value)} placeholder="اكتب طلبك…" aria-label="رسالتك للمساعد" className="min-h-16 max-h-32 text-base md:text-sm"/><PromptInputFooter className="justify-end"><PromptInputSubmit status={status} onStop={()=>abort.current?.abort()} disabled={!input.trim()&&status!=='submitted'&&status!=='streaming'} aria-label={status==='submitted'||status==='streaming'?'إيقاف الرد':'إرسال الرسالة'} className="size-9 rounded-md">{status==='ready'||status==='error'?<Send className="size-4"/>:undefined}</PromptInputSubmit></PromptInputFooter></PromptInput>
   </div>;
 }
