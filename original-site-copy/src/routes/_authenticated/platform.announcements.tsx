@@ -1,12 +1,16 @@
 import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Bell, CheckCheck, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { ArrowRight, Bell, CheckCheck, ChevronLeft, ChevronRight, RefreshCw, Send, Megaphone } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformOwner } from "@/lib/platform-access";
 import { Card, EmptyState, ErrorBox, Loading } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { sendPlatformAnnouncement } from "@/lib/push.functions";
 
 export const Route = createFileRoute("/_authenticated/platform/announcements")({
   beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
@@ -22,6 +26,7 @@ const categoryLabels: Record<string,string> = {
   subscription_request: "طلبات الاشتراك",
   capacity_request: "طلبات زيادة السعة",
   payment_proof: "إثباتات الدفع",
+  platform_announcement: "إعلان المنصة للتجار",
   problem_report: "بلاغات الدعم",
   subscription_status: "حالة الاشتراك",
   subscription_reminder: "تذكير الاشتراك",
@@ -31,6 +36,9 @@ const categoryLabels: Record<string,string> = {
 function PlatformAnnouncements() {
   const [page,setPage] = useState(0);
   const [filter,setFilter] = useState<ReadFilter>("all");
+  const [announcementTitle,setAnnouncementTitle] = useState("");
+  const [announcementBody,setAnnouncementBody] = useState("");
+  const sendAnnouncement = useServerFn(sendPlatformAnnouncement);
   const qc = useQueryClient();
   const queryKey = ["platform-owner-notifications",page,filter];
   const notifications = useQuery({
@@ -69,6 +77,27 @@ function PlatformAnnouncements() {
     onSuccess: async () => { await qc.invalidateQueries({queryKey:["platform-owner-notifications"]}); },
     onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر تحديث الإشعار"),
   });
+  const campaigns = useQuery({
+    queryKey: ["platform-owner-announcement-campaigns"],
+    queryFn: async () => {
+      const { data, error } = await db.from("platform_announcements")
+        .select("id,title,body,recipient_count,created_at")
+        .order("created_at", { ascending: false })
+        .limit(10);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const sendCampaign = useMutation({
+    mutationFn: async () => sendAnnouncement({ data: { title: announcementTitle.trim(), body: announcementBody.trim() } }),
+    onSuccess: async (result) => {
+      toast.success(`تم إرسال الإعلان إلى ${result.recipientCount.toLocaleString("ar-EG")} حساب تاجر داخل المنصة. لم يتم إرسال Push أو واتساب.`);
+      setAnnouncementTitle("");
+      setAnnouncementBody("");
+      await qc.invalidateQueries({ queryKey: ["platform-owner-announcement-campaigns"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر إرسال الإعلان."),
+  });
   const markAllRead = useMutation({
     mutationFn: async () => {
       const {data:authData,error:authError} = await supabase.auth.getUser();
@@ -100,6 +129,36 @@ function PlatformAnnouncements() {
       </Card>)}
       <div className="flex items-center justify-between rounded-xl border p-3 text-sm"><Button size="sm" variant="outline" disabled={page===0} onClick={()=>setPage(v=>Math.max(0,v-1))}><ChevronRight className="ms-1 size-4"/> السابق</Button><span className="text-muted-foreground">صفحة {page+1} من {pages}</span><Button size="sm" variant="outline" disabled={page+1>=pages} onClick={()=>setPage(v=>Math.min(pages-1,v+1))}>التالي <ChevronLeft className="me-1 size-4"/></Button></div>
     </div>}
-    <Card className="border-dashed p-4"><p className="text-sm font-semibold">إعلانات المنصة الجماعية</p><p className="mt-1 text-xs leading-5 text-muted-foreground">إنشاء إعلان وإرساله لجميع التجار غير مفعّل حاليًا؛ قاعدة البيانات لا تحتوي على نظام حملات أو سجل إرسال. لن يظهر زر إرسال قبل تجهيز Backend وصلاحياته وسجل تدقيق يمنع الإرسال المكرر أو غير المقصود.</p></Card>
+    <Card className="space-y-4 p-4">
+      <div className="flex items-center gap-2"><Megaphone className="size-5 text-primary" /><div><h2 className="font-bold">إرسال إعلان للتجار النشطين</h2><p className="text-xs text-muted-foreground">رسالة داخل سجل إشعارات حساب مالك كل نشاط نشط.</p></div></div>
+      <div className="space-y-2">
+        <label className="text-sm font-medium" htmlFor="platform-announcement-title">عنوان الإعلان</label>
+        <Input id="platform-announcement-title" value={announcementTitle} maxLength={160} onChange={event => setAnnouncementTitle(event.target.value)} placeholder="مثال: تحديث جديد في NET LITE" />
+        <p className="text-end text-[11px] text-muted-foreground">{announcementTitle.length}/160</p>
+      </div>
+      <div className="space-y-2">
+        <label className="text-sm font-medium" htmlFor="platform-announcement-body">نص الإعلان</label>
+        <Textarea id="platform-announcement-body" value={announcementBody} maxLength={3000} rows={5} onChange={event => setAnnouncementBody(event.target.value)} placeholder="اكتب الرسالة التي تريد إظهارها للتجار..." />
+        <p className="text-end text-[11px] text-muted-foreground">{announcementBody.length}/3000</p>
+      </div>
+      <div className="rounded-lg bg-muted/60 p-3 text-xs leading-5 text-muted-foreground">سيصل الإعلان إلى حسابات مالكي الأنشطة النشطة فقط. يتم حفظ سجل الإرسال وعدد المستلمين. لا يتم إرسال Push أو واتساب أو بريد إلكتروني، ولا يتم استهداف الأنشطة الموقوفة.</div>
+      <div className="flex justify-end">
+        <Button disabled={sendCampaign.isPending || announcementTitle.trim().length < 3 || announcementBody.trim().length < 5} onClick={() => {
+          if (window.confirm("تأكيد إرسال الإعلان إلى جميع مالكي الأنشطة النشطة؟ لا يمكن التراجع عن الإرسال.")) sendCampaign.mutate();
+        }}>
+          <Send className="ms-2 size-4" />{sendCampaign.isPending ? "جارٍ الإرسال..." : "إرسال الإعلان"}
+        </Button>
+      </div>
+    </Card>
+    <section className="space-y-3">
+      <h2 className="text-lg font-bold">سجل الإعلانات المرسلة</h2>
+      {campaigns.isLoading ? <p className="text-xs text-muted-foreground">جارٍ تحميل سجل الإعلانات...</p> : campaigns.error ? <p className="text-xs text-destructive">تعذر تحميل سجل الإعلانات.</p> : !campaigns.data?.length ? <EmptyState title="لا توجد إعلانات مرسلة" hint="ستظهر هنا الحملات التي يرسلها مالك المنصة." /> : campaigns.data.map((campaign: any) => (
+        <Card key={campaign.id} className="space-y-2 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="font-semibold">{campaign.title}</h3><span className="text-xs text-muted-foreground">{new Date(campaign.created_at).toLocaleString("ar-EG")}</span></div>
+          <p className="whitespace-pre-wrap text-sm leading-6">{campaign.body}</p>
+          <p className="text-xs text-muted-foreground">عدد المستلمين: {campaign.recipient_count.toLocaleString("ar-EG")}</p>
+        </Card>
+      ))}
+    </section>
   </div>;
 }
