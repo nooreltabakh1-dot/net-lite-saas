@@ -9,10 +9,11 @@ export const getAssistantSettings = createServerFn({method:'GET'}).middleware([r
 });
 export const saveAssistantSettings = createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((input:{model:string;apiKey?:string})=>z.object({model:z.string().regex(/^gemini-[a-zA-Z0-9._-]+$/),apiKey:z.string().trim().min(20).max(500).optional()}).parse(input)).handler(async({data,context})=>{
   const { assistantConfig,geminiModels }=await import('./config.server');
-  const config=await assistantConfig(context,process.env['ASSISTANT_KEY_ENCRYPTION_SECRET']);
+  const secret=process.env['ASSISTANT_KEY_ENCRYPTION_SECRET'];
+  if(data.apiKey&&!secret)throw new Error('إعداد حماية مفاتيح الذكاء الاصطناعي غير مكتمل على الخادم؛ يرجى التواصل مع إدارة المنصة.');
+  const config=await assistantConfig(context,secret);
   const apiKey=data.apiKey||config.apiKey;
   const models=await geminiModels(apiKey);if(!models.some(m=>m.id===data.model)) throw new Error('الموديل غير متاح لهذا المفتاح');
-  const secret=process.env['ASSISTANT_KEY_ENCRYPTION_SECRET'];if(data.apiKey&&!secret)throw new Error('إعداد حماية مفاتيح الذكاء الاصطناعي غير مكتمل على الخادم؛ يرجى التواصل مع إدارة المنصة.');
   const { encryptApiKey }=await import('./crypto.server');
   const tenant=await context.supabase.rpc('current_tenant_id');
   if(tenant.error||!tenant.data) throw new Error('تعذر تحديد مساحة النشاط الحالية');
