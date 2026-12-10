@@ -1,0 +1,2 @@
+[functions.register-application-push]
+verify_jwt = false

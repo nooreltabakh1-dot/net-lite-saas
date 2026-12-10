@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/app/common";
 import { Logo } from "@/components/app/logo";
-import { notifyOwnerOfNewApplication } from "@/lib/push.functions";
+import { getPushPublicKey, notifyOwnerOfNewApplication } from "@/lib/push.functions";
 
 const search = z.object({ redirect: z.string().optional() });
 
@@ -59,6 +59,9 @@ function AuthPage() {
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  const [pendingApplicationId, setPendingApplicationId] = useState<string | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -91,6 +94,8 @@ function AuthPage() {
           try { await notifyOwnerOfNewApplication({ data: { applicationId } }); }
           catch (notificationError) { console.warn("Could not notify platform owner about application", notificationError); }
         }
+        setPendingApplicationId(applicationId);
+        setPushEnabled(false);
         setSent("وصل طلبك بنجاح. هنراجع بياناتك، ولو تمت الموافقة هنتواصل معاك على البريد الإلكتروني.");
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(em, { redirectTo: `${window.location.origin}/reset-password` });
@@ -99,6 +104,49 @@ function AuthPage() {
       }
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function enableApplicationPush() {
+    if (!pendingApplicationId || pushBusy || pushEnabled) return;
+    if (!("Notification" in window) || !("serviceWorker" in navigator) || !window.isSecureContext) {
+      toast.error("الإشعارات غير مدعومة في المتصفح الحالي. تقدر تكمل طلبك عادي.");
+      return;
+    }
+    setPushBusy(true);
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        toast.info("لم يتم تفعيل الإشعارات. تقدر تتابع طلبك من البريد الإلكتروني.");
+        return;
+      }
+      const publicKey = await getPushPublicKey();
+      if (!publicKey) throw new Error("تعذر تحميل مفتاح الإشعارات من الخادم.");
+      const registration = await navigator.serviceWorker.ready;
+      const encodedKey = publicKey.replace(/-/g, "+").replace(/_/g, "/");
+      const paddedKey = encodedKey + "=".repeat((4 - encodedKey.length % 4) % 4);
+      const applicationServerKey = Uint8Array.from(atob(paddedKey), (character) => character.charCodeAt(0));
+      const existing = await registration.pushManager.getSubscription();
+      const subscription = existing ?? await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey,
+      });
+      const payload = subscription.toJSON();
+      if (!payload.endpoint || !payload.keys?.p256dh || !payload.keys?.auth) {
+        throw new Error("بيانات اشتراك الإشعارات غير مكتملة.");
+      }
+      const { data, error } = await supabase.functions.invoke("register-application-push", {
+        body: { applicationId: pendingApplicationId, subscription: payload },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      setPushEnabled(true);
+      toast.success("تم تفعيل إشعارات قبول الطلب على هذا الجهاز.");
+    } catch (error) {
+      console.warn("Could not enable application push notifications", error);
+      toast.error(error instanceof Error ? error.message : "تعذر تفعيل الإشعارات. تقدر تكمل طلبك عادي.");
+    } finally {
+      setPushBusy(false);
     }
   }
 
@@ -117,7 +165,15 @@ function AuthPage() {
           {sent ? (
             <div className="space-y-4">
               <p className="rounded-xl bg-success-soft p-3 text-sm text-success">{sent}</p>
-              <Button className="w-full" variant="outline" onClick={() => { setSent(null); setMode("login"); }}>
+              {pendingApplicationId && (
+                <div className="space-y-2">
+                  <Button className="w-full" variant="outline" disabled={pushBusy || pushEnabled} onClick={() => void enableApplicationPush()}>
+                    {pushBusy ? "جارٍ تفعيل الإشعارات..." : pushEnabled ? "تم تفعيل إشعارات قبول الطلب" : "تفعيل إشعارات قبول الطلب"}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">اضغط للسماح بإشعارات الموقع. لو رفضت، هنفضل نتواصل معاك على البريد الإلكتروني.</p>
+                </div>
+              )}
+              <Button className="w-full" variant="outline" onClick={() => { setSent(null); setPendingApplicationId(null); setPushEnabled(false); setMode("login"); }}>
                 العودة لتسجيل الدخول
               </Button>
             </div>

@@ -744,9 +744,8 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
   const registered = device.data?.registered === true;
   type PreferenceCategory =
     | "invoice_created" | "subscription_status" | "subscription_reminder"
-    | "customer_activity" | "line_activity" | "whatsapp_status"
-    | "merchant_application" | "subscription_request" | "capacity_request"
-    | "problem_report" | "payment_proof";
+    | "whatsapp_status" | "merchant_application" | "subscription_request"
+    | "capacity_request" | "problem_report" | "payment_proof";
   const preferenceOptions: Array<[PreferenceCategory, string]> = isPlatformOwner ? [
     ["merchant_application", "طلبات انضمام التجار"],
     ["subscription_request", "طلبات الاشتراك والتجديد"],
@@ -757,8 +756,6 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
     ["invoice_created", "إصدار فاتورة جديدة"],
     ["subscription_status", "حالة الاشتراك"],
     ["subscription_reminder", "تذكير بموعد انتهاء الاشتراك"],
-    ["customer_activity", "إضافة عميل جديد"],
-    ["line_activity", "إضافة خط جديد"],
     ["whatsapp_status", "حالة رسائل واتساب"],
   ];
 

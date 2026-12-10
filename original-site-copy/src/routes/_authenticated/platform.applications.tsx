@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, ErrorBox, Loading, EmptyState, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { notifyMerchantOfApplicationApproval } from "@/lib/push.functions";
 
 export const Route = createFileRoute("/_authenticated/platform/applications")({
   beforeLoad: async () => { const { data, error } = await supabase.rpc("is_owner"); if (error || data !== true) throw redirect({ to: "/dashboard" }); },
@@ -25,7 +26,7 @@ function PlatformApplications() {
   }});
   const review=useMutation({
     mutationFn:async({id,action}:{id:string;action:"approve"|"reject"})=>{
-      if(action==="approve"){const {data,error}=await supabase.functions.invoke("approve-tenant-application",{body:{applicationId:id}});if(error)throw error;if(data?.error)throw new Error(data.error);return data;}
+      if(action==="approve"){const {data,error}=await supabase.functions.invoke("approve-tenant-application",{body:{applicationId:id}});if(error)throw error;if(data?.error)throw new Error(data.error);if(data?.pushSubscriptionTransferred&&data?.tenantId&&data?.userId){try{await notifyMerchantOfApplicationApproval({data:{applicationId:id,tenantId:data.tenantId,userId:data.userId}});}catch(pushError){console.warn("Merchant was approved but the first push notification could not be sent",pushError);}}return data;}
       const {data,error}=await supabase.from("tenant_applications").update({status:"rejected",reviewed_at:new Date().toISOString()}).eq("id",id).eq("status","pending").select("id").maybeSingle();
       if(error)throw error;if(!data)throw new Error("الطلب لم يعد في حالة انتظار المراجعة.");return data;
     },

@@ -118,7 +118,44 @@ Deno.serve(async (req: Request) => {
       .eq("id", application.id);
     if (finishError) throw new Error("تعذر حفظ حالة الطلب بعد إرسال الدعوة.");
 
-    return json({ success: true, message: "تم قبول التاجر وإرسال رابط التفعيل إلى بريده الإلكتروني." });
+    // Move the browser subscription saved before sign-in into the merchant's account.
+    // Push delivery itself is performed by the Cloudflare app server, where VAPID keys live.
+    let pushSubscriptionTransferred = false;
+    const { data: pendingPush, error: pendingPushError } = await admin
+      .from("pending_application_push_subscriptions")
+      .select("endpoint,p256dh,auth_secret,expiration_time,user_agent")
+      .eq("application_id", application.id)
+      .gt("expires_at", new Date().toISOString())
+      .maybeSingle();
+    if (pendingPushError) {
+      console.warn("Could not load pending application push subscription", pendingPushError.message);
+    } else if (pendingPush) {
+      const { error: transferError } = await admin.from("push_subscriptions").insert({
+        user_id: invitedUserId,
+        tenant_id: tenantId,
+        endpoint: pendingPush.endpoint,
+        p256dh: pendingPush.p256dh,
+        auth_secret: pendingPush.auth_secret,
+        expiration_time: pendingPush.expiration_time,
+        user_agent: pendingPush.user_agent,
+        enabled: true,
+      });
+      if (!transferError) {
+        pushSubscriptionTransferred = true;
+        await admin.from("pending_application_push_subscriptions")
+          .delete().eq("application_id", application.id);
+      } else {
+        console.warn("Could not transfer pending application push subscription", transferError.message);
+      }
+    }
+
+    return json({
+      success: true,
+      message: "تم قبول التاجر وإرسال رابط التفعيل إلى بريده الإلكتروني.",
+      tenantId,
+      userId: invitedUserId,
+      pushSubscriptionTransferred,
+    });
   } catch (error) {
     if (invitedUserId) await admin.auth.admin.deleteUser(invitedUserId);
     if (tenantId) await admin.from("tenants").delete().eq("id", tenantId);

@@ -2,7 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { TablesInsert, TablesUpdate, Json } from "@/integrations/supabase/types";
 import { arabicError, type CustomerWithLines } from "./data";
 import { todayCairo } from "./rules";
-import { notifyMerchantOfCustomerCreated, notifyMerchantOfInvoiceCreated, notifyMerchantOfLineCreated } from "./push.functions";
+import { notifyMerchantOfInvoiceCreated } from "./push.functions";
 
 function ok<T>(res: { data: T; error: unknown }): T {
   if (res.error) throw new Error(arabicError(res.error));
@@ -76,11 +76,7 @@ export async function createCustomer(c: CustomerInput, firstLine: LineInput | nu
       await supabase.from("customers").delete().eq("id", created.id);
       throw new Error(arabicError(res.error));
     }
-    await notifyMerchantOfLineCreated({ data: { lineId: res.data.id } })
-      .catch((error) => console.warn("Could not notify merchant about first line creation", error));
   }
-  await notifyMerchantOfCustomerCreated({ data: { customerId: created.id } })
-    .catch((error) => console.warn("Could not notify merchant about customer creation", error));
   return ok(await supabase.from("customers").select("*, subscriptions!subscriptions_tenant_customer_fkey(*)").eq("id", created.id).single()) as unknown as CustomerWithLines;
 }
 
@@ -132,8 +128,6 @@ export async function createLine(customerId: string, l: LineInput) {
   const created = ok(await supabase.from("subscriptions")
     .insert({ ...lineRow(l), activation_date: customer.status === "active" ? todayCairo() : null, customer_id: customerId })
     .select("id").single())!;
-  await notifyMerchantOfLineCreated({ data: { lineId: created.id } })
-    .catch((error) => console.warn("Could not notify merchant about line creation", error));
 }
 export async function updateLine(id: string, l: LineInput) {
   ok(await supabase.from("subscriptions").update(lineRow(l)).eq("id", id));
