@@ -23,11 +23,13 @@ export function CustomerDialog({
   onOpenChange,
   customer,
   defaultStatus = "active",
+  showStatusSelector = true,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   customer?: Customer | null;
   defaultStatus?: "active" | "reserved";
+  showStatusSelector?: boolean;
 }) {
   const editing = !!customer;
   const [form, setForm] = useState<CustomerInput>(blank(defaultStatus));
@@ -94,7 +96,7 @@ export function CustomerDialog({
           <DialogTitle>{editing ? "تعديل بيانات العميل" : form.status === "reserved" ? "حجز عميل جديد" : "إضافة عميل جديد"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          {!editing && (
+          {!editing && showStatusSelector && (
             <Segmented
               value={form.status}
               onChange={(v) => set({ status: v })}
