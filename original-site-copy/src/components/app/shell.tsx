@@ -16,6 +16,8 @@ import { Loading } from "@/components/app/common";
 import { generateDueInvoices } from "@/lib/actions";
 import { refreshData } from "@/lib/data";
 import { OfflineSecurityGate } from "@/components/app/offline-security-gate";
+import { resolveOfflineCustomerScope } from "@/lib/offline-customer-cache";
+import { syncOfflineCustomerMutations } from "@/lib/offline-customer-sync";
 import { todayCairo } from "@/lib/rules";
 
 const items = [
@@ -197,6 +199,42 @@ function TenantAppShell() {
   useEffect(() => {
     setDark(document.documentElement.classList.contains("dark"));
   }, []);
+
+  useEffect(() => {
+    let running = false;
+    let disposed = false;
+    const syncNow = async () => {
+      if (running || !navigator.onLine || disposed) return;
+      running = true;
+      try {
+        const scope = await resolveOfflineCustomerScope();
+        if (!scope || disposed) return;
+        const result = await syncOfflineCustomerMutations(scope);
+        if (disposed) return;
+        if (result.synced > 0) {
+          await qc.invalidateQueries({ queryKey: ["customers"] });
+          toast.success(`تمت مزامنة ${result.synced} عملية محفوظة على الجهاز`);
+        }
+        if (result.conflicts > 0) {
+          toast.warning(`توجد ${result.conflicts} عملية متعارضة تحتاج مراجعة، ولم يتم استبدال بيانات الخادم`);
+        }
+      } catch (error) {
+        console.warn("Net Lite offline sync paused", error);
+      } finally {
+        running = false;
+      }
+    };
+    const onOnline = () => { void syncNow(); };
+    const onUnlocked = () => { void syncNow(); };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("nl:offline-unlocked", onUnlocked);
+    void syncNow();
+    return () => {
+      disposed = true;
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("nl:offline-unlocked", onUnlocked);
+    };
+  }, [qc]);
 
   // Issue invoices for renewal cycles that are due (idempotent; once per day per device).
   useEffect(() => {
