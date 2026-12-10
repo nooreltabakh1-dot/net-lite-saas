@@ -16,7 +16,7 @@ export const Route = createFileRoute("/_authenticated/customers/")({
   component: CustomersPage,
 });
 
-type Tab = "active" | "d1" | "d15" | "vip" | "unpaid";
+type Tab = "active" | "d1" | "d15" | "vip";
 
 function CustomersPage() {
   const q = useQuery(customersQuery());
@@ -31,7 +31,6 @@ function CustomersPage() {
     if (tab === "d1") l = l.filter((c) => c.subscriptions.some((s) => s.status === "active" && s.renewal_day === 1));
     if (tab === "d15") l = l.filter((c) => c.subscriptions.some((s) => s.status === "active" && s.renewal_day === 15));
     if (tab === "vip") l = l.filter((c) => c.is_vip);
-    if (tab === "unpaid") l = l.filter((c) => pay(c.id) === "overdue" || pay(c.id) === "pending");
     return l.filter((c) => customerMatches(c, search));
   }, [active, tab, search, pay]);
   const { visible, more } = useShowMore(list, `${tab}|${search}`);
@@ -58,7 +57,6 @@ function CustomersPage() {
             { value: "d1", label: "تجديد 1", count: count((c) => c.subscriptions.some((s) => s.status === "active" && s.renewal_day === 1)) },
             { value: "d15", label: "تجديد 15", count: count((c) => c.subscriptions.some((s) => s.status === "active" && s.renewal_day === 15)) },
             { value: "vip", label: "VIP" },
-            { value: "unpaid", label: "غير مسددين" },
           ]}
         />
         <SearchBox value={search} onChange={setSearch} placeholder="ابحث بالاسم أو رقم التفعيل أو العيلة أو واتساب..." />
