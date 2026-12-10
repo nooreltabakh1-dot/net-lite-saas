@@ -202,6 +202,7 @@ function RootComponent() {
       if (event === "SIGNED_OUT") {
         void clearOfflineCustomerCache();
         clearOfflineAppState();
+        navigator.serviceWorker?.controller?.postMessage({ type: "NET_LITE_CLEAR_APP_SHELL" });
       }
     });
     return () => data.subscription.unsubscribe();
