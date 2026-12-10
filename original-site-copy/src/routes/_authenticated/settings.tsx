@@ -52,7 +52,7 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 
 function SettingsPage() {
   const navigate = useNavigate();
-  const [activeSection, setActiveSection] = useState<"account" | "business" | "whatsapp" | "templates" | "install" | "backup" | "applications" | null>(null);
+  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "applications" | null>(null);
   const sq = useQuery(settingsQuery());
   const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getUser()).data.user });
   const platformOwner = useQuery({
@@ -309,27 +309,9 @@ function SettingsPage() {
           <span dir="ltr">{user.data?.email}</span>
           <Pill tone="success">{platformOwner.data ? "مالك المنصة" : "مدير النشاط"}</Pill>
         </div>
-        <form
-          className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (pw.next.length < 8) return void toast.error("كلمة المرور الجديدة يجب ألا تقل عن 8 أحرف");
-            const { error } = await supabase.auth.updateUser({ password: pw.next, current_password: pw.current } as { password: string });
-            if (error) return void toast.error(/current|invalid/i.test(error.message) ? "كلمة المرور الحالية غير صحيحة" : "تعذر تغيير كلمة المرور");
-            setPw({ current: "", next: "" });
-            toast.success("تم تغيير كلمة المرور");
-          }}
-        >
-          <Field label="كلمة المرور الحالية">
-            <Input type="password" dir="ltr" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
-          </Field>
-          <Field label="كلمة المرور الجديدة">
-            <Input type="password" dir="ltr" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
-          </Field>
-          <Button type="submit" variant="outline">
-            <KeyRound /> تغيير
-          </Button>
-        </form>
+        <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => setActiveSection("password")}>
+          <KeyRound /> تغيير كلمة المرور
+        </Button>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" onClick={sendPasswordReset} disabled={resetBusy || !user.data?.email}>
             {resetBusy ? <Loader2 className="animate-spin" /> : <KeyRound />}
@@ -358,6 +340,32 @@ function SettingsPage() {
             </Button>
           </div>
         )}
+      </Section>}
+
+      {activeSection === "password" && <Section icon={KeyRound} title="تغيير كلمة المرور">
+        <form
+          className="grid gap-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!pw.current) return void toast.error("اكتب كلمة المرور الحالية");
+            if (pw.next.length < 8) return void toast.error("كلمة المرور الجديدة يجب ألا تقل عن 8 أحرف");
+            const { error } = await supabase.auth.updateUser({ password: pw.next, current_password: pw.current } as { password: string });
+            if (error) return void toast.error(/current|invalid/i.test(error.message) ? "كلمة المرور الحالية غير صحيحة" : "تعذر تغيير كلمة المرور");
+            setPw({ current: "", next: "" });
+            toast.success("تم تغيير كلمة المرور");
+            setActiveSection("account");
+          }}
+        >
+          <Field label="كلمة المرور الحالية">
+            <Input type="password" dir="ltr" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
+          </Field>
+          <Field label="كلمة المرور الجديدة">
+            <Input type="password" dir="ltr" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
+          </Field>
+          <Button type="submit" className="w-full">
+            <KeyRound /> تأكيد تغيير كلمة المرور
+          </Button>
+        </form>
       </Section>}
 
       {activeSection === "business" && <Section icon={Building2} title="بيانات النشاط والفواتير">
