@@ -2,13 +2,13 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Users, ClipboardList, CheckCircle2, Clock3, Bot, ShieldCheck, Store, ArrowLeft, Activity, CreditCard, Bug } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { isPlatformOwner } from "@/lib/platform-access";
 import { Card, ErrorBox, Loading, Num, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/platform/")({
   beforeLoad: async () => {
-    const { data, error } = await supabase.rpc("is_owner");
-    if (error || data !== true) throw redirect({ to: "/dashboard" });
+    if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" });
   },
   head: () => ({ meta: [{ title: "نظرة عامة | إدارة المنصة" }] }),
   component: PlatformOverview,
