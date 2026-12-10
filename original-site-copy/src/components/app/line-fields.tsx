@@ -82,9 +82,6 @@ export function LineFields({ value, onChange, showLabel }: { value: LineInput; o
           <p className="mt-1 text-xs text-warning">لا توجد باقات بعد — أضف الباقات من صفحة الباقات والأسعار.</p>
         )}
       </div>
-      <Field label="السعر (جنيه)">
-        <Input type="number" inputMode="decimal" min={0} value={value.price || ""} onChange={(e) => set({ price: Number(e.target.value) })} />
-      </Field>
       <Field label="يوم التجديد">
         <NativeSelect value={value.renewal_day} onChange={(e) => set({ renewal_day: Number(e.target.value) === 15 ? 15 : 1 })}>
           <option value={1}>يوم 1 (الفاتورة تنزل يوم 28)</option>
@@ -110,9 +107,6 @@ export function LineFields({ value, onChange, showLabel }: { value: LineInput; o
             </option>
           ))}
         </datalist>
-      </Field>
-      <Field label="تاريخ التفعيل">
-        <Input type="date" value={value.activation_date ?? ""} onChange={(e) => set({ activation_date: e.target.value || null })} />
       </Field>
       {isAir && (
         <Field label="IMEI">
