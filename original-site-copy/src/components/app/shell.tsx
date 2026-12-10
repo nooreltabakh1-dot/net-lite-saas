@@ -20,6 +20,7 @@ import { OfflineConflictReview } from "@/components/app/offline-conflict-review"
 import { readOfflineCustomerMutations, resolveOfflineCustomerScope } from "@/lib/offline-customer-cache";
 import { syncOfflineCustomerMutations } from "@/lib/offline-customer-sync";
 import { todayCairo } from "@/lib/rules";
+import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from "@/lib/offline-app-state";
 
 const items = [
   { to: "/platform", label: "نظرة عامة", icon: LayoutDashboard },
@@ -86,11 +87,23 @@ export function AppShell() {
   const owner = useQuery({
     queryKey: ["is-platform-owner"],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("is_owner");
-      if (error) throw error;
-      return data === true;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData.session?.user.id;
+      try {
+        const { data, error } = await supabase.rpc("is_owner");
+        if (error) throw error;
+        const isOwner = data === true;
+        if (userId) writeOfflineAppState(userId, { isPlatformOwner: isOwner });
+        return isOwner;
+      } catch (error) {
+        const cached = userId ? readOfflineAppState(userId) : null;
+        if (cached?.isPlatformOwner !== undefined && ((typeof navigator !== "undefined" && !navigator.onLine) || isNetworkUnavailable(error))) return cached.isPlatformOwner;
+        throw error;
+      }
     },
-    staleTime: Infinity,
+    networkMode: "always",
+    staleTime: 30_000,
+    refetchOnReconnect: true,
   });
   if (owner.isLoading) return <Loading />;
   if (owner.error) return <div className="p-6 text-center text-sm text-destructive">تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.</div>;
@@ -178,11 +191,23 @@ function useOwnerCheck() {
   return useQuery({
     queryKey: ["is-tenant-admin"],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("is_tenant_admin");
-      if (error) throw error;
-      return data === true;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData.session?.user.id;
+      try {
+        const { data, error } = await supabase.rpc("is_tenant_admin");
+        if (error) throw error;
+        const isAdmin = data === true;
+        if (userId) writeOfflineAppState(userId, { isTenantAdmin: isAdmin });
+        return isAdmin;
+      } catch (error) {
+        const cached = userId ? readOfflineAppState(userId) : null;
+        if (cached?.isTenantAdmin !== undefined && ((typeof navigator !== "undefined" && !navigator.onLine) || isNetworkUnavailable(error))) return cached.isTenantAdmin;
+        throw error;
+      }
     },
-    staleTime: Infinity,
+    networkMode: "always",
+    staleTime: 30_000,
+    refetchOnReconnect: true,
   });
 }
 
@@ -208,11 +233,23 @@ function TenantAppShell() {
   const tenantStatus = useQuery({
     queryKey: ["current-user-tenant-status"],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("current_user_tenant_status");
-      if (error) throw error;
-      return data as string | null;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData.session?.user.id;
+      try {
+        const { data, error } = await supabase.rpc("current_user_tenant_status");
+        if (error) throw error;
+        const status = data as string | null;
+        if (userId) writeOfflineAppState(userId, { tenantStatus: status });
+        return status;
+      } catch (error) {
+        const cached = userId ? readOfflineAppState(userId) : null;
+        if (cached && "tenantStatus" in cached && ((typeof navigator !== "undefined" && !navigator.onLine) || isNetworkUnavailable(error))) return cached.tenantStatus ?? null;
+        throw error;
+      }
     },
-    staleTime: Infinity,
+    networkMode: "always",
+    staleTime: 30_000,
+    refetchOnReconnect: true,
   });
 
   const subscriptionEndMs = platformSubscription.data?.ends_at ? new Date(platformSubscription.data.ends_at).getTime() : 0;
@@ -266,7 +303,7 @@ function TenantAppShell() {
 
   // Issue invoices for renewal cycles that are due (idempotent; once per day per device).
   useEffect(() => {
-    if (!owner.data) return;
+    if (!owner.data || !navigator.onLine) return;
     const key = `nl-gen-${todayCairo()}`;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
