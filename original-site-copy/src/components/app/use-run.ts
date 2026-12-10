@@ -11,7 +11,9 @@ export function useRun() {
     setBusy(true);
     try {
       const r = await fn();
-      if (success) toast.success(success);
+      const queuedOffline = !!r && typeof r === "object" && "queuedOffline" in r && (r as { queuedOffline?: boolean }).queuedOffline;
+      if (queuedOffline) toast.info("تم حفظ العملية مشفّرة على هذا الجهاز، وستُرسل للخادم عند عودة الإنترنت.");
+      else if (success) toast.success(success);
       await refreshData(qc, keys);
       // void actions resolve to `true` so callers can tell success from failure (undefined)
       return (r === undefined ? true : r) as T;
