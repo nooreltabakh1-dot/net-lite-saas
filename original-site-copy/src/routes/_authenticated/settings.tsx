@@ -702,6 +702,19 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
     staleTime: 60_000,
     retry: false,
   });
+  const history = useQuery({
+    queryKey: ["user-notifications"],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).from("user_notifications")
+        .select("id,title,body,category,created_at")
+        .order("created_at", { ascending: false })
+        .limit(10);
+      if (error) throw error;
+      return data ?? [];
+    },
+    staleTime: 30_000,
+    retry: false,
+  });
 
   useEffect(() => {
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
@@ -867,6 +880,32 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
                   }}
                 />
               </label>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-2 border-t pt-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-semibold">آخر الإشعارات</p>
+          <Button type="button" size="icon" variant="ghost" onClick={() => void history.refetch()} disabled={history.isFetching} aria-label="تحديث الإشعارات">
+            <RefreshCw className={history.isFetching ? "size-4 animate-spin" : "size-4"} />
+          </Button>
+        </div>
+        {history.isLoading ? (
+          <p className="text-xs text-muted-foreground">جارٍ تحميل الإشعارات...</p>
+        ) : history.error ? (
+          <p className="text-xs text-destructive">تعذر تحميل سجل الإشعارات.</p>
+        ) : history.data.length === 0 ? (
+          <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">لا توجد إشعارات حتى الآن.</p>
+        ) : (
+          <div className="space-y-2">
+            {history.data.map((item: { id: string; title: string; body: string; created_at: string }) => (
+              <div key={item.id} className="rounded-lg border p-3">
+                <p className="text-sm font-semibold">{item.title}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{item.body}</p>
+                <p className="mt-2 text-[11px] text-muted-foreground">{formatDateTime(item.created_at)}</p>
+              </div>
             ))}
           </div>
         )}
