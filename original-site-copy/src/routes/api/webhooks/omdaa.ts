@@ -26,17 +26,24 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
 
     let event: any;
     try { event = JSON.parse(raw); } catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
-    if (event?.event !== "message.incoming") return Response.json({ ok: true, ignored: true });
-    const data = event?.data ?? {};
-    const sessionId = data.sessionId ?? event.sessionId;
-    const messageId = data.messageId;
-    const fromRaw = data.from;
-    const message = data.message;
-    // Omdaa's published sample omits sessionId. Never infer the merchant from the sender.
-    if (typeof sessionId !== "string" || !sessionId || typeof messageId !== "string" || !messageId ||
+    // Omdaa's delivered webhook sample uses a top-level sessionId and a nested message object.
+    // Keep compatibility with the documented message.incoming/data shape as well.
+    const payloadMessage = event?.message ?? event?.data ?? {};
+    const sessionId = event?.sessionId ?? payloadMessage?.sessionId;
+    const messageId = payloadMessage?.messageId ?? payloadMessage?.key?.id;
+    const fromRaw = payloadMessage?.remoteJid ?? payloadMessage?.from;
+    const message = payloadMessage?.content?.text ?? payloadMessage?.message;
+    const isIncoming = event?.type === "received" ||
+      event?.event === "message.incoming" ||
+      (payloadMessage && typeof payloadMessage === "object" && payloadMessage.fromMe === false);
+    // Never infer a merchant from the sender. The outer sessionId identifies the Omdaa session.
+    if (!isIncoming || payloadMessage?.fromMe === true ||
+        typeof sessionId !== "string" || !sessionId ||
+        typeof messageId !== "string" || !messageId ||
         typeof fromRaw !== "string" || typeof message !== "string" || !message.trim() ||
+        (payloadMessage?.type && payloadMessage.type !== "text") ||
         fromRaw.includes("@g.us") || fromRaw.includes("@broadcast")) {
-      return Response.json({ ok: true, ignored: true, reason: "Insufficient routing data" });
+      return Response.json({ ok: true, ignored: true, reason: "Unsupported or insufficient incoming message data" });
     }
 
     const from = normalizeEgyptPhone(fromRaw.split("@")[0] || "");
