@@ -49,7 +49,12 @@ async function resolvePushScope(context: PushContext): Promise<string | null> {
 }
 
 export const getPushPublicKey = createServerFn({ method: "GET" }).handler(async () => {
-  return process.env["VAPID_PUBLIC_KEY"] ?? "";
+  const publicKey = process.env["VAPID_PUBLIC_KEY"] ?? "";
+  const privateKey = process.env["VAPID_PRIVATE_KEY"] ?? "";
+  const subject = process.env["VAPID_SUBJECT"] ?? "";
+  const validSubject = subject.startsWith("mailto:") || subject.startsWith("https://");
+  if (!validSubject || !/^[A-Za-z0-9_-]{80,100}$/.test(publicKey) || !/^[A-Za-z0-9_-]{40,50}$/.test(privateKey)) return "";
+  return publicKey;
 });
 
 export const getPushSubscriptionState = createServerFn({ method: "POST" })
