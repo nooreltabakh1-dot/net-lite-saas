@@ -25,7 +25,7 @@ export function MerchantPlatformSubscription() {
   const navigate = useNavigate();
   const location = useLocation();
   const requestPage = location.pathname.endsWith("/request");
-  const requestMode = (location.search as Record<string, string | undefined>).mode ?? null;
+  const requestMode = (location.search as Record<string, string | undefined>)["mode"] ?? null;
   const qc = useQueryClient();
   const [capacity, setCapacity] = useState("10");
   const [step, setStep] = useState<1 | 2 | 3>(requestPage ? 2 : 1);
