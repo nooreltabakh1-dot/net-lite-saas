@@ -176,3 +176,44 @@ export async function sendDailySubscriptionReminders() {
   }
   return { tenantsNotified: reminders.length };
 }
+
+
+export async function sendPushTestToUser(recipientUserId: string, tenantId: string | null) {
+  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  const vapid = vapidConfig();
+  if (!vapid) throw new Error("مفاتيح الإشعارات غير مضبوطة على الخادم");
+
+  let query = db.from("push_subscriptions").select("id,endpoint,p256dh,auth_secret,expiration_time")
+    .eq("user_id", recipientUserId).eq("enabled", true);
+  query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
+  const { data: subscriptions, error } = await query;
+  if (error) throw new Error(error.message);
+
+  let sent = 0;
+  for (const row of subscriptions ?? []) {
+    let host = "";
+    try { host = new URL(row.endpoint).hostname.toLowerCase(); } catch { continue; }
+    if (!["fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"].includes(host)
+      && !host.endsWith(".notify.windows.com")) continue;
+    const request = await buildPushPayload({
+      data: JSON.stringify({
+        title: "اختبار إشعارات Net Lite",
+        body: "تمام! الإشعارات وصلت لهذا الجهاز بنجاح.",
+        url: "/",
+        tag: "net-lite-push-test",
+      }),
+      options: { ttl: 300 },
+    }, {
+      endpoint: row.endpoint,
+      expirationTime: typeof row.expiration_time === "number" ? row.expiration_time : null,
+      keys: { p256dh: row.p256dh, auth: row.auth_secret },
+    }, vapid);
+    const response = await fetch(row.endpoint, request);
+    if (response.status === 404 || response.status === 410) {
+      await db.from("push_subscriptions").update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", row.id);
+    } else if (response.ok) {
+      sent += 1;
+    }
+  }
+  return { sent };
+}
