@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Upload, User, MessageSquare, Building2, ShieldCheck, Loader2, Trash2, KeyRound, FileJson, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone } from "lucide-react";
+import { Download, Upload, User, MessageSquare, Building2, ShieldCheck, Loader2, KeyRound, FileJson, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, UserCheck, UserX, Clock3 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus } from "@/lib/whatsapp.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
@@ -16,7 +16,7 @@ import { Card, Field, Loading, PageHeader, Pill } from "@/components/app/common"
 import { ConfirmDialog } from "@/components/app/confirm";
 import { useRun } from "@/components/app/use-run";
 import { arabicError, refreshData, settingsQuery } from "@/lib/data";
-import { addAllowedEmail, importBackup, removeAllowedEmail, saveSettings } from "@/lib/actions";
+import { importBackup, saveSettings } from "@/lib/actions";
 import { parseCSV } from "@/lib/csv";
 import { DEFAULT_BOOKING_TEMPLATE } from "@/lib/messages";
 
@@ -53,10 +53,10 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 function SettingsPage() {
   const sq = useQuery(settingsQuery());
   const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getUser()).data.user });
-  const emails = useQuery({
-    queryKey: ["allowed-emails"],
+  const applications = useQuery({
+    queryKey: ["tenant-applications"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("allowed_emails").select("email").order("created_at");
+      const { data, error } = await supabase.from("tenant_applications").select("*").order("created_at", { ascending: false });
       if (error) throw new Error(arabicError(error));
       return data;
     },
@@ -77,7 +77,6 @@ function SettingsPage() {
     whatsapp_auto_paid: false,
     whatsapp_test_number: "",
   });
-  const [newEmail, setNewEmail] = useState("");
   const [pending, setPending] = useState<{ name: string; payload: Payload } | null>(null);
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<Record<string, Record<string, number>> | null>(null);
@@ -301,34 +300,55 @@ function SettingsPage() {
         )}
       </Section>
 
-      <Section icon={ShieldCheck} title="الحسابات المسموح لها بالدخول">
-        <p className="text-sm text-muted-foreground">لا يمكن لأي شخص إنشاء حساب إلا إذا كان بريده في هذه القائمة. كل حساب مسموح له يملك صلاحية كاملة.</p>
-        <div className="space-y-2">
-          {(emails.data ?? []).map((e) => (
-            <div key={e.email} className="flex items-center justify-between rounded-xl border px-3 py-2 text-sm">
-              <span dir="ltr">{e.email}</span>
-              {e.email !== user.data?.email?.toLowerCase() && (
-                <Button size="icon" variant="ghost" className="text-destructive" onClick={() => run(() => removeAllowedEmail(e.email), "تم الحذف", ["allowed-emails"])} aria-label="حذف">
-                  <Trash2 />
-                </Button>
-              )}
-            </div>
-          ))}
-        </div>
-        <form
-          className="flex gap-2"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!/^\S+@\S+\.\S+$/.test(newEmail.trim())) return void toast.error("بريد غير صحيح");
-            const r = await run(() => addAllowedEmail(newEmail), "تمت الإضافة", ["allowed-emails"]);
-            if (r !== undefined) setNewEmail("");
-          }}
-        >
-          <Input type="email" dir="ltr" className="text-start" placeholder="email@example.com" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
-          <Button type="submit" variant="outline">
-            إضافة
-          </Button>
-        </form>
+      <Section icon={ShieldCheck} title="طلبات انضمام التجار">
+        <p className="text-sm text-muted-foreground">
+          الطلبات الجديدة تظهر هنا. الموافقة في هذه المرحلة تسجل قرارك فقط؛ لن يتم إنشاء حساب أو إرسال دعوة قبل استكمال خطوة الدعوات الآمنة.
+        </p>
+        {applications.isLoading ? (
+          <Loading />
+        ) : applications.error ? (
+          <p className="text-sm text-destructive">تعذر تحميل طلبات الانضمام.</p>
+        ) : (applications.data ?? []).length === 0 ? (
+          <p className="rounded-xl border p-4 text-center text-sm text-muted-foreground">لا توجد طلبات انضمام حتى الآن.</p>
+        ) : (
+          <div className="space-y-3">
+            {applications.data!.map((a) => (
+              <div key={a.id} className="space-y-3 rounded-xl border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold">{a.business_name}</div>
+                  <Pill tone={a.status === "approved" ? "success" : a.status === "rejected" ? "destructive" : "info"}>
+                    {a.status === "approved" ? "تمت الموافقة" : a.status === "rejected" ? "مرفوض" : "قيد المراجعة"}
+                  </Pill>
+                </div>
+                <div className="space-y-1 text-sm">
+                  <p>مقدم الطلب: {a.contact_name}</p>
+                  <p dir="ltr" className="text-start">{a.email}</p>
+                  {a.phone && <p dir="ltr" className="text-start">{a.phone}</p>}
+                  {a.notes && <p className="rounded-lg bg-muted p-2">{a.notes}</p>}
+                  <p className="text-xs text-muted-foreground">تاريخ الطلب: {new Date(a.created_at).toLocaleString("ar-EG")}</p>
+                </div>
+                {a.status === "pending" && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button size="sm" onClick={() => run(
+                      () => supabase.from("tenant_applications").update({ status: "approved", reviewed_at: new Date().toISOString(), reviewed_by: user.data?.id ?? null }).eq("id", a.id),
+                      "تم تسجيل الموافقة المبدئية",
+                      ["tenant-applications"],
+                    )}>
+                      <UserCheck /> موافقة مبدئية
+                    </Button>
+                    <Button size="sm" variant="outline" className="text-destructive" onClick={() => run(
+                      () => supabase.from("tenant_applications").update({ status: "rejected", reviewed_at: new Date().toISOString(), reviewed_by: user.data?.id ?? null }).eq("id", a.id),
+                      "تم رفض الطلب",
+                      ["tenant-applications"],
+                    )}>
+                      <UserX /> رفض
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </Section>
 
       <ConfirmDialog
