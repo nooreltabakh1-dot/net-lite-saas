@@ -1,4 +1,6 @@
-const STATIC_CACHE = "net-lite-static-v1";
+const STATIC_CACHE = "net-lite-static-v2";
+const APP_SHELL_CACHE = "net-lite-app-shell-v1";
+const APP_ROUTE = /^\/(?:dashboard|customers|subscriptions|bookings|renewals|invoices|debts|groups|search|archive|packages|settings|subscription|assistant|report-issue|platform)(?:\/|$)/;
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {
@@ -7,6 +9,12 @@ self.addEventListener("install", (event) => {
     await cache.addAll([OFFLINE_URL, "/manifest.webmanifest"]);
     await self.skipWaiting();
   })());
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "NET_LITE_CLEAR_APP_SHELL") {
+    event.waitUntil(caches.delete(APP_SHELL_CACHE));
+  }
 });
 
 self.addEventListener("activate", (event) => {
@@ -31,8 +39,22 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith((async () => {
       try {
-        return await fetch(request);
+        const response = await fetch(request);
+        // The authenticated TanStack route is ssr:false: this document is the
+        // generic app shell, not customer or account data.
+        if (response.ok && APP_ROUTE.test(url.pathname) &&
+            (response.headers.get("content-type") || "").includes("text/html") &&
+            !/no-store/i.test(response.headers.get("cache-control") || "")) {
+          const cache = await caches.open(APP_SHELL_CACHE);
+          await cache.put(new URL("/__net-lite-app-shell__", self.location.origin).href, response.clone());
+          await cache.put(request, response.clone());
+        }
+        return response;
       } catch {
+        const appCache = await caches.open(APP_SHELL_CACHE);
+        const cachedRoute = await appCache.match(request);
+        const cachedShell = cachedRoute || await appCache.match(new URL("/__net-lite-app-shell__", self.location.origin).href);
+        if (cachedShell) return cachedShell;
         const cachedOffline = await caches.match(OFFLINE_URL);
         return cachedOffline || new Response("أنت غير متصل بالإنترنت.", {
           status: 503,
