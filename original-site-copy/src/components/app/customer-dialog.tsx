@@ -77,7 +77,7 @@ export function CustomerDialog({
           if (phone) {
             const lines = created.subscriptions.filter((subscription) => subscription.status === "active");
             void wa.sendMessage(
-              { phone, text: bookingMessage(created, lines), kind: "booking", customerId: created.id },
+              { phone, text: bookingMessage(created, lines, wa.settings), kind: "booking", customerId: created.id },
               { forceDirect: true },
             );
           } else {
