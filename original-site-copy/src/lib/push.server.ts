@@ -22,7 +22,10 @@ function vapidConfig(): VapidKeys | null {
   const subject = process.env["VAPID_SUBJECT"];
   const publicKey = process.env["VAPID_PUBLIC_KEY"];
   const privateKey = process.env["VAPID_PRIVATE_KEY"];
-  return subject && publicKey && privateKey ? { subject, publicKey, privateKey } : null;
+  const validSubject = subject?.startsWith("mailto:") || subject?.startsWith("https://");
+  const validPublicKey = !!publicKey && /^[A-Za-z0-9_-]{80,100}$/.test(publicKey);
+  const validPrivateKey = !!privateKey && /^[A-Za-z0-9_-]{40,50}$/.test(privateKey);
+  return validSubject && validPublicKey && validPrivateKey ? { subject, publicKey, privateKey } : null;
 }
 
 function safeUrl(value?: string): string {
