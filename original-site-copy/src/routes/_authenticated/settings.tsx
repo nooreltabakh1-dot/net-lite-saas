@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Upload, User, MessageSquare, Building2, ShieldCheck, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, UserCheck, UserX, LogOut, Trash2, AlertTriangle, Bell } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
-import { whatsappStatus, whatsappConnect, whatsappDisconnect } from "@/lib/whatsapp.functions";
+import { whatsappStatus, whatsappConnect, whatsappDisconnect, whatsappAiAutoReplyStatus, setWhatsappAiAutoReply } from "@/lib/whatsapp.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification } from "@/lib/push.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { formatDateTime } from "@/lib/rules";
@@ -663,6 +663,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
           }} disabled={connectionBusy}><RefreshCw /> تحديث رمز QR</Button>
         </div>
       )}
+      <WhatsAppAiAutoReplyControl connected={st?.connected === true} />
       {toggle("whatsapp_direct", "إرسال الرسائل مباشرة من التطبيق", "زر «إرسال طلب دفع» و«رسالة الحجز» يرسلان فورًا عبر Omdaa بدل فتح واتساب.")}
       {toggle("whatsapp_auto_booking", "إرسال رسالة الحجز تلقائيًا", "عند تسجيل حجز جديد تُرسل رسالة الحجز للعميل مباشرة.")}
       {toggle("whatsapp_auto_paid", "إرسال تأكيد استلام المبلغ تلقائيًا", "يكون مفعّلًا افتراضيًا في نافذة تأكيد الدفع، ويمكن إلغاؤه لكل فاتورة.")}
@@ -707,6 +708,49 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
       )}
       <p className="text-xs text-muted-foreground">اضغط «حفظ الإعدادات» بالأسفل بعد تغيير أي اختيار.</p>
     </Section>
+  );
+}
+
+
+function WhatsAppAiAutoReplyControl({ connected }: { connected: boolean }) {
+  const getStatus = useServerFn(whatsappAiAutoReplyStatus);
+  const setEnabled = useServerFn(setWhatsappAiAutoReply);
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const status = useQuery({ queryKey: ["wa-ai-auto-reply"], queryFn: () => getStatus(), staleTime: 30_000, retry: false });
+
+  return (
+    <div className="space-y-2 rounded-xl border p-3">
+      <label className="flex items-center justify-between gap-3">
+        <span className="text-sm font-semibold">
+          الرد التلقائي بالذكاء الاصطناعي
+          <span className="block text-xs font-normal text-muted-foreground">
+            يرد Gemini على الرسائل النصية الواردة من العملاء عبر رقم النشاط نفسه. لا ينفذ حجوزات أو تعديلات أو عمليات مالية.
+          </span>
+        </span>
+        <Switch
+          checked={status.data?.enabled === true}
+          disabled={!connected || status.isLoading || busy || !!status.error}
+          onCheckedChange={async (enabled) => {
+            setBusy(true);
+            try {
+              await setEnabled({ data: { enabled } });
+              await qc.invalidateQueries({ queryKey: ["wa-ai-auto-reply"] });
+              toast.success(enabled ? "تم تفعيل الرد التلقائي" : "تم إيقاف الرد التلقائي");
+            } catch (error) {
+              toast.error(arabicError(error));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      </label>
+      {!connected && <p className="text-xs text-muted-foreground">اربط رقم واتساب أولًا لتفعيل هذه الخاصية.</p>}
+      <p className="text-xs text-muted-foreground">
+        الخاصية متوقفة افتراضيًا. يمكنك إيقافها في أي وقت لإيقاف الردود الآلية والتولي اليدوي للمحادثات.
+      </p>
+      {status.error && <p className="text-xs text-destructive">تعذر قراءة حالة الرد التلقائي؛ حدّث الصفحة وحاول مرة أخرى.</p>}
+    </div>
   );
 }
 
