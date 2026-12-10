@@ -56,7 +56,7 @@ function MerchantPlatformSubscription() {
   }});
   const current = subscription.data;
   const active = current?.status === "active" && current.ends_at && new Date(current.ends_at).getTime() > Date.now();
-  const limit = active ? Number(current.customer_limit) : 10;
+  const limit = current?.status === "expired" ? Number(current.customer_limit) : active ? Number(current.customer_limit) : 10;
   const left = active ? daysLeft(current.ends_at) : 0;
   const pending = requests.data?.some((r: any) => r.status === "pending");
   const chosen = Math.max(10, Math.floor(Number(capacity) || 10));
@@ -106,6 +106,8 @@ function MerchantPlatformSubscription() {
   if (tenant.isLoading || subscription.isLoading || requests.isLoading || methods.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
   if (tenant.error) return <ErrorBox error={tenant.error} onRetry={() => void tenant.refetch()} />;
   if (subscription.error) return <ErrorBox error={subscription.error} onRetry={() => void subscription.refetch()} />;
+  if (requests.error) return <ErrorBox error={requests.error} onRetry={() => void requests.refetch()} />;
+  if (methods.error) return <ErrorBox error={methods.error} onRetry={() => void methods.refetch()} />;
   const pct = active ? Math.min(100, Math.max(0, Math.round((1 - left / totalDays) * 100))) : 0;
   return <div className="space-y-5" dir="rtl">
     <div><h1 className="text-2xl font-bold">اشتراك المنصة</h1><p className="mt-1 text-sm text-muted-foreground">تابع عدد العملاء المسموح به وموعد انتهاء اشتراكك وطلبات الدفع.</p></div>
