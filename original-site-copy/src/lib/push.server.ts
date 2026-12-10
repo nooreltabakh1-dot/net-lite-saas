@@ -51,7 +51,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       .contains("payload", { eventId: input.eventId })
       .maybeSingle();
     if (duplicateError) throw new Error("تعذر فحص تكرار الإشعار: " + duplicateError.message);
-    if (existing && (input.category === "merchant_application" || existing.payload?.pushSentAt)) {
+    if (existing?.payload?.pushSentAt) {
       return { notificationId: existing.id as string, sent: 0, skipped: "duplicate" };
     }
     if (existing) notificationId = existing.id as string;
@@ -78,7 +78,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       if (lookupError || !existing) {
         throw new Error("تعذر التحقق من إشعار الحدث المكرر: " + (lookupError?.message ?? insertError.message));
       }
-      if (input.category === "merchant_application" || existing.payload?.pushSentAt) {
+      if (existing.payload?.pushSentAt) {
         return { notificationId: existing.id as string, sent: 0, skipped: "duplicate" };
       }
       notificationId = existing.id as string;
@@ -106,6 +106,22 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   query = input.tenantId ? query.eq("tenant_id", input.tenantId) : query.is("tenant_id", null);
   const { data: subscriptions, error: subscriptionError } = await query;
   if (subscriptionError) throw new Error(`تعذر تحميل أجهزة الإشعارات: ${subscriptionError.message}`);
+
+  if (!subscriptions?.length) return { notificationId, sent: 0, skipped: "no_subscriptions" };
+
+  // Claim this notification atomically so concurrent retries cannot send the same
+  // event twice. A short lease lets another invocation retry after a crashed worker.
+  const claimedAt = new Date();
+  const leaseExpiredAt = new Date(claimedAt.getTime() - 5 * 60_000).toISOString();
+  const { data: claim, error: claimError } = await db.from("user_notifications")
+    .update({ push_claimed_at: claimedAt.toISOString() })
+    .eq("id", notificationId)
+    .is("push_sent_at", null)
+    .or(`push_claimed_at.is.null,push_claimed_at.lt.${leaseExpiredAt}`)
+    .select("id")
+    .maybeSingle();
+  if (claimError) throw new Error(`تعذر حجز إرسال الإشعار: ${claimError.message}`);
+  if (!claim) return { notificationId, sent: 0, skipped: "duplicate_or_in_progress" };
 
   let sent = 0;
   for (const row of subscriptions ?? []) {
@@ -148,11 +164,15 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       console.error("Web Push delivery failed", error);
     }
   }
-  if (sent > 0) {
-    await db.from("user_notifications").update({
-      payload: { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}), pushSentAt: new Date().toISOString() },
-    }).eq("id", notificationId);
-  }
+  const completedAt = sent > 0 ? new Date().toISOString() : null;
+  const { error: completionError } = await db.from("user_notifications").update({
+    push_sent_at: completedAt,
+    push_claimed_at: null,
+    ...(completedAt ? {
+      payload: { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}), pushSentAt: completedAt },
+    } : {}),
+  }).eq("id", notificationId);
+  if (completionError) throw new Error(`تعذر حفظ نتيجة إرسال الإشعار: ${completionError.message}`);
   return { notificationId, sent };
 }
 
