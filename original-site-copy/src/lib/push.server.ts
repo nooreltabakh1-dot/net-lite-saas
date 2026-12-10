@@ -1,5 +1,6 @@
 import { buildPushPayload, type PushSubscription, type VapidKeys } from "@block65/webcrypto-web-push";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { shouldSendPush } from "./push-policy";
 
 export type NotificationCategory =
   | "invoice_created" | "subscription_status" | "subscription_reminder"
@@ -7,13 +8,6 @@ export type NotificationCategory =
   | "merchant_application" | "subscription_request" | "capacity_request"
   | "problem_report" | "payment_proof";
 
-// Routine merchant activity remains available in the in-app history, but never triggers Push.
-// Push is reserved for decisions, requests, support issues, and subscription reminders.
-const inAppOnlyCategories = new Set<NotificationCategory>([
-  "invoice_created",
-  "customer_activity",
-  "line_activity",
-]);
 
 type NotificationInput = {
   recipientUserId: string;
@@ -89,7 +83,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     }
   }
 
-  if (inAppOnlyCategories.has(input.category)) return { notificationId, sent: 0, skipped: "in_app_only" };
+  if (!shouldSendPush(input.category)) return { notificationId, sent: 0, skipped: "in_app_only" };
 
   const vapid = vapidConfig();
   if (!vapid) return { notificationId, sent: 0, skipped: "vapid_not_configured" };
