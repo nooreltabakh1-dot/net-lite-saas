@@ -6,23 +6,32 @@ export type OfflineCustomerScope = {
   scopeKey: string;
 };
 
-type Snapshot<T> = {
+type EncryptedSnapshot = {
   scopeKey: string;
   userId: string;
   tenantId: string;
   savedAt: string;
-  data: T;
+  iv: string;
+  ciphertext: string;
 };
 
-type ActiveScope = {
-  userId: string;
-  tenantId: string;
+type ProtectionRecord = {
+  scopeKey: string;
+  salt: string;
+  verifierIv: string;
+  verifierCiphertext: string;
 };
+
+type ActiveScope = { userId: string; tenantId: string };
 
 const DB_NAME = "net-lite-offline-v1";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const SNAPSHOTS = "customer-snapshots";
 const ACTIVE_SCOPES = "active-scopes";
+const PROTECTION = "protection";
+const VERIFIER = "net-lite-offline-protection-check-v1";
+const PBKDF2_ITERATIONS = 310_000;
+const unlockedKeys = new Map<string, CryptoKey>();
 
 function openOfflineDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -33,11 +42,12 @@ function openOfflineDb(): Promise<IDBDatabase> {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
-      if (!db.objectStoreNames.contains(SNAPSHOTS)) {
-        db.createObjectStore(SNAPSHOTS, { keyPath: "scopeKey" });
-      }
-      if (!db.objectStoreNames.contains(ACTIVE_SCOPES)) {
-        db.createObjectStore(ACTIVE_SCOPES, { keyPath: "userId" });
+      if (!db.objectStoreNames.contains(SNAPSHOTS)) db.createObjectStore(SNAPSHOTS, { keyPath: "scopeKey" });
+      if (!db.objectStoreNames.contains(ACTIVE_SCOPES)) db.createObjectStore(ACTIVE_SCOPES, { keyPath: "userId" });
+      if (!db.objectStoreNames.contains(PROTECTION)) db.createObjectStore(PROTECTION, { keyPath: "scopeKey" });
+      // Version 1 stored customer rows in plaintext. Never migrate those records.
+      if (request.oldVersion > 0 && request.oldVersion < 2 && db.objectStoreNames.contains(SNAPSHOTS)) {
+        request.transaction?.objectStore(SNAPSHOTS).clear();
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -45,31 +55,76 @@ function openOfflineDb(): Promise<IDBDatabase> {
   });
 }
 
-function scopeKey(userId: string, tenantId: string) {
+function makeScopeKey(userId: string, tenantId: string) {
   return `${userId}:${tenantId}`;
 }
 
-async function readActiveScope(userId: string): Promise<OfflineCustomerScope | null> {
-  let db: IDBDatabase | undefined;
+function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function fromBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+function randomBytes(length: number): Uint8Array {
+  return crypto.getRandomValues(new Uint8Array(length));
+}
+
+async function deriveKey(pin: string, salt: Uint8Array): Promise<CryptoKey> {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: PBKDF2_ITERATIONS, hash: "SHA-256" },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
+async function readRecord<T>(store: string, key: IDBValidKey): Promise<T | undefined> {
+  const db = await openOfflineDb();
   try {
-    db = await openOfflineDb();
-    const row = await new Promise<ActiveScope | undefined>((resolve, reject) => {
-      const request = db!.transaction(ACTIVE_SCOPES, "readonly").objectStore(ACTIVE_SCOPES).get(userId);
-      request.onsuccess = () => resolve(request.result as ActiveScope | undefined);
+    return await new Promise<T | undefined>((resolve, reject) => {
+      const request = db.transaction(store, "readonly").objectStore(store).get(key);
+      request.onsuccess = () => resolve(request.result as T | undefined);
       request.onerror = () => reject(request.error);
     });
+  } finally {
+    db.close();
+  }
+}
+
+async function writeRecord(store: string, value: unknown): Promise<void> {
+  const db = await openOfflineDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(store, "readwrite");
+      tx.objectStore(store).put(value);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function readActiveScope(userId: string): Promise<OfflineCustomerScope | null> {
+  try {
+    const row = await readRecord<ActiveScope>(ACTIVE_SCOPES, userId);
     if (!row?.tenantId) return null;
-    return { userId, tenantId: row.tenantId, scopeKey: scopeKey(userId, row.tenantId) };
+    return { userId, tenantId: row.tenantId, scopeKey: makeScopeKey(userId, row.tenantId) };
   } catch {
     return null;
-  } finally {
-    db?.close();
   }
 }
 
 export async function resolveOfflineCustomerScope(): Promise<OfflineCustomerScope | null> {
   try {
-    // getSession reads the configured Supabase auth storage; never copy tokens into IndexedDB.
     const { data, error } = await supabase.auth.getSession();
     const userId = data.session?.user.id;
     if (error || !userId) return null;
@@ -78,81 +133,110 @@ export async function resolveOfflineCustomerScope(): Promise<OfflineCustomerScop
       try {
         const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
         if (!tenantError && typeof tenantId === "string" && tenantId) {
-          const db = await openOfflineDb();
-          try {
-            await new Promise<void>((resolve, reject) => {
-              const tx = db.transaction(ACTIVE_SCOPES, "readwrite");
-              tx.objectStore(ACTIVE_SCOPES).put({ userId, tenantId } satisfies ActiveScope);
-              tx.oncomplete = () => resolve();
-              tx.onerror = () => reject(tx.error);
-              tx.onabort = () => reject(tx.error);
-            });
-          } finally {
-            db.close();
-          }
-          return { userId, tenantId, scopeKey: scopeKey(userId, tenantId) };
+          await writeRecord(ACTIVE_SCOPES, { userId, tenantId } satisfies ActiveScope);
+          return { userId, tenantId, scopeKey: makeScopeKey(userId, tenantId) };
         }
       } catch {
-        // If connectivity is unstable, use only this signed-in user's last known tenant scope.
+        // Use only the signed-in user's last known tenant scope during a network interruption.
       }
     }
-
     return readActiveScope(userId);
   } catch {
     return null;
   }
 }
 
-export async function saveOfflineCustomers<T>(scope: OfflineCustomerScope, data: T): Promise<void> {
-  let db: IDBDatabase | undefined;
+export async function hasOfflineProtection(scope: OfflineCustomerScope): Promise<boolean> {
+  return !!(await readRecord<ProtectionRecord>(PROTECTION, scope.scopeKey));
+}
+
+export async function createOfflineProtection(scope: OfflineCustomerScope, pin: string): Promise<void> {
+  if (pin.length < 8) throw new Error("رمز الحماية يجب ألا يقل عن 8 أحرف أو أرقام");
+  if (await hasOfflineProtection(scope)) throw new Error("تم إعداد رمز حماية لهذا الحساب بالفعل");
+  const salt = randomBytes(16);
+  const key = await deriveKey(pin, salt);
+  const iv = randomBytes(12);
+  const verifierCiphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(VERIFIER));
+  const record: ProtectionRecord = {
+    scopeKey: scope.scopeKey,
+    salt: toBase64(salt),
+    verifierIv: toBase64(iv),
+    verifierCiphertext: toBase64(new Uint8Array(verifierCiphertext)),
+  };
+  await writeRecord(PROTECTION, record);
+  unlockedKeys.set(scope.scopeKey, key);
+}
+
+export async function unlockOfflineProtection(scope: OfflineCustomerScope, pin: string): Promise<void> {
+  const record = await readRecord<ProtectionRecord>(PROTECTION, scope.scopeKey);
+  if (!record) throw new Error("لم يتم إعداد رمز حماية لهذا الحساب بعد");
+  const key = await deriveKey(pin, fromBase64(record.salt));
   try {
-    db = await openOfflineDb();
-    const snapshot: Snapshot<T> = {
-      ...scope,
+    const clear = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: fromBase64(record.verifierIv) },
+      key,
+      fromBase64(record.verifierCiphertext),
+    );
+    if (new TextDecoder().decode(clear) !== VERIFIER) throw new Error("رمز الحماية غير صحيح");
+  } catch {
+    throw new Error("رمز الحماية غير صحيح");
+  }
+  unlockedKeys.set(scope.scopeKey, key);
+}
+
+export function lockOfflineProtection(scopeKey?: string): void {
+  if (scopeKey) unlockedKeys.delete(scopeKey);
+  else unlockedKeys.clear();
+}
+
+export async function saveOfflineCustomers<T>(scope: OfflineCustomerScope, data: T): Promise<void> {
+  const key = unlockedKeys.get(scope.scopeKey);
+  if (!key) return;
+  try {
+    const iv = randomBytes(12);
+    const plaintext = new TextEncoder().encode(JSON.stringify(data));
+    const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plaintext);
+    const snapshot: EncryptedSnapshot = {
+      scopeKey: scope.scopeKey,
+      userId: scope.userId,
+      tenantId: scope.tenantId,
       savedAt: new Date().toISOString(),
-      data,
+      iv: toBase64(iv),
+      ciphertext: toBase64(new Uint8Array(ciphertext)),
     };
-    await new Promise<void>((resolve, reject) => {
-      const tx = db!.transaction(SNAPSHOTS, "readwrite");
-      tx.objectStore(SNAPSHOTS).put(snapshot);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
+    await writeRecord(SNAPSHOTS, snapshot);
   } catch (error) {
-    // Offline caching is best-effort and must not turn a successful server read into an error.
-    console.warn("Net Lite could not save the offline customer snapshot", error);
-  } finally {
-    db?.close();
+    console.warn("Net Lite could not save the encrypted offline customer snapshot", error);
   }
 }
 
 export async function loadOfflineCustomers<T>(scope: OfflineCustomerScope): Promise<T | null> {
-  let db: IDBDatabase | undefined;
+  const key = unlockedKeys.get(scope.scopeKey);
+  if (!key) return null;
   try {
-    db = await openOfflineDb();
-    const snapshot = await new Promise<Snapshot<T> | undefined>((resolve, reject) => {
-      const request = db!.transaction(SNAPSHOTS, "readonly").objectStore(SNAPSHOTS).get(scope.scopeKey);
-      request.onsuccess = () => resolve(request.result as Snapshot<T> | undefined);
-      request.onerror = () => reject(request.error);
-    });
+    const snapshot = await readRecord<EncryptedSnapshot>(SNAPSHOTS, scope.scopeKey);
     if (!snapshot || snapshot.userId !== scope.userId || snapshot.tenantId !== scope.tenantId) return null;
-    return snapshot.data;
+    const clear = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: fromBase64(snapshot.iv) },
+      key,
+      fromBase64(snapshot.ciphertext),
+    );
+    return JSON.parse(new TextDecoder().decode(clear)) as T;
   } catch {
     return null;
-  } finally {
-    db?.close();
   }
 }
 
 export async function clearOfflineCustomerCache(): Promise<void> {
+  unlockedKeys.clear();
   let db: IDBDatabase | undefined;
   try {
     db = await openOfflineDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db!.transaction([SNAPSHOTS, ACTIVE_SCOPES], "readwrite");
+      const tx = db!.transaction([SNAPSHOTS, ACTIVE_SCOPES, PROTECTION], "readwrite");
       tx.objectStore(SNAPSHOTS).clear();
       tx.objectStore(ACTIVE_SCOPES).clear();
+      tx.objectStore(PROTECTION).clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
