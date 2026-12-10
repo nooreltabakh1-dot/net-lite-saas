@@ -91,7 +91,7 @@ function PlatformAnnouncements() {
   const sendCampaign = useMutation({
     mutationFn: async () => sendAnnouncement({ data: { title: announcementTitle.trim(), body: announcementBody.trim() } }),
     onSuccess: async (result) => {
-      toast.success(`تم إرسال الإعلان إلى ${result.recipientCount.toLocaleString("ar-EG")} حساب تاجر داخل المنصة. لم يتم إرسال Push أو واتساب.`);
+      toast.success(`تم إرسال الإعلان إلى ${result.recipientCount.toLocaleString("ar-EG")} نشاط نشط داخل المنصة. لم يتم إرسال Push أو واتساب.`);
       setAnnouncementTitle("");
       setAnnouncementBody("");
       await qc.invalidateQueries({ queryKey: ["platform-owner-announcement-campaigns"] });
@@ -133,12 +133,12 @@ function PlatformAnnouncements() {
       <div className="flex items-center gap-2"><Megaphone className="size-5 text-primary" /><div><h2 className="font-bold">إرسال إعلان للتجار النشطين</h2><p className="text-xs text-muted-foreground">رسالة داخل سجل إشعارات حساب مالك كل نشاط نشط.</p></div></div>
       <div className="space-y-2">
         <label className="text-sm font-medium" htmlFor="platform-announcement-title">عنوان الإعلان</label>
-        <Input id="platform-announcement-title" value={announcementTitle} maxLength={160} onChange={event => setAnnouncementTitle(event.target.value)} placeholder="مثال: تحديث جديد في NET LITE" />
+        <Input id="platform-announcement-title" value={announcementTitle} maxLength={160} disabled={sendCampaign.isPending} onChange={event => setAnnouncementTitle(event.target.value)} placeholder="مثال: تحديث جديد في NET LITE" />
         <p className="text-end text-[11px] text-muted-foreground">{announcementTitle.length}/160</p>
       </div>
       <div className="space-y-2">
         <label className="text-sm font-medium" htmlFor="platform-announcement-body">نص الإعلان</label>
-        <Textarea id="platform-announcement-body" value={announcementBody} maxLength={3000} rows={5} onChange={event => setAnnouncementBody(event.target.value)} placeholder="اكتب الرسالة التي تريد إظهارها للتجار..." />
+        <Textarea id="platform-announcement-body" value={announcementBody} maxLength={3000} rows={5} disabled={sendCampaign.isPending} onChange={event => setAnnouncementBody(event.target.value)} placeholder="اكتب الرسالة التي تريد إظهارها للتجار..." />
         <p className="text-end text-[11px] text-muted-foreground">{announcementBody.length}/3000</p>
       </div>
       <div className="rounded-lg bg-muted/60 p-3 text-xs leading-5 text-muted-foreground">سيصل الإعلان إلى حسابات مالكي الأنشطة النشطة فقط. يتم حفظ سجل الإرسال وعدد المستلمين. لا يتم إرسال Push أو واتساب أو بريد إلكتروني، ولا يتم استهداف الأنشطة الموقوفة.</div>
