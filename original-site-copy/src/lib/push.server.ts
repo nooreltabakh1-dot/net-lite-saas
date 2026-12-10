@@ -79,7 +79,11 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   for (const row of subscriptions ?? []) {
     if (typeof row.endpoint !== "string") continue;
     let endpointHost = "";
-    try { endpointHost = new URL(row.endpoint).hostname.toLowerCase(); } catch { continue; }
+    try {
+      const parsed = new URL(row.endpoint);
+      endpointHost = parsed.hostname.toLowerCase();
+      if (parsed.protocol !== "https:" || parsed.username || parsed.password || (parsed.port && parsed.port !== "443")) continue;
+    } catch { continue; }
     if (![
       "fcm.googleapis.com",
       "updates.push.services.mozilla.com",
@@ -100,7 +104,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
         }),
         options: { ttl: 3600 },
       }, subscription, vapid);
-      const response = await fetch(row.endpoint, request);
+      const response = await fetch(row.endpoint, { ...request, redirect: "manual" });
       if (response.status === 404 || response.status === 410) {
         await db.from("push_subscriptions").update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", row.id);
       } else if (response.ok) {
@@ -208,7 +212,7 @@ export async function sendPushTestToUser(recipientUserId: string, tenantId: stri
       expirationTime: typeof row.expiration_time === "number" ? row.expiration_time : null,
       keys: { p256dh: row.p256dh, auth: row.auth_secret },
     }, vapid);
-    const response = await fetch(row.endpoint, request);
+    const response = await fetch(row.endpoint, { ...request, redirect: "manual" });
     if (response.status === 404 || response.status === 410) {
       await db.from("push_subscriptions").update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", row.id);
     } else if (response.ok) {
