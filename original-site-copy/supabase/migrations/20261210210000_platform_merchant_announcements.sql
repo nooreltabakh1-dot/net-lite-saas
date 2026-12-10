@@ -21,6 +21,10 @@ ALTER TABLE public.user_notifications
     'platform_announcement'
   ]::text[]));
 
+-- Allow each authenticated recipient to update only the read timestamp.
+-- Existing RLS policy still restricts updates to that user's own notification rows.
+GRANT UPDATE (read_at) ON TABLE public.user_notifications TO authenticated;
+
 CREATE TABLE IF NOT EXISTS public.platform_announcements (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   title text NOT NULL CHECK (char_length(btrim(title)) BETWEEN 3 AND 160),
