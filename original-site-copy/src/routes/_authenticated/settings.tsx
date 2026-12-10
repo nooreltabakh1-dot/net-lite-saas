@@ -632,7 +632,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
               setConnectionBusy(false);
             }
           }} disabled={connectionBusy || status.isLoading}>
-            {connectionBusy ? <Loader2 className="animate-spin" /> : <Smartphone />} {st?.hasSession ? "عرض / تحديث رمز QR" : "ربط رقم واتساب"}
+            {connectionBusy ? <Loader2 className="animate-spin" /> : <Smartphone />} {st?.hasSession ? "عرض / تحديث رمز QR" : "ابدأ ربط واتساب واعرض الرمز"}
           </Button>
           {st?.connected && <Button size="sm" variant="destructive" onClick={async () => {
             if (connectionBusy) return;
@@ -654,9 +654,36 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
         كل تاجر يربط رقم واتساب الخاص بنشاطه من هنا. رمز QR يظهر داخل موقعك فقط، ومفتاح Omdaa محفوظ على الخادم ولا يظهر للتاجر.
         {st && !st.hasKey && " مفتاح Omdaa غير مضبوط على الخادم."}
       </p>
+      {!st?.connected && (
+        <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
+          <div>
+            <p className="font-bold">طريقة ربط واتساب لأول مرة</p>
+            <p className="mt-1 text-xs text-muted-foreground">اضغط «ابدأ ربط واتساب واعرض الرمز» بالأعلى، وسيظهر رمز QR هنا. بعد ظهوره اتبع الخطوات التالية من الموبايل الذي عليه رقم واتساب الخاص بالنشاط:</p>
+          </div>
+          <ol className="space-y-2 text-sm">
+            <li className="flex items-start gap-2 rounded-lg bg-background/80 p-3">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">1</span>
+              <span><b>افتح واتساب على موبايلك</b><span className="mt-0.5 block text-xs text-muted-foreground">تأكد إنك فاتح الرقم اللي عايز تربطه بالموقع.</span></span>
+            </li>
+            <li className="flex items-start gap-2 rounded-lg bg-background/80 p-3">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">2</span>
+              <span><b>افتح الأجهزة المرتبطة</b><span className="mt-0.5 block text-xs text-muted-foreground">على أندرويد: اضغط ⋮ أعلى الشاشة ثم «الأجهزة المرتبطة». على آيفون: افتح «الإعدادات» داخل واتساب ثم «الأجهزة المرتبطة».</span></span>
+            </li>
+            <li className="flex items-start gap-2 rounded-lg bg-background/80 p-3">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">3</span>
+              <span><b>اضغط «ربط جهاز»</b><span className="mt-0.5 block text-xs text-muted-foreground">قد يطلب منك الموبايل تأكيد هويتك بالبصمة أو رمز القفل.</span></span>
+            </li>
+            <li className="flex items-start gap-2 rounded-lg bg-background/80 p-3">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">4</span>
+              <span><b>امسح رمز QR الظاهر في الموقع</b><span className="mt-0.5 block text-xs text-muted-foreground">وجّه كاميرا واتساب إلى الرمز وانتظر حتى يكتمل الربط وتظهر حالة «متصل».</span></span>
+            </li>
+          </ol>
+          <p className="text-xs text-muted-foreground">لو الرمز انتهت صلاحيته أو لم تتم قراءته، اضغط «تحديث رمز QR» لعرض رمز جديد. خليك فاتح صفحة الإعدادات لحد ما الاتصال يكتمل.</p>
+        </div>
+      )}
       {!!qrImage && !st?.connected && (
         <div className="flex flex-col items-center gap-3 rounded-xl border p-4 text-center">
-          <p className="text-sm font-semibold">امسح الرمز من واتساب على الهاتف الذي تريد ربطه</p>
+          <p className="text-sm font-semibold">رمز QR — امسحه من واتساب على موبايلك</p>
           <img src={qrImage} alt="رمز QR لربط واتساب" className="h-64 w-64 rounded-lg object-contain" />
           <Button size="sm" variant="outline" onClick={async () => {
             setConnectionBusy(true);
