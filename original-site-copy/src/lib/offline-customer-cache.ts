@@ -40,13 +40,13 @@ function openOfflineDb(): Promise<IDBDatabase> {
       return;
     }
     const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result;
       if (!db.objectStoreNames.contains(SNAPSHOTS)) db.createObjectStore(SNAPSHOTS, { keyPath: "scopeKey" });
       if (!db.objectStoreNames.contains(ACTIVE_SCOPES)) db.createObjectStore(ACTIVE_SCOPES, { keyPath: "userId" });
       if (!db.objectStoreNames.contains(PROTECTION)) db.createObjectStore(PROTECTION, { keyPath: "scopeKey" });
       // Version 1 stored customer rows in plaintext. Never migrate those records.
-      if (request.oldVersion > 0 && request.oldVersion < 2 && db.objectStoreNames.contains(SNAPSHOTS)) {
+      if (event.oldVersion > 0 && event.oldVersion < 2 && db.objectStoreNames.contains(SNAPSHOTS)) {
         request.transaction?.objectStore(SNAPSHOTS).clear();
       }
     };
