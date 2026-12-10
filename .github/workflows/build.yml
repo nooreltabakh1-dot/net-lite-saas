@@ -38,3 +38,9 @@ jobs:
           curl --fail --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:4173/
           curl --fail --retry 5 --retry-delay 1 http://127.0.0.1:4173/auth
           curl --fail --retry 5 --retry-delay 1 http://127.0.0.1:4173/reset-password
+          webhook_status=$(curl --silent --show-error --output /tmp/omdaa-webhook-response.txt --write-out "%{http_code}" http://127.0.0.1:4173/api/webhooks/omdaa)
+          if [ "$webhook_status" != "405" ]; then
+            echo "Expected Omdaa webhook GET to return 405, got $webhook_status"
+            cat /tmp/omdaa-webhook-response.txt
+            exit 1
+          fi
