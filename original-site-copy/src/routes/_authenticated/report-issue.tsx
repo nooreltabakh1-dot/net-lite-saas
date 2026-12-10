@@ -29,15 +29,17 @@ function ReportIssue() {
       if (tenantError) throw tenantError;
       if (userError) throw userError;
       if (!tenantId || !userData.user) throw new Error("تعذر تحديد حساب التاجر. سجل الدخول مرة أخرى.");
-      const { data: report, error } = await (supabase as any).from("merchant_issue_reports").insert({
+      const reportId = crypto.randomUUID();
+      const { error } = await (supabase as any).from("merchant_issue_reports").insert({
+        id: reportId,
         tenant_id: tenantId,
         submitted_by: userData.user.id,
         issue_description: description.trim(),
         issue_location: location.trim(),
-      }).select("id").single();
+      });
       if (error) throw error;
-      if (report?.id) {
-        try { await notifyOwnerOfIssueReport({ data: { reportId: report.id } }); }
+      if (reportId) {
+        try { await notifyOwnerOfIssueReport({ data: { reportId } }); }
         catch (notificationError) { console.warn("Could not notify platform owner about issue report", notificationError); }
       }
     },
