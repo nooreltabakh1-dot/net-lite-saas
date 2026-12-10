@@ -3,7 +3,7 @@ import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-route
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard, Store, ClipboardList, Bot, LogOut, Moon, Sun, ShieldCheck,
-  LayoutGrid, Users, CalendarClock, Wallet, Menu, Layers, BookmarkPlus, FileText,
+  LayoutGrid, Users, CalendarClock, Wallet, Menu, Layers, BookmarkPlus, FileText, CreditCard,
   Network, Search, Archive, Tags, Settings, ShieldAlert, MessageCircle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -21,6 +21,7 @@ const items = [
   { to: "/platform", label: "نظرة عامة", icon: LayoutDashboard },
   { to: "/platform/tenants", label: "إدارة التجار", icon: Store },
   { to: "/platform/applications", label: "طلبات الانضمام", icon: ClipboardList },
+  { to: "/platform/subscriptions", label: "اشتراكات التجار", icon: CreditCard },
   { to: "/assistant", label: "المساعد الذكي", icon: Bot },
 ];
 
@@ -104,6 +105,7 @@ const NAV: NavItem[] = [
   { to: "/archive", label: "الأرشيف", icon: Archive },
   { to: "/packages", label: "الباقات والأسعار", icon: Tags },
   { to: "/settings", label: "الإعدادات", icon: Settings },
+  { to: "/subscription", label: "اشتراك المنصة", icon: CreditCard },
   { to: "/assistant", label: "المساعد الذكي", icon: MessageCircle },
 ];
 
@@ -132,6 +134,18 @@ function TenantAppShell() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const owner = useOwnerCheck();
+  const platformSubscription = useQuery({
+    queryKey: ["merchant-platform-subscription-shell"],
+    queryFn: async () => {
+      const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
+      if (tenantError) throw tenantError;
+      if (!tenantId) return null;
+      const { data, error } = await (supabase as any).from("platform_subscriptions").select("status,customer_limit,starts_at,ends_at").eq("tenant_id", tenantId).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    staleTime: 60_000,
+  });
   const tenantStatus = useQuery({
     queryKey: ["current-user-tenant-status"],
     queryFn: async () => {
@@ -255,7 +269,26 @@ function TenantAppShell() {
               </Button>
             </div>
           ) : (
-            <Outlet />
+            <>
+              {platformSubscription.data?.ends_at && new Date(platformSubscription.data.ends_at).getTime() <= Date.now() ? (
+                <div className="mb-5 flex flex-col gap-2 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div><p className="font-semibold text-destructive">اشتراك المنصة منتهي — الحساب في وضع العرض فقط</p><p className="mt-1 text-xs text-muted-foreground">بياناتك محفوظة ويمكنك مشاهدتها، لكن التعديل والإضافة متوقفان حتى التجديد.</p></div>
+                  <Button asChild><Link to="/subscription">تجديد الاشتراك</Link></Button>
+                </div>
+              ) : platformSubscription.data?.ends_at ? (
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border bg-card px-4 py-3 text-sm">
+                  <span>اشتراك المنصة · {platformSubscription.data.customer_limit} عميل</span>
+                  <span className="font-semibold">{Math.max(0, Math.ceil((new Date(platformSubscription.data.ends_at).getTime() - Date.now()) / 86400000))} يوم متبقي</span>
+                  <Button asChild size="sm" variant="outline"><Link to="/subscription">تفاصيل الاشتراك</Link></Button>
+                </div>
+              ) : (
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border bg-muted/40 px-4 py-3 text-sm">
+                  <span>الخطة المجانية · حتى 10 عملاء · بدون الذكاء الاصطناعي وواتساب</span>
+                  <Button asChild size="sm"><Link to="/subscription">اشترك الآن</Link></Button>
+                </div>
+              )}
+              <Outlet />
+            </>
           )}
         </div>
       </main>
