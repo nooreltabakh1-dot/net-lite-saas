@@ -3,6 +3,7 @@ const STORAGE_KEY = "nl-offline-app-state-v1";
 type OfflineAppState = {
   userId: string;
   isPlatformOwner?: boolean;
+  isTenantAdmin?: boolean;
   tenantStatus?: string | null;
 };
 
