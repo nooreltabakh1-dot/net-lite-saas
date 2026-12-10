@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingMessage, paidMessage, renewalInvoiceDetails } from "./messages";
+import { bookingMessage, paidMessage, paymentMessage, renewalInvoiceDetails } from "./messages";
 import type { InvoiceWithRefs } from "./data";
 
 const sub = { id: "s", package_name: "", package_type: "mobile", size_gb: 50, renewal_day: 15, activation_number: "01122223333", label: "", family_number: "01255556666" };
@@ -94,6 +94,21 @@ describe("individual renewal invoice data", () => {
     customer: { id: "customer-1", name: "منى", whatsapp_number: "01011112222", renewal_number: "01211112222", status: "active", is_vip: false },
     subscription: { ...sub, line_number: "01199998888", package_name: "العيلة 2600 دقيقة" },
   };
+  it("uses the approved renewal payment template with each customer's invoice data and merchant payment number", () => {
+    const text = paymentMessage({ payment_numbers: "01112722809" } as never, "fallback", [invoice]);
+    expect(text).toContain("🌐 *NET LITE*");
+    expect(text).toContain("🧾 *فاتورة التجديد*");
+    expect(text).toContain("اسم العميل: منى");
+    expect(text).toContain("الرقم المشترك: 01199998888");
+    expect(text).toContain("الباقة: العيلة 50 جيجا");
+    expect(text).toContain("سعر الباقة: 330 جنيه");
+    expect(text).toContain("01112722809");
+    expect(text).toContain("أو محفظة إلكترونية Insta Pay");
+    expect(text).toContain("صورة إيصال التحويل");
+    expect(text).toContain("رقم الهاتف الذي تم التحويل منه");
+    expect(text).toContain("سيتم إزالة رقمك من الباقة");
+    expect(text).not.toContain("{");
+  });
   it("projects the actual customer, subscribed phone, GB-only package and invoice amount", () => {
     const details = renewalInvoiceDetails(invoice, "fallback");
     expect(details.name).toBe("منى");
