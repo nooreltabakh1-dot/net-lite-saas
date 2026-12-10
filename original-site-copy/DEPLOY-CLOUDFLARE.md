@@ -56,3 +56,8 @@ those checks pass.
 
 The original private repository is not modified. All integration edits are
 confined to the `same-worker-integration` branch in `net-lite-saas`.
+
+
+### Required secret for per-account AI keys
+
+Add `ASSISTANT_KEY_ENCRYPTION_SECRET` as a **Worker secret** for the `net-lite-saas` Worker in Cloudflare (Settings → Variables and Secrets). Generate a random secret of at least 32 bytes and store it as a Secret, not a plain variable. Do not commit it to GitHub or paste it into chat. The application encrypts each tenant owner's Gemini key at rest with this server-only secret. Without it, saving a personal Gemini key is intentionally blocked. The shared `GOOGLE_API_KEY` fallback is not used for tenant assistant requests; each tenant must save its own key.
