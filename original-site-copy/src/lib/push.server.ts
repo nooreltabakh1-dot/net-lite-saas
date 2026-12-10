@@ -7,6 +7,14 @@ export type NotificationCategory =
   | "merchant_application" | "subscription_request" | "capacity_request"
   | "problem_report" | "payment_proof";
 
+// Routine merchant activity remains available in the in-app history, but never triggers Push.
+// Push is reserved for decisions, requests, support issues, and subscription reminders.
+const inAppOnlyCategories = new Set<NotificationCategory>([
+  "invoice_created",
+  "customer_activity",
+  "line_activity",
+]);
+
 type NotificationInput = {
   recipientUserId: string;
   tenantId: string | null;
@@ -61,6 +69,8 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     if (insertError) throw new Error(`تعذر حفظ الإشعار: ${insertError.message}`);
     notificationId = saved.id as string;
   }
+
+  if (inAppOnlyCategories.has(input.category)) return { notificationId, sent: 0, skipped: "in_app_only" };
 
   const vapid = vapidConfig();
   if (!vapid) return { notificationId, sent: 0, skipped: "vapid_not_configured" };
