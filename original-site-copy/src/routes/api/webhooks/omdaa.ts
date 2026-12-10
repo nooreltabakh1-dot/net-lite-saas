@@ -10,32 +10,49 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
     const raw = await request.text();
     if (raw.length > 256_000) return Response.json({ error: "Payload too large" }, { status: 413 });
 
-    const signature = request.headers.get("X-Webhook-Signature") || "";
-    const timestamp = Number(request.headers.get("X-Webhook-Timestamp") || "");
-    const now = Math.floor(Date.now() / 1000);
-    if (!Number.isInteger(timestamp) || Math.abs(now - timestamp) > 300) {
-      return Response.json({ error: "Expired webhook" }, { status: 401 });
-    }
-    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw));
-    const expected = "sha256=" + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
-    if (signature.length !== expected.length) return Response.json({ error: "Invalid signature" }, { status: 401 });
-    let mismatch = 0;
-    for (let i = 0; i < expected.length; i++) mismatch |= signature.charCodeAt(i) ^ expected.charCodeAt(i);
-    if (mismatch !== 0) return Response.json({ error: "Invalid signature" }, { status: 401 });
-
     let event: any;
     try { event = JSON.parse(raw); } catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
-    // Omdaa's delivered webhook sample uses a top-level sessionId and a nested message object.
-    // Keep compatibility with the documented message.incoming/data shape as well.
-    const payloadMessage = event?.message ?? event?.data ?? {};
-    const sessionId = event?.sessionId ?? payloadMessage?.sessionId;
-    const messageId = payloadMessage?.messageId ?? payloadMessage?.key?.id;
-    const fromRaw = payloadMessage?.remoteJid ?? payloadMessage?.from;
-    const message = payloadMessage?.content?.text ?? payloadMessage?.message;
-    const isIncoming = event?.type === "received" ||
+
+    // Current Omdaa docs: X-Omdaa-Signature is the HMAC-SHA256 hex digest
+    // of the exact raw request body. Older header format remains accepted for compatibility.
+    const signature = request.headers.get("X-Omdaa-Signature") ||
+      request.headers.get("X-Webhook-Signature") || "";
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw));
+    const digestHex = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+    const supplied = signature.trim().replace(/^sha256=/i, "").toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(supplied)) return Response.json({ error: "Invalid signature" }, { status: 401 });
+    let mismatch = 0;
+    for (let i = 0; i < digestHex.length; i++) mismatch |= digestHex.charCodeAt(i) ^ supplied.charCodeAt(i);
+    if (mismatch !== 0) return Response.json({ error: "Invalid signature" }, { status: 401 });
+
+    // Omdaa's current format carries timestamp in the JSON body (ISO-8601 or milliseconds).
+    // A legacy X-Webhook-Timestamp header is also accepted.
+    const timestampValue = event?.timestamp ?? request.headers.get("X-Webhook-Timestamp");
+    const parsedTimestamp = typeof timestampValue === "number"
+      ? (timestampValue > 1_000_000_000_000 ? timestampValue : timestampValue * 1000)
+      : Date.parse(String(timestampValue ?? ""));
+    if (!Number.isFinite(parsedTimestamp) || Math.abs(Date.now() - parsedTimestamp) > 5 * 60 * 1000) {
+      return Response.json({ error: "Expired webhook" }, { status: 401 });
+    }
+
+    // Omdaa's dashboard test ping contains userId/sessionId/timestamp but no event.
+    if (!event?.event && !event?.type && !event?.data && !event?.message) {
+      return Response.json({ received: true });
+    }
+    // Support both Omdaa's current documented envelope and the observed session/message envelope.
+    const payloadMessage = event?.data ?? event?.message ?? {};
+    const sessionId = payloadMessage?.sessionId ?? event?.sessionId ?? payloadMessage?.message?.sessionId;
+    const nestedMessage = payloadMessage?.message && typeof payloadMessage.message === "object"
+      ? payloadMessage.message : payloadMessage;
+    const messageId = nestedMessage?.messageId ?? nestedMessage?.key?.id ?? payloadMessage?.messageId ?? payloadMessage?.id;
+    const fromRaw = nestedMessage?.remoteJid ?? nestedMessage?.from ?? payloadMessage?.remoteJid ?? payloadMessage?.from;
+    const message = nestedMessage?.content?.text ?? nestedMessage?.body ?? nestedMessage?.text ??
+      (typeof nestedMessage?.message === "string" ? nestedMessage.message : undefined);
+    const isIncoming = event?.event === "message.received" ||
       event?.event === "message.incoming" ||
-      (payloadMessage && typeof payloadMessage === "object" && payloadMessage.fromMe === false);
+      event?.type === "received" ||
+      (nestedMessage && typeof nestedMessage === "object" && nestedMessage.fromMe === false);
     // Never infer a merchant from the sender. The outer sessionId identifies the Omdaa session.
     if (!isIncoming || payloadMessage?.fromMe === true ||
         typeof sessionId !== "string" || !sessionId ||
