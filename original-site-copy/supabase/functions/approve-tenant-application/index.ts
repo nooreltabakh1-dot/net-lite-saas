@@ -118,14 +118,34 @@ Deno.serve(async (req: Request) => {
       .eq("id", application.id);
     if (finishError) throw new Error("تعذر حفظ حالة الطلب بعد إرسال الدعوة.");
 
-    // Service-role writes bypass auth.uid()-based table triggers. Record the
-    // verified owner and the related onboarding rows through a restricted RPC.
-    const { error: auditError } = await admin.rpc("record_platform_application_approval", {
-      p_actor_user_id: userData.user.id,
-      p_application_id: application.id,
-      p_tenant_id: tenantId,
-      p_membership_id: membership.id,
-    });
+    // Service-role writes bypass auth.uid()-based table triggers. Append the
+    // verified owner and related onboarding rows from this trusted server function.
+    const { error: auditError } = await admin.from("platform_audit_log").insert([
+      {
+        actor_user_id: userData.user.id,
+        action: "UPDATE",
+        entity_table: "tenant_applications",
+        entity_id: application.id,
+        old_status: "inviting",
+        new_status: "approved",
+      },
+      {
+        actor_user_id: userData.user.id,
+        action: "INSERT",
+        entity_table: "tenants",
+        entity_id: tenantId,
+        old_status: null,
+        new_status: "active",
+      },
+      {
+        actor_user_id: userData.user.id,
+        action: "INSERT",
+        entity_table: "tenant_memberships",
+        entity_id: membership.id,
+        old_status: null,
+        new_status: "active",
+      },
+    ]);
     if (auditError) {
       console.error("Could not record platform application approval audit event", auditError.message);
       throw new Error("تعذر توثيق عملية القبول؛ تم إلغاء إجراءات إنشاء النشاط والدعوة ويمكنك المحاولة مرة أخرى.");
