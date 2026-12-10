@@ -79,7 +79,7 @@ function CustomersPage() {
         )}
         {more}
       </div>
-      <CustomerDialog open={add} onOpenChange={setAdd} />
+      <CustomerDialog open={add} onOpenChange={setAdd} showStatusSelector={false} />
     </div>
   );
 }
