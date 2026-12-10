@@ -17,7 +17,10 @@ BEGIN
     RAISE EXCEPTION 'The single platform owner assignment is protected from update or deletion.'
       USING ERRCODE = '42501';
   END IF;
-  IF TG_OP = 'DELETE' THEN\n    RETURN OLD;\n  END IF;\n  RETURN NEW;
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
 END;
 $function$;
 
