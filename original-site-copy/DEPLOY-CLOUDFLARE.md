@@ -1,83 +1,132 @@
-# Net Lite: deploy the copied application on the existing Worker
+# نشر Net Lite على Cloudflare Workers
 
-This application is being prepared to replace the test app on the existing
-Cloudflare Worker named `net-lite-saas`. The source repository
-`platform-to-platform-path` is read-only and is not changed by this setup.
+دليل نشر التطبيق على الـ Worker الموجود باسم **`net-lite-saas`**. أوامر النشر تُنفَّذ من **جذر** مستودع `net-lite-saas` (workspace npm).
 
-## Architecture
+## البنية
 
-- The root `wrangler.toml` continues to name the existing `net-lite-saas` Worker.
-- The TanStack Start app builds from this workspace into
-  `original-site-copy/.output`.
-- Supabase project: `net-lite-main` (`jinagoojhznhrnsxexvb`), region
-  `eu-central-1`.
-- The existing D1 binding and database ID are retained in the root Wrangler
-  configuration for now; the copied app uses Supabase for application data.
-- No customer, invoice, account, or backup records were copied into the new
-  Supabase project.
+| العنصر | القيمة |
+|--------|--------|
+| Worker | `net-lite-saas` — إعداد الجذر [`wrangler.toml`](../wrangler.toml) |
+| مصدر التطبيق | `original-site-copy/` (TanStack Start + Vite) |
+| مخرجات البناء | `original-site-copy/dist/client` و `original-site-copy/dist/server` |
+| إعداد النشر المُولَّد | `original-site-copy/dist/server/wrangler.json` |
+| قاعدة البيانات | Supabase — مشروع `net-lite-main` (`jinagoojhznhrnsxexvb`)، المنطقة `eu-central-1` |
+| Cron | `0 6 * * *` UTC (08:00 القاهرة) — تذكيرات اشتراك |
 
-## Supabase configuration
+بيانات التطبيق (عملاء، فواتير، حسابات) في Supabase وليس في D1. لا تضع مفتاح **service role** في متغيرات `VITE_*` أو في Git.
 
-The Supabase URL and publishable key are public client configuration and are
-set in the Vite build configuration and root Wrangler vars. Never put a service
-role key in a `VITE_*` variable or commit it to Git.
+## المتغيرات العامة (Vars)
 
-In the Cloudflare dashboard, add the following as Worker secrets for the
-existing `net-lite-saas` Worker:
+مضبوطة في `wrangler.toml` ومُدمجة في البناء:
 
-- `SUPABASE_SERVICE_ROLE_KEY` — required for server-only assistant/admin
-  operations that explicitly use the service-role client.
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEY`
 
-Optional assistant secrets:
+## أسرار Worker (Secrets)
 
-- `GOOGLE_API_KEY`
-- `ASSISTANT_KEY_ENCRYPTION_SECRET`
+أضفها من Cloudflare Dashboard → Worker `net-lite-saas` → Settings → Variables and Secrets. **لا تلصق القيم في Git أو المحادثات.**
 
-Web Push configuration for mobile notifications:
+### مطلوبة للتشغيل الأساسي
 
-- `VAPID_PUBLIC_KEY` — plain Worker variable; returned to browsers for subscription.
-- `VAPID_PRIVATE_KEY` — **Worker Secret**; used only by the server to sign/encrypt push requests.
-- `VAPID_SUBJECT` — plain Worker variable, a contact URI such as `mailto:admin@example.com`.
+| السر | الاستخدام |
+|------|-----------|
+| `SUPABASE_SERVICE_ROLE_KEY` | عمليات الخادم (ويبهوك، مساعد، إدارة تجاوز RLS) |
 
-Generate one matching VAPID key pair and use the public/private halves together.
-Never commit or paste the private key into chat. The daily Cloudflare cron runs
-at 06:00 UTC (08:00 Cairo time) to check subscription reminders.
+### المساعد الذكي (Gemini لكل تاجر)
 
-Do not paste secret values into chat or GitHub. The service-role key and VAPID
-private key must remain server-side only.
+| السر | الاستخدام |
+|------|-----------|
+| `ASSISTANT_KEY_ENCRYPTION_SECRET` | **مطلوب** لتشفير مفتاح Gemini لكل مالك نشاط (≥ 32 بايت عشوائي). بدونها لا يُحفظ المفتاح الشخصي. لا يُستخدم `GOOGLE_API_KEY` كبديل للتجار. |
 
-## Build and deployment
+### واتساب — Omdaa
 
-The root package uses npm workspaces and its `deploy` script runs the app build
-before `wrangler deploy`. The existing Cloudflare build/deploy command should
-remain `npm run deploy`.
+| السر / المتغير | الاستخدام |
+|----------------|-----------|
+| `OMDAA_API_KEY` | إنشاء الجلسات، إرسال الرسائل، تسجيل الويبهوك |
+| `OMDAA_WEBHOOK_URL` | عنوان HTTPS عام، مثال: `https://<دومينك>/api/webhooks/omdaa` |
+| `OMDAA_WEBHOOK_SECRET` | **Secret** — HMAC مع Omdaa ([التوثيق](https://omdaa.net/en/docs/webhooks)) |
 
-Before switching live traffic, verify that the build produces:
+عند طلب QR من **الإعدادات → ربط واتساب**، التطبيق يستدعي Omdaa لتسجيل الويبهوك (أولًا `POST /api/v1/webhooks` لكل `sessionId`، ثم fallback `POST /webhooks/set`). أحداث مدعومة: `message.incoming` / `message.received` وحالة الجلسة.
 
-- `original-site-copy/.output/server/index.mjs`
-- `original-site-copy/.output/public`
+**اختبار من Omdaa:**
 
-Then run a preview and smoke-test login, customer/package screens, invoice
-operations, storage uploads, and assistant features. The Worker configuration
-has not been deployed from this branch yet. Do not switch a live domain until
-those checks pass.
+```bash
+curl -s -H "Authorization: Bearer $OMDAA_API_KEY" \
+  https://omdaa.com/api/v1/webhooks/test
+```
 
-## Important
+**تحقق توقيع الويبهوك:** `X-Webhook-Signature: sha256=<hmac>` على جسم JSON الخام؛ اختياريًا `X-Webhook-Timestamp`.
 
-The original private repository is not modified. All integration edits are
-confined to the `same-worker-integration` branch in `net-lite-saas`.
+### إشعارات الويب (Web Push)
 
+| الاسم | النوع | الاستخدام |
+|-------|--------|-----------|
+| `VAPID_PUBLIC_KEY` | Var | يُعاد للمتصفح عند الاشتراك |
+| `VAPID_PRIVATE_KEY` | Secret | توقيع الإشعارات |
+| `VAPID_SUBJECT` | Var | مثل `mailto:admin@example.com` |
 
-### Required secret for per-account AI keys
+أنشئ زوج مفاتيح VAPID واحد واستخدم النصفين معًا.
 
-Add `ASSISTANT_KEY_ENCRYPTION_SECRET` as a **Worker secret** for the `net-lite-saas` Worker in Cloudflare (Settings → Variables and Secrets). Generate a random secret of at least 32 bytes and store it as a Secret, not a plain variable. Do not commit it to GitHub or paste it into chat. The application encrypts each tenant owner's Gemini key at rest with this server-only secret. Without it, saving a personal Gemini key is intentionally blocked. The shared `GOOGLE_API_KEY` fallback is not used for tenant assistant requests; each tenant must save its own key.
+### Cron (إن وُجدت مهام Lovable المجدولة)
 
+| السر | الاستخدام |
+|------|-----------|
+| `LOVABLE_CRON_SECRET` | مصادقة طلبات cron الواردة |
+| `LOVABLE_CRON_SECRET_PREVIOUS` | تدوير اختياري |
 
-## Omdaa inbound webhook for AI replies
+## البناء والنشر
 
-For tenant-isolated incoming WhatsApp replies, configure these server-side values on the existing Cloudflare Worker:
+```bash
+# من جذر net-lite-saas
+npm install
+npm run build
+npm run deploy
+```
 
-- `OMDAA_WEBHOOK_URL` — the HTTPS URL of this app's `/api/webhooks/omdaa` endpoint.
-- `OMDAA_WEBHOOK_SECRET` — a new random secret shared with Omdaa for webhook HMAC verification.
+`npm run deploy` = `npm run build` ثم:
 
-Keep `OMDAA_WEBHOOK_SECRET` as a Worker Secret. Never commit it or paste it into chat. The application registers the Omdaa webhook when a merchant requests a WhatsApp QR, if both values are configured. Incoming events without a trusted session ID are ignored rather than guessed, because the public Omdaa webhook example currently omits that field.
+`wrangler deploy --config original-site-copy/dist/server/wrangler.json`
+
+### تحقق بعد البناء
+
+يجب أن يوجد:
+
+- `original-site-copy/dist/server/wrangler.json`
+- `original-site-copy/dist/server/` (حزمة Worker)
+- `original-site-copy/dist/client/` (أصول ثابتة)
+
+```bash
+npm exec -- wrangler deploy --dry-run --config original-site-copy/dist/server/wrangler.json
+```
+
+### معاينة محلية (بعد build)
+
+```bash
+npm exec -- wrangler dev --local --config original-site-copy/dist/server/wrangler.json --ip 127.0.0.1 --port 4173
+```
+
+لتجربة الويبهوك محليًا مع توقيع HMAC، أنشئ ملف `original-site-copy/.dev.vars` (غير مُتتبّع في Git):
+
+```env
+OMDAA_WEBHOOK_SECRET=your-local-test-secret
+SUPABASE_SERVICE_ROLE_KEY=...
+```
+
+## قائمة تحقق قبل تفعيل الدومين الحي
+
+- [ ] تسجيل الدخول ومسارات `_authenticated`
+- [ ] عملاء، باقات، فواتير، تجديدات
+- [ ] مساعد ذكي + حفظ مفتاح Gemini
+- [ ] واتساب: QR، إرسال، ويبهوك `POST /api/webhooks/omdaa` (401/503 بدون توقيع؛ GET → 405)
+- [ ] تفعيل «الرد التلقائي» للتاجر + رسالة واردة اختبار
+- [ ] إشعارات push (إن مُفعّلة)
+
+## CI
+
+GitHub Actions (`.github/workflows/build.yml`): `npm test` → `npm run build` → `wrangler deploy --dry-run` → smoke على `/` و `/auth` وويبهوك Omdaa.
+
+## مراجع
+
+- [README الجذر](../README.md)
+- [README التطبيق](./README.md)
+- [Omdaa Webhooks](https://omdaa.net/en/docs/webhooks)
