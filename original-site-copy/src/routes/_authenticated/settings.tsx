@@ -596,7 +596,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
   );
 
   return (
-    <Section icon={MessageCircle} title="ربط واتساب (Omdaa)">
+    <Section icon={MessageCircle} title="ربط واتساب نت لايت">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/60 p-3 text-sm">
         {status.isLoading ? (
           <span className="flex items-center gap-2 text-muted-foreground">
