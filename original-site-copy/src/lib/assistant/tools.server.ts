@@ -104,6 +104,8 @@ export async function runAssistantTool(context:OwnerContext,threadId:string,name
   throw new Error('أداة غير مسموح بها');
 }
 export async function auditTool(context:OwnerContext,threadId:string,name:string,args:unknown,result:unknown,error?:string){
+  const tenant=await context.supabase.rpc('current_tenant_id');
+  if(tenant.error||!tenant.data)throw new Error('تعذر تحديد مساحة النشاط لتسجيل العملية');
   const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
-  const r=await supabaseAdmin.from('assistant_actions').insert({owner_id:context.userId,thread_id:threadId,kind:`tool:${name}`,payload:json(args),preview:{title:toolTitles[name]||name,detail:'استعلام المساعد'},state:error?'failed':'completed',result:json(result),error:error||null});if(r.error)throw new Error('تعذر تسجيل نشاط المساعد');
+  const r=await supabaseAdmin.from('assistant_actions').insert({tenant_id:tenant.data,owner_id:context.userId,thread_id:threadId,kind:`tool:${name}`,payload:json(args),preview:{title:toolTitles[name]||name,detail:'استعلام المساعد'},state:error?'failed':'completed',result:json(result),error:error||null});if(r.error){console.error('[Assistant audit] insert failed',{code:r.error.code,message:r.error.message,details:r.error.details,hint:r.error.hint});throw new Error('تعذر تسجيل نشاط المساعد');}
 }
