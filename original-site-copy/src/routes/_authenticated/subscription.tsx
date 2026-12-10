@@ -62,10 +62,11 @@ function MerchantPlatformSubscription() {
   const pending = requests.data?.some((r: any) => r.status === "pending");
   const chosen = Math.max(active ? limit : 10, Math.floor(Number(capacity) || (active ? limit : 10)));
   const totalDays = active && current?.starts_at && current?.ends_at ? Math.max(1, (new Date(current.ends_at).getTime() - new Date(current.starts_at).getTime()) / 86400000) : 30;
+  const exactDaysLeft = active && current?.ends_at ? Math.max(0, (new Date(current.ends_at).getTime() - Date.now()) / 86400000) : 0;
   const amount = useMemo(() => {
-    if (active && chosen > limit) return Math.round((chosen - limit) * left / totalDays * 100) / 100;
+    if (active && chosen > limit) return Math.round((chosen - limit) * exactDaysLeft / totalDays * 100) / 100;
     return chosen;
-  }, [active, chosen, limit, left, totalDays]);
+  }, [active, chosen, limit, exactDaysLeft, totalDays]);
   const kind = active ? (chosen > limit ? "upgrade" : "renew") : current ? "renew" : "subscribe";
   const request = useMutation({
     mutationFn: async () => {
