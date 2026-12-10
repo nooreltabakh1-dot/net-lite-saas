@@ -19,7 +19,7 @@ import { useRun } from "@/components/app/use-run";
 import { arabicError, refreshData, settingsQuery } from "@/lib/data";
 import { importBackup, saveSettings } from "@/lib/actions";
 import { parseCSV } from "@/lib/csv";
-import { DEFAULT_BOOKING_TEMPLATE, DEFAULT_PAYMENT_TEMPLATE } from "@/lib/messages";
+import { DEFAULT_BOOKING_TEMPLATE, DEFAULT_PAID_TEMPLATE, DEFAULT_PAYMENT_TEMPLATE } from "@/lib/messages";
 import { OfflineSecuritySettingsPanel } from "@/components/app/offline-security-gate";
 
 export const Route = createFileRoute("/_authenticated/settings")({
@@ -424,8 +424,9 @@ function SettingsPage() {
           <Textarea rows={18} value={DEFAULT_BOOKING_TEMPLATE} readOnly />
           <span className="block text-xs text-muted-foreground">تُملأ تلقائيًا ببيانات الحجز المحفوظة ومجموعة التجديد؛ النص السابق محفوظ دون تغيير.</span>
         </Field>
-        <Field label="رسالة تأكيد استلام المبلغ">
-          <Textarea rows={12} value={f.paid_template} onChange={(e) => setF({ ...f, paid_template: e.target.value })} />
+        <Field label="رسالة تأكيد استلام المبلغ (التنسيق المعتمد)">
+          <Textarea rows={16} value={DEFAULT_PAID_TEMPLATE} readOnly />
+          <span className="block text-xs text-muted-foreground">تُملأ تلقائيًا من بيانات العميل والفاتورة: الاسم، رقم الواتساب، رقم الاشتراك، رقم العائلة (ويُخفى إذا لم يكن مسجلًا)، الباقة، المبلغ المدفوع، وتاريخ تأكيد الدفع.</span>
         </Field>
       </Section>}
 
