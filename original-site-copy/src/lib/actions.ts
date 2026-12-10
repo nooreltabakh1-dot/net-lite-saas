@@ -63,7 +63,7 @@ export async function createCustomer(c: CustomerInput, firstLine: LineInput | nu
     notes: clean(c.notes),
     status: c.status,
     is_vip: c.is_vip,
-    auto_invoice: c.auto_invoice,
+    auto_invoice: true,
     activated_at: c.status === "active" ? new Date().toISOString() : null,
   };
   const created = ok(await supabase.from("customers").insert(row).select("id").single())!;
@@ -85,7 +85,7 @@ export async function updateCustomer(id: string, c: Partial<CustomerInput>) {
   if (c.notes !== undefined) patch.notes = clean(c.notes);
   if (c.status !== undefined) patch.status = c.status;
   if (c.is_vip !== undefined) patch.is_vip = c.is_vip;
-  if (c.auto_invoice !== undefined) patch.auto_invoice = c.auto_invoice;
+  patch.auto_invoice = true;
   ok(await supabase.from("customers").update(patch).eq("id", id));
 }
 
