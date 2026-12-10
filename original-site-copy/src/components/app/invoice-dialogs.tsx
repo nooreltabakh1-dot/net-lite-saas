@@ -103,11 +103,18 @@ export function InvoiceFormDialog({
               onChange={(e) => {
                 setSubId(e.target.value);
                 const l = lines.find((x) => x.id === e.target.value);
-                if (l && !invoice) {
+                if (!l) {
+                  // An unlinked invoice is a one-off customer charge, never a billing cycle.
+                  setPeriod("");
+                  setDue(todayCairo());
+                } else if (!invoice) {
                   setAmount(Number(l.price));
                   const cycle = renewalPeriodForIssue(todayCairo(), l.renewal_day);
                   setPeriod(cycle);
                   setDue(invoiceIssueDate(cycle));
+                } else if (!invoice.subscription_id) {
+                  setPeriod("");
+                  setDue(todayCairo());
                 }
               }}
             >
@@ -128,10 +135,14 @@ export function InvoiceFormDialog({
               <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} readOnly={!!period} required />
             </Field>
           </div>
-          <Field label="دورة التجديد (اختياري)" hint="يوم التجديد 1 أو 15 (فاتورته تنزل يوم 28 أو 12). تمنع تكرار فاتورة نفس الدورة لنفس الخط.">
-            <Input type="date" value={period} onChange={(e) => { setPeriod(e.target.value); if (e.target.value && isValidCycleDate(e.target.value)) setDue(invoiceIssueDate(e.target.value)); }} />
-          </Field>
-          {(subId || period) && <p className="text-sm font-medium">آخر موعد للسداد: {paymentDeadlineDate(period ? invoiceIssueDate(period) : due, period ? Number(period.slice(8, 10)) : lines.find((l) => l.id === subId)?.renewal_day ?? 1)} · الساعة 4:00 عصرًا بتوقيت القاهرة</p>}
+          {subId && (
+            <>
+              <Field label="دورة التجديد (اختياري)" hint="يوم التجديد 1 أو 15 (فاتورته تنزل يوم 28 أو 12). تمنع تكرار فاتورة نفس الدورة لنفس الخط.">
+                <Input type="date" value={period} onChange={(e) => { setPeriod(e.target.value); if (e.target.value && isValidCycleDate(e.target.value)) setDue(invoiceIssueDate(e.target.value)); }} />
+              </Field>
+              {period && <p className="text-sm font-medium">آخر موعد للسداد: {paymentDeadlineDate(invoiceIssueDate(period), Number(period.slice(8, 10)))} · الساعة 4:00 عصرًا بتوقيت القاهرة</p>}
+            </>
+          )}
           <Field label="ملاحظات">
             <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
