@@ -366,11 +366,6 @@ function TenantAppShell() {
               </Link>
             ))}
           </div>
-          <div className="px-4 pt-3">
-            <Button variant="outline" className="w-full" onClick={signOut}>
-              <LogOut /> تسجيل الخروج
-            </Button>
-          </div>
         </SheetContent>
       </Sheet>
     </div>
