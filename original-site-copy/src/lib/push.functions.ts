@@ -126,6 +126,13 @@ export const notifyOwnerOfSubscriptionRequest = createServerFn({ method: "POST" 
       "/platform/subscriptions",
       request.id,
     );
+    await notifyPlatformOwner(
+      "payment_proof",
+      "إثبات دفع جديد",
+      "تم إرفاق إثبات تحويل مع طلب اشتراك أو تجديد جديد.",
+      "/platform/subscriptions",
+      request.id + ":proof",
+    );
     return { notified: true };
   });
 
