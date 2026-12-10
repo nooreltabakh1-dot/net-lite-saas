@@ -94,6 +94,7 @@ const INVOICE_SELECT =
 export const customersQuery = () =>
   queryOptions({
     queryKey: ["customers"],
+    networkMode: "always",
     queryFn: async () => {
       const scope = await resolveOfflineCustomerScope();
       try {
