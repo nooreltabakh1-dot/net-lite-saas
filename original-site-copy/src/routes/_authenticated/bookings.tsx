@@ -24,13 +24,13 @@ function Bookings() {
   const q = useQuery(customersQuery());
   const wa = useWhatsApp();
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<"all" | "d1" | "d15">("all");
+  const [tab, setTab] = useState<"d1" | "d15">("d1");
   const [add, setAdd] = useState(false);
   const [act, setAct] = useState<CustomerWithLines | null>(null);
   const reserved = useMemo(() => (q.data ?? []).filter((c) => c.status === "reserved"), [q.data]);
   const countFor = (day: 1 | 15) => reserved.filter((c) => c.subscriptions.some((s) => s.status === "active" && s.renewal_day === day)).length;
   const list = useMemo(() => reserved.filter((c) => {
-    const matchesDay = tab === "all" || c.subscriptions.some((s) => s.status === "active" && s.renewal_day === (tab === "d1" ? 1 : 15));
+    const matchesDay = c.subscriptions.some((s) => s.status === "active" && s.renewal_day === (tab === "d1" ? 1 : 15));
     return matchesDay && customerMatches(c, search);
   }), [reserved, search, tab]);
   const { visible, more } = useShowMore(list, `${tab}|${search}`);
@@ -56,7 +56,6 @@ function Bookings() {
         value={tab}
         onChange={setTab}
         options={[
-          { value: "all", label: "كل الحجوزات", count: reserved.length },
           { value: "d1", label: "حجز تفعيل يوم 1", count: countFor(1) },
           { value: "d15", label: "حجز تفعيل يوم 15", count: countFor(15) },
         ]}
@@ -70,7 +69,7 @@ function Bookings() {
         ) : q.error ? (
           <ErrorBox error={q.error} onRetry={() => q.refetch()} />
         ) : list.length === 0 ? (
-          <EmptyState title={tab === "all" ? "لا توجد حجوزات" : tab === "d1" ? "لا توجد حجوزات تفعيل يوم 1" : "لا توجد حجوزات تفعيل يوم 15"} hint="سجّل حجزًا جديدًا أو اختر قسمًا آخر." />
+          <EmptyState title={tab === "d1" ? "لا توجد حجوزات تفعيل يوم 1" : "لا توجد حجوزات تفعيل يوم 15"} hint="سجّل حجزًا جديدًا أو اختر قسمًا آخر." />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {visible.map((c) => (
