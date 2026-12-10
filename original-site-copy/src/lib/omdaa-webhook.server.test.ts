@@ -6,55 +6,53 @@ import {
   isOmdaaIncomingTextMessage,
   isOmdaaSessionConnected,
   isOmdaaSessionLifecycleEvent,
-  isOmdaaWebhookTimestampFresh,
   normalizeOmdaaEventName,
   omdaaWebhookHmacHex,
   parseOmdaaWebhookPayload,
   verifyOmdaaWebhookSignature,
-  verifyOmdaaWebhookSignatures,
 } from "./omdaa-webhook.server";
 
 describe("omdaa webhook", () => {
   it("normalizes colon event names", () => {
     expect(normalizeOmdaaEventName("message:received")).toBe("message.received");
-    expect(isOmdaaIncomingMessageEvent("message.incoming")).toBe(true);
-    expect(isOmdaaIncomingMessageEvent("message:received")).toBe(true);
-    expect(isOmdaaSessionLifecycleEvent("session:open")).toBe(true);
-    expect(isOmdaaSessionConnected("session:close")).toBe(false);
+    expect(isOmdaaIncomingMessageEvent("message.received")).toBe(true);
+    expect(isOmdaaIncomingMessageEvent("message.incoming")).toBe(false);
+    expect(isOmdaaIncomingMessageEvent("message:received")).toBe(false);
+    expect(isOmdaaSessionLifecycleEvent("session.connected")).toBe(true);
+    expect(isOmdaaSessionLifecycleEvent("session:open")).toBe(false);
+    expect(isOmdaaSessionConnected("session.disconnected")).toBe(false);
     expect(isOmdaaSessionConnected("session.connected")).toBe(true);
   });
 
-  it("verifies sha256= signature per Omdaa docs", async () => {
+  it("verifies only X-Omdaa-Signature as raw HMAC-SHA256 hex", async () => {
     const secret = "webhook-secret";
     const raw = JSON.stringify({
-      event: "message.incoming",
+      event: "message.received",
       data: { messageId: "m1", from: "201112722809", message: "مرحبا" },
     });
     const hex = await omdaaWebhookHmacHex(secret, raw);
-    expect(await verifyOmdaaWebhookSignature(raw, `sha256=${hex}`, secret)).toBe(true);
     expect(await verifyOmdaaWebhookSignature(raw, hex, secret)).toBe(true);
-    expect(await verifyOmdaaWebhookSignature(raw, `sha256=${hex}x`, secret)).toBe(false);
-    expect(await verifyOmdaaWebhookSignatures(raw, [`sha256=${hex}x`, hex], secret)).toBe(true);
-    expect(await verifyOmdaaWebhookSignatures(raw, [`sha256=${hex}x`, "invalid"], secret)).toBe(false);
+    expect(await verifyOmdaaWebhookSignature(raw, `sha256=${hex}`, secret)).toBe(false);
+    expect(await verifyOmdaaWebhookSignature(raw, `${hex}x`, secret)).toBe(false);
+    expect(await verifyOmdaaWebhookSignature(raw, null, secret)).toBe(false);
+    expect(await verifyOmdaaWebhookSignature(raw, hex, "")).toBe(false);
   });
 
   it("parses official incoming payload fields", () => {
     const parsed = parseOmdaaWebhookPayload({
-      event: "message.incoming",
+      event: "message.received",
+      timestamp: "2026-12-10T12:00:00.000Z",
+      userId: "user_123",
       sessionId: "sess_root",
       data: { messageId: "msg_123", from: "966501234567", message: "Hello" },
     });
     expect(parsed.sessionId).toBe("sess_root");
+    expect(parsed.timestamp).toBe("2026-12-10T12:00:00.000Z");
+    expect(parsed.userId).toBe("user_123");
     expect(extractOmdaaMessageText(parsed.data)).toBe("Hello");
     expect(extractOmdaaFromJid(parsed.data)).toBe("966501234567");
     expect(isOmdaaIncomingTextMessage({ ...parsed.data, type: "chat" }, "966501234567")).toBe(true);
     expect(isOmdaaIncomingTextMessage({ ...parsed.data, type: "image" }, "966501234567")).toBe(false);
   });
 
-  it("accepts fresh webhook timestamps", () => {
-    const now = 1_700_000_000_000;
-    expect(isOmdaaWebhookTimestampFresh(String(now / 1000), 300, now)).toBe(true);
-    expect(isOmdaaWebhookTimestampFresh(String(now / 1000 - 400), 300, now)).toBe(false);
-    expect(isOmdaaWebhookTimestampFresh(null, 300, now)).toBe(true);
-  });
 });
