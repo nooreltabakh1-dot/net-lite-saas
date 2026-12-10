@@ -1,6 +1,6 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Users, ClipboardList, CheckCircle2, Clock3, Bot, ShieldCheck, Store, ArrowLeft, Activity } from "lucide-react";
+import { Building2, Users, ClipboardList, CheckCircle2, Clock3, Bot, ShieldCheck, Store, ArrowLeft, Activity, CreditCard } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, ErrorBox, Loading, Num, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
@@ -59,6 +59,9 @@ function PlatformOverview() {
     <section className="grid gap-3 md:grid-cols-2">
       <Card className="p-5"><div className="flex items-center gap-3"><span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div><h3 className="font-bold">إدارة التجار</h3><p className="text-xs text-muted-foreground">عرض الأنشطة والتحكم في تفعيلها وإيقافها.</p></div></div><Button asChild className="mt-4 w-full"><Link to="/platform/tenants">فتح إدارة التجار <ArrowLeft className="me-2 size-4"/></Link></Button></Card>
       <Card className="p-5"><div className="flex items-center gap-3"><span className="flex size-11 items-center justify-center rounded-xl bg-warning/10 text-warning"><Clock3 className="size-5"/></span><div><h3 className="font-bold">طلبات الانضمام</h3><p className="text-xs text-muted-foreground">مراجعة الطلبات الجديدة وقبولها أو رفضها.</p></div></div><Button asChild variant="outline" className="mt-4 w-full"><Link to="/platform/applications">فتح طلبات الانضمام <ArrowLeft className="me-2 size-4"/></Link></Button></Card>
+      </section>
+    <section className="grid gap-3 md:grid-cols-2">
+      <Card className="p-5 md:col-span-2"><div className="flex items-center gap-3"><span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><CreditCard className="size-5"/></span><div><h3 className="font-bold">اشتراكات التجار</h3><p className="text-xs text-muted-foreground">مراجعة إثباتات التحويل، تفعيل الاشتراكات، متابعة الأيام المتبقية وإدارة طرق الدفع.</p></div></div><Button asChild className="mt-4 w-full"><Link to="/platform/subscriptions">إدارة الاشتراكات <ArrowLeft className="me-2 size-4"/></Link></Button></Card>
     </section>
   </div>;
 }

@@ -1,0 +1,148 @@
+import { useMemo, useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Upload, RefreshCw } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+
+export const Route = createFileRoute("/_authenticated/subscription")({
+  head: () => ({ meta: [{ title: "اشتراك المنصة | Net Lite" }] }),
+  component: MerchantPlatformSubscription,
+});
+
+const db = supabase as any;
+const money = (n: number) => new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 2 }).format(n) + " جنيه";
+const date = (v?: string | null) => v ? new Date(v).toLocaleDateString("ar-EG") : "—";
+const daysLeft = (v?: string | null) => v ? Math.max(0, Math.ceil((new Date(v).getTime() - Date.now()) / 86400000)) : 0;
+
+function MerchantPlatformSubscription() {
+  const qc = useQueryClient();
+  const [capacity, setCapacity] = useState("10");
+  const [methodId, setMethodId] = useState("");
+  const [transferFrom, setTransferFrom] = useState("");
+  const [bankTransfer, setBankTransfer] = useState(false);
+  const [proof, setProof] = useState<File | null>(null);
+  const [notes, setNotes] = useState("");
+  const tenant = useQuery({ queryKey: ["platform-subscription-tenant"], queryFn: async () => {
+    const { data, error } = await supabase.rpc("current_tenant_id");
+    if (error) throw error;
+    if (!data) throw new Error("تعذر تحديد حساب التاجر الحالي");
+    return data as string;
+  }});
+  const subscription = useQuery({ queryKey: ["merchant-platform-subscription"], enabled: !!tenant.data, queryFn: async () => {
+    const { data, error } = await db.from("platform_subscriptions").select("*").eq("tenant_id", tenant.data).maybeSingle();
+    if (error) throw error;
+    return data;
+  }});
+  const methods = useQuery({ queryKey: ["platform-payment-methods"], queryFn: async () => {
+    const { data, error } = await db.from("platform_payment_methods").select("*").eq("is_active", true).order("sort_order");
+    if (error) throw error;
+    return data ?? [];
+  }});
+  const requests = useQuery({ queryKey: ["merchant-subscription-requests"], enabled: !!tenant.data, queryFn: async () => {
+    const { data, error } = await db.from("platform_subscription_requests").select("*").eq("tenant_id", tenant.data).order("created_at", { ascending: false }).limit(20);
+    if (error) throw error;
+    return data ?? [];
+  }});
+  const customers = useQuery({ queryKey: ["merchant-customer-count"], queryFn: async () => {
+    const { count, error } = await supabase.from("customers").select("id", { count: "exact", head: true }).neq("status", "archived");
+    if (error) throw error;
+    return count ?? 0;
+  }});
+  const current = subscription.data;
+  const expired = current?.status === "expired" || (!!current?.ends_at && new Date(current.ends_at).getTime() <= Date.now());
+  const active = current?.status === "active" && current.ends_at && new Date(current.ends_at).getTime() > Date.now();
+  const limit = expired ? Number(current?.customer_limit ?? 10) : active ? Number(current.customer_limit) : 10;
+  const left = active ? daysLeft(current.ends_at) : 0;
+  const pending = requests.data?.some((r: any) => r.status === "pending");
+  const chosen = Math.max(active ? limit : 10, Math.floor(Number(capacity) || (active ? limit : 10)));
+  const totalDays = active && current?.starts_at && current?.ends_at ? Math.max(1, (new Date(current.ends_at).getTime() - new Date(current.starts_at).getTime()) / 86400000) : 30;
+  const exactDaysLeft = active && current?.ends_at ? Math.max(0, (new Date(current.ends_at).getTime() - Date.now()) / 86400000) : 0;
+  const amount = useMemo(() => {
+    if (active && chosen > limit) return Math.round((chosen - limit) * exactDaysLeft / totalDays * 100) / 100;
+    return chosen;
+  }, [active, chosen, limit, exactDaysLeft, totalDays]);
+  const kind = active ? (chosen > limit ? "upgrade" : "renew") : current ? "renew" : "subscribe";
+  const request = useMutation({
+    mutationFn: async () => {
+      if (!tenant.data) throw new Error("تعذر تحديد حساب التاجر");
+      if (!methodId) throw new Error("اختر طريقة الدفع");
+      if (!proof) throw new Error("ارفع صورة أو ملف إثبات التحويل");
+      if (!bankTransfer && !transferFrom.trim()) throw new Error("اكتب رقم الهاتف الذي تم التحويل منه");
+      const user = await supabase.auth.getUser();
+      if (!user.data.user) throw new Error("انتهت الجلسة؛ سجّل الدخول مرة أخرى");
+      const ext = proof.name.split(".").pop()?.toLowerCase() || "jpg";
+      const path = tenant.data + "/" + crypto.randomUUID() + "." + ext;
+      const uploaded = await supabase.storage.from("platform-subscription-proofs").upload(path, proof, { upsert: false, contentType: proof.type || undefined });
+      if (uploaded.error) throw uploaded.error;
+      const inserted = await db.from("platform_subscription_requests").insert({
+        tenant_id: tenant.data,
+        requested_by: user.data.user.id,
+        request_type: kind,
+        requested_customer_limit: chosen,
+        payment_method_id: methodId,
+        transfer_from: transferFrom.trim(),
+        is_bank_transfer: bankTransfer,
+        proof_path: path,
+        merchant_note: notes.trim(),
+      }).select("id").single();
+      if (inserted.error) {
+        await supabase.storage.from("platform-subscription-proofs").remove([path]);
+        throw inserted.error;
+      }
+      return inserted.data;
+    },
+    onSuccess: () => {
+      toast.success("تم إرسال طلب الاشتراك. ستراجعه إدارة المنصة قبل التفعيل.");
+      setProof(null); setNotes(""); setTransferFrom("");
+      void qc.invalidateQueries({ queryKey: ["merchant-subscription-requests"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر إرسال طلب الاشتراك"),
+  });
+
+  if (tenant.isLoading || subscription.isLoading || requests.isLoading || methods.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
+  if (tenant.error) return <ErrorBox error={tenant.error} onRetry={() => void tenant.refetch()} />;
+  if (subscription.error) return <ErrorBox error={subscription.error} onRetry={() => void subscription.refetch()} />;
+  if (requests.error) return <ErrorBox error={requests.error} onRetry={() => void requests.refetch()} />;
+  if (methods.error) return <ErrorBox error={methods.error} onRetry={() => void methods.refetch()} />;
+  const pct = active ? Math.min(100, Math.max(0, Math.round((1 - left / totalDays) * 100))) : 0;
+  return <div className="space-y-5" dir="rtl">
+    <div><h1 className="text-2xl font-bold">اشتراك المنصة</h1><p className="mt-1 text-sm text-muted-foreground">تابع عدد العملاء المسموح به وموعد انتهاء اشتراكك وطلبات الدفع.</p></div>
+    <Card className="space-y-4 p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-2"><h2 className="font-bold">حالة اشتراكك</h2><Pill tone={active ? "success" : expired ? "destructive" : "warning"}>{active ? "اشتراك مدفوع نشط" : expired ? "اشتراك منتهي" : "الخطة المجانية"}</Pill></div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">الحد المسموح للعملاء</p><p className="mt-1 text-2xl font-bold">{limit}</p></div>
+        <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">العملاء الحاليون</p><p className="mt-1 text-2xl font-bold">{customers.data ?? 0}</p></div>
+      </div>
+      {active ? <>
+        <div className="flex items-center justify-between"><span className="text-sm font-semibold">الوقت المتبقي</span><strong className={left <= 5 ? "text-destructive" : "text-primary"}>{left} يوم</strong></div>
+        <div className="h-3 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: pct + "%" }} /></div>
+        <div className="flex justify-between text-xs text-muted-foreground"><span>البداية: {date(current.starts_at)}</span><span>الانتهاء: {date(current.ends_at)}</span></div>
+      </> : <p className="text-sm text-muted-foreground">الخطة المجانية تسمح بإضافة 10 عملاء، ولا تشمل مساعد الذكاء الاصطناعي أو ربط واتساب.</p>}
+      {active && left <= 5 && <p className="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-700">اشتراكك على وشك الانتهاء. يمكنك التجديد الآن دون فقدان الأيام المتبقية.</p>}
+      {expired && <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">اشتراكك منتهي. بياناتك متاحة للعرض فقط، وجميع التعديلات متوقفة حتى التجديد.</p>}
+    </Card>
+
+    <Card className="space-y-4 p-4 sm:p-5">
+      <div><h2 className="font-bold">{active ? "تجديد الاشتراك أو زيادة عدد العملاء" : "اشترك في الخطة المدفوعة"}</h2><p className="mt-1 text-xs text-muted-foreground">جنيه واحد لكل عميل شهريًا. عند زيادة السعة أثناء الاشتراك تُحسب الزيادة على المدة المتبقية فقط.</p><ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2"><li>✓ مساعد الذكاء الاصطناعي</li><li>✓ ربط واتساب</li><li>✓ دعم فني</li><li>✓ حد عملاء حسب اختيارك</li></ul></div>
+      <div className="space-y-2"><Label htmlFor="customer-capacity">عدد العملاء المطلوب</Label><Input id="customer-capacity" type="number" min={active ? limit : 10} step={1} value={active ? String(Math.max(limit, Number(capacity) || limit)) : capacity} onChange={e=>setCapacity(e.target.value)} /></div>
+      {active && <p className="text-xs text-muted-foreground">حدك الحالي {limit} عميل. اكتب عددًا أكبر لطلب الزيادة، أو اتركه كما هو للتجديد. لا يمكن تقليل الحد قبل انتهاء الاشتراك.</p>}
+      <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>المبلغ المطلوب</span><strong className="text-xl text-primary">{money(amount)}</strong></div><p className="mt-1 text-xs text-muted-foreground">{kind === "upgrade" ? "قيمة الزيادة حتى موعد انتهاء اشتراكك الحالي." : "قيمة اشتراك شهر واحد."}</p></div>
+      <div className="space-y-2"><Label htmlFor="payment-method">طريقة الدفع</Label><select id="payment-method" className="h-11 w-full rounded-xl border bg-background px-3 text-sm" value={methodId} onChange={e=>{const id=e.target.value;setMethodId(id);setBankTransfer(methods.data.find((m:any)=>m.id===id)?.method_type==="bank");}}><option value="">اختر طريقة الدفع</option>{methods.data.map((m:any)=><option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
+      {methodId && methods.data.filter((m:any)=>m.id===methodId).map((m:any)=><div key={m.id} className="rounded-xl bg-muted/60 p-3 text-sm"><div className="flex items-center justify-between gap-2"><strong>{m.name}</strong><Button size="sm" variant="outline" onClick={()=>{void navigator.clipboard.writeText(m.account_number);toast.success("تم نسخ رقم التحويل");}}>نسخ الرقم</Button></div><p className="mt-2 text-lg font-bold" dir="ltr">{m.account_number || "راجع تعليمات التحويل"}</p>{m.instructions&&<p className="mt-2 whitespace-pre-wrap text-xs text-muted-foreground">{m.instructions}</p>}</div>)}
+      {!bankTransfer && <div className="space-y-2"><Label htmlFor="transfer-from">رقم الهاتف الذي تم التحويل منه</Label><Input id="transfer-from" inputMode="tel" dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder="01xxxxxxxxx" /></div>}
+      <div className="space-y-2"><Label htmlFor="proof">إثبات التحويل (صورة أو PDF)</Label><Input id="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>setProof(e.target.files?.[0]??null)} /></div>
+      <div className="space-y-2"><Label htmlFor="payment-notes">ملاحظات إضافية (اختياري)</Label><Textarea id="payment-notes" value={notes} onChange={e=>setNotes(e.target.value)} rows={2} /></div>
+      <Button className="w-full" disabled={request.isPending || !!pending || methods.data.length===0} onClick={()=>request.mutate()}>{request.isPending?<RefreshCw className="ms-2 size-4 animate-spin"/>:<Upload className="ms-2 size-4"/>} إرسال طلب الاشتراك</Button>
+      {pending&&<p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
+      {!methods.data.length&&<p className="text-center text-xs text-muted-foreground">طرق الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
+    </Card>
+
+    <Card className="space-y-3 p-4 sm:p-5"><h2 className="font-bold">طلبات الاشتراك السابقة</h2>{!requests.data?.length?<p className="text-sm text-muted-foreground">لا توجد طلبات سابقة.</p>:requests.data.map((r:any)=><div key={r.id} className="flex items-center justify-between gap-3 border-b pb-3 last:border-0"><div className="min-w-0"><p className="text-sm font-semibold">{r.request_type==="upgrade"?"زيادة عدد العملاء":r.request_type==="renew"?"تجديد اشتراك":"اشتراك جديد"} · {r.requested_customer_limit} عميل</p><p className="text-xs text-muted-foreground">{date(r.created_at)} · {money(Number(r.amount))}</p>{r.admin_note&&<p className="mt-1 text-xs text-muted-foreground">{r.admin_note}</p>}</div><Pill tone={r.status==="approved"?"success":r.status==="rejected"?"destructive":"warning"}>{r.status==="approved"?"مقبول":r.status==="rejected"?"مرفوض":"قيد المراجعة"}</Pill></div>)}</Card>
+  </div>;
+}
