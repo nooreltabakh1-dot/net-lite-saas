@@ -43,6 +43,7 @@ function PlatformTenants() {
     onSuccess: (data) => {
       toast.success(data.status === "active" ? "تم تفعيل النشاط." : "تم إيقاف النشاط.");
       void qc.invalidateQueries({ queryKey: ["platform-tenants"] });
+      void qc.invalidateQueries({ queryKey: ["platform-dashboard-tenant-counts"] });
       void qc.invalidateQueries({ queryKey: ["platform-tenants-suspended-count"] });
       void qc.invalidateQueries({ queryKey: ["platform-memberships-count"] });
     },
