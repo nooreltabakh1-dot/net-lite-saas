@@ -28,7 +28,7 @@ export function LineDialog({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!value.package_id && !value.price) return void toast.error("اختر باقة أو اكتب السعر");
+    if (!value.package_id) return void toast.error("اختر الباقة أولاً");
     const r = await run(
       () => (line ? updateLine(line.id, value) : createLine(customerId, value)),
       line ? "تم تعديل الخط" : "تمت إضافة الخط",
