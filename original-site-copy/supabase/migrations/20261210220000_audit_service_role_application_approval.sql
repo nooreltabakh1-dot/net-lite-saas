@@ -4,7 +4,7 @@ CREATE OR REPLACE FUNCTION public.record_platform_application_approval(
   p_actor_user_id uuid,
   p_application_id uuid,
   p_tenant_id uuid,
-  p_merchant_user_id uuid
+  p_membership_id uuid
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -26,7 +26,7 @@ BEGIN
   ) VALUES
     (p_actor_user_id, 'UPDATE', 'tenant_applications', p_application_id::text, 'inviting', 'approved'),
     (p_actor_user_id, 'INSERT', 'tenants', p_tenant_id::text, NULL, 'active'),
-    (p_actor_user_id, 'INSERT', 'tenant_memberships', p_merchant_user_id::text, NULL, 'active');
+    (p_actor_user_id, 'INSERT', 'tenant_memberships', p_membership_id::text, NULL, 'active');
 END;
 $$;
 
