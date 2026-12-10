@@ -1,9 +1,18 @@
 import type { OwnerContext } from './auth.server';
-import { assertAssistantOwner } from './auth.server';
+import { assertAssistantOwner, assertPlatformOwner } from './auth.server';
 import { decryptApiKey } from './crypto.server';
 import { z } from 'zod';
 export const DEFAULT_MODEL = 'gemini-2.5-flash';
 export async function assistantConfig(context: OwnerContext, encryptionSecret: string | undefined) {
+  if (context.scope === 'platform') {
+    await assertPlatformOwner(context);
+    const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+    const r = await (supabaseAdmin as any).from('platform_assistant_settings').select('model,encrypted_api_key').eq('owner_id',context.userId).maybeSingle();
+    if (r.error) throw new Error('تعذر قراءة إعدادات مساعد المنصة');
+    let apiKey = '';
+    if (r.data?.encrypted_api_key) { if (!encryptionSecret) throw new Error('إعداد حماية المفتاح غير متاح'); apiKey = await decryptApiKey(r.data.encrypted_api_key,encryptionSecret); }
+    return { apiKey, model:r.data?.model || DEFAULT_MODEL };
+  }
   await assertAssistantOwner(context);
   const tenant = await context.supabase.rpc('current_tenant_id');
   if (tenant.error || !tenant.data) throw new Error('تعذر تحديد مساحة النشاط الحالية');
