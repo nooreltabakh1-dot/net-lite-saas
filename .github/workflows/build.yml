@@ -3,6 +3,7 @@ name: Build copied Net Lite app
 on:
   push:
     branches:
+      - main
       - same-worker-integration
   pull_request:
     branches:
