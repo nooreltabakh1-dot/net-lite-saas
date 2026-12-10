@@ -128,10 +128,10 @@ export async function activateCustomer(id: string, activation: { activation_date
 
 // ---------- Lines ----------
 export async function createLine(customerId: string, l: LineInput) {
-  const customer = ok(await supabase.from("customers").select("status").eq("id", customerId).single());
+  const customer = ok(await supabase.from("customers").select("status").eq("id", customerId).single())!;
   const created = ok(await supabase.from("subscriptions")
     .insert({ ...lineRow(l), activation_date: customer.status === "active" ? todayCairo() : null, customer_id: customerId })
-    .select("id").single());
+    .select("id").single())!;
   void notifyMerchantOfLineCreated({ data: { lineId: created.id } })
     .catch((error) => console.warn("Could not notify merchant about line creation", error));
 }
