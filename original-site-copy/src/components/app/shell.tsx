@@ -19,8 +19,8 @@ import { todayCairo } from "@/lib/rules";
 
 const items = [
   { to: "/platform", label: "نظرة عامة", icon: LayoutDashboard },
-  { to: "/platform#tenants", label: "إدارة التجار", icon: Store },
-  { to: "/platform#applications", label: "طلبات الانضمام", icon: ClipboardList },
+  { to: "/platform/tenants", label: "إدارة التجار", icon: Store },
+  { to: "/platform/applications", label: "طلبات الانضمام", icon: ClipboardList },
   { to: "/assistant", label: "المساعد الذكي", icon: Bot },
 ];
 
@@ -50,7 +50,7 @@ export function PlatformShell() {
         </div>
         <nav className="flex-1 space-y-1 p-3">
           {items.map((item) => (
-            <Link key={item.to} to={item.to as "/platform"} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium", path === item.to ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
+            <Link key={item.to} to={item.to as "/platform"} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to))) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
               <item.icon className="size-4" />{item.label}
             </Link>
           ))}
@@ -68,7 +68,7 @@ export function PlatformShell() {
         <div className="mx-auto max-w-6xl px-4 py-5 md:px-6 md:py-8"><Outlet /></div>
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        {items.map((item) => <Link key={item.to} to={item.to as "/platform"} className={cn("flex flex-col items-center gap-1 py-2 text-[10px] font-medium", path === item.to ? "text-foreground" : "text-muted-foreground")}><item.icon className="size-5" />{item.label}</Link>)}
+        {items.map((item) => <Link key={item.to} to={item.to as "/platform"} className={cn("flex flex-col items-center gap-1 py-2 text-[10px] font-medium", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to))) ? "text-foreground" : "text-muted-foreground")}><item.icon className="size-5" />{item.label}</Link>)}
       </nav>
     </div>
   );
