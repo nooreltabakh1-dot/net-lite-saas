@@ -4,7 +4,9 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const allowedPushHost = (value: string) => {
   try {
-    const host = new URL(value).hostname.toLowerCase();
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase();
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password || (parsed.port && parsed.port !== "443")) return false;
     return host === "fcm.googleapis.com"
       || host === "updates.push.services.mozilla.com"
       || host === "web.push.apple.com"
