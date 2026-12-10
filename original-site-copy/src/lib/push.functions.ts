@@ -239,3 +239,47 @@ export const notifyMerchantOfSubscriptionDecision = createServerFn({ method: "PO
     );
     return { notified: true };
   });
+
+
+const notificationCategorySchema = z.enum([
+  "invoice_created", "subscription_status", "subscription_reminder",
+  "customer_activity", "line_activity", "whatsapp_status",
+  "merchant_application", "subscription_request", "capacity_request",
+  "problem_report", "payment_proof",
+]);
+
+export const getNotificationPreferences = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const tenantId = await resolvePushScope(context as unknown as PushContext);
+    const db = context.supabase as unknown as { from: (table: string) => any };
+    let query = db.from("notification_preferences").select("category,enabled").eq("user_id", context.userId);
+    query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return Object.fromEntries((data ?? []).map((row: { category: string; enabled: boolean }) => [row.category, row.enabled])) as Record<string, boolean>;
+  });
+
+export const setNotificationPreference = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { category: z.infer<typeof notificationCategorySchema>; enabled: boolean }) =>
+    z.object({ category: notificationCategorySchema, enabled: z.boolean() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const tenantId = await resolvePushScope(context as unknown as PushContext);
+    const db = context.supabase as unknown as { from: (table: string) => any };
+    let query = db.from("notification_preferences").select("id")
+      .eq("user_id", context.userId).eq("category", data.category);
+    query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
+    const { data: existing, error: lookupError } = await query.maybeSingle();
+    if (lookupError) throw new Error(lookupError.message);
+    const result = existing
+      ? await db.from("notification_preferences").update({ enabled: data.enabled, updated_at: new Date().toISOString() }).eq("id", existing.id)
+      : await db.from("notification_preferences").insert({
+          user_id: context.userId,
+          tenant_id: tenantId,
+          category: data.category,
+          enabled: data.enabled,
+        });
+    if (result.error) throw new Error(result.error.message);
+    return { category: data.category, enabled: data.enabled };
+  });
