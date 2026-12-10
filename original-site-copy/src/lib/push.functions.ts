@@ -386,14 +386,23 @@ export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
     if (owner.error) throw new Error(owner.error.message);
     if (owner.data !== true) throw new Error("هذه العملية متاحة لمالك المنصة فقط.");
 
-    const { data: result, error } = await context.supabase.rpc("send_platform_announcement", {
+    const db = context.supabase as unknown as {
+      rpc: (name: string, args: { p_title: string; p_body: string }) => PromiseLike<{
+        data: unknown;
+        error: { message: string } | null;
+      }>;
+    };
+    const { data: result, error } = await db.rpc("send_platform_announcement", {
       p_title: data.title,
       p_body: data.body,
     });
     if (error) throw new Error(error.message);
-    const row = Array.isArray(result) ? result[0] : result;
+    const row = (Array.isArray(result) ? result[0] : result) as {
+      announcement_id?: string;
+      recipient_count?: number;
+    } | null;
     if (!row?.announcement_id || typeof row.recipient_count !== "number") {
       throw new Error("لم يرجع الخادم نتيجة إرسال صالحة. حدّث الصفحة وتحقق من سجل الإعلانات.");
     }
-    return { announcementId: row.announcement_id as string, recipientCount: row.recipient_count as number };
+    return { announcementId: row.announcement_id, recipientCount: row.recipient_count };
   });
