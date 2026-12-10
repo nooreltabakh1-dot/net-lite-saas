@@ -2,8 +2,20 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+const allowedPushHost = (value: string) => {
+  try {
+    const host = new URL(value).hostname.toLowerCase();
+    return host === "fcm.googleapis.com"
+      || host === "updates.push.services.mozilla.com"
+      || host === "web.push.apple.com"
+      || host.endsWith(".notify.windows.com");
+  } catch {
+    return false;
+  }
+};
+
 const subscriptionSchema = z.object({
-  endpoint: z.string().url().refine((value) => value.startsWith("https://"), "Invalid push endpoint"),
+  endpoint: z.string().url().refine(allowedPushHost, "Unsupported push endpoint"),
   expirationTime: z.number().int().nonnegative().nullable().optional(),
   keys: z.object({
     p256dh: z.string().min(40).max(200),
