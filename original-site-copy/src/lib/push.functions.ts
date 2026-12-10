@@ -320,8 +320,9 @@ export const setNotificationPreference = createServerFn({ method: "POST" })
 
 export const sendPushTestNotification = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+  .inputValidator((input: { endpoint: string }) => z.object({ endpoint: z.string().url() }).parse(input))
+  .handler(async ({ data, context }) => {
     const tenantId = await resolvePushScope(context as unknown as PushContext);
     const { sendPushTestToUser } = await import("./push.server");
-    return sendPushTestToUser(context.userId, tenantId);
+    return sendPushTestToUser(context.userId, tenantId, data.endpoint);
   });
