@@ -33,7 +33,7 @@ const items = [
   { to: "/platform/reports", label: "التقارير والإحصائيات", icon: LayoutGrid, ready: true },
   { to: "/platform/audit", label: "سجل العمليات", icon: Activity, ready: true },
   { to: "/platform/monitoring", label: "مراقبة النظام والنسخ", icon: ShieldAlert, ready: true },
-  { to: "/platform/settings", label: "إعدادات المنصة", icon: Settings, ready: false },
+  { to: "/platform/settings", label: "إعدادات المنصة", icon: Settings, ready: true },
 ];
 
 export function PlatformShell() {
