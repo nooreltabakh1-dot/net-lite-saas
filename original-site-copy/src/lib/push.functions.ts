@@ -307,3 +307,12 @@ export const setNotificationPreference = createServerFn({ method: "POST" })
     if (result.error) throw new Error(result.error.message);
     return { category: data.category, enabled: data.enabled };
   });
+
+
+export const sendPushTestNotification = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const tenantId = await resolvePushScope(context as unknown as PushContext);
+    const { sendPushTestToUser } = await import("./push.server");
+    return sendPushTestToUser(context.userId, tenantId);
+  });
