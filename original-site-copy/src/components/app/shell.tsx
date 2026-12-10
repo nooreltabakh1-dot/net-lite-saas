@@ -156,6 +156,15 @@ function TenantAppShell() {
     staleTime: Infinity,
   });
 
+  const subscriptionEndMs = platformSubscription.data?.ends_at ? new Date(platformSubscription.data.ends_at).getTime() : 0;
+  const subscriptionStartMs = platformSubscription.data?.starts_at ? new Date(platformSubscription.data.starts_at).getTime() : 0;
+  const subscriptionExpired = !!subscriptionEndMs && subscriptionEndMs <= Date.now();
+  const subscriptionActive = platformSubscription.data?.status === "active" && !!subscriptionEndMs && !subscriptionExpired;
+  const subscriptionDaysLeft = subscriptionActive ? Math.max(0, Math.ceil((subscriptionEndMs - Date.now()) / 86400000)) : 0;
+  const subscriptionProgress = subscriptionActive && subscriptionStartMs < subscriptionEndMs
+    ? Math.min(100, Math.max(0, ((Date.now() - subscriptionStartMs) / (subscriptionEndMs - subscriptionStartMs)) * 100))
+    : 0;
+
   useEffect(() => {
     setDark(document.documentElement.classList.contains("dark"));
   }, []);
@@ -270,22 +279,38 @@ function TenantAppShell() {
             </div>
           ) : (
             <>
-              {platformSubscription.data?.ends_at && new Date(platformSubscription.data.ends_at).getTime() <= Date.now() ? (
-                <div className="mb-5 flex flex-col gap-2 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div><p className="font-semibold text-destructive">اشتراك المنصة منتهي — الحساب في وضع العرض فقط</p><p className="mt-1 text-xs text-muted-foreground">بياناتك محفوظة ويمكنك مشاهدتها، لكن التعديل والإضافة متوقفان حتى التجديد.</p></div>
-                  <Button asChild><Link to="/subscription">تجديد الاشتراك</Link></Button>
-                </div>
-              ) : platformSubscription.data?.ends_at ? (
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border bg-card px-4 py-3 text-sm">
-                  <span>اشتراك المنصة · {platformSubscription.data.customer_limit} عميل</span>
-                  <span className="font-semibold">{Math.max(0, Math.ceil((new Date(platformSubscription.data.ends_at).getTime() - Date.now()) / 86400000))} يوم متبقي</span>
-                  <Button asChild size="sm" variant="outline"><Link to="/subscription">تفاصيل الاشتراك</Link></Button>
-                </div>
-              ) : (
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border bg-muted/40 px-4 py-3 text-sm">
-                  <span>الخطة المجانية · حتى 10 عملاء · بدون الذكاء الاصطناعي وواتساب</span>
-                  <Button asChild size="sm"><Link to="/subscription">اشترك الآن</Link></Button>
-                </div>
+              {!platformSubscription.isLoading && !platformSubscription.error && (
+                <Link
+                  to="/subscription"
+                  aria-label="فتح تفاصيل اشتراك المنصة وتجديده أو زيادة عدد العملاء"
+                  className={cn(
+                    "mb-3 block rounded-lg border px-3 py-2 transition-colors hover:bg-accent/60",
+                    subscriptionExpired ? "border-destructive/30 bg-destructive/5" : "bg-card/70",
+                  )}
+                >
+                  <div className="flex min-w-0 items-center justify-between gap-3 text-xs">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <CreditCard className={cn("size-3.5 shrink-0", subscriptionExpired ? "text-destructive" : "text-muted-foreground")} />
+                      <span className="truncate font-semibold">
+                        {subscriptionExpired ? "الاشتراك منتهي" : subscriptionActive ? "الخطة المدفوعة" : "الخطة المجانية"}
+                      </span>
+                      <span className="shrink-0 text-muted-foreground">
+                        · {(subscriptionActive || subscriptionExpired) ? (platformSubscription.data?.customer_limit ?? 10) + " عميل" : "حتى 10 عملاء"}
+                      </span>
+                    </div>
+                    <span className={cn(
+                      "shrink-0 font-semibold",
+                      subscriptionExpired ? "text-destructive" : subscriptionActive && subscriptionDaysLeft <= 5 ? "text-amber-600" : "text-primary",
+                    )}>
+                      {subscriptionExpired ? "جدد الآن ←" : subscriptionActive ? subscriptionDaysLeft + " يوم متبقي · التفاصيل ←" : "اشترك الآن ←"}
+                    </span>
+                  </div>
+                  {subscriptionActive && (
+                    <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
+                      <div className="h-full rounded-full bg-primary/80 transition-all" style={{ width: subscriptionProgress + "%" }} />
+                    </div>
+                  )}
+                </Link>
               )}
               <Outlet />
             </>
