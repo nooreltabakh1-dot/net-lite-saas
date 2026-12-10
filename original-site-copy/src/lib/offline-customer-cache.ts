@@ -244,6 +244,57 @@ export async function enqueueOfflineCustomerMutation(
   await writeRecord(MUTATIONS, record);
 }
 
+
+export async function queueOfflineCustomerMutation(
+  scope: OfflineCustomerScope,
+  mutation: {
+    customerId: string;
+    kind: "update" | "archive" | "restore" | "delete";
+    payload: Record<string, unknown>;
+  },
+): Promise<{ queuedOffline: true }> {
+  const pending = await readOfflineCustomerMutations(scope);
+  if (pending.some((item) => item.customerId === mutation.customerId && item.state === "pending")) {
+    throw new Error("لدى هذا العميل عملية محفوظة تنتظر المزامنة بالفعل. اتصل بالإنترنت أولاً.");
+  }
+
+  const rows = await loadOfflineCustomers<Array<Record<string, unknown> & { id: string; updated_at: string }>>(scope);
+  if (!rows) throw new Error("لا توجد نسخة محلية مشفرة من بيانات العملاء. اتصل بالإنترنت وحمّل القائمة أولاً.");
+  const current = rows.find((row) => row.id === mutation.customerId);
+  if (!current?.updated_at) throw new Error("بيانات العميل غير موجودة في النسخة المحلية.");
+
+  await enqueueOfflineCustomerMutation(scope, {
+    customerId: mutation.customerId,
+    expectedUpdatedAt: current.updated_at,
+    kind: mutation.kind,
+    payload: mutation.payload,
+  });
+
+  const now = new Date().toISOString();
+  const nextRows = mutation.kind === "delete"
+    ? rows.filter((row) => row.id !== mutation.customerId)
+    : rows.map((row) => {
+        if (row.id !== mutation.customerId) return row;
+        if (mutation.kind === "update") return { ...row, ...(mutation.payload.patch as Record<string, unknown>), updated_at: now };
+        if (mutation.kind === "archive") return {
+          ...row,
+          status: "archived",
+          previous_status: mutation.payload.previousStatus ?? row.status,
+          archived_at: mutation.payload.archivedAt ?? now,
+          updated_at: now,
+        };
+        return {
+          ...row,
+          status: mutation.payload.previousStatus === "reserved" ? "reserved" : "active",
+          previous_status: null,
+          archived_at: null,
+          updated_at: now,
+        };
+      });
+  await saveOfflineCustomers(scope, nextRows);
+  return { queuedOffline: true };
+}
+
 export async function readOfflineCustomerMutations(
   scope: OfflineCustomerScope,
 ): Promise<Array<OfflineCustomerMutationRecord & { payload: Record<string, unknown> }>> {
