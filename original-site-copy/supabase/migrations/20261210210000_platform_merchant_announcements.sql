@@ -147,11 +147,11 @@ GRANT EXECUTE ON FUNCTION public.send_platform_announcement(text, text) TO authe
 DO $block$
 BEGIN
   IF to_regprocedure('public.record_platform_audit_event()') IS NOT NULL THEN
-    DROP TRIGGER IF EXISTS platform_announcements_audit ON public.platform_announcements;
-    CREATE TRIGGER platform_announcements_audit
+    EXECUTE 'DROP TRIGGER IF EXISTS platform_announcements_audit ON public.platform_announcements';
+    EXECUTE 'CREATE TRIGGER platform_announcements_audit
       AFTER INSERT ON public.platform_announcements
       FOR EACH ROW
-      EXECUTE FUNCTION public.record_platform_audit_event();
+      EXECUTE FUNCTION public.record_platform_audit_event()';
   END IF;
 END;
 $block$;
