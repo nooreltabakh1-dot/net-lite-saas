@@ -164,28 +164,13 @@ export async function updateInvoice(id: string, patch: TablesUpdate<"invoices">)
   ok(await supabase.from("invoices").update(patch).eq("id", id));
 }
 
-export async function uploadInvoiceImage(invoiceId: string, file: File, oldPath?: string | null) {
-  const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const path = `${invoiceId}/${Date.now()}.${ext}`;
-  const up = await supabase.storage.from("invoice-images").upload(path, file, { upsert: false, contentType: file.type });
-  if (up.error) throw new Error("تعذر رفع الصورة: " + arabicError(up.error));
-  ok(await supabase.from("invoices").update({ image_path: path }).eq("id", invoiceId));
-  if (oldPath) await supabase.storage.from("invoice-images").remove([oldPath]);
-  return path;
-}
-
-export async function removeInvoiceImage(invoiceId: string, path: string) {
-  ok(await supabase.from("invoices").update({ image_path: null }).eq("id", invoiceId));
-  await supabase.storage.from("invoice-images").remove([path]);
-}
-
 export async function invoiceImageUrl(path: string) {
   const res = await supabase.storage.from("invoice-images").createSignedUrl(path, 60 * 10);
   if (res.error) throw new Error("تعذر تحميل الصورة");
   return res.data.signedUrl;
 }
 
-export async function markPaid(id: string, opts: { notes?: string; transfer_from?: string; file?: File | null; oldPath?: string | null }) {
+export async function markPaid(id: string, opts: { notes?: string; transfer_from?: string }) {
   ok(
     await supabase
       .from("invoices")
@@ -197,7 +182,6 @@ export async function markPaid(id: string, opts: { notes?: string; transfer_from
       })
       .eq("id", id),
   );
-  if (opts.file) await uploadInvoiceImage(id, opts.file, opts.oldPath);
 }
 
 export async function markUnpaid(id: string) {
