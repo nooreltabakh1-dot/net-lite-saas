@@ -16,6 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { clearOfflineCustomerCache } from "../lib/offline-customer-cache";
+import { clearOfflineAppState } from "../lib/offline-app-state";
 
 function NotFoundComponent() {
   return (
@@ -198,7 +199,10 @@ function RootComponent() {
       } else {
         void queryClient.invalidateQueries();
       }
-      if (event === "SIGNED_OUT") void clearOfflineCustomerCache();
+      if (event === "SIGNED_OUT") {
+        void clearOfflineCustomerCache();
+        clearOfflineAppState();
+      }
     });
     return () => data.subscription.unsubscribe();
   }, [router, queryClient]);
