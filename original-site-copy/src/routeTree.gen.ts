@@ -36,6 +36,7 @@ import { Route as AuthenticatedGroupsNumberRouteImport } from './routes/_authent
 import { Route as AuthenticatedInvoicesIndexRouteImport } from './routes/_authenticated/invoices/index'
 import { Route as AuthenticatedInvoicesIdRouteImport } from './routes/_authenticated/invoices/$id'
 import { Route as ApiPublicAssistantChatRouteImport } from './routes/api/public/assistant/chat'
+import { Route as ApiWebhooksOmdaaRouteImport } from './routes/api/webhooks/omdaa'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -181,6 +182,11 @@ const ApiPublicAssistantChatRoute = ApiPublicAssistantChatRouteImport.update({
   path: '/api/public/assistant/chat',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWebhooksOmdaaRoute = ApiWebhooksOmdaaRouteImport.update({
+  id: '/api/webhooks/omdaa',
+  path: '/api/webhooks/omdaa',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -211,6 +217,7 @@ export interface FileRoutesByFullPath {
   '/groups/': typeof AuthenticatedGroupsIndexRoute
   '/invoices/': typeof AuthenticatedInvoicesIndexRoute
   '/api/public/assistant/chat': typeof ApiPublicAssistantChatRoute
+  '/api/webhooks/omdaa': typeof ApiWebhooksOmdaaRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -236,6 +243,7 @@ export interface FileRoutesByTo {
   '/groups': typeof AuthenticatedGroupsIndexRoute
   '/invoices': typeof AuthenticatedInvoicesIndexRoute
   '/api/public/assistant/chat': typeof ApiPublicAssistantChatRoute
+  '/api/webhooks/omdaa': typeof ApiWebhooksOmdaaRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -266,6 +274,7 @@ export interface FileRoutesById {
   '/_authenticated/groups/': typeof AuthenticatedGroupsIndexRoute
   '/_authenticated/invoices/': typeof AuthenticatedInvoicesIndexRoute
   '/api/public/assistant/chat': typeof ApiPublicAssistantChatRoute
+  '/api/webhooks/omdaa': typeof ApiWebhooksOmdaaRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -298,6 +307,7 @@ export interface FileRouteTypes {
     | '/groups/'
     | '/invoices/'
     | '/api/public/assistant/chat'
+    | '/api/webhooks/omdaa'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -323,6 +333,7 @@ export interface FileRouteTypes {
     | '/groups'
     | '/invoices'
     | '/api/public/assistant/chat'
+    | '/api/webhooks/omdaa'
   id:
     | '__root__'
     | '/'
@@ -352,6 +363,7 @@ export interface FileRouteTypes {
     | '/_authenticated/groups/'
     | '/_authenticated/invoices/'
     | '/api/public/assistant/chat'
+    | '/api/webhooks/omdaa'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -360,6 +372,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ApiPublicAssistantChatRoute: typeof ApiPublicAssistantChatRoute
+  ApiWebhooksOmdaaRoute: typeof ApiWebhooksOmdaaRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -553,6 +566,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicAssistantChatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/webhooks/omdaa': {
+      id: '/api/webhooks/omdaa'
+      path: '/api/webhooks/omdaa'
+      fullPath: '/api/webhooks/omdaa'
+      preLoaderRoute: typeof ApiWebhooksOmdaaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -628,6 +648,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ApiPublicAssistantChatRoute: ApiPublicAssistantChatRoute,
+  ApiWebhooksOmdaaRoute: ApiWebhooksOmdaaRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
