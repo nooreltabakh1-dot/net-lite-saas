@@ -139,7 +139,8 @@ export function paidMessage(settings: AppSettings | null | undefined, name: stri
     "رقم_العائلة": (sub?.family_number ?? "").trim(),
     "تاريخ_الدفع": formatDate(invoice.paid_at ? todayCairo(new Date(invoice.paid_at)) : todayCairo()),
   };
-  const tpl = (settings?.paid_template || DEFAULT_PAID_TEMPLATE)
+  // Always use the approved receipt template so older tenant-specific saved text cannot override it.
+  const tpl = DEFAULT_PAID_TEMPLATE
     .split("\n")
     .filter((line) => !Object.entries(vars).some(([k, v]) => !v && line.includes(`{${k}}`)))
     .join("\n");
