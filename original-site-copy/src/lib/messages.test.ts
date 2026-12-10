@@ -9,8 +9,8 @@ describe("booking confirmation message", () => {
   const line = { package_name: "العيلة + 2600 دقيقة", package_type: "mobile", size_gb: 50, price: 330, renewal_day: 1, activation_number: "01033334444", line_number: "01122223333" };
 
   it("uses the customer's real data and maps renewal day 1 to activation day 1 and invoice day 28", () => {
-    const text = bookingMessage(customer, [line]);
-    expect(text).toContain("اسم العميل: أحمد محمد");
+    const text = bookingMessage(customer, [line], { booking_template: "تاجر: {الاسم}" } as never);
+    expect(text).toContain("تاجر: أحمد محمد");
     expect(text).toContain("رقم الواتساب: 01011112222");
     expect(text).toContain("الرقم المشترك: 01122223333");
     expect(text).toContain("الباقة المحجوزة: العيلة 50 جيجا");
@@ -58,8 +58,8 @@ describe("payment receipt message", () => {
     expect(text).toContain("تم استلام المبلغ بنجاح");
   });
 
-  it("uses the approved receipt wording even when an older saved template exists", () => {
-    const text = paidMessage({ paid_template: "قالب قديم لا يجب استخدامه" } as never, "أحمد محمد", {
+  it("uses each merchant editable receipt template", () => {
+    const text = paidMessage({ paid_template: "إيصال خاص بـ {الاسم} - {المبلغ} جنيه" } as never, "أحمد محمد", {
       amount: 500,
       billing_period: "2026-12-15",
       due_date: "2026-12-12",
@@ -67,9 +67,7 @@ describe("payment receipt message", () => {
       customer: { whatsapp_number: "01011112222", renewal_number: "" },
       subscription: sub,
     });
-    expect(text).toContain("دي تفاصيل الدفع الخاصة بحضرتك:");
-    expect(text).toContain("تم استلام المبلغ بنجاح");
-    expect(text).not.toContain("قالب قديم");
+    expect(text).toBe("إيصال خاص بـ أحمد محمد - 500 جنيه");
   });
 
   it("drops the family line when the customer has no family number", () => {
