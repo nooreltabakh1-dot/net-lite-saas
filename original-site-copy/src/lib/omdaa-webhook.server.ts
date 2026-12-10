@@ -12,7 +12,7 @@ export const OMDAA_SESSION_EVENTS = [
 ] as const;
 
 export function normalizeOmdaaEventName(event: string): string {
-  return event.trim().toLowerCase().replace(/:/g, ".");
+  return event;
 }
 
 export function isOmdaaIncomingMessageEvent(eventName: string): boolean {
@@ -170,7 +170,7 @@ export async function registerOmdaaWebhook(sessionId: string): Promise<void> {
       body: {
         webhookUrl,
         url: webhookUrl,
-        events: ["message.incoming", "message.received", "session.connected", "session.disconnected"],
+        events: ["message.received", "session.connected", "session.disconnected"],
         ...(webhookSecret ? { secret: webhookSecret } : {}),
       },
     },
