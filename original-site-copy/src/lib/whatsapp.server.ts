@@ -100,9 +100,8 @@ export async function sendOmdaa(data: z.infer<typeof sendSchema>, context: Owner
 
     await saveLog(ok ? "sent" : "failed");
     await sb
-      .from("app_settings")
-      .update(ok ? { whatsapp_last_attempt_at: now, whatsapp_last_success_at: now } : { whatsapp_last_attempt_at: now })
-      .eq("id", 1);
+      .from("tenant_settings" as any)
+      .update(ok ? { whatsapp_last_attempt_at: now, whatsapp_last_success_at: now } : { whatsapp_last_attempt_at: now });
     if (ok && data.kind === "payment_request" && data.invoiceIds?.length) {
       await sb.from("invoices").update({ payment_request_sent_at: now }).in("id", data.invoiceIds);
     }
