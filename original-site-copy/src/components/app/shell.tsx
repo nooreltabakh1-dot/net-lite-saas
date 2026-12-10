@@ -110,7 +110,7 @@ const NAV: NavItem[] = [
 ];
 
 const BOTTOM: NavItem[] = [NAV[0]!, NAV[1]!, NAV[4]!, NAV[6]!];
-const MORE_NAV = NAV.filter((item) => item.to !== "/subscriptions" && !BOTTOM.some((bottomItem) => bottomItem.to === item.to));
+const MORE_NAV = NAV.filter((item) => item.to !== "/subscriptions" && item.to !== "/search" && !BOTTOM.some((bottomItem) => bottomItem.to === item.to));
 
 function isActive(path: string, to: string) {
   return path === to || path.startsWith(to + "/");
