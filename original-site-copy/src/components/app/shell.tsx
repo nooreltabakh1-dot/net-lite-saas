@@ -29,7 +29,7 @@ const items = [
   { to: "/platform/payments", label: "المدفوعات والإيرادات", icon: Wallet, ready: true },
   { to: "/platform/whatsapp", label: "إدارة واتساب", icon: MessageCircle, ready: false },
   { to: "/platform/announcements", label: "الإشعارات والإعلانات", icon: ClipboardList, ready: false },
-  { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: false },
+  { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: true },
   { to: "/platform/reports", label: "التقارير والإحصائيات", icon: LayoutGrid, ready: false },
   { to: "/platform/managers", label: "المديرون والصلاحيات", icon: ShieldCheck, ready: false },
   { to: "/platform/audit", label: "سجل العمليات", icon: Activity, ready: false },
