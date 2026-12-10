@@ -78,6 +78,18 @@ export async function verifyOmdaaWebhookSignature(
   return false;
 }
 
+/** Verify every supplied Omdaa signature header; providers may send both variants. */
+export async function verifyOmdaaWebhookSignatures(
+  rawBody: string,
+  signatureHeaders: Array<string | null>,
+  secret: string,
+): Promise<boolean> {
+  for (const header of signatureHeaders) {
+    if (await verifyOmdaaWebhookSignature(rawBody, header, secret)) return true;
+  }
+  return false;
+}
+
 /** Optional replay guard when Omdaa sends X-Webhook-Timestamp (Unix seconds). */
 export function isOmdaaWebhookTimestampFresh(
   timestampHeader: string | null,
