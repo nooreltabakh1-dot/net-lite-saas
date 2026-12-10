@@ -74,19 +74,21 @@ function AuthPage() {
       } else if (mode === "request") {
         if (contactName.trim().length < 2) return void toast.error("اكتب اسمك بشكل صحيح");
         if (businessName.trim().length < 2) return void toast.error("اكتب اسم النشاط");
-        const { data: application, error } = await supabase.from("tenant_applications").insert({
+        const applicationId = crypto.randomUUID();
+        const { error } = await supabase.from("tenant_applications").insert({
+          id: applicationId,
           contact_name: contactName.trim(),
           business_name: businessName.trim(),
           email: em,
           phone: phone.trim(),
           notes: notes.trim(),
-        }).select("id").single();
+        });
         if (error) {
           if (error.code === "23505") return void toast.error("لديك طلب انضمام قيد المراجعة بالفعل.");
           return void toast.error("تعذر إرسال الطلب، حاول مرة أخرى.");
         }
-        if (application?.id) {
-          try { await notifyOwnerOfNewApplication({ data: { applicationId: application.id } }); }
+        if (applicationId) {
+          try { await notifyOwnerOfNewApplication({ data: { applicationId } }); }
           catch (notificationError) { console.warn("Could not notify platform owner about application", notificationError); }
         }
         setSent("وصل طلبك بنجاح. هنراجع بياناتك، ولو تمت الموافقة هنتواصل معاك على البريد الإلكتروني.");
