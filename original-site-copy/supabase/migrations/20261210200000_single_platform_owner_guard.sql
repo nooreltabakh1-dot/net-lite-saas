@@ -2,7 +2,7 @@
 -- A partial unique index prevents a second owner even for privileged inserts.
 CREATE UNIQUE INDEX IF NOT EXISTS user_roles_single_platform_owner_uidx
   ON public.user_roles (role)
-  WHERE role::text = 'owner';
+  WHERE role = 'owner';
 
 -- Keep the owner assignment immutable. Deleting the auth.users row also cascades
 -- into user_roles, so this trigger intentionally blocks accidental owner deletion.
@@ -13,11 +13,11 @@ SECURITY DEFINER
 SET search_path = public
 AS $function$
 BEGIN
-  IF OLD.role::text = 'owner' THEN
+  IF OLD.role = 'owner' THEN
     RAISE EXCEPTION 'The single platform owner assignment is protected from update or deletion.'
       USING ERRCODE = '42501';
   END IF;
-  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+  IF TG_OP = 'DELETE' THEN\n    RETURN OLD;\n  END IF;\n  RETURN NEW;
 END;
 $function$;
 
