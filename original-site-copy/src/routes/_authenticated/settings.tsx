@@ -766,7 +766,7 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
     if (busy || !enabled) return;
     setBusy(true);
     try {
-      const result = await sendTest();
+      const result = await sendTest({ data: { endpoint } });
       if (result.sent > 0) toast.success("تم إرسال إشعار تجريبي إلى هذا الجهاز");
       else toast.error("لم يتم العثور على جهاز نشط لاستقبال الإشعار");
     } catch (error) {
