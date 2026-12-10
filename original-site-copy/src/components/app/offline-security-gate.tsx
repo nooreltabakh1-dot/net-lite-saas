@@ -107,6 +107,7 @@ export function OfflineSecurityGate() {
           </Button>
         </div>
       </form>
+      <p className="mt-3 text-[11px] leading-5 text-muted-foreground">تنبيه مهم: إذا نسيت الرمز فلن يمكن استعادة النسخة المحلية المشفرة؛ ستظل بياناتك الأصلية على الخادم كما هي.</p>
     </section>
   );
 }
