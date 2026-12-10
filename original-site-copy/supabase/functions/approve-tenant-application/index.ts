@@ -1,25 +1,45 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://net-lite-saas.nbebo1151.workers.dev",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const allowedOrigins = new Set([
+  "https://net-lite-saas.nbebo1151.workers.dev",
+  "http://localhost:3000",
+]);
 
-function json(body: unknown, status = 200) {
+function corsHeaders(origin: string | null) {
+  return {
+    ...(origin && allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
+
+function json(body: unknown, status = 200, origin: string | null = null) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
   });
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  const origin = req.headers.get("Origin");
+  const respond = (body: unknown, status = 200) => json(body, status, origin);
+
+  if (req.method === "OPTIONS") {
+    const allowed = !!origin && allowedOrigins.has(origin);
+    return new Response(allowed ? "ok" : "forbidden", {
+      status: allowed ? 200 : 403,
+      headers: corsHeaders(origin),
+    });
+  }
+  if (req.method !== "POST") return respond({ error: "Method not allowed" }, 405);
+  if (!origin || !allowedOrigins.has(origin)) {
+    return respond({ error: "عنوان الموقع غير معتمد." }, 403);
+  }
 
   const authHeader = req.headers.get("Authorization") ?? "";
   const token = authHeader.replace(/^Bearer\s+/i, "");
-  if (!token) return json({ error: "يجب تسجيل الدخول أولاً." }, 401);
+  if (!token) return respond({ error: "يجب تسجيل الدخول أولاً." }, 401);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const publishableKeys = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
@@ -29,7 +49,7 @@ Deno.serve(async (req: Request) => {
   const publishableKey = publishableKeys ? JSON.parse(publishableKeys).default : legacyAnon;
   const secretKey = secretKeys ? JSON.parse(secretKeys).default : legacyService;
   if (!supabaseUrl || !publishableKey || !secretKey) {
-    return json({ error: "إعدادات الخادم غير مكتملة." }, 500);
+    return respond({ error: "إعدادات الخادم غير مكتملة." }, 500);
   }
 
   const userClient = createClient(supabaseUrl, publishableKey, {
@@ -41,7 +61,7 @@ Deno.serve(async (req: Request) => {
   });
 
   const { data: userData, error: userError } = await userClient.auth.getUser(token);
-  if (userError || !userData.user) return json({ error: "جلسة الدخول غير صالحة." }, 401);
+  if (userError || !userData.user) return respond({ error: "جلسة الدخول غير صالحة." }, 401);
 
   const { data: role, error: roleError } = await admin
     .from("user_roles")
@@ -49,12 +69,12 @@ Deno.serve(async (req: Request) => {
     .eq("user_id", userData.user.id)
     .eq("role", "owner")
     .maybeSingle();
-  if (roleError || !role) return json({ error: "هذه العملية متاحة لمالك المنصة فقط." }, 403);
+  if (roleError || !role) return respond({ error: "هذه العملية متاحة لمالك المنصة فقط." }, 403);
 
   let body: { applicationId?: string };
-  try { body = await req.json(); } catch { return json({ error: "الطلب غير صحيح." }, 400); }
+  try { body = await req.json(); } catch { return respond({ error: "الطلب غير صحيح." }, 400); }
   if (!body.applicationId || !/^[0-9a-f-]{36}$/i.test(body.applicationId)) {
-    return json({ error: "رقم الطلب غير صحيح." }, 400);
+    return respond({ error: "رقم الطلب غير صحيح." }, 400);
   }
 
   const { data: application, error: claimError } = await admin
@@ -65,8 +85,8 @@ Deno.serve(async (req: Request) => {
     .select("id, contact_name, business_name, email")
     .maybeSingle();
 
-  if (claimError) return json({ error: "تعذر تحديث الطلب." }, 500);
-  if (!application) return json({ error: "تمت مراجعة هذا الطلب بالفعل أو لم يعد متاحًا." }, 409);
+  if (claimError) return respond({ error: "تعذر تحديث الطلب." }, 500);
+  if (!application) return respond({ error: "تمت مراجعة هذا الطلب بالفعل أو لم يعد متاحًا." }, 409);
 
   let tenantId: string | null = null;
   let invitedUserId: string | null = null;
@@ -88,10 +108,6 @@ Deno.serve(async (req: Request) => {
       business_name: application.business_name,
     });
     if (settingsError) throw new Error("تعذر تجهيز إعدادات النشاط.");
-
-    const origin = req.headers.get("Origin");
-    const allowedOrigins = new Set(["https://net-lite-saas.nbebo1151.workers.dev", "http://localhost:3000"]);
-    if (!origin || !allowedOrigins.has(origin)) throw new Error("عنوان الموقع غير معتمد لإرسال الدعوة.");
 
     const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(
       application.email,
@@ -182,7 +198,7 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    return json({
+    return respond({
       success: true,
       message: "تم قبول التاجر وإرسال رابط التفعيل إلى بريده الإلكتروني.",
       tenantId,
@@ -195,6 +211,6 @@ Deno.serve(async (req: Request) => {
     await admin.from("tenant_applications")
       .update({ status: "pending", reviewed_at: null, reviewed_by: null })
       .eq("id", application.id);
-    return json({ error: error instanceof Error ? error.message : "تعذر إرسال الدعوة." }, 400);
+    return respond({ error: error instanceof Error ? error.message : "تعذر إرسال الدعوة." }, 400);
   }
 });
