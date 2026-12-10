@@ -59,7 +59,7 @@ function MerchantPlatformSubscription() {
   const limit = current?.status === "expired" ? Number(current.customer_limit) : active ? Number(current.customer_limit) : 10;
   const left = active ? daysLeft(current.ends_at) : 0;
   const pending = requests.data?.some((r: any) => r.status === "pending");
-  const chosen = Math.max(10, Math.floor(Number(capacity) || 10));
+  const chosen = Math.max(active ? limit : 10, Math.floor(Number(capacity) || (active ? limit : 10)));
   const totalDays = active && current?.starts_at && current?.ends_at ? Math.max(1, (new Date(current.ends_at).getTime() - new Date(current.starts_at).getTime()) / 86400000) : 30;
   const amount = useMemo(() => {
     if (active && chosen > limit) return Math.round((chosen - limit) * left / totalDays * 100) / 100;
@@ -128,8 +128,8 @@ function MerchantPlatformSubscription() {
 
     <Card className="space-y-4 p-4 sm:p-5">
       <div><h2 className="font-bold">{active ? "تجديد الاشتراك أو زيادة عدد العملاء" : "اشترك في الخطة المدفوعة"}</h2><p className="mt-1 text-xs text-muted-foreground">جنيه واحد لكل عميل شهريًا. عند زيادة السعة أثناء الاشتراك تُحسب الزيادة على المدة المتبقية فقط.</p></div>
-      <div className="space-y-2"><Label htmlFor="customer-capacity">عدد العملاء المطلوب</Label><Input id="customer-capacity" type="number" min={10} step={1} value={capacity} onChange={e=>setCapacity(e.target.value)} /></div>
-      {active && <p className="text-xs text-muted-foreground">حدك الحالي {limit} عميل. اكتب عددًا أكبر لطلب الزيادة، أو اتركه كما هو للتجديد.</p>}
+      <div className="space-y-2"><Label htmlFor="customer-capacity">عدد العملاء المطلوب</Label><Input id="customer-capacity" type="number" min={active ? limit : 10} step={1} value={active ? String(Math.max(limit, Number(capacity) || limit)) : capacity} onChange={e=>setCapacity(e.target.value)} /></div>
+      {active && <p className="text-xs text-muted-foreground">حدك الحالي {limit} عميل. اكتب عددًا أكبر لطلب الزيادة، أو اتركه كما هو للتجديد. لا يمكن تقليل الحد قبل انتهاء الاشتراك.</p>}
       <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>المبلغ المطلوب</span><strong className="text-xl text-primary">{money(amount)}</strong></div><p className="mt-1 text-xs text-muted-foreground">{kind === "upgrade" ? "قيمة الزيادة حتى موعد انتهاء اشتراكك الحالي." : "قيمة اشتراك شهر واحد."}</p></div>
       <div className="space-y-2"><Label htmlFor="payment-method">طريقة الدفع</Label><select id="payment-method" className="h-11 w-full rounded-xl border bg-background px-3 text-sm" value={methodId} onChange={e=>setMethodId(e.target.value)}><option value="">اختر طريقة الدفع</option>{methods.data.map((m:any)=><option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
       {methodId && methods.data.filter((m:any)=>m.id===methodId).map((m:any)=><div key={m.id} className="rounded-xl bg-muted/60 p-3 text-sm"><div className="flex items-center justify-between gap-2"><strong>{m.name}</strong><Button size="sm" variant="outline" onClick={()=>{void navigator.clipboard.writeText(m.account_number);toast.success("تم نسخ رقم التحويل");}}>نسخ الرقم</Button></div><p className="mt-2 text-lg font-bold" dir="ltr">{m.account_number || "راجع تعليمات التحويل"}</p>{m.instructions&&<p className="mt-2 whitespace-pre-wrap text-xs text-muted-foreground">{m.instructions}</p>}</div>)}
