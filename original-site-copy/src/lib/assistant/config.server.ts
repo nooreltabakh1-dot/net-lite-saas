@@ -1,23 +1,23 @@
 import type { OwnerContext } from './auth.server';
-import { assertAssistantOwner, assertPlatformOwner } from './auth.server';
+import { assertAssistantOwner, assertPlatformOwner, resolveAssistantContext } from './auth.server';
 import { decryptApiKey } from './crypto.server';
 import { z } from 'zod';
 export const DEFAULT_MODEL = 'gemini-2.5-flash';
 export async function assistantConfig(context: OwnerContext, encryptionSecret: string | undefined) {
-  if (context.scope === 'platform') {
-    await assertPlatformOwner(context);
+  const scoped = await resolveAssistantContext(context);\n  if (scoped.scope === 'platform') {
+    await assertPlatformOwner(scoped);
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-    const r = await (supabaseAdmin as any).from('platform_assistant_settings').select('model,encrypted_api_key').eq('owner_id',context.userId).maybeSingle();
+    const r = await (supabaseAdmin as any).from('platform_assistant_settings').select('model,encrypted_api_key').eq('owner_id',scoped.userId).maybeSingle();
     if (r.error) throw new Error('تعذر قراءة إعدادات مساعد المنصة');
     let apiKey = '';
     if (r.data?.encrypted_api_key) { if (!encryptionSecret) throw new Error('إعداد حماية المفتاح غير متاح'); apiKey = await decryptApiKey(r.data.encrypted_api_key,encryptionSecret); }
     return { apiKey, model:r.data?.model || DEFAULT_MODEL };
   }
-  await assertAssistantOwner(context);
-  const tenant = await context.supabase.rpc('current_tenant_id');
+  await assertAssistantOwner(scoped);
+  const tenant = await scoped.supabase.rpc('current_tenant_id');
   if (tenant.error || !tenant.data) throw new Error('تعذر تحديد مساحة النشاط الحالية');
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const r = await supabaseAdmin.from('assistant_settings').select('model,encrypted_api_key').eq('owner_id',context.userId).eq('tenant_id',tenant.data).maybeSingle();
+  const r = await supabaseAdmin.from('assistant_settings').select('model,encrypted_api_key').eq('owner_id',scoped.userId).eq('tenant_id',tenant.data).maybeSingle();
   if (r.error) throw new Error('تعذر قراءة إعدادات المساعد');
   let apiKey = '';
   if (r.data?.encrypted_api_key) { if (!encryptionSecret) throw new Error('إعداد حماية المفتاح غير متاح'); apiKey = await decryptApiKey(r.data.encrypted_api_key,encryptionSecret); }
