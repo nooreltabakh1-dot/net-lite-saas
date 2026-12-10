@@ -315,10 +315,6 @@ function SettingsPage() {
           <KeyRound /> تغيير كلمة المرور
         </Button>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={sendPasswordReset} disabled={resetBusy || !user.data?.email}>
-            {resetBusy ? <Loader2 className="animate-spin" /> : <KeyRound />}
-            نسيت كلمة المرور؟
-          </Button>
           <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={async () => {
             const { error } = await supabase.auth.signOut({ scope: "local" });
             if (error) { toast.error("تعذر تسجيل الخروج. حاول مرة أخرى."); return; }
@@ -372,6 +368,13 @@ function SettingsPage() {
             <KeyRound /> تأكيد تغيير كلمة المرور
           </Button>
         </form>
+        <div className="text-center">
+          <Button type="button" variant="link" className="h-auto p-0 text-sm" onClick={sendPasswordReset} disabled={resetBusy || !user.data?.email}>
+            {resetBusy ? <Loader2 className="animate-spin" /> : null}
+            نسيت كلمة المرور؟
+          </Button>
+          <p className="mt-1 text-xs text-muted-foreground">هنبعت رسالة استعادة على بريد الحساب فيها رابط آمن لتعيين كلمة مرور جديدة.</p>
+        </div>
       </Section>}
 
       {activeSection === "business" && <Section icon={Building2} title="بيانات النشاط والفواتير">
