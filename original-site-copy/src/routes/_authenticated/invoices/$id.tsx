@@ -28,7 +28,7 @@ function InvoiceView() {
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   const inv = q.data;
-  if (!inv) return <EmptyState title="الفاتورة غير موجودة" action={<Button asChild><Link to="/invoices">الفواتير</Link></Button>} />;
+  if (!inv) return <EmptyState title="الفاتورة غير موجودة" action={<Button asChild><Link to="/customers">العملاء</Link></Button>} />;
 
   async function download() {
     if (!ref.current) return;

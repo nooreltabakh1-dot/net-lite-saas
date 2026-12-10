@@ -3,7 +3,7 @@ import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-route
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard, Store, ClipboardList, Bot, LogOut, Moon, Sun, ShieldCheck,
-  LayoutGrid, Users, CalendarClock, Wallet, Menu, Layers, BookmarkPlus, FileText, CreditCard,
+  LayoutGrid, Users, CalendarClock, Wallet, Menu, Layers, BookmarkPlus, CreditCard,
   Network, Search, Archive, Tags, Settings, ShieldAlert, MessageCircle, Bug,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -116,7 +116,6 @@ const NAV: NavItem[] = [
   { to: "/subscriptions", label: "الاشتراكات", icon: Layers },
   { to: "/bookings", label: "الحجوزات والتفعيل", icon: BookmarkPlus },
   { to: "/renewals", label: "التجديدات", icon: CalendarClock },
-  { to: "/invoices", label: "الفواتير", icon: FileText },
   { to: "/debts", label: "المديونيات", icon: Wallet },
   { to: "/groups", label: "خطوط العائله", icon: Network },
   { to: "/search", label: "البحث المتقدم", icon: Search },
@@ -128,7 +127,7 @@ const NAV: NavItem[] = [
 ];
 
 const BOTTOM: NavItem[] = [NAV[0]!, NAV[1]!, NAV[4]!, NAV[6]!];
-const MORE_NAV = NAV.filter((item) => item.to !== "/subscriptions" && item.to !== "/search" && item.to !== "/settings" && item.to !== "/subscription" && item.to !== "/invoices" && !BOTTOM.some((bottomItem) => bottomItem.to === item.to));
+const MORE_NAV = NAV.filter((item) => item.to !== "/subscriptions" && item.to !== "/search" && item.to !== "/settings" && item.to !== "/subscription" && !BOTTOM.some((bottomItem) => bottomItem.to === item.to));
 const MORE_EXTRA = { to: "/report-issue", label: "الإبلاغ عن مشكلة", icon: Bug };
 
 function isActive(path: string, to: string) {
