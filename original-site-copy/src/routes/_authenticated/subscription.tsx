@@ -87,7 +87,7 @@ function MerchantPlatformSubscription() {
         transfer_from: transferFrom.trim(),
         is_bank_transfer: bankTransfer,
         proof_path: path,
-        admin_note: notes.trim(),
+        merchant_note: notes.trim(),
       }).select("id").single();
       if (inserted.error) {
         await supabase.storage.from("platform-subscription-proofs").remove([path]);
