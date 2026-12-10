@@ -10,13 +10,18 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
     const raw = await request.text();
     if (raw.length > 256_000) return Response.json({ error: "Payload too large" }, { status: 413 });
 
-    // Follow Omdaa's documented contract exactly: sign the unchanged raw body
-    // and accept only X-Omdaa-Signature with the lowercase HMAC-SHA256 hex digest.
-    const signature = request.headers.get("X-Omdaa-Signature") ?? "";
+    // Omdaa documentation currently shows X-Webhook-Signature: sha256=<hex>,
+    // while its newer integration guide uses X-Omdaa-Signature: <hex>.
+    // Accept both documented header names and either documented hex format.
+    const signatureHeader = request.headers.get("X-Omdaa-Signature") ??
+      request.headers.get("X-Webhook-Signature") ?? "";
+    const signature = signatureHeader.trim().replace(/^sha256=/i, "");
     const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw));
     const expectedSignature = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
-    if (signature !== expectedSignature) return Response.json({ error: "Invalid signature" }, { status: 401 });
+    const signaturesMatch = signature.length === expectedSignature.length &&
+      [...signature].reduce((diff, char, index) => diff | (char.charCodeAt(0) ^ expectedSignature.charCodeAt(index)), 0) === 0;
+    if (!signaturesMatch) return Response.json({ error: "Invalid signature" }, { status: 401 });
 
     let event: any;
     try { event = JSON.parse(raw); } catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
@@ -47,7 +52,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
       return Response.json({ received: true });
     }
 
-    if (eventName !== "message.received") return Response.json({ received: true, ignored: true });
+    if (eventName !== "message.received" && eventName !== "message.incoming") return Response.json({ received: true, ignored: true });
 
     // Official message.received envelope: event.data contains the message fields.
     const sessionId = typeof data.sessionId === "string" ? data.sessionId : "";
