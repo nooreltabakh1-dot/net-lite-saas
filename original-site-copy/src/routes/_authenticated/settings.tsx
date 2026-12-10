@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Upload, User, MessageSquare, Building2, ShieldCheck, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, UserCheck, UserX, LogOut, Trash2, AlertTriangle } from "lucide-react";
+import { Download, Upload, User, MessageSquare, Building2, ShieldCheck, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, UserCheck, UserX, LogOut, Trash2, AlertTriangle, Bell } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus } from "@/lib/whatsapp.functions";
+import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled } from "@/lib/push.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { formatDateTime } from "@/lib/rules";
 import { toast } from "sonner";
@@ -338,6 +339,7 @@ function SettingsPage() {
             </Button>
           </div>
         )}
+        <PushNotificationsPanel />
       </Section>}
 
       {activeSection === "password" && <Section icon={KeyRound} title="تغيير كلمة المرور">
@@ -657,6 +659,147 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
       )}
       <p className="text-xs text-muted-foreground">اضغط «حفظ الإعدادات» بالأسفل بعد تغيير أي اختيار.</p>
     </Section>
+  );
+}
+
+
+function decodeApplicationServerKey(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+function PushNotificationsPanel() {
+  const getPublicKey = useServerFn(getPushPublicKey);
+  const getDeviceState = useServerFn(getPushSubscriptionState);
+  const saveSubscription = useServerFn(savePushSubscription);
+  const setSubscriptionEnabled = useServerFn(setPushSubscriptionEnabled);
+  const qc = useQueryClient();
+  const [endpoint, setEndpoint] = useState("");
+  const [supported, setSupported] = useState(true);
+  const [iosNeedsInstall, setIosNeedsInstall] = useState(false);
+  const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
+  const [busy, setBusy] = useState(false);
+  const publicKey = useQuery({
+    queryKey: ["push-public-key"],
+    queryFn: () => getPublicKey(),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const device = useQuery({
+    queryKey: ["push-device-state", endpoint],
+    queryFn: () => getDeviceState({ data: { endpoint } }),
+    enabled: !!endpoint,
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      setSupported(false);
+      setPermission("unsupported");
+      return;
+    }
+    setPermission(Notification.permission);
+    setIosNeedsInstall(
+      /iphone|ipad|ipod/i.test(navigator.userAgent)
+      && !window.matchMedia("(display-mode: standalone)").matches
+      && !(navigator as Navigator & { standalone?: boolean }).standalone,
+    );
+    let active = true;
+    void navigator.serviceWorker.register("/sw.js", { scope: "/" })
+      .then((registration) => registration.pushManager.getSubscription())
+      .then((subscription) => {
+        if (active) setEndpoint(subscription?.endpoint ?? "");
+      })
+      .catch(() => {
+        if (active) setSupported(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const enabled = device.data?.enabled === true;
+  const registered = device.data?.registered === true;
+
+  async function togglePush() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (!supported) throw new Error("المتصفح الحالي لا يدعم إشعارات الويب");
+      if (iosNeedsInstall) throw new Error("على الآيفون ثبّت التطبيق على الشاشة الرئيسية أولًا، ثم افتحه منها");
+      if (permission === "denied") throw new Error("إذن الإشعارات مرفوض من إعدادات المتصفح؛ غيّره إلى سماح");
+      if (endpoint && registered) {
+        await setSubscriptionEnabled({ data: { endpoint, enabled: !enabled } });
+        await qc.invalidateQueries({ queryKey: ["push-device-state", endpoint] });
+        toast.success(enabled ? "تم إيقاف الإشعارات على هذا الجهاز" : "تم تشغيل الإشعارات على هذا الجهاز");
+        return;
+      }
+
+      let currentPermission = Notification.permission;
+      if (currentPermission === "default") {
+        currentPermission = await Notification.requestPermission();
+        setPermission(currentPermission);
+      }
+      if (currentPermission !== "granted") throw new Error("لم يتم السماح بإرسال الإشعارات");
+      if (!publicKey.data) throw new Error("مفتاح الإشعارات العام غير مضبوط على الخادم حتى الآن");
+
+      const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription()
+        ?? await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeApplicationServerKey(publicKey.data) as BufferSource,
+        });
+      const json = subscription.toJSON();
+      if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) {
+        throw new Error("تعذر قراءة بيانات اشتراك هذا الجهاز");
+      }
+      await saveSubscription({
+        data: {
+          endpoint: json.endpoint,
+          expirationTime: subscription.expirationTime,
+          keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+          userAgent: navigator.userAgent,
+        },
+      });
+      setEndpoint(json.endpoint);
+      await qc.invalidateQueries({ queryKey: ["push-device-state", json.endpoint] });
+      toast.success("تم تفعيل إشعارات الموبايل على هذا الجهاز");
+    } catch (error) {
+      toast.error(arabicError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3 border-t pt-4">
+      <div className="flex items-center gap-2 font-semibold"><Bell className="size-5" /> إشعارات الموبايل</div>
+      <p className="text-sm text-muted-foreground">
+        استقبل تنبيهات Net Lite حتى بعد إغلاق الموقع أو تسجيل الخروج، طالما الجهاز متصل بالإنترنت وإذن الإشعارات مسموح.
+      </p>
+      {!supported ? (
+        <p className="rounded-lg bg-muted p-3 text-sm">المتصفح الحالي لا يدعم إشعارات الويب. جرّب Chrome على أندرويد أو ثبّت التطبيق على الشاشة الرئيسية في الآيفون.</p>
+      ) : iosNeedsInstall ? (
+        <p className="rounded-lg bg-muted p-3 text-sm">على الآيفون: افتح الموقع من Safari، اختر «إضافة إلى الشاشة الرئيسية»، ثم افتح التطبيق المثبّت لتفعيل الإشعارات.</p>
+      ) : permission === "denied" ? (
+        <p className="rounded-lg bg-muted p-3 text-sm">إذن الإشعارات مرفوض من المتصفح. افتح إعدادات الموقع في المتصفح وغيّر الإشعارات إلى «سماح».</p>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+          <div>
+            <p className="font-semibold">{enabled ? "الإشعارات مفعّلة على هذا الجهاز" : registered ? "الإشعارات متوقفة على هذا الجهاز" : "الإشعارات غير مفعّلة"}</p>
+            <p className="text-xs text-muted-foreground">
+              {publicKey.isLoading ? "جارٍ تجهيز إعدادات الإشعارات..." : publicKey.data ? "يمكنك تشغيلها أو إيقافها من هنا." : "الإعدادات العامة للإشعارات لم تكتمل على الخادم بعد."}
+            </p>
+          </div>
+          <Button type="button" onClick={() => void togglePush()} disabled={busy || publicKey.isLoading || (!publicKey.data && !registered)}>
+            {busy ? <Loader2 className="animate-spin" /> : <Bell />}
+            {enabled ? "إيقاف على هذا الجهاز" : registered ? "تشغيل الإشعارات" : "تفعيل الإشعارات"}
+          </Button>
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">إيقاف الإشعارات من هنا لا يحذف بيانات الجهاز. وتسجيل الخروج وحده لا يوقفها.</p>
+    </div>
   );
 }
 
