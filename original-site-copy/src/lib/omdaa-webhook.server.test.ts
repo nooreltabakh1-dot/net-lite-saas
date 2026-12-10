@@ -13,8 +13,8 @@ import {
 } from "./omdaa-webhook.server";
 
 describe("omdaa webhook", () => {
-  it("normalizes colon event names", () => {
-    expect(normalizeOmdaaEventName("message:received")).toBe("message.received");
+  it("accepts only the documented event names", () => {
+    expect(normalizeOmdaaEventName("message:received")).toBe("message:received");
     expect(isOmdaaIncomingMessageEvent("message.received")).toBe(true);
     expect(isOmdaaIncomingMessageEvent("message.incoming")).toBe(false);
     expect(isOmdaaIncomingMessageEvent("message:received")).toBe(false);
