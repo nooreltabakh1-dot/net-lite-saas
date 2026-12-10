@@ -32,13 +32,17 @@ function PlatformSubscriptions() {
   const [requestPage,setRequestPage]=useState(0);
   const [subscriptionPage,setSubscriptionPage]=useState(0);
   const requests=useQuery({queryKey:["platform-subscription-requests",requestPage],queryFn:async()=>{
-    const {data,error,count}=await db.from("platform_subscription_requests").select("*",{count:"exact"}).order("created_at",{ascending:false}).range(requestPage*20,(requestPage+1)*20-1);
+    const [{data,error,count},{count:pendingCount,error:pendingError}]=await Promise.all([
+      db.from("platform_subscription_requests").select("*",{count:"exact"}).order("created_at",{ascending:false}).range(requestPage*20,(requestPage+1)*20-1),
+      db.from("platform_subscription_requests").select("id",{count:"exact",head:true}).eq("status","pending"),
+    ]);
     if(error)throw error;
+    if(pendingError)throw pendingError;
     const ids=[...new Set((data??[]).map((r:any)=>r.tenant_id))];
     const tenants=ids.length?await db.from("tenants").select("id,name,slug").in("id",ids):{data:[],error:null};
     if(tenants.error)throw tenants.error;
     const map=new Map((tenants.data??[]).map((t:any)=>[t.id,t]));
-    return {rows:(data??[]).map((r:any)=>({...r,tenant:map.get(r.tenant_id)})),count:count??0};
+    return {rows:(data??[]).map((r:any)=>({...r,tenant:map.get(r.tenant_id)})),count:count??0,pendingCount:pendingCount??0};
   }});
   const subscriptions=useQuery({queryKey:["platform-subscriptions",subscriptionPage],queryFn:async()=>{
     const {data:tenantRows,error:tenantError,count}=await db.from("tenants").select("id,name,slug,status,created_at",{count:"exact"}).order("created_at",{ascending:false}).range(subscriptionPage*20,(subscriptionPage+1)*20-1);
@@ -87,7 +91,7 @@ function PlatformSubscriptions() {
   if(requests.error)return <ErrorBox error={requests.error} onRetry={()=>void requests.refetch()}/>;
   if(subscriptions.error)return <ErrorBox error={subscriptions.error} onRetry={()=>void subscriptions.refetch()}/>;
   if(methods.error)return <ErrorBox error={methods.error} onRetry={()=>void methods.refetch()}/>;
-  const pendingCount=requests.data.rows.filter((r:any)=>r.status==="pending").length;
+  const pendingCount=requests.data.pendingCount;
   const active=subscriptions.data.rows.filter((s:any)=>s.status==="active"&&new Date(s.ends_at).getTime()>Date.now());
   return <div className="space-y-6" dir="rtl">
     <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرجوع للنظرة العامة</Link><h1 className="text-2xl font-bold">اشتراكات التجار</h1><p className="mt-1 text-sm text-muted-foreground">مراجعة التحويلات، تفعيل الاشتراكات، متابعة السعة وموعد الانتهاء، وإدارة طرق الدفع.</p></div>
