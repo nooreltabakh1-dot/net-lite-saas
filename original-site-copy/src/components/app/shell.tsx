@@ -17,7 +17,7 @@ import { generateDueInvoices } from "@/lib/actions";
 import { refreshData } from "@/lib/data";
 import { OfflineSecurityGate } from "@/components/app/offline-security-gate";
 import { OfflineConflictReview } from "@/components/app/offline-conflict-review";
-import { resolveOfflineCustomerScope } from "@/lib/offline-customer-cache";
+import { readOfflineCustomerMutations, resolveOfflineCustomerScope } from "@/lib/offline-customer-cache";
 import { syncOfflineCustomerMutations } from "@/lib/offline-customer-sync";
 import { todayCairo } from "@/lib/rules";
 
@@ -126,23 +126,50 @@ function isActive(path: string, to: string) {
 
 function OfflineNotice() {
   const [online, setOnline] = useState<boolean | null>(null);
+  const [pending, setPending] = useState(0);
+  const [conflicts, setConflicts] = useState(0);
 
   useEffect(() => {
-    const update = () => setOnline(navigator.onLine);
+    let active = true;
+    const refreshQueue = async () => {
+      try {
+        const scope = await resolveOfflineCustomerScope();
+        if (!scope) return;
+        const queue = await readOfflineCustomerMutations(scope);
+        if (!active) return;
+        setPending(queue.filter((item) => item.state === "pending").length);
+        setConflicts(queue.filter((item) => item.state === "conflict").length);
+      } catch {
+        // Queue status is informational; it must not block the app shell.
+      }
+    };
+    const update = () => {
+      setOnline(navigator.onLine);
+      void refreshQueue();
+    };
     update();
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
+    window.addEventListener("nl:offline-unlocked", refreshQueue);
+    window.addEventListener("nl:offline-queue-updated", refreshQueue);
     return () => {
+      active = false;
       window.removeEventListener("online", update);
       window.removeEventListener("offline", update);
+      window.removeEventListener("nl:offline-unlocked", refreshQueue);
+      window.removeEventListener("nl:offline-queue-updated", refreshQueue);
     };
   }, []);
 
-  if (online !== false) return null;
+  if (online !== false && pending === 0 && conflicts === 0) return null;
 
   return (
     <div role="status" className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm leading-6 text-amber-900 dark:text-amber-200">
-      أنت غير متصل بالإنترنت. يمكنك تعديل بيانات عميل سبق تحميله أو أرشفته أو استرجاعه أو حذفه؛ تُحفظ هذه العمليات مشفّرة على الجهاز وتنتظر المزامنة. إضافة عميل أو خط أو فاتورة وخدمات واتساب تحتاج اتصالًا بالإنترنت.
+      {online === false
+        ? "أنت غير متصل بالإنترنت. يمكنك تعديل بيانات عميل سبق تحميله أو أرشفته أو استرجاعه أو حذفه؛ تُحفظ هذه العمليات مشفّرة على الجهاز. إضافة عميل أو خط أو فاتورة وخدمات واتساب تحتاج اتصالًا بالإنترنت."
+        : "اتصال الإنترنت متاح."}
+      {pending > 0 && <p className="mt-1 font-semibold">عمليات تنتظر المزامنة: {pending}</p>}
+      {conflicts > 0 && <p className="mt-1 font-semibold">عمليات متعارضة تحتاج مراجعة: {conflicts}. لم يتم استبدال بيانات الخادم.</p>}
     </div>
   );
 }
