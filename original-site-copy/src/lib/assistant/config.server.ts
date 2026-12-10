@@ -4,7 +4,8 @@ import { decryptApiKey } from './crypto.server';
 import { z } from 'zod';
 export const DEFAULT_MODEL = 'gemini-2.5-flash';
 export async function assistantConfig(context: OwnerContext, encryptionSecret: string | undefined) {
-  const scoped = await resolveAssistantContext(context);\n  if (scoped.scope === 'platform') {
+  const scoped = await resolveAssistantContext(context);
+  if (scoped.scope === 'platform') {
     await assertPlatformOwner(scoped);
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const r = await (supabaseAdmin as any).from('platform_assistant_settings').select('model,encrypted_api_key').eq('owner_id',scoped.userId).maybeSingle();
