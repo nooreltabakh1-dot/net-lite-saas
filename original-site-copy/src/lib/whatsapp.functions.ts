@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 const OMDAA = "https://omdaa.com/api/v1";
 
@@ -69,6 +68,7 @@ export const whatsappStatus = createServerFn({ method: "GET" })
     const ctx = context as unknown as Ctx;
     await assertOwner(ctx);
     const tenantId = await assertPaidSubscription(ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const key = process.env["OMDAA_API_KEY"];
     const { data: saved, error } = await supabaseAdmin.from("tenant_whatsapp_sessions")
       .select("omdaa_session_id,connection_status,connected_phone,connected_name,last_connected_at")
@@ -103,6 +103,7 @@ export const whatsappConnect = createServerFn({ method: "POST" })
     const ctx = context as unknown as Ctx;
     await assertOwner(ctx);
     const tenantId = await assertPaidSubscription(ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const key = process.env["OMDAA_API_KEY"];
     if (!key) throw new Error("مفتاح Omdaa غير مضبوط على الخادم");
     const { data: saved, error } = await supabaseAdmin.from("tenant_whatsapp_sessions")
@@ -133,6 +134,7 @@ export const whatsappDisconnect = createServerFn({ method: "POST" })
     const ctx = context as unknown as Ctx;
     await assertOwner(ctx);
     const tenantId = await assertPaidSubscription(ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: saved, error } = await supabaseAdmin.from("tenant_whatsapp_sessions")
       .select("omdaa_session_id").eq("tenant_id", tenantId).maybeSingle();
     if (error) throw new Error("تعذر قراءة جلسة واتساب");
