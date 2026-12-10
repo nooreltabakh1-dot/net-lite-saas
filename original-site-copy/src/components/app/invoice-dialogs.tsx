@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { CheckCircle2, FileText, ImageIcon, Pencil, Trash2, Undo2, Upload, Loader2 } from "lucide-react";
+import { CheckCircle2, FileText, ImageIcon, Pencil, Trash2, Undo2, Loader2 } from "lucide-react";
 import { Field, Num, Pill, Card } from "./common";
 import { NativeSelect } from "./native-select";
 import { ConfirmDialog } from "./confirm";
@@ -20,14 +20,11 @@ import {
   invoiceImageUrl,
   markPaid,
   markUnpaid,
-  removeInvoiceImage,
   updateInvoice,
-  uploadInvoiceImage,
 } from "@/lib/actions";
 import type { Invoice, InvoiceWithRefs, Subscription } from "@/lib/data";
 import { cycleLabel, deadlineLabel, formatDateTime, invoiceIssueDate, isOverdue, isValidCycleDate, money, packageLabel, paymentDeadlineDate, renewalPeriodForIssue, todayCairo } from "@/lib/rules";
 
-const MAX_IMG = 10 * 1024 * 1024;
 
 export function InvoiceFormDialog({
   open,
@@ -155,7 +152,6 @@ export function InvoiceFormDialog({
 export function PayDialog({ open, onOpenChange, invoice }: { open: boolean; onOpenChange: (v: boolean) => void; invoice: InvoiceWithRefs | null }) {
   const [notes, setNotes] = useState("");
   const [from, setFrom] = useState("");
-  const [file, setFile] = useState<File | null>(null);
   const [notify, setNotify] = useState(false);
   const { run, busy } = useRun();
   const wa = useWhatsApp();
@@ -164,7 +160,6 @@ export function PayDialog({ open, onOpenChange, invoice }: { open: boolean; onOp
     if (open && invoice) {
       setNotes(invoice.payment_notes);
       setFrom(invoice.transfer_from);
-      setFile(null);
       setNotify(!!wa.settings?.whatsapp_auto_paid);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -172,11 +167,10 @@ export function PayDialog({ open, onOpenChange, invoice }: { open: boolean; onOp
   if (!invoice) return null;
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (file && file.size > MAX_IMG) return void toast.error("حجم الصورة أكبر من 10 ميجا");
     const inv = invoice;
     if (!inv) return;
     const r = await run(
-      () => markPaid(inv.id, { notes, transfer_from: from, file, oldPath: inv.image_path }),
+      () => markPaid(inv.id, { notes, transfer_from: from }),
       "تم تأكيد الدفع",
     );
     if (r === undefined) return;
@@ -196,13 +190,6 @@ export function PayDialog({ open, onOpenChange, invoice }: { open: boolean; onOp
         <form onSubmit={submit} className="space-y-3">
           <Field label="تم التحويل من رقم (اختياري)">
             <Input inputMode="tel" dir="ltr" className="text-start" value={from} onChange={(e) => setFrom(e.target.value)} />
-          </Field>
-          <Field label="صورة الإيصال (اختياري)">
-            <label className="flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-dashed bg-card px-3 text-sm text-muted-foreground hover:bg-accent">
-              <Upload className="size-4" />
-              <span className="truncate">{file ? file.name : "اختر صورة أو التقط بالكاميرا"}</span>
-              <input type="file" accept="image/*" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-            </label>
           </Field>
           <p className="text-sm text-warning">صورة الإيصال وحدها لا تؤكد الدفع؛ اضغط تأكيد الدفع بعد التحقق من استلام المبلغ.</p>
           <Field label="ملاحظات">
@@ -232,8 +219,6 @@ export function PayDialog({ open, onOpenChange, invoice }: { open: boolean; onOp
 export function InvoiceImageDialog({ open, onOpenChange, invoice }: { open: boolean; onOpenChange: (v: boolean) => void; invoice: Invoice | null }) {
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const { run, busy } = useRun();
 
   useEffect(() => {
     let alive = true;
@@ -269,39 +254,6 @@ export function InvoiceImageDialog({ open, onOpenChange, invoice }: { open: bool
             <p className="text-sm text-muted-foreground">لا توجد صورة مرفقة</p>
           )}
         </div>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (!f) return;
-            if (f.size > MAX_IMG) return void toast.error("حجم الصورة أكبر من 10 ميجا");
-            const r = await run(() => uploadInvoiceImage(invoice.id, f, invoice.image_path), "تم رفع الصورة");
-            if (r) onOpenChange(false);
-          }}
-        />
-        <DialogFooter>
-          {invoice.image_path && (
-            <Button
-              variant="destructive-outline"
-              disabled={busy}
-              onClick={async () => {
-                const path = invoice.image_path;
-                if (!path) return;
-                const r = await run(() => removeInvoiceImage(invoice.id, path), "تم حذف الصورة");
-                if (r !== undefined) onOpenChange(false);
-              }}
-            >
-              <Trash2 /> حذف الصورة
-            </Button>
-          )}
-          <Button disabled={busy} onClick={() => fileRef.current?.click()}>
-            <Upload /> {invoice.image_path || invoice.image_url ? "استبدال الصورة" : "رفع صورة"}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -368,9 +320,11 @@ export function InvoiceRow({ invoice, lines, showCustomer }: { invoice: InvoiceW
             <FileText /> عرض / تنزيل
           </Link>
         </Button>
-        <Button size="sm" variant="outline" onClick={() => setImg(true)}>
-          <ImageIcon /> {hasImage ? "الإيصال" : "إرفاق صورة"}
-        </Button>
+        {hasImage && (
+          <Button size="sm" variant="outline" onClick={() => setImg(true)}>
+            <ImageIcon /> عرض الإيصال
+          </Button>
+        )}
         {lines && (
           <Button size="sm" variant="outline" onClick={() => setEdit(true)}>
             <Pencil /> تعديل
