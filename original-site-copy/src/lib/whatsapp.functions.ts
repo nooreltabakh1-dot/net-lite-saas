@@ -124,6 +124,22 @@ export const whatsappConnect = createServerFn({ method: "POST" })
     }
     const qr = await getQrImage(sessionId);
     await supabaseAdmin.from("tenant_whatsapp_sessions").update({ connection_status: "qr_pending", updated_at: new Date().toISOString() }).eq("tenant_id", tenantId);
+    const webhookUrl = process.env["OMDAA_WEBHOOK_URL"];
+    const webhookSecret = process.env["OMDAA_WEBHOOK_SECRET"];
+    if (webhookUrl && webhookSecret) {
+      try {
+        await omdaaJson("/webhooks/set", {
+          method: "POST",
+          body: JSON.stringify({
+            webhookUrl,
+            secret: webhookSecret,
+            events: ["message.incoming", "session.connected", "session.disconnected"],
+          }),
+        });
+      } catch (error) {
+        console.warn("Omdaa webhook configuration failed; QR connection remains available", error);
+      }
+    }
     return { qr };
   });
 
