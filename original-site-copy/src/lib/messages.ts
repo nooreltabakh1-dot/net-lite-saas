@@ -1,13 +1,26 @@
-import { cycleLabel, deadlineLabel, fillTemplate, formatDate, invoiceDaysText, packageLabel, PAYMENT_NUMBER, renewalPackageLabel, renewalDaysText, subscribedPhone, todayCairo } from "./rules";
+import { cycleLabel, fillTemplate, formatDate, invoiceDaysText, packageLabel, renewalPackageLabel, renewalDaysText, subscribedPhone, todayCairo } from "./rules";
 import type { AppSettings, InvoiceWithRefs } from "./data";
 
 export const DEFAULT_PAYMENT_TEMPLATE = [
-  "🌐 *NET LITE*", "🧾 *فاتورة التجديد*", "━━━━━━━━━━━━",
-  "👤 اسم العميل: {الاسم}", "📱 الرقم المشترك: {رقم_الاشتراك}", "📦 الباقة: {الباقة}", "💰 سعر الباقة: {المبلغ} جنيه",
-  "📅 آخر موعد للسداد: {موعد_الدفع}", "━━━━━━━━━━━━", "💳 *طريقة الدفع*", "*{أرقام_الدفع}*", "InstaPay أو محفظة إلكترونية",
-  "━━━━━━━━━━━━", "📸 بعد التحويل برجاء إرسال:", "• صورة إيصال التحويل.", "• رقم الهاتف الذي تم التحويل منه.",
-  "لا يُعتبر الدفع مؤكدًا إلا بعد تأكيد استلام المبلغ.", "━━━━━━━━━━━━", "⚠️ *تنبيه مهم*",
-  "في حالة عدم السداد قبل الموعد النهائي المحدد، سيتم إزالة رقمك من الباقة.", "❤️ شكرًا لثقتكم في NET LITE",
+  "🌐 *NET LITE*",
+  "🧾 *فاتورة التجديد*",
+  "━━━━━━━━━━━━",
+  "👤 اسم العميل: {الاسم}",
+  "📱 الرقم المشترك: {رقم_الاشتراك}",
+  "📦 الباقة: {الباقة}",
+  "💰 سعر الباقة: {المبلغ} جنيه",
+  "━━━━━━━━━━━━",
+  "💳 *طريقة الدفع*",
+  "{أرقام_الدفع}",
+  "أو محفظة إلكترونية عبر InstaPay",
+  "━━━━━━━━━━━━",
+  "📩 *بعد التحويل برجاء إرسال:*",
+  "🧾 صورة إيصال التحويل.",
+  "📱 رقم الهاتف الذي تم التحويل منه.",
+  "━━━━━━━━━━━━",
+  "⚠️ *تنبيه مهم*",
+  "في حالة عدم السداد قبل الموعد النهائي المحدد، سيتم إزالة رقمك من الباقة.",
+  "❤️ شكرًا لثقتكم في NET LITE",
 ].join("\n");
 
 export function renewalInvoiceDetails(invoice: InvoiceWithRefs, fallbackName: string) {
@@ -16,15 +29,12 @@ export function renewalInvoiceDetails(invoice: InvoiceWithRefs, fallbackName: st
     phone: subscribedPhone(invoice),
     package: invoice.subscription ? renewalPackageLabel(invoice.subscription) : "الإنترنت",
     amount: Number(invoice.amount),
-    deadline: deadlineLabel(invoice),
-    paymentNumber: PAYMENT_NUMBER,
   };
 }
 
 export function paymentMessage(settings: AppSettings | null | undefined, name: string, invoices: InvoiceWithRefs[]): string {
-  // Each invoice keeps its own line, amount and deadline, even in a multi-line request.
-  // Saved legacy templates remain untouched; the mandatory renewal layout is authoritative.
-  void settings;
+  // Customer and subscription fields come from each invoice; payment details come from this merchant's settings.
+  const paymentNumber = settings?.payment_numbers?.trim() || "يرجى التواصل مع التاجر لتأكيد بيانات الدفع";
   return invoices.map((i) => {
     const details = renewalInvoiceDetails(i, name);
     return fillTemplate(DEFAULT_PAYMENT_TEMPLATE, {
@@ -32,8 +42,7 @@ export function paymentMessage(settings: AppSettings | null | undefined, name: s
       المبلغ: details.amount.toLocaleString("en-US"),
       الباقة: details.package,
       "رقم_الاشتراك": details.phone || "غير مسجل",
-      "موعد_الدفع": details.deadline,
-      "أرقام_الدفع": details.paymentNumber,
+      "أرقام_الدفع": paymentNumber,
     });
   }).join("\n\n");
 }
