@@ -52,6 +52,7 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 
 function SettingsPage() {
   const navigate = useNavigate();
+  const [activeSection, setActiveSection] = useState<"account" | "business" | "whatsapp" | "templates" | "install" | "backup" | "applications" | null>(null);
   const sq = useQuery(settingsQuery());
   const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getUser()).data.user });
   const platformOwner = useQuery({
@@ -192,8 +193,19 @@ function SettingsPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="الإعدادات" />
+      {activeSection === null ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button type="button" onClick={() => setActiveSection("account")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><User className="size-5" /><span><b className="block">الحساب والأمان</b><small className="text-muted-foreground">البريد الإلكتروني وكلمة المرور وتسجيل الخروج</small></span></button>
+          <button type="button" onClick={() => setActiveSection("business")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><Building2 className="size-5" /><span><b className="block">بيانات النشاط والفواتير</b><small className="text-muted-foreground">بيانات النشاط وطرق الدفع وإعدادات الفواتير</small></span></button>
+          <button type="button" onClick={() => setActiveSection("whatsapp")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><MessageCircle className="size-5" /><span><b className="block">إعدادات واتساب</b><small className="text-muted-foreground">الاتصال والإرسال التلقائي والاختبار وسجل الرسائل</small></span></button>
+          <button type="button" onClick={() => setActiveSection("templates")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><MessageSquare className="size-5" /><span><b className="block">قوالب الرسائل</b><small className="text-muted-foreground">رسائل الدفع والحجز وتأكيد استلام المبلغ</small></span></button>
+          <button type="button" onClick={() => setActiveSection("install")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><Smartphone className="size-5" /><span><b className="block">تثبيت التطبيق</b><small className="text-muted-foreground">تثبيت Net Lite على الهاتف</small></span></button>
+          <button type="button" onClick={() => setActiveSection("backup")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><FileJson className="size-5" /><span><b className="block">النسخ الاحتياطي</b><small className="text-muted-foreground">تنزيل نسخة أو استيراد البيانات</small></span></button>
+          {platformOwner.data && <button type="button" onClick={() => setActiveSection("applications")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><ShieldCheck className="size-5" /><span><b className="block">طلبات انضمام التجار</b><small className="text-muted-foreground">مراجعة طلبات التجار وقبولها أو رفضها</small></span></button>}
+        </div>
+      ) : <Button type="button" variant="outline" onClick={() => setActiveSection(null)}>← رجوع إلى أقسام الإعدادات</Button>}
 
-      <Section icon={User} title="الحساب الحالي">
+      {activeSection === "account" && <Section icon={User} title="الحساب والأمان">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span dir="ltr">{user.data?.email}</span>
           <Pill tone="success">{platformOwner.data ? "مالك المنصة" : "مدير النشاط"}</Pill>
@@ -230,7 +242,7 @@ function SettingsPage() {
         </Button>
       </Section>
 
-      <Section icon={Building2} title="بيانات النشاط والفواتير">
+      {activeSection === "business" && <Section icon={Building2} title="بيانات النشاط والفواتير">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="اسم النشاط">
             <Input value={f.business_name} onChange={(e) => setF({ ...f, business_name: e.target.value })} />
@@ -258,10 +270,10 @@ function SettingsPage() {
         </div>
       </Section>
 
-      <WhatsAppSection f={f} setF={setF} />
-      <InstallSection />
+      {activeSection === "whatsapp" && <WhatsAppSection f={f} setF={setF} />}
+      {activeSection === "install" && <InstallSection />}
 
-      <Section icon={MessageSquare} title="نصوص رسائل واتساب">
+      {activeSection === "templates" && <Section icon={MessageSquare} title="قوالب الرسائل">
         <p className="text-xs text-muted-foreground">
           المتغيرات المتاحة: {"{الاسم}"} {"{المبلغ}"} {"{الباقة}"} {"{الدورة}"} {"{أرقام_الدفع}"} {"{عدد_الفواتير}"}، وفي رسالة الحجز: {"{رقم_الواتساب}"} {"{رقم_الاشتراك}"} {"{موعد_التفعيل}"} {"{موعد_الفاتورة}"}، وفي فاتورة الدفع: {"{رقم_العائلة}"} {"{تاريخ_الدفع}"}.
         </p>
@@ -278,11 +290,12 @@ function SettingsPage() {
         </Field>
       </Section>
 
-      <Button size="lg" className="w-full" disabled={busy} onClick={() => run(() => saveSettings(f), "تم حفظ الإعدادات", ["settings"])}>
+      {(activeSection === "business" || activeSection === "templates" || activeSection === "whatsapp") && <Button size="lg" className="w-full" disabled={busy} onClick={() => run(() => saveSettings(f), "تم حفظ الإعدادات", ["settings"])}>
         {busy && <Loader2 className="animate-spin" />} حفظ الإعدادات
-      </Button>
+      </Button>}
 
-      <Section icon={FileJson} title="النسخ الاحتياطي">
+
+      {activeSection === "backup" && <Section icon={FileJson} title="النسخ الاحتياطي">
         {platformOwner.data && (
           <>
             <p className="text-sm text-muted-foreground">
@@ -322,7 +335,7 @@ function SettingsPage() {
         )}
       </Section>
 
-      {platformOwner.data && <Section icon={ShieldCheck} title="طلبات انضمام التجار">
+      {platformOwner.data && activeSection === "applications" && <Section icon={ShieldCheck} title="طلبات انضمام التجار">
         <p className="text-sm text-muted-foreground">
           الطلبات الجديدة تظهر هنا. عند الضغط على «قبول وإرسال دعوة» ينشئ النظام مساحة مستقلة للنشاط ويرسل رابط تفعيل آمن إلى بريد التاجر.
         </p>
