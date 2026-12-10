@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Upload, RefreshCw } from "lucide-react";
@@ -20,10 +20,13 @@ const money = (n: number) => new Intl.NumberFormat("ar-EG", { maximumFractionDig
 const date = (v?: string | null) => v ? new Date(v).toLocaleDateString("ar-EG") : "—";
 const daysLeft = (v?: string | null) => v ? Math.max(0, Math.ceil((new Date(v).getTime() - Date.now()) / 86400000)) : 0;
 
-function MerchantPlatformSubscription() {
+export function MerchantPlatformSubscription() {
+  const navigate = useNavigate();
+  const requestPage = typeof window !== "undefined" && window.location.pathname.endsWith("/request");
+  const requestMode = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("mode") : null;
   const qc = useQueryClient();
   const [capacity, setCapacity] = useState("10");
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(requestPage ? 2 : 1);
   const [methodId, setMethodId] = useState("");
   const [transferFrom, setTransferFrom] = useState("");
   const [bankTransfer, setBankTransfer] = useState(false);
@@ -46,7 +49,7 @@ function MerchantPlatformSubscription() {
     return data ?? [];
   }});
   const requests = useQuery({ queryKey: ["merchant-subscription-requests"], enabled: !!tenant.data, queryFn: async () => {
-    const { data, error } = await db.from("platform_subscription_requests").select("*").eq("tenant_id", tenant.data).order("created_at", { ascending: false }).limit(20);
+    const { data, error } = await db.from("platform_subscription_requests").select("*").eq("tenant_id", tenant.data).order("created_at", { ascending: false }).limit(2);
     if (error) throw error;
     return data ?? [];
   }});
@@ -68,7 +71,7 @@ function MerchantPlatformSubscription() {
     if (active && chosen > limit) return Math.round((chosen - limit) * exactDaysLeft / totalDays * 100) / 100;
     return chosen;
   }, [active, chosen, limit, exactDaysLeft, totalDays]);
-  const kind = active ? (chosen > limit ? "upgrade" : "renew") : current ? "renew" : "subscribe";
+  const kind = requestMode === "subscribe" ? "subscribe" : requestMode === "renew" ? "renew" : active ? (chosen > limit ? "upgrade" : "renew") : current ? "renew" : "subscribe";
   const request = useMutation({
     mutationFn: async () => {
       if (!tenant.data) throw new Error("تعذر تحديد حساب التاجر");
@@ -131,15 +134,15 @@ function MerchantPlatformSubscription() {
 
     {step === 1 && <Card className="space-y-4 p-4 sm:p-5">
       <div><h2 className="font-bold">ماذا تريد أن تفعل؟</h2><p className="mt-1 text-sm text-muted-foreground">اختر الخطوة المناسبة، وستظهر لك التفاصيل المطلوبة فقط.</p></div>
-      {!active && <Button className="w-full" onClick={() => { setCapacity("10"); setStep(2); }}>{expired ? "جدد اشتراكك" : "اشترك في الخطة المدفوعة"}</Button>}
-      {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" onClick={() => { setCapacity(String(limit)); setStep(2); }}>زيادة عدد العملاء</Button><Button className="w-full" variant="outline" onClick={() => { setCapacity(String(limit)); setStep(2); }}>تجديد الاشتراك</Button></div>}
+      {!active && <Button className="w-full" onClick={() => navigate({ to: "/subscription/request", search: { mode: expired ? "renew" : "subscribe" } as any })}>{expired ? "جدد اشتراكك" : "اشترك في الخطة المدفوعة"}</Button>}
+      {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" onClick={() => navigate({ to: "/subscription/request", search: { mode: "upgrade" } as any })}>زيادة عدد العملاء</Button><Button className="w-full" variant="outline" onClick={() => navigate({ to: "/subscription/request", search: { mode: "renew" } as any })}>تجديد الاشتراك</Button></div>}
       {pending && <p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
       {!methods.data.length && <p className="text-center text-xs text-muted-foreground">طرق الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
     </Card>}
-    {step === 2 && <Card className="space-y-4 p-4 sm:p-5">
+    {step === 2 && <Card className="space-y-4 p-4 sm:p-5">\n      {requestPage && <Button type="button" variant="outline" onClick={() => navigate({ to: "/subscription" })}>رجوع لاشتراك المنصة</Button>}
       <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? "تحديد تفاصيل التجديد أو الزيادة" : "تفاصيل الخطة المدفوعة"}</h2><p className="mt-1 text-xs text-muted-foreground">جنيه واحد لكل عميل شهريًا. عند زيادة السعة أثناء الاشتراك تُحسب الزيادة على المدة المتبقية فقط.</p></div>
       <ul className="grid gap-2 rounded-xl bg-muted/50 p-3 text-sm sm:grid-cols-2"><li>✓ مساعد الذكاء الاصطناعي</li><li>✓ ربط واتساب</li><li>✓ دعم فني</li><li>✓ حد عملاء حسب اختيارك</li></ul>
-      <div className="space-y-2"><Label htmlFor="customer-capacity">عدد العملاء المطلوب</Label><Input id="customer-capacity" type="number" min={active ? limit : 10} step={1} value={active ? String(Math.max(limit, Number(capacity) || limit)) : capacity} onChange={e=>setCapacity(e.target.value)} /></div>
+      <div className="space-y-2"><Label htmlFor="customer-capacity">عدد العملاء المطلوب</Label><Input id="customer-capacity" type="number" min={active ? limit : 10} step={1} disabled={requestMode === "renew"} value={active ? String(Math.max(limit, Number(capacity) || limit)) : capacity} onChange={e=>setCapacity(e.target.value)} /></div>
       {active && <p className="text-xs text-muted-foreground">حدك الحالي {limit} عميل. اكتب عددًا أكبر لطلب الزيادة، أو اتركه كما هو للتجديد. لا يمكن تقليل الحد قبل انتهاء الاشتراك.</p>}
       <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>المبلغ المطلوب</span><strong className="text-xl text-primary">{money(amount)}</strong></div><p className="mt-1 text-xs text-muted-foreground">{kind === "upgrade" ? "قيمة الزيادة حتى موعد انتهاء اشتراكك الحالي." : active ? "قيمة تجديد شهر كامل، ويبدأ بعد انتهاء اشتراكك الحالي إذا جددت مبكرًا." : "قيمة اشتراك شهر واحد."}</p></div>
       <div className="flex gap-2"><Button variant="outline" className="flex-1" onClick={() => setStep(1)}>رجوع</Button><Button className="flex-1" disabled={!!pending || methods.data.length===0} onClick={() => setStep(3)}>متابعة للدفع</Button></div>
@@ -155,6 +158,6 @@ function MerchantPlatformSubscription() {
       {pending&&<p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
     </Card>}
 
-    {step === 1 && <Card className="space-y-3 p-4 sm:p-5"><h2 className="font-bold">طلبات الاشتراك السابقة</h2>{!requests.data?.length?<p className="text-sm text-muted-foreground">لا توجد طلبات سابقة.</p>:requests.data.map((r:any)=><div key={r.id} className="flex items-center justify-between gap-3 border-b pb-3 last:border-0"><div className="min-w-0"><p className="text-sm font-semibold">{r.request_type==="upgrade"?"زيادة عدد العملاء":r.request_type==="renew"?"تجديد اشتراك":"اشتراك جديد"} · {r.requested_customer_limit} عميل</p><p className="text-xs text-muted-foreground">{date(r.created_at)} · {money(Number(r.amount))}</p>{r.admin_note&&<p className="mt-1 text-xs text-muted-foreground">{r.admin_note}</p>}</div><Pill tone={r.status==="approved"?"success":r.status==="rejected"?"destructive":"warning"}>{r.status==="approved"?"مقبول":r.status==="rejected"?"مرفوض":"قيد المراجعة"}</Pill></div> )}</Card>}
+    {!requestPage && step === 1 && <Card className="space-y-3 p-4 sm:p-5"><h2 className="font-bold">طلبات الاشتراك السابقة</h2>{!requests.data?.length?<p className="text-sm text-muted-foreground">لا توجد طلبات سابقة.</p>:requests.data.slice(0, 2).map((r:any)=><div key={r.id} className="flex items-center justify-between gap-3 border-b pb-3 last:border-0"><div className="min-w-0"><p className="text-sm font-semibold">{r.request_type==="upgrade"?"زيادة عدد العملاء":r.request_type==="renew"?"تجديد اشتراك":"اشتراك جديد"} · {r.requested_customer_limit} عميل</p><p className="text-xs text-muted-foreground">{date(r.created_at)} · {money(Number(r.amount))}</p>{r.admin_note&&<p className="mt-1 text-xs text-muted-foreground">{r.admin_note}</p>}</div><Pill tone={r.status==="approved"?"success":r.status==="rejected"?"destructive":"warning"}>{r.status==="approved"?"مقبول":r.status==="rejected"?"مرفوض":"قيد المراجعة"}</Pill></div> )}</Card>}
   </div>;
 }
