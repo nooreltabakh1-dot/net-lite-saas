@@ -42,7 +42,7 @@ function PlatformAudit() {
       if (filter !== "all") query = query.eq("action", filter);
       if (search.trim()) {
         const term = search.trim().replace(/[,%()]/g, " ");
-        query = query.or(`entity_table.ilike.%${term}%,entity_id.ilike.%${term}%`);
+        if (/^[0-9a-f-]{36}$/i.test(term)) query = query.eq("actor_user_id", term);\n        else query = query.or(`entity_table.ilike.%${term}%,entity_id.ilike.%${term}%`);
       }
       const { data, error, count } = await query.range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
       if (error) throw error;
@@ -69,7 +69,7 @@ function PlatformAudit() {
       <Card><p className="text-xs text-muted-foreground">الصفحة الحالية</p><p className="mt-1 text-2xl font-bold">{page + 1} / {pages}</p></Card>
     </div>
     <div className="flex flex-col gap-3 sm:flex-row">
-      <div className="relative flex-1"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="ابحث بنوع السجل أو المعرّف أو المستخدم" /></div>
+      <div className="relative flex-1"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="ابحث بنوع السجل أو معرّف السجل" /></div>
       <select className="h-10 rounded-lg border bg-background px-3 text-sm" value={filter} onChange={event => { setFilter(event.target.value as ActionFilter); setPage(0); }} aria-label="نوع العملية">
         <option value="all">كل العمليات</option><option value="INSERT">إضافة</option><option value="UPDATE">تعديل</option><option value="DELETE">حذف</option>
       </select>
@@ -84,7 +84,7 @@ function PlatformAudit() {
           <p className="break-all text-muted-foreground">معرّف السجل: <span className="font-mono text-foreground">{row.entity_id ?? "—"}</span></p>
           <p className="break-all text-muted-foreground">منفذ العملية: <span className="font-mono text-foreground">{row.actor_user_id ?? "—"}</span></p>
         </div>
-        {(row.old_status !== null || row.new_status !== null) && <p className="text-xs text-muted-foreground">الحالة: {row.old_status ?? "—"} ← {row.new_status ?? "—"}</p>}
+        {(row.old_status !== null || row.new_status !== null) && <p className="text-xs text-muted-foreground">قبل: {row.old_status ?? "—"} · بعد: {row.new_status ?? "—"}</p>}
       </Card>)}
       <div className="flex items-center justify-between rounded-xl border p-3 text-sm">
         <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronRight className="ms-1 size-4" /> السابق</Button>
