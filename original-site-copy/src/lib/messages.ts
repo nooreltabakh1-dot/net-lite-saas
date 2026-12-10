@@ -126,7 +126,7 @@ type PaidInvoice = Pick<InvoiceWithRefs, "amount" | "billing_period" | "due_date
 };
 
 /** Payment receipt sent to the customer after the payment is confirmed. Lines whose value is empty (e.g. no family number) are dropped. */
-export function paidMessage(settings: AppSettings | null | undefined, name: string, invoice: PaidInvoice): string {
+export function paidMessage(_settings: AppSettings | null | undefined, name: string, invoice: PaidInvoice): string {
   const sub = invoice.subscription;
   const vars: Record<string, string> = {
     الاسم: name,
