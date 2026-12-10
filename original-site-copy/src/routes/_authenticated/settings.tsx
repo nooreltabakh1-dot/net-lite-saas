@@ -349,8 +349,12 @@ function SettingsPage() {
             e.preventDefault();
             if (!pw.current) return void toast.error("اكتب كلمة المرور الحالية");
             if (pw.next.length < 8) return void toast.error("كلمة المرور الجديدة يجب ألا تقل عن 8 أحرف");
-            const { error } = await supabase.auth.updateUser({ password: pw.next, current_password: pw.current } as { password: string });
-            if (error) return void toast.error(/current|invalid/i.test(error.message) ? "كلمة المرور الحالية غير صحيحة" : "تعذر تغيير كلمة المرور");
+            const email = user.data?.email;
+            if (!email) return void toast.error("تعذر تحديد البريد الإلكتروني للحساب");
+            const { error: verifyError } = await supabase.auth.signInWithPassword({ email, password: pw.current });
+            if (verifyError) return void toast.error("كلمة المرور الحالية غير صحيحة");
+            const { error } = await supabase.auth.updateUser({ password: pw.next });
+            if (error) return void toast.error("تعذر تغيير كلمة المرور");
             setPw({ current: "", next: "" });
             toast.success("تم تغيير كلمة المرور");
             setActiveSection("account");
