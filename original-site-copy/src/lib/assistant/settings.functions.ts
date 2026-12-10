@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 export const getAssistantSettings = createServerFn({method:'GET'}).middleware([requireSupabaseAuth]).handler(async ({context})=>{
   const { assistantConfig, geminiModels }=await import('./config.server');
   const { resolveAssistantContext }=await import('./auth.server');
-  const scoped=await resolveAssistantContext(context);
+  await resolveAssistantContext(context);
   const config=await assistantConfig(context,process.env['ASSISTANT_KEY_ENCRYPTION_SECRET']);
   let models: {id:string;name:string}[]=[];let error='';try{models=await geminiModels(config.apiKey);}catch(e){error=e instanceof Error?e.message:'تعذر الاتصال بـ Gemini';}
   return { hasKey:!!config.apiKey,model:config.model,models,error };
