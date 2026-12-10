@@ -371,3 +371,29 @@ export const notifyMerchantOfApplicationApproval = createServerFn({ method: "POS
     );
     return { notified: results.some((result: { sent?: number }) => (result.sent ?? 0) > 0) };
   });
+
+
+/** Send an in-app announcement to active merchant owners; this intentionally does not send Push or WhatsApp. */
+export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { title: string; body: string }) =>
+    z.object({
+      title: z.string().trim().min(3).max(160),
+      body: z.string().trim().min(5).max(3000),
+    }).parse(input))
+  .handler(async ({ data, context }) => {
+    const owner = await context.supabase.rpc("is_owner");
+    if (owner.error) throw new Error(owner.error.message);
+    if (owner.data !== true) throw new Error("هذه العملية متاحة لمالك المنصة فقط.");
+
+    const { data: result, error } = await context.supabase.rpc("send_platform_announcement", {
+      p_title: data.title,
+      p_body: data.body,
+    });
+    if (error) throw new Error(error.message);
+    const row = Array.isArray(result) ? result[0] : result;
+    if (!row?.announcement_id || typeof row.recipient_count !== "number") {
+      throw new Error("لم يرجع الخادم نتيجة إرسال صالحة. حدّث الصفحة وتحقق من سجل الإعلانات.");
+    }
+    return { announcementId: row.announcement_id as string, recipientCount: row.recipient_count as number };
+  });
