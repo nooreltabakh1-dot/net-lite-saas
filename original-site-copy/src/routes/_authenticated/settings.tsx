@@ -302,7 +302,9 @@ function SettingsPage() {
           <button type="button" onClick={() => setActiveSection("backup")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><FileText className="size-5" /><span><b className="block">النسخ الاحتياطي</b><small className="text-muted-foreground">تنزيل تقرير PDF لبيانات نشاطك</small></span></button>
           {platformOwner.data && <button type="button" onClick={() => setActiveSection("applications")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><ShieldCheck className="size-5" /><span><b className="block">طلبات انضمام التجار</b><small className="text-muted-foreground">مراجعة طلبات التجار وقبولها أو رفضها</small></span></button>}
         </div>
-      ) : <Button type="button" variant="outline" onClick={() => setActiveSection(null)}>← رجوع إلى أقسام الإعدادات</Button>}
+      ) : <Button type="button" variant="outline" onClick={() => setActiveSection(activeSection === "password" ? "account" : null)}>
+        {activeSection === "password" ? "← رجوع إلى الحساب والأمان" : "← رجوع إلى أقسام الإعدادات"}
+      </Button>}
 
       {activeSection === "account" && <Section icon={User} title="الحساب والأمان">
         <div className="flex flex-wrap items-center justify-between gap-2">
