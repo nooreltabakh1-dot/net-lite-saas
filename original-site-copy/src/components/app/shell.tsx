@@ -352,7 +352,7 @@ function TenantAppShell() {
             <SheetTitle className="text-start">كل الأقسام</SheetTitle>
           </SheetHeader>
           <div className="grid grid-cols-3 gap-2 px-4">
-            {NAV.map((n) => (
+            {MORE_NAV.map((n) => (
               <Link
                 key={n.to}
                 to={n.to}
