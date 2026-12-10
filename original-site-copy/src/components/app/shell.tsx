@@ -16,6 +16,7 @@ import { Loading } from "@/components/app/common";
 import { generateDueInvoices } from "@/lib/actions";
 import { refreshData } from "@/lib/data";
 import { OfflineSecurityGate } from "@/components/app/offline-security-gate";
+import { OfflineConflictReview } from "@/components/app/offline-conflict-review";
 import { resolveOfflineCustomerScope } from "@/lib/offline-customer-cache";
 import { syncOfflineCustomerMutations } from "@/lib/offline-customer-sync";
 import { todayCairo } from "@/lib/rules";
@@ -381,6 +382,7 @@ function TenantAppShell() {
               )}
               <OfflineNotice />
               <OfflineSecurityGate />
+              <OfflineConflictReview />
               <Outlet />
             </>
           )}
