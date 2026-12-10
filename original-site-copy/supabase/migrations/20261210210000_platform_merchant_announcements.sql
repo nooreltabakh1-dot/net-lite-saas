@@ -49,7 +49,7 @@ CREATE OR REPLACE FUNCTION public.prevent_platform_announcement_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = pg_catalog, public, auth
 AS $function$
 BEGIN
   RAISE EXCEPTION 'Platform announcements are append-only.'
