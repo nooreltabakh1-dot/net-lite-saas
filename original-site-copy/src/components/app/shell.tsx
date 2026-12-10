@@ -30,7 +30,7 @@ const items = [
   { to: "/platform/whatsapp", label: "إدارة واتساب", icon: MessageCircle, ready: false },
   { to: "/platform/announcements", label: "الإشعارات والإعلانات", icon: ClipboardList, ready: false },
   { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: true },
-  { to: "/platform/reports", label: "التقارير والإحصائيات", icon: LayoutGrid, ready: false },
+  { to: "/platform/reports", label: "التقارير والإحصائيات", icon: LayoutGrid, ready: true },
   { to: "/platform/managers", label: "المديرون والصلاحيات", icon: ShieldCheck, ready: false },
   { to: "/platform/audit", label: "سجل العمليات", icon: Activity, ready: false },
   { to: "/platform/monitoring", label: "مراقبة النظام والنسخ", icon: ShieldAlert, ready: false },
