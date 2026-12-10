@@ -176,7 +176,7 @@ export const groupsQuery = () =>
 export const settingsQuery = () =>
   queryOptions({
     queryKey: ["settings"],
-    queryFn: async () => check(await supabase.from("app_settings").select("*").eq("id", 1).maybeSingle()),
+    queryFn: async () => check(await (supabase.from("tenant_settings" as any) as any).select("*").maybeSingle()),
     staleTime: 5 * 60_000,
   });
 
