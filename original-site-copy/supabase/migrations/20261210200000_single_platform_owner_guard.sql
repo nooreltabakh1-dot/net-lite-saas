@@ -10,7 +10,7 @@ CREATE OR REPLACE FUNCTION public.prevent_platform_owner_role_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = pg_catalog, public
 AS $function$
 BEGIN
   IF OLD.role = 'owner' THEN
