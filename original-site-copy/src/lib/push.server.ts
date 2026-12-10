@@ -100,7 +100,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
           title: input.title.slice(0, 160),
           body: input.body.slice(0, 500),
           url: safeUrl(input.url),
-          tag: input.category,
+          tag: input.eventId ?? input.category,
         }),
         options: { ttl: 3600 },
       }, subscription, vapid);
