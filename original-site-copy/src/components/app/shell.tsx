@@ -58,11 +58,11 @@ function isActive(path: string, to: string) {
 
 function useOwnerCheck() {
   return useQuery({
-    queryKey: ["is-owner"],
+    queryKey: ["is-tenant-admin"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("user_roles").select("role").eq("role", "owner").limit(1);
+      const { data, error } = await supabase.rpc("is_tenant_admin");
       if (error) throw error;
-      return (data ?? []).length > 0;
+      return data === true;
     },
     staleTime: Infinity,
   });
