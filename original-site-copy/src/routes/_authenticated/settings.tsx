@@ -416,17 +416,17 @@ function SettingsPage() {
         <p className="text-xs text-muted-foreground">
           بيانات العميل والباقة والسعر والرقم المشترك تُسحب تلقائيًا من الفاتورة والاشتراك، ورقم التحويل يُسحب من إعدادات التاجر نفسه. المتغيرات المستخدمة: {"{الاسم}"} {"{رقم_الاشتراك}"} {"{الباقة}"} {"{المبلغ}"} {"{أرقام_الدفع}"}، وفي رسالة الحجز: {"{رقم_الواتساب}"} {"{رقم_الاشتراك}"} {"{موعد_التفعيل}"} {"{موعد_الفاتورة}"}، وفي فاتورة الدفع: {"{رقم_العائلة}"} {"{تاريخ_الدفع}"}.
         </p>
-        <Field label="نص طلب الدفع السابق (محفوظ)">
-          <Textarea rows={18} value={DEFAULT_PAYMENT_TEMPLATE} readOnly />
+        <Field label="نص طلب الدفع">
+          <Textarea rows={18} value={f.payment_template || DEFAULT_PAYMENT_TEMPLATE} onChange={(e) => setF({ ...f, payment_template: e.target.value })} />
           <span className="block text-xs text-muted-foreground">يتم تخصيص اسم العميل ورقمه المشترك وباقته وسعره من بيانات الفاتورة، بينما رقم التحويل خاص بكل تاجر ويُقرأ من «بيانات النشاط وطرق الدفع».</span>
         </Field>
-        <Field label="رسالة تأكيد الحجز (التنسيق المعتمد)">
-          <Textarea rows={18} value={DEFAULT_BOOKING_TEMPLATE} readOnly />
-          <span className="block text-xs text-muted-foreground">تُملأ تلقائيًا ببيانات الحجز المحفوظة ومجموعة التجديد؛ النص السابق محفوظ دون تغيير.</span>
+        <Field label="رسالة تأكيد الحجز">
+          <Textarea rows={18} value={f.booking_template || DEFAULT_BOOKING_TEMPLATE} onChange={(e) => setF({ ...f, booking_template: e.target.value })} />
+          <span className="block text-xs text-muted-foreground">يمكنك تعديل النص كما تريد، وستُملأ المتغيرات تلقائيًا من بيانات الحجز.</span>
         </Field>
-        <Field label="رسالة تأكيد استلام المبلغ (التنسيق المعتمد)">
-          <Textarea rows={16} value={DEFAULT_PAID_TEMPLATE} readOnly />
-          <span className="block text-xs text-muted-foreground">تُملأ تلقائيًا من بيانات العميل والفاتورة: الاسم، رقم الواتساب، رقم الاشتراك، رقم العائلة (ويُخفى إذا لم يكن مسجلًا)، الباقة، المبلغ المدفوع، وتاريخ تأكيد الدفع.</span>
+        <Field label="رسالة تأكيد استلام المبلغ">
+          <Textarea rows={16} value={f.paid_template || DEFAULT_PAID_TEMPLATE} onChange={(e) => setF({ ...f, paid_template: e.target.value })} />
+          <span className="block text-xs text-muted-foreground">يمكنك تعديل النص كما تريد. تُملأ المتغيرات من بيانات العميل والفاتورة، ويُحذف سطر رقم العائلة تلقائيًا إذا لم يكن مسجلًا.</span>
         </Field>
       </Section>}
 
