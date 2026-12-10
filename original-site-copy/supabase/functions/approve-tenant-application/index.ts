@@ -118,6 +118,19 @@ Deno.serve(async (req: Request) => {
       .eq("id", application.id);
     if (finishError) throw new Error("تعذر حفظ حالة الطلب بعد إرسال الدعوة.");
 
+    // Service-role writes bypass auth.uid()-based table triggers. Record the
+    // verified owner and the related onboarding rows through a restricted RPC.
+    const { error: auditError } = await admin.rpc("record_platform_application_approval", {
+      p_actor_user_id: userData.user.id,
+      p_application_id: application.id,
+      p_tenant_id: tenantId,
+      p_merchant_user_id: invitedUserId,
+    });
+    if (auditError) {
+      console.error("Could not record platform application approval audit event", auditError.message);
+      throw new Error("تعذر توثيق عملية القبول؛ تم إلغاء إجراءات إنشاء النشاط والدعوة ويمكنك المحاولة مرة أخرى.");
+    }
+
     // Move the browser subscription saved before sign-in into the merchant's account.
     // Push delivery itself is performed by the Cloudflare app server, where VAPID keys live.
     let pushSubscriptionTransferred = false;
