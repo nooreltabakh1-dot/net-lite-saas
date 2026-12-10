@@ -127,7 +127,7 @@ export async function notifyPlatformOwner(category: NotificationCategory, title:
   const results = [];
   for (const owner of owners ?? []) {
     results.push(await createAndSendUserNotification({
-      recipientUserId: owner.user_id, tenantId: null, audience: "owner", category, title, body, url, eventId,
+      recipientUserId: owner.user_id, tenantId: null, audience: "owner", category, title, body, url, ...(eventId ? { eventId } : {}),
     }));
   }
   return results;
@@ -141,7 +141,7 @@ export async function notifyMerchantTenantOwner(tenantId: string, category: Noti
   const results = [];
   for (const member of members ?? []) {
     results.push(await createAndSendUserNotification({
-      recipientUserId: member.user_id, tenantId, audience: "merchant", category, title, body, url, eventId,
+      recipientUserId: member.user_id, tenantId, audience: "merchant", category, title, body, url, ...(eventId ? { eventId } : {}),
     }));
   }
   return results;
