@@ -118,17 +118,31 @@ export function PlatformShell() {
   );
 }
 export function AppShell() {
+  const [authUserId, setAuthUserId] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthUserId(session?.user.id ?? null);
+      setAuthReady(true);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
   const owner = useQuery({
-    queryKey: ["is-platform-owner"],
+    queryKey: ["is-platform-owner", authUserId],
+    enabled: authReady,
     queryFn: async () => {
       const { data: sessionData } = await supabase.auth.getSession();
       const userId = sessionData.session?.user.id;
+      if (userId !== authUserId) return false;
+      if (!userId) return false;
       try {
         const isOwner = await isPlatformOwner();
-        if (userId) writeOfflineAppState(userId, { isPlatformOwner: isOwner });
+        writeOfflineAppState(userId, { isPlatformOwner: isOwner });
         return isOwner;
       } catch (error) {
-        const cached = userId ? readOfflineAppState(userId) : null;
+        const cached = readOfflineAppState(userId);
         if (cached?.isPlatformOwner !== undefined && ((typeof navigator !== "undefined" && !navigator.onLine) || isNetworkUnavailable(error))) return cached.isPlatformOwner;
         throw error;
       }
@@ -137,7 +151,7 @@ export function AppShell() {
     staleTime: 30_000,
     refetchOnReconnect: true,
   });
-  if (owner.isLoading) return <Loading />;
+  if (!authReady || owner.isLoading) return <Loading />;
   if (owner.error) return <div className="p-6 text-center text-sm text-destructive">تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.</div>;
   return owner.data ? <PlatformShell /> : <TenantAppShell />;
 }
