@@ -290,7 +290,7 @@ function SettingsPage() {
             {resetBusy ? <Loader2 className="animate-spin" /> : <KeyRound />}
             نسيت كلمة المرور؟
           </Button>
-          <Button type="button" variant="destructive" className="w-full sm:w-auto" onClick={async () => {
+          <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={async () => {
             const { error } = await supabase.auth.signOut({ scope: "local" });
             if (error) { toast.error("تعذر تسجيل الخروج. حاول مرة أخرى."); return; }
             await qc.cancelQueries();
