@@ -3,21 +3,15 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 export const confirmAssistantAction=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((input:{id:string;approve:boolean})=>z.object({id:z.string().uuid(),approve:z.boolean()}).parse(input)).handler(async({data,context})=>{
   const {assertAssistantOwner}=await import('./auth.server');await assertAssistantOwner(context);
-  const r=await context.supabase.rpc('assistant_execute_action',{p_id:data.id,p_approve:data.approve});if(r.error)throw new Error(r.error.message);return r.data;
-});
-export const assistantActivity=createServerFn({method:'GET'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
-  const {resolveAssistantContext,assertPlatformOwner,assertAssistantOwner}=await import('./auth.server');
-  const scoped=await resolveAssistantContext(context);
-  if(scoped.scope==='platform'){
-    await assertPlatformOwner(scoped);
+  const existing=await context.supabase.from('assistant_actions').select('kind').eq('id',data.id).eq('owner_id',context.userId).maybeSingle();
+  const r=await context.supabase.rpc('assistant_execute_action',{p_id:data.id,p_approve:data.approve});if(r.error)throw new Error(r.error.message);
+  const state=(r.data as {state?:string}|null)?.state;
+  if(existing.data?.kind!=='send_whatsapp'&&['completed','cancelled','failed'].includes(state||'')){
     const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
-    const r=await (supabaseAdmin as any).from('platform_assistant_logs').select('id,tool_name,summary,state,created_at').eq('owner_id',scoped.userId).order('created_at',{ascending:false}).limit(100);
-    if(r.error)throw new Error('تعذر قراءة سجل مساعد المنصة');
-    return (r.data||[]).map((row:any)=>({id:row.id,kind:row.tool_name,preview:{title:row.tool_name,detail:row.summary},state:row.state,result:null,error:null,created_at:row.created_at}));
+    const removed=await supabaseAdmin.from('assistant_actions').delete().eq('id',data.id).eq('owner_id',context.userId);
+    if(removed.error)console.error('[Assistant temporary action cleanup]',removed.error.message);
   }
-  await assertAssistantOwner(scoped);
-  const r=await scoped.supabase.from('assistant_actions').select('id,kind,preview,state,result,error,created_at').eq('owner_id',scoped.userId).order('created_at',{ascending:false}).limit(100);
-  if(r.error)throw new Error('تعذر قراءة النشاط');return r.data;
+  return r.data;
 });
 export const sendAssistantBatch=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((input:{id:string})=>z.object({id:z.string().uuid()}).parse(input)).handler(async({data,context})=>{
   const {assertAssistantOwner}=await import('./auth.server');await assertAssistantOwner(context);
@@ -42,5 +36,7 @@ export const sendAssistantBatch=createServerFn({method:'POST'}).middleware([requ
   const states=['pending','sending','accepted','failed','unknown'] as const;const counts:Record<string,number>={};
   for(const state of states){const r=await context.supabase.from('assistant_recipients').select('id',{count:'exact',head:true}).eq('action_id',data.id).eq('state',state);if(r.error)throw new Error('تعذر قراءة تقرير الإرسال');counts[state]=r.count||0;}
   const done=counts['pending']===0;const result={accepted:counts['accepted']||0,failed:counts['failed']||0,unknown:(counts['unknown']||0)+(counts['sending']||0),pending:counts['pending']||0,done};
-  const saved=await supabaseAdmin.from('assistant_actions').update({state:done?'completed':'running',result}).eq('id',data.id);if(saved.error)throw new Error('تعذر حفظ تقرير الإرسال');return result;
+  if(done){const removed=await supabaseAdmin.from('assistant_actions').delete().eq('id',data.id);if(removed.error)throw new Error('اكتمل الإرسال لكن تعذر حذف بيانات العملية المؤقتة');}
+  else {const saved=await supabaseAdmin.from('assistant_actions').update({state:'running',result}).eq('id',data.id);if(saved.error)throw new Error('تعذر حفظ حالة الإرسال المؤقتة');}
+  return result;
 });
