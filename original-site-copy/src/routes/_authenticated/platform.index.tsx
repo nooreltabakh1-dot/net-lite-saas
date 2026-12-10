@@ -1,6 +1,6 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Users, ClipboardList, CheckCircle2, Clock3, Bot, ShieldCheck, Store, ArrowLeft, Activity, CreditCard } from "lucide-react";
+import { Building2, Users, ClipboardList, CheckCircle2, Clock3, Bot, ShieldCheck, Store, ArrowLeft, Activity, CreditCard, Bug } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, ErrorBox, Loading, Num, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
@@ -31,10 +31,21 @@ function PlatformOverview() {
     const { count, error } = await supabase.from("tenant_memberships").select("id", { count: "exact", head: true });
     if (error) throw error; return count ?? 0;
   }});
-  if (tenants.isLoading || applications.isLoading || memberships.isLoading) return <Loading label="جارٍ تجهيز النظرة العامة..." />;
+  const issueReports = useQuery({ queryKey: ["platform-issue-reports"], queryFn: async () => {
+    const db = supabase as any;
+    const { data, error } = await db.from("merchant_issue_reports").select("id,tenant_id,issue_description,issue_location,status,created_at").order("created_at", { ascending: false }).limit(30);
+    if (error) throw error;
+    const ids = [...new Set((data ?? []).map((r: any) => r.tenant_id))];
+    const tenants = ids.length ? await db.from("tenants").select("id,name,slug").in("id", ids) : { data: [], error: null };
+    if (tenants.error) throw tenants.error;
+    const names = new Map((tenants.data ?? []).map((t: any) => [t.id, t.name]));
+    return (data ?? []).map((r: any) => ({ ...r, tenant_name: names.get(r.tenant_id) ?? "تاجر" }));
+  }});
+  if (tenants.isLoading || applications.isLoading || memberships.isLoading || issueReports.isLoading) return <Loading label="جارٍ تجهيز النظرة العامة..." />;
   if (tenants.error) return <ErrorBox error={tenants.error} onRetry={() => void tenants.refetch()} />;
   if (applications.error) return <ErrorBox error={applications.error} onRetry={() => void applications.refetch()} />;
   if (memberships.error) return <ErrorBox error={memberships.error} onRetry={() => void memberships.refetch()} />;
+  if (issueReports.error) return <ErrorBox error={issueReports.error} onRetry={() => void issueReports.refetch()} />;
   const all = tenants.data;
   const pending = applications.data.filter(x => x.status === "pending").length;
   const active = all.filter(x => x.status === "active").length;
@@ -62,6 +73,14 @@ function PlatformOverview() {
       </section>
     <section className="grid gap-3 md:grid-cols-2">
       <Card className="p-5 md:col-span-2"><div className="flex items-center gap-3"><span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><CreditCard className="size-5"/></span><div><h3 className="font-bold">اشتراكات التجار</h3><p className="text-xs text-muted-foreground">مراجعة إثباتات التحويل، تفعيل الاشتراكات، متابعة الأيام المتبقية وإدارة طرق الدفع.</p></div></div><Button asChild className="mt-4 w-full"><Link to="/platform/subscriptions">إدارة الاشتراكات <ArrowLeft className="me-2 size-4"/></Link></Button></Card>
+    </section>
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-2"><div><h2 className="text-lg font-bold">بلاغات مشاكل التجار</h2><p className="text-xs text-muted-foreground">البلاغات المرسلة من التجار مع مكان ظهور المشكلة.</p></div><Pill tone="warning">{issueReports.data.length} بلاغ</Pill></div>
+      {!issueReports.data.length ? <Card className="p-5 text-center text-sm text-muted-foreground">لا توجد بلاغات مشاكل حتى الآن.</Card> : <div className="grid gap-3">{issueReports.data.map((r: any) => <Card key={r.id} className="space-y-2 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 font-semibold"><Bug className="size-4 text-primary"/>{r.tenant_name}</div><span className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString("ar-EG")}</span></div>
+        <div className="rounded-lg bg-muted/60 p-3"><p className="mb-1 text-xs font-semibold text-muted-foreground">ما هي المشكلة؟</p><p className="whitespace-pre-wrap text-sm">{r.issue_description}</p></div>
+        <div className="rounded-lg bg-muted/60 p-3"><p className="mb-1 text-xs font-semibold text-muted-foreground">مكان المشكلة</p><p className="whitespace-pre-wrap text-sm">{r.issue_location}</p></div>
+      </Card>)}</div>}
     </section>
   </div>;
 }
