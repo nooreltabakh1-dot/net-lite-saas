@@ -1,0 +1,130 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "https://net-lite-saas.nbebo1151.workers.dev",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const token = authHeader.replace(/^Bearer\s+/i, "");
+  if (!token) return json({ error: "يجب تسجيل الدخول أولاً." }, 401);
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const publishableKeys = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
+  const secretKeys = Deno.env.get("SUPABASE_SECRET_KEYS");
+  const legacyAnon = Deno.env.get("SUPABASE_ANON_KEY");
+  const legacyService = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const publishableKey = publishableKeys ? JSON.parse(publishableKeys).default : legacyAnon;
+  const secretKey = secretKeys ? JSON.parse(secretKeys).default : legacyService;
+  if (!supabaseUrl || !publishableKey || !secretKey) {
+    return json({ error: "إعدادات الخادم غير مكتملة." }, 500);
+  }
+
+  const userClient = createClient(supabaseUrl, publishableKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const admin = createClient(supabaseUrl, secretKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const { data: userData, error: userError } = await userClient.auth.getUser(token);
+  if (userError || !userData.user) return json({ error: "جلسة الدخول غير صالحة." }, 401);
+
+  const { data: role, error: roleError } = await admin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", userData.user.id)
+    .eq("role", "owner")
+    .maybeSingle();
+  if (roleError || !role) return json({ error: "هذه العملية متاحة لمالك المنصة فقط." }, 403);
+
+  let body: { applicationId?: string };
+  try { body = await req.json(); } catch { return json({ error: "الطلب غير صحيح." }, 400); }
+  if (!body.applicationId || !/^[0-9a-f-]{36}$/i.test(body.applicationId)) {
+    return json({ error: "رقم الطلب غير صحيح." }, 400);
+  }
+
+  const { data: application, error: claimError } = await admin
+    .from("tenant_applications")
+    .update({ status: "inviting", reviewed_at: new Date().toISOString(), reviewed_by: userData.user.id })
+    .eq("id", body.applicationId)
+    .eq("status", "pending")
+    .select("id, contact_name, business_name, email")
+    .maybeSingle();
+
+  if (claimError) return json({ error: "تعذر تحديث الطلب." }, 500);
+  if (!application) return json({ error: "تمت مراجعة هذا الطلب بالفعل أو لم يعد متاحًا." }, 409);
+
+  let tenantId: string | null = null;
+  let invitedUserId: string | null = null;
+  try {
+    const slugBase = application.business_name.toLowerCase()
+      .normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "merchant";
+    const slug = `${slugBase}-${crypto.randomUUID().slice(0, 8)}`;
+
+    const { data: tenant, error: tenantError } = await admin
+      .from("tenants")
+      .insert({ name: application.business_name, slug, status: "active" })
+      .select("id")
+      .single();
+    if (tenantError || !tenant) throw new Error("تعذر إنشاء مساحة النشاط.");
+    tenantId = tenant.id;
+
+    const { error: settingsError } = await admin.from("tenant_settings").insert({
+      tenant_id: tenantId,
+      business_name: application.business_name,
+    });
+    if (settingsError) throw new Error("تعذر تجهيز إعدادات النشاط.");
+
+    const origin = req.headers.get("Origin");
+    const allowedOrigins = new Set(["https://net-lite-saas.nbebo1151.workers.dev", "http://localhost:3000"]);
+    if (!origin || !allowedOrigins.has(origin)) throw new Error("عنوان الموقع غير معتمد لإرسال الدعوة.");
+
+    const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(
+      application.email,
+      {
+        data: { contact_name: application.contact_name, business_name: application.business_name },
+        redirectTo: `${origin}/reset-password`,
+      },
+    );
+    if (inviteError || !inviteData.user) throw new Error(
+      inviteError?.message?.includes("already") ? "هذا البريد لديه حساب بالفعل. اطلب من صاحبه تسجيل الدخول أو استخدم بريدًا آخر." : "تعذر إرسال دعوة البريد الإلكتروني. تحقق من إعدادات البريد ثم حاول مرة أخرى.",
+    );
+    invitedUserId = inviteData.user.id;
+
+    const { error: membershipError } = await admin.from("tenant_memberships").insert({
+      tenant_id: tenantId,
+      user_id: invitedUserId,
+      role: "owner",
+      status: "active",
+    });
+    if (membershipError) throw new Error("تم إنشاء الدعوة لكن تعذر ربط الحساب بمساحة النشاط.");
+
+    const { error: finishError } = await admin.from("tenant_applications")
+      .update({ status: "approved", reviewed_at: new Date().toISOString(), reviewed_by: userData.user.id })
+      .eq("id", application.id);
+    if (finishError) throw new Error("تعذر حفظ حالة الطلب بعد إرسال الدعوة.");
+
+    return json({ success: true, message: "تم قبول التاجر وإرسال رابط التفعيل إلى بريده الإلكتروني." });
+  } catch (error) {
+    if (invitedUserId) await admin.auth.admin.deleteUser(invitedUserId);
+    if (tenantId) await admin.from("tenants").delete().eq("id", tenantId);
+    await admin.from("tenant_applications")
+      .update({ status: "pending", reviewed_at: null, reviewed_by: null })
+      .eq("id", application.id);
+    return json({ error: error instanceof Error ? error.message : "تعذر إرسال الدعوة." }, 400);
+  }
+});
