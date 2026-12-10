@@ -58,6 +58,20 @@ describe("payment receipt message", () => {
     expect(text).toContain("تم استلام المبلغ بنجاح");
   });
 
+  it("uses the approved receipt wording even when an older saved template exists", () => {
+    const text = paidMessage({ paid_template: "قالب قديم لا يجب استخدامه" } as never, "أحمد محمد", {
+      amount: 500,
+      billing_period: "2026-12-15",
+      due_date: "2026-12-12",
+      paid_at: "2026-11-22T10:00:00Z",
+      customer: { whatsapp_number: "01011112222", renewal_number: "" },
+      subscription: sub,
+    });
+    expect(text).toContain("دي تفاصيل الدفع الخاصة بحضرتك:");
+    expect(text).toContain("تم استلام المبلغ بنجاح");
+    expect(text).not.toContain("قالب قديم");
+  });
+
   it("drops the family line when the customer has no family number", () => {
     const text = paidMessage(null, "منى", {
       amount: 300,
