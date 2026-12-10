@@ -9,3 +9,6 @@ SUPABASE_PUBLISHABLE_KEY = "sb_publishable_DX2Q1mwSfm1V6kVfZl3Lgg_i7GgOlyx"
 
 [observability]
 enabled = true
+
+[triggers]
+crons = ["0 6 * * *"]
