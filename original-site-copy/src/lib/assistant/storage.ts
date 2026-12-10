@@ -64,8 +64,19 @@ export async function saveTenantThread(thread: Thread): Promise<void> {
 }
 
 export async function deleteTenantThread(threadId: string): Promise<void> {
-  const { error } = await (supabase as any).from('tenant_assistant_threads').delete().eq('thread_id', threadId);
-  if (error) throw new Error('تعذر حذف المحادثة من الخادم');
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user) throw new Error('انتهت جلسة الدخول؛ سجل الدخول مرة أخرى ثم حاول حذف المحادثة.');
+  const { data: tenantId, error: tenantError } = await supabase.rpc('current_tenant_id');
+  if (tenantError || !tenantId) throw new Error('تعذر تحديد النشاط الحالي؛ أعد تحميل الصفحة وحاول مرة أخرى.');
+  const { data, error } = await (supabase as any)
+    .from('tenant_assistant_threads')
+    .delete()
+    .eq('thread_id', threadId)
+    .eq('owner_id', authData.user.id)
+    .eq('tenant_id', tenantId)
+    .select('thread_id');
+  if (error) throw new Error(error.message || 'تعذر حذف المحادثة من الخادم');
+  if (!data?.length) throw new Error('لم يتم العثور على المحادثة ضمن حسابك الحالي؛ حدّث الصفحة وحاول مرة أخرى.');
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('nl-assistant-change'));
 }
 
