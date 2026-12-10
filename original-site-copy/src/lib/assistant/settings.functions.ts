@@ -14,8 +14,10 @@ export const saveAssistantSettings = createServerFn({method:'POST'}).middleware(
   const models=await geminiModels(apiKey);if(!models.some(m=>m.id===data.model)) throw new Error('الموديل غير متاح لهذا المفتاح');
   const secret=process.env['ASSISTANT_KEY_ENCRYPTION_SECRET'];if(data.apiKey&&!secret)throw new Error('حماية المفتاح غير جاهزة');
   const { encryptApiKey }=await import('./crypto.server');
+  const tenant=await context.supabase.rpc('current_tenant_id');
+  if(tenant.error||!tenant.data) throw new Error('تعذر تحديد مساحة النشاط الحالية');
   const { supabaseAdmin }=await import('@/integrations/supabase/client.server');
-  const values={owner_id:context.userId,model:data.model,updated_at:new Date().toISOString(),...(data.apiKey&&secret?{encrypted_api_key:await encryptApiKey(data.apiKey,secret)}:{})};
+  const values={owner_id:context.userId,tenant_id:tenant.data,model:data.model,updated_at:new Date().toISOString(),...(data.apiKey&&secret?{encrypted_api_key:await encryptApiKey(data.apiKey,secret)}:{})};
   const r=await supabaseAdmin.from('assistant_settings').upsert(values);if(r.error)throw new Error('تعذر حفظ إعدادات المساعد');
   return {ok:true};
 });
