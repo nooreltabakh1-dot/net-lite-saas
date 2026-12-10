@@ -52,6 +52,7 @@ export function OfflineSecurityGate() {
       else await createOfflineProtection(scope, pin);
       setConfigured(true);
       setDismissed(true);
+      window.dispatchEvent(new Event("nl:offline-unlocked"));
       setPin("");
       setConfirmPin("");
       await queryClient.invalidateQueries({ queryKey: ["customers"] });
