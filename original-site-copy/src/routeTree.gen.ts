@@ -203,7 +203,6 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsRoute
   '/subscriptions': typeof AuthenticatedSubscriptionsRoute
   '/assistant/$threadId': typeof AuthenticatedAssistantThreadIdRoute
-  '/assistant/activity': typeof AuthenticatedAssistantActivityRoute
   '/assistant/settings': typeof AuthenticatedAssistantSettingsRoute
   '/customers/$id': typeof AuthenticatedCustomersIdRoute
   '/groups/$number': typeof AuthenticatedGroupsNumberRoute
