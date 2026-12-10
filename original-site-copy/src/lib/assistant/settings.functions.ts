@@ -19,6 +19,6 @@ export const saveAssistantSettings = createServerFn({method:'POST'}).middleware(
   if(tenant.error||!tenant.data) throw new Error('تعذر تحديد مساحة النشاط الحالية');
   const { supabaseAdmin }=await import('@/integrations/supabase/client.server');
   const values={owner_id:context.userId,tenant_id:tenant.data,model:data.model,updated_at:new Date().toISOString(),...(data.apiKey&&secret?{encrypted_api_key:await encryptApiKey(data.apiKey,secret)}:{})};
-  const r=await supabaseAdmin.from('assistant_settings').upsert(values);if(r.error)throw new Error('تعذر حفظ إعدادات المساعد');
+  const r=await supabaseAdmin.from('assistant_settings').upsert(values);if(r.error){console.error('[Assistant settings] Supabase upsert failed',{code:r.error.code,message:r.error.message,details:r.error.details,hint:r.error.hint});throw new Error('تعذر حفظ إعدادات المساعد');}
   return {ok:true};
 });
