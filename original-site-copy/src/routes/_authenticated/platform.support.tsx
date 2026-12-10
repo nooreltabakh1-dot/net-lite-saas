@@ -30,7 +30,8 @@ function PlatformSupport() {
     queryFn: async () => {
       let tenantIds: string[] | null = null;
       if (search.trim()) {
-        const term = search.trim().replace(/[,%()]/g, " ");
+        const term = search.trim().replace(/[^\\p{L}\\p{N}\\s-]/gu, " ").replace(/\\s+/g, " ").trim();
+        if (!term) return { rows: [], count: 0, tenants: [] };
         const { data, error } = await db.from("tenants").select("id").or(`name.ilike.%${term}%,slug.ilike.%${term}%`).limit(100);
         if (error) throw error;
         tenantIds = (data ?? []).map((tenant: { id: string }) => tenant.id);
