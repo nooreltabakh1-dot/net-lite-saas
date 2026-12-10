@@ -302,7 +302,7 @@ function SettingsPage() {
 
       <Section icon={ShieldCheck} title="طلبات انضمام التجار">
         <p className="text-sm text-muted-foreground">
-          الطلبات الجديدة تظهر هنا. الموافقة في هذه المرحلة تسجل قرارك فقط؛ لن يتم إنشاء حساب أو إرسال دعوة قبل استكمال خطوة الدعوات الآمنة.
+          الطلبات الجديدة تظهر هنا. عند الضغط على «قبول وإرسال دعوة» ينشئ النظام مساحة مستقلة للنشاط ويرسل رابط تفعيل آمن إلى بريد التاجر.
         </p>
         {applications.isLoading ? (
           <Loading />
@@ -317,7 +317,7 @@ function SettingsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="font-semibold">{a.business_name}</div>
                   <Pill tone={a.status === "approved" ? "success" : a.status === "rejected" ? "destructive" : "info"}>
-                    {a.status === "approved" ? "تمت الموافقة" : a.status === "rejected" ? "مرفوض" : "قيد المراجعة"}
+                    {a.status === "approved" ? "تم إرسال الدعوة" : a.status === "rejected" ? "مرفوض" : a.status === "inviting" ? "جار تجهيز الدعوة" : "قيد المراجعة"}
                   </Pill>
                 </div>
                 <div className="space-y-1 text-sm">
@@ -330,11 +330,16 @@ function SettingsPage() {
                 {a.status === "pending" && (
                   <div className="grid grid-cols-2 gap-2">
                     <Button size="sm" onClick={() => run(
-                      () => supabase.from("tenant_applications").update({ status: "approved", reviewed_at: new Date().toISOString(), reviewed_by: user.data?.id ?? null }).eq("id", a.id),
-                      "تم تسجيل الموافقة المبدئية",
+                      async () => {
+                        const { data, error } = await supabase.functions.invoke("approve-tenant-application", { body: { applicationId: a.id } });
+                        if (error) throw error;
+                        if (data?.error) throw new Error(data.error);
+                        return data;
+                      },
+                      "تم قبول التاجر وإرسال رابط التفعيل إلى بريده",
                       ["tenant-applications"],
                     )}>
-                      <UserCheck /> موافقة مبدئية
+                      <UserCheck /> قبول وإرسال دعوة
                     </Button>
                     <Button size="sm" variant="outline" className="text-destructive" onClick={() => run(
                       () => supabase.from("tenant_applications").update({ status: "rejected", reviewed_at: new Date().toISOString(), reviewed_by: user.data?.id ?? null }).eq("id", a.id),
