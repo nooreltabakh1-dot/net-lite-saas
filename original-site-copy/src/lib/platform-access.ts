@@ -2,29 +2,35 @@ import { supabase } from "@/integrations/supabase/client";
 
 type OwnerCache = { value: boolean; expiresAt: number };
 
-let ownerCache: OwnerCache | null = null;
-let ownerRequest: Promise<boolean> | null = null;
+// Cache by authenticated user, never as one shared boolean: the same server
+// process may handle requests for different tenants/users.
+const ownerCache = new Map<string, OwnerCache>();
+const ownerRequests = new Map<string, Promise<boolean>>();
 
-/**
- * Reuse the owner check across route transitions so platform navigation does
- * not issue a fresh permission RPC for every section. Database RLS remains
- * the actual authorization boundary for all protected data and mutations.
- */
 export async function isPlatformOwner(): Promise<boolean> {
-  if (ownerCache && ownerCache.expiresAt > Date.now()) return ownerCache.value;
-  if (ownerRequest) return ownerRequest;
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const userId = sessionData.session?.user.id;
+  if (!userId) return false;
 
-  ownerRequest = (async () => {
+  const cached = ownerCache.get(userId);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+  const pending = ownerRequests.get(userId);
+  if (pending) return pending;
+
+  const request = (async () => {
     const { data, error } = await supabase.rpc("is_owner");
     if (error) throw error;
     const value = data === true;
-    ownerCache = { value, expiresAt: Date.now() + 15_000 };
+    ownerCache.set(userId, { value, expiresAt: Date.now() + 15_000 });
     return value;
   })();
 
+  ownerRequests.set(userId, request);
   try {
-    return await ownerRequest;
+    return await request;
   } finally {
-    ownerRequest = null;
+    if (ownerRequests.get(userId) === request) ownerRequests.delete(userId);
   }
 }
