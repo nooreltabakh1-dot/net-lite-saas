@@ -10,57 +10,58 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
     const raw = await request.text();
     if (raw.length > 256_000) return Response.json({ error: "Payload too large" }, { status: 413 });
 
-    let event: any;
-    try { event = JSON.parse(raw); } catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
-
-    // Current Omdaa docs: X-Omdaa-Signature is the HMAC-SHA256 hex digest
-    // of the exact raw request body. Older header format remains accepted for compatibility.
-    const signature = request.headers.get("X-Omdaa-Signature") ||
-      request.headers.get("X-Webhook-Signature") || "";
+    // Follow Omdaa's documented contract exactly: sign the unchanged raw body
+    // and accept only X-Omdaa-Signature with the lowercase HMAC-SHA256 hex digest.
+    const signature = request.headers.get("X-Omdaa-Signature") ?? "";
     const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw));
-    const digestHex = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
-    const supplied = signature.trim().replace(/^sha256=/i, "").toLowerCase();
-    if (!/^[a-f0-9]{64}$/.test(supplied)) return Response.json({ error: "Invalid signature" }, { status: 401 });
-    let mismatch = 0;
-    for (let i = 0; i < digestHex.length; i++) mismatch |= digestHex.charCodeAt(i) ^ supplied.charCodeAt(i);
-    if (mismatch !== 0) return Response.json({ error: "Invalid signature" }, { status: 401 });
+    const expectedSignature = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+    if (signature !== expectedSignature) return Response.json({ error: "Invalid signature" }, { status: 401 });
 
-    // Omdaa's current format carries timestamp in the JSON body (ISO-8601 or milliseconds).
-    // A legacy X-Webhook-Timestamp header is also accepted.
-    const timestampValue = event?.timestamp ?? request.headers.get("X-Webhook-Timestamp");
-    const parsedTimestamp = typeof timestampValue === "number"
-      ? (timestampValue > 1_000_000_000_000 ? timestampValue : timestampValue * 1000)
-      : Date.parse(String(timestampValue ?? ""));
-    if (!Number.isFinite(parsedTimestamp) || Math.abs(Date.now() - parsedTimestamp) > 5 * 60 * 1000) {
-      return Response.json({ error: "Expired webhook" }, { status: 401 });
-    }
+    let event: any;
+    try { event = JSON.parse(raw); } catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
+    const eventName = typeof event?.event === "string" ? event.event : "";
+    const data = event?.data && typeof event.data === "object" ? event.data : {};
+    console.info("[Omdaa webhook] event received", { event: eventName || "test", timestamp: event?.timestamp ?? null });
 
-    // Omdaa's dashboard test ping contains userId/sessionId/timestamp but no event.
-    if (!event?.event && !event?.type && !event?.data && !event?.message) {
+    // The dashboard test ping contains sessionId/userId/timestamp but no event.
+    if (!eventName) return Response.json({ received: true });
+
+    // Keep session lifecycle events in sync with the tenant's own Omdaa session.
+    if (eventName === "session.connected" || eventName === "session.disconnected") {
+      const sessionId = typeof data.sessionId === "string" ? data.sessionId : "";
+      if (sessionId) {
+        const connected = eventName === "session.connected";
+        const { error } = await (supabaseAdmin as any).from("tenant_whatsapp_sessions")
+          .update({
+            connection_status: connected ? "connected" : "disconnected",
+            ...(connected ? { last_connected_at: new Date().toISOString() } : {}),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("omdaa_session_id", sessionId);
+        if (error) {
+          console.error("[Omdaa webhook] session status update failed", { event: eventName });
+          return Response.json({ error: "Could not update session status" }, { status: 500 });
+        }
+      }
       return Response.json({ received: true });
     }
-    // Support both Omdaa's current documented envelope and the observed session/message envelope.
-    const payloadMessage = event?.data ?? event?.message ?? {};
-    const sessionId = payloadMessage?.sessionId ?? event?.sessionId ?? payloadMessage?.message?.sessionId;
-    const nestedMessage = payloadMessage?.message && typeof payloadMessage.message === "object"
-      ? payloadMessage.message : payloadMessage;
-    const messageId = nestedMessage?.messageId ?? nestedMessage?.key?.id ?? payloadMessage?.messageId ?? payloadMessage?.id;
-    const fromRaw = nestedMessage?.remoteJid ?? nestedMessage?.from ?? payloadMessage?.remoteJid ?? payloadMessage?.from;
-    const message = nestedMessage?.content?.text ?? nestedMessage?.body ?? nestedMessage?.text ??
-      (typeof nestedMessage?.message === "string" ? nestedMessage.message : undefined);
-    const isIncoming = event?.event === "message.received" ||
-      event?.event === "message.incoming" ||
-      event?.type === "received" ||
-      (nestedMessage && typeof nestedMessage === "object" && nestedMessage.fromMe === false);
-    // Never infer a merchant from the sender. The outer sessionId identifies the Omdaa session.
-    if (!isIncoming || payloadMessage?.fromMe === true ||
-        typeof sessionId !== "string" || !sessionId ||
-        typeof messageId !== "string" || !messageId ||
-        typeof fromRaw !== "string" || typeof message !== "string" || !message.trim() ||
-        (payloadMessage?.type && payloadMessage.type !== "text") ||
+
+    if (eventName !== "message.received") return Response.json({ received: true, ignored: true });
+
+    // Official message.received envelope: event.data contains the message fields.
+    const sessionId = typeof data.sessionId === "string" ? data.sessionId : "";
+    const messageId = typeof data.messageId === "string" ? data.messageId : "";
+    const fromRaw = typeof data.remoteJid === "string" ? data.remoteJid :
+      typeof data.from === "string" ? data.from : "";
+    const message = typeof data.body === "string" ? data.body :
+      typeof data.content?.text === "string" ? data.content.text :
+      typeof data.text === "string" ? data.text : "";
+    if (!sessionId || !messageId || !fromRaw || !message.trim() ||
+        data.fromMe === true || data.type && data.type !== "text" ||
         fromRaw.includes("@g.us") || fromRaw.includes("@broadcast")) {
-      return Response.json({ ok: true, ignored: true, reason: "Unsupported or insufficient incoming message data" });
+      console.info("[Omdaa webhook] incoming message ignored", { reason: "unsupported message data" });
+      return Response.json({ received: true, ignored: true });
     }
 
     const from = normalizeEgyptPhone(fromRaw.split("@")[0] || "");
