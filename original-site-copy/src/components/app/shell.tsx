@@ -23,18 +23,33 @@ import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from 
 import { isPlatformOwner } from "@/lib/platform-access";
 
 const items = [
-  { to: "/platform", label: "نظرة عامة", icon: LayoutDashboard },
-  { to: "/platform/tenants", label: "إدارة التجار", icon: Store },
-  { to: "/platform/applications", label: "طلبات الانضمام", icon: ClipboardList },
-  { to: "/platform/subscriptions", label: "اشتراكات التجار", icon: CreditCard },
-  { to: "/assistant", label: "المساعد الذكي", icon: Bot },
+  { to: "/platform", label: "الرئيسية", icon: LayoutDashboard, ready: true },
+  { to: "/platform/tenants", label: "إدارة التجار", icon: Store, ready: true },
+  { to: "/platform/subscriptions", label: "الاشتراكات والباقات", icon: CreditCard, ready: true },
+  { to: "/platform/payments", label: "المدفوعات والإيرادات", icon: Wallet, ready: false },
+  { to: "/platform/whatsapp", label: "إدارة واتساب", icon: MessageCircle, ready: false },
+  { to: "/platform/announcements", label: "الإشعارات والإعلانات", icon: ClipboardList, ready: false },
+  { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: false },
+  { to: "/platform/reports", label: "التقارير والإحصائيات", icon: LayoutGrid, ready: false },
+  { to: "/platform/managers", label: "المديرون والصلاحيات", icon: ShieldCheck, ready: false },
+  { to: "/platform/audit", label: "سجل العمليات", icon: Activity, ready: false },
+  { to: "/platform/monitoring", label: "مراقبة النظام والنسخ", icon: ShieldAlert, ready: false },
+  { to: "/platform/settings", label: "إعدادات المنصة", icon: Settings, ready: false },
 ];
 
 export function PlatformShell() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const [dark, setDark] = useState(false);
-  useEffect(() => setDark(document.documentElement.classList.contains("dark")), []);
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [profile, setProfile] = useState<{ email?: string; name?: string }>({});
+  useEffect(() => {
+    setDark(document.documentElement.classList.contains("dark"));
+    void supabase.auth.getUser().then(({ data }) => setProfile({
+      email: data.user?.email ?? undefined,
+      name: (data.user?.user_metadata?.full_name as string | undefined) ?? data.user?.email ?? undefined,
+    }));
+  }, []);
   async function signOut() {
     const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) { toast.error("تعذر تسجيل الخروج. حاول مرة أخرى."); return; }
@@ -46,43 +61,62 @@ export function PlatformShell() {
     document.documentElement.classList.toggle("dark", next);
     localStorage.setItem("nl-theme", next ? "dark" : "light");
   }
+  const current = items.find((item) => item.to === path || (item.to !== "/platform" && path.startsWith(item.to + "/")));
+  const nav = <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+    {items.map((item) => item.ready ? (
+      <Link key={item.to} to={item.to as "/platform"} onClick={() => setMobileMenu(false)} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to + "/"))) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
+        <item.icon className="size-4" />{item.label}
+      </Link>
+    ) : (
+      <div key={item.to} aria-disabled="true" title="سيتم تفعيل هذا القسم ضمن مراحل التطوير" className="flex cursor-not-allowed items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground/55">
+        <item.icon className="size-4" />{item.label}<span className="ms-auto text-[10px]">قريبًا</span>
+      </div>
+    ))}
+  </nav>;
   return (
     <div className="min-h-dvh bg-background">
-      <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex">
+      <aside className="fixed inset-y-0 start-0 z-30 hidden w-72 flex-col border-e bg-sidebar lg:flex">
         <div className="flex h-16 items-center border-b px-5"><Logo /></div>
         <div className="border-b px-5 py-4">
-          <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="size-4 text-primary" /> إدارة المنصة</div>
-          <p className="mt-1 text-xs text-muted-foreground">حساب مالك المنصة</p>
+          <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="size-4 text-primary" /> لوحة الإدارة المركزية</div>
+          <p className="mt-1 text-xs text-muted-foreground">مساحة مالك المنصة</p>
         </div>
-        <nav className="flex-1 space-y-1 p-3">
-          {items.map((item) => (
-            <Link key={item.to} to={item.to as "/platform"} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to))) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
-              <item.icon className="size-4" />{item.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="flex gap-2 border-t p-3">
-          <Button variant="outline" size="icon" onClick={toggleTheme} aria-label="الوضع الليلي">{dark ? <Sun /> : <Moon />}</Button>
-          <Button variant="outline" className="flex-1" onClick={signOut}><LogOut /> تسجيل الخروج</Button>
+        {nav}
+        <div className="border-t p-3">
+          <div className="mb-3 flex items-center gap-2 px-2">
+            <span className="flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary"><ShieldCheck className="size-4" /></span>
+            <div className="min-w-0"><p className="truncate text-xs font-semibold">{profile.name ?? "مالك المنصة"}</p><p className="truncate text-[10px] text-muted-foreground">{profile.email ?? "حساب المالك"}</p></div>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="icon" onClick={toggleTheme} aria-label="الوضع الليلي">{dark ? <Sun /> : <Moon />}</Button>
+            <Button variant="outline" className="flex-1" onClick={signOut}><LogOut className="ms-2 size-4" /> تسجيل الخروج</Button>
+          </div>
         </div>
       </aside>
       <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-background/90 px-4 backdrop-blur lg:hidden">
-        <div className="flex items-center gap-2"><Logo /><span className="text-xs font-semibold">إدارة المنصة</span></div>
-        <div className="flex gap-1"><Button variant="ghost" size="icon" onClick={toggleTheme}>{dark ? <Sun /> : <Moon />}</Button><Button variant="ghost" size="icon" onClick={signOut}><LogOut /></Button></div>
+        <div className="flex items-center gap-2"><Button variant="ghost" size="icon" onClick={() => setMobileMenu(true)} aria-label="فتح قائمة الإدارة"><Menu /></Button><Logo /></div>
+        <div className="flex items-center gap-2"><span className="max-w-32 truncate text-xs font-semibold">{current?.label ?? "لوحة الإدارة"}</span><Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="تغيير المظهر">{dark ? <Sun /> : <Moon />}</Button></div>
       </header>
-      <main className="pb-8 lg:ms-64">
-        <div className="mx-auto max-w-6xl px-4 py-5 md:px-6 md:py-8">
+      <Sheet open={mobileMenu} onOpenChange={setMobileMenu}>
+        <SheetContent side="right" className="flex w-[min(88vw,22rem)] flex-col p-0">
+          <SheetHeader className="border-b p-5 text-right"><SheetTitle>إدارة NET LITE</SheetTitle></SheetHeader>
+          {nav}
+          <div className="border-t p-4"><p className="truncate text-sm font-semibold">{profile.name ?? "مالك المنصة"}</p><p className="truncate text-xs text-muted-foreground">{profile.email ?? ""}</p><Button className="mt-3 w-full" variant="outline" onClick={signOut}><LogOut className="ms-2 size-4" /> تسجيل الخروج</Button></div>
+        </SheetContent>
+      </Sheet>
+      <main className="pb-8 lg:ms-72">
+        <div className="mx-auto max-w-7xl px-4 py-5 md:px-6 md:py-8">
+          <div className="mb-5 hidden items-center justify-between rounded-xl border bg-card px-4 py-3 lg:flex">
+            <div><p className="text-xs text-muted-foreground">إدارة المنصة / NET LITE</p><h1 className="mt-1 font-semibold">{current?.label ?? "الرئيسية"}</h1></div>
+            <Link to="/platform" className="text-xs font-medium text-primary hover:underline">العودة للرئيسية</Link>
+          </div>
           <OfflineNotice />
           <Outlet />
         </div>
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        {items.map((item) => <Link key={item.to} to={item.to as "/platform"} className={cn("flex flex-col items-center gap-1 py-2 text-[10px] font-medium", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to))) ? "text-foreground" : "text-muted-foreground")}><item.icon className="size-5" />{item.label}</Link>)}
-      </nav>
     </div>
   );
 }
-
 export function AppShell() {
   const owner = useQuery({
     queryKey: ["is-platform-owner"],
