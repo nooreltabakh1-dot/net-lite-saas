@@ -31,36 +31,43 @@ function safeUrl(value?: string): string {
 
 export async function createAndSendUserNotification(input: NotificationInput) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  let notificationId: string;
   if (input.eventId) {
     const { data: existing, error: duplicateError } = await db.from("user_notifications")
-      .select("id")
+      .select("id,payload")
       .eq("recipient_user_id", input.recipientUserId)
       .eq("category", input.category)
       .contains("payload", { eventId: input.eventId })
       .maybeSingle();
     if (duplicateError) throw new Error("تعذر فحص تكرار الإشعار: " + duplicateError.message);
-    if (existing) return { notificationId: existing.id as string, sent: 0, skipped: "duplicate" };
+    if (existing?.payload?.pushSentAt) {
+      return { notificationId: existing.id as string, sent: 0, skipped: "duplicate" };
+    }
+    if (existing) notificationId = existing.id as string;
   }
-  const { data: saved, error: insertError } = await db.from("user_notifications").insert({
-    recipient_user_id: input.recipientUserId,
-    tenant_id: input.tenantId,
-    audience: input.audience,
-    category: input.category,
-    title: input.title.slice(0, 160),
-    body: input.body.slice(0, 500),
-    payload: { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}) },
-  }).select("id").single();
-  if (insertError) throw new Error(`تعذر حفظ الإشعار: ${insertError.message}`);
+  if (!notificationId!) {
+    const { data: saved, error: insertError } = await db.from("user_notifications").insert({
+      recipient_user_id: input.recipientUserId,
+      tenant_id: input.tenantId,
+      audience: input.audience,
+      category: input.category,
+      title: input.title.slice(0, 160),
+      body: input.body.slice(0, 500),
+      payload: { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}) },
+    }).select("id").single();
+    if (insertError) throw new Error(`تعذر حفظ الإشعار: ${insertError.message}`);
+    notificationId = saved.id as string;
+  }
 
   const vapid = vapidConfig();
-  if (!vapid) return { notificationId: saved.id as string, sent: 0, skipped: "vapid_not_configured" };
+  if (!vapid) return { notificationId, sent: 0, skipped: "vapid_not_configured" };
 
   let preferenceQuery = db.from("notification_preferences").select("enabled")
     .eq("user_id", input.recipientUserId).eq("category", input.category);
   preferenceQuery = input.tenantId ? preferenceQuery.eq("tenant_id", input.tenantId) : preferenceQuery.is("tenant_id", null);
   const { data: preference, error: preferenceError } = await preferenceQuery.maybeSingle();
   if (preferenceError) throw new Error(`تعذر قراءة تفضيلات الإشعارات: ${preferenceError.message}`);
-  if (preference?.enabled === false) return { notificationId: saved.id as string, sent: 0, skipped: "category_disabled" };
+  if (preference?.enabled === false) return { notificationId, sent: 0, skipped: "category_disabled" };
 
   let query = db.from("push_subscriptions").select("id,endpoint,p256dh,auth_secret,expiration_time")
     .eq("user_id", input.recipientUserId).eq("enabled", true);
@@ -98,7 +105,12 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       console.error("Web Push delivery failed", error);
     }
   }
-  return { notificationId: saved.id as string, sent };
+  if (sent > 0) {
+    await db.from("user_notifications").update({
+      payload: { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}), pushSentAt: new Date().toISOString() },
+    }).eq("id", notificationId);
+  }
+  return { notificationId, sent };
 }
 
 export async function notifyPlatformOwner(category: NotificationCategory, title: string, body: string, url = "/", eventId?: string) {
