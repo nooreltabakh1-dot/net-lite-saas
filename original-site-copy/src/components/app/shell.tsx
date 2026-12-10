@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard, Store, ClipboardList, Bot, LogOut, Moon, Sun, ShieldCheck,
   LayoutGrid, Users, CalendarClock, Wallet, Menu, Layers, BookmarkPlus, CreditCard,
-  Network, Search, Archive, Tags, Settings, ShieldAlert, MessageCircle, Bug,
+  Network, Search, Archive, Tags, Settings, ShieldAlert, MessageCircle, Bug, Activity,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
