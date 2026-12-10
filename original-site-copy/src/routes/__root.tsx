@@ -171,7 +171,8 @@ function RootComponent() {
 
   useEffect(() => {
     const storageKey = "nl-scroll-position-v1";
-    const savePosition = () => {
+    let frame = 0;
+    const persistPosition = () => {
       try {
         sessionStorage.setItem(storageKey, JSON.stringify({
           pathname: window.location.pathname,
@@ -181,12 +182,26 @@ function RootComponent() {
         // Scroll restoration is an enhancement and must never block navigation.
       }
     };
+    const savePosition = () => {
+      // Coalesce frequent scroll events into at most one storage write per frame.
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        persistPosition();
+      });
+    };
+    const saveImmediately = () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = 0;
+      persistPosition();
+    };
 
     window.addEventListener("scroll", savePosition, { passive: true });
-    window.addEventListener("pagehide", savePosition);
+    window.addEventListener("pagehide", saveImmediately);
     return () => {
       window.removeEventListener("scroll", savePosition);
-      window.removeEventListener("pagehide", savePosition);
+      window.removeEventListener("pagehide", saveImmediately);
+      if (frame) window.cancelAnimationFrame(frame);
     };
   }, []);
 
