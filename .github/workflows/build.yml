@@ -20,6 +20,7 @@ jobs:
       - name: Upgrade npm to avoid Node 22 bundled npm resolver bug
         run: npm install --global npm@11.6.0
       - run: npm install --no-audit --no-fund
+      - run: npm run test
       - run: npm run build
       - name: Validate generated Worker deployment package
         run: |
