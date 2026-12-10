@@ -32,7 +32,7 @@ const items = [
   { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: true },
   { to: "/platform/reports", label: "التقارير والإحصائيات", icon: LayoutGrid, ready: true },
   { to: "/platform/managers", label: "المديرون والصلاحيات", icon: ShieldCheck, ready: false },
-  { to: "/platform/audit", label: "سجل العمليات", icon: Activity, ready: false },
+  { to: "/platform/audit", label: "سجل العمليات", icon: Activity, ready: true },
   { to: "/platform/monitoring", label: "مراقبة النظام والنسخ", icon: ShieldAlert, ready: false },
   { to: "/platform/settings", label: "إعدادات المنصة", icon: Settings, ready: false },
 ];
