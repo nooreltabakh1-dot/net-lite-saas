@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Bug, ChevronLeft, ChevronRight, RefreshCw, Search } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ArrowRight, Bug, CheckCircle2, ChevronLeft, ChevronRight, Clock3, RefreshCw, Search, RotateCcw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformOwner } from "@/lib/platform-access";
 import { Card, EmptyState, ErrorBox, Loading, Pill } from "@/components/app/common";
@@ -23,6 +24,7 @@ function PlatformSupport() {
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
+  const queryClient = useQueryClient();
   const reports = useQuery({
     queryKey: ["platform-support-reports", page, filter, search],
     queryFn: async () => {
@@ -49,6 +51,27 @@ function PlatformSupport() {
       return { rows: data ?? [], count: count ?? 0, tenants: tenantResult.data ?? [] };
     },
   });
+  const updateStatus = useMutation({
+    mutationFn: async ({ id, currentStatus, nextStatus }: { id: string; currentStatus: string; nextStatus: string }) => {
+      const { data, error } = await db.from("merchant_issue_reports")
+        .update({ status: nextStatus })
+        .eq("id", id)
+        .eq("status", currentStatus)
+        .select("id,status")
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("تم تحديث البلاغ بالفعل أو لم يعد بالحالة نفسها. حدّث القائمة وحاول مرة أخرى.");
+      return data;
+    },
+    onSuccess: async () => {
+      toast.success("تم تحديث حالة البلاغ.");
+      await queryClient.invalidateQueries({ queryKey: ["platform-support-reports"] });
+      await queryClient.invalidateQueries({ queryKey: ["platform-owner-reports"] });
+      await queryClient.invalidateQueries({ queryKey: ["platform-dashboard-support"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر تحديث حالة البلاغ."),
+  });
+
   if (reports.isLoading) return <Loading label="جارٍ تحميل بلاغات الدعم..." />;
   if (reports.error) return <ErrorBox error={reports.error} onRetry={() => void reports.refetch()} />;
   const result = reports.data;
@@ -56,7 +79,7 @@ function PlatformSupport() {
   const pages = Math.max(1, Math.ceil(result.count / PAGE_SIZE));
   return <div className="space-y-5" dir="rtl">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3" /> الرئيسية</Link><h1 className="text-2xl font-bold">الدعم الفني وبلاغات التجار</h1><p className="mt-1 text-sm text-muted-foreground">عرض البلاغات الواردة من مساحات التجار. هذه المرحلة للمتابعة والقراءة فقط؛ لم يتم تفعيل تغيير الحالة قبل تجهيز صلاحيات المعالجة وتسجيل العمليات.</p></div>
+      <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3" /> الرئيسية</Link><h1 className="text-2xl font-bold">الدعم الفني وبلاغات التجار</h1><p className="mt-1 text-sm text-muted-foreground">متابعة بلاغات التجار وتحديث حالتها من حساب مالك المنصة فقط. يتم تسجيل تغييرات الحالة في سجل عمليات المنصة بعد تفعيل ترحيل سجل العمليات.</p></div>
       <Button variant="outline" size="icon" onClick={() => void reports.refetch()} aria-label="تحديث"><RefreshCw className="size-4" /></Button>
     </div>
     <div className="grid grid-cols-2 gap-3"><Card className="p-4"><p className="text-xs text-muted-foreground">عدد البلاغات المطابقة</p><p className="mt-1 text-2xl font-bold">{result.count}</p></Card><Card className="p-4"><p className="text-xs text-muted-foreground">الصفحة الحالية</p><p className="mt-1 text-2xl font-bold">{page + 1} / {pages}</p></Card></div>
@@ -69,11 +92,14 @@ function PlatformSupport() {
     {!result.rows.length ? <EmptyState title="لا توجد بلاغات مطابقة" hint="ستظهر بلاغات التجار هنا عند إرسالها." /> : <div className="space-y-3">
       {result.rows.map((row: any) => {
         const tenant = tenants.get(row.tenant_id);
+        const nextStatus = row.status === "open" ? "in_progress" : row.status === "in_progress" ? "resolved" : "open";
+        const actionLabel = row.status === "open" ? "بدء المتابعة" : row.status === "in_progress" ? "تحديد كمحلول" : "إعادة فتح البلاغ";
+        const ActionIcon = row.status === "open" ? Clock3 : row.status === "in_progress" ? CheckCircle2 : RotateCcw;
         return <Card key={row.id} className="space-y-3 p-4">
           <div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="font-bold">{tenant?.name ?? "تاجر"}</h2><p className="text-xs text-muted-foreground">{tenant?.slug ?? ""} · {new Date(row.created_at).toLocaleString("ar-EG")}</p></div><Pill tone={row.status === "resolved" ? "success" : row.status === "in_progress" ? "warning" : "destructive"}>{statusLabel[row.status] ?? row.status}</Pill></div>
           <div className="rounded-lg bg-muted/60 p-3"><p className="mb-1 text-xs font-semibold text-muted-foreground">وصف المشكلة</p><p className="whitespace-pre-wrap text-sm leading-6">{row.issue_description}</p></div>
           <div className="rounded-lg bg-muted/60 p-3"><p className="mb-1 text-xs font-semibold text-muted-foreground">مكان ظهور المشكلة</p><p className="whitespace-pre-wrap text-sm">{row.issue_location}</p></div>
-          <p className="text-[11px] text-muted-foreground">رقم البلاغ: {row.id}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><p className="text-[11px] text-muted-foreground">رقم البلاغ: {row.id}</p><Button size="sm" variant={row.status === "resolved" ? "outline" : "default"} disabled={updateStatus.isPending} onClick={() => updateStatus.mutate({ id: row.id, currentStatus: row.status, nextStatus })}><ActionIcon className="ms-1 size-4" />{actionLabel}</Button></div>
         </Card>;
       })}
       <div className="flex items-center justify-between rounded-xl border p-3 text-sm">
