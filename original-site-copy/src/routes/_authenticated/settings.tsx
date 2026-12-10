@@ -517,7 +517,7 @@ function SettingsPage() {
                       <UserCheck /> قبول وإرسال دعوة
                     </Button>
                     <Button size="sm" variant="outline" className="text-destructive" onClick={() => run(
-                      () => supabase.from("tenant_applications").update({ status: "rejected", reviewed_at: new Date().toISOString(), reviewed_by: user.data?.id ?? null }).eq("id", a.id),
+                      async () => await supabase.from("tenant_applications").update({ status: "rejected", reviewed_at: new Date().toISOString(), reviewed_by: user.data?.id ?? null }).eq("id", a.id),
                       "تم رفض الطلب",
                       ["tenant-applications"],
                     )}>
@@ -778,14 +778,14 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
           applicationServerKey: decodeApplicationServerKey(publicKey.data) as BufferSource,
         });
       const json = subscription.toJSON();
-      if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) {
+      if (!json.endpoint || !json.keys?.["p256dh"] || !json.keys["auth"]) {
         throw new Error("تعذر قراءة بيانات اشتراك هذا الجهاز");
       }
       await saveSubscription({
         data: {
           endpoint: json.endpoint,
           expirationTime: subscription.expirationTime,
-          keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+          keys: { p256dh: json.keys["p256dh"], auth: json.keys["auth"] },
           userAgent: navigator.userAgent,
         },
       });
