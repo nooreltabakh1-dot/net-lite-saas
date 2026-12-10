@@ -81,3 +81,161 @@ export const setPushSubscriptionEnabled = createServerFn({ method: "POST" })
     if (!row) throw new Error("هذا الجهاز غير مسجل للإشعارات");
     return { enabled: data.enabled };
   });
+
+
+/** Notify the platform owner after a public merchant application was accepted by the database. */
+export const notifyOwnerOfNewApplication = createServerFn({ method: "POST" })
+  .inputValidator((input: { applicationId: string }) => z.object({ applicationId: z.string().uuid() }).parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
+    const { data: application, error } = await db.from("tenant_applications")
+      .select("id,business_name,status,created_at").eq("id", data.applicationId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!application || application.status !== "pending") return { notified: false };
+    if (Date.now() - new Date(application.created_at).getTime() > 10 * 60_000) return { notified: false };
+    const { notifyPlatformOwner } = await import("./push.server");
+    await notifyPlatformOwner(
+      "merchant_application",
+      "طلب انضمام تاجر جديد",
+      "وصل طلب انضمام جديد من نشاط " + application.business_name + ".",
+      "/platform/applications",
+      application.id,
+    );
+    return { notified: true };
+  });
+
+/** Notify the platform owner when an authenticated merchant submits a payment/subscription request. */
+export const notifyOwnerOfSubscriptionRequest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { requestId: string }) => z.object({ requestId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const tenantId = await resolvePushScope(context as unknown as PushContext);
+    if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
+    const db = context.supabase as unknown as { from: (table: string) => any };
+    const { data: request, error } = await db.from("platform_subscription_requests")
+      .select("id,request_type,status,requested_customer_limit").eq("id", data.requestId)
+      .eq("tenant_id", tenantId).eq("requested_by", context.userId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!request || request.status !== "pending") return { notified: false };
+    const { notifyPlatformOwner } = await import("./push.server");
+    await notifyPlatformOwner(
+      request.request_type === "upgrade" ? "capacity_request" : "subscription_request",
+      request.request_type === "upgrade" ? "طلب زيادة سعة من تاجر" : "طلب اشتراك أو تجديد جديد",
+      "لديك طلب جديد من أحد التجار. الحد المطلوب: " + request.requested_customer_limit + " عميل.",
+      "/platform/subscriptions",
+      request.id,
+    );
+    return { notified: true };
+  });
+
+/** Notify the platform owner when a merchant submits a problem report. */
+export const notifyOwnerOfIssueReport = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { reportId: string }) => z.object({ reportId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const tenantId = await resolvePushScope(context as unknown as PushContext);
+    if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
+    const db = context.supabase as unknown as { from: (table: string) => any };
+    const { data: report, error } = await db.from("merchant_issue_reports")
+      .select("id,issue_location,status,submitted_by").eq("id", data.reportId)
+      .eq("tenant_id", tenantId).eq("submitted_by", context.userId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!report || report.status !== "open") return { notified: false };
+    const { notifyPlatformOwner } = await import("./push.server");
+    await notifyPlatformOwner(
+      "problem_report",
+      "بلاغ مشكلة جديد من تاجر",
+      "وصل بلاغ جديد من قسم: " + report.issue_location + ".",
+      "/platform",
+      report.id,
+    );
+    return { notified: true };
+  });
+
+/** Notify the merchant account owner after a new invoice has been created. */
+export const notifyMerchantOfInvoiceCreated = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { invoiceId: string }) => z.object({ invoiceId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const tenantId = await resolvePushScope(context as unknown as PushContext);
+    if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
+    const db = context.supabase as unknown as { from: (table: string) => any };
+    const { data: invoice, error } = await db.from("invoices")
+      .select("id,amount,due_date,customer_id").eq("id", data.invoiceId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!invoice) return { notified: false };
+    const { data: customer, error: customerError } = await db.from("customers")
+      .select("name").eq("id", invoice.customer_id).maybeSingle();
+    if (customerError) throw new Error(customerError.message);
+    const { notifyMerchantTenantOwner } = await import("./push.server");
+    await notifyMerchantTenantOwner(
+      tenantId,
+      "invoice_created",
+      "تم إصدار فاتورة جديدة",
+      "تم إصدار فاتورة للعميل " + (customer?.name ?? "") + " بقيمة " + invoice.amount + " جنيه.",
+      "/invoices",
+      invoice.id,
+    );
+    return { notified: true };
+  });
+
+/** Notify the merchant account owner when a customer is added. */
+export const notifyMerchantOfCustomerCreated = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { customerId: string }) => z.object({ customerId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const tenantId = await resolvePushScope(context as unknown as PushContext);
+    if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
+    const db = context.supabase as unknown as { from: (table: string) => any };
+    const { data: customer, error } = await db.from("customers").select("id,name").eq("id", data.customerId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!customer) return { notified: false };
+    const { notifyMerchantTenantOwner } = await import("./push.server");
+    await notifyMerchantTenantOwner(tenantId, "customer_activity", "تمت إضافة عميل جديد", "تمت إضافة العميل " + customer.name + ".", "/customers", customer.id);
+    return { notified: true };
+  });
+
+/** Notify the merchant account owner when a new line is added to a customer. */
+export const notifyMerchantOfLineCreated = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { lineId: string }) => z.object({ lineId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const tenantId = await resolvePushScope(context as unknown as PushContext);
+    if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
+    const db = context.supabase as unknown as { from: (table: string) => any };
+    const { data: line, error } = await db.from("subscriptions").select("id,package_name,customer_id").eq("id", data.lineId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!line) return { notified: false };
+    const { data: customer, error: customerError } = await db.from("customers").select("name").eq("id", line.customer_id).maybeSingle();
+    if (customerError) throw new Error(customerError.message);
+    const { notifyMerchantTenantOwner } = await import("./push.server");
+    await notifyMerchantTenantOwner(tenantId, "line_activity", "تمت إضافة خط جديد", "تمت إضافة خط " + line.package_name + " للعميل " + (customer?.name ?? "") + ".", "/customers", line.id);
+    return { notified: true };
+  });
+
+/** Notify a merchant after the platform owner approves or rejects its request. */
+export const notifyMerchantOfSubscriptionDecision = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { requestId: string }) => z.object({ requestId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const owner = await context.supabase.rpc("is_owner");
+    if (owner.error) throw new Error(owner.error.message);
+    if (owner.data !== true) throw new Error("غير مصرح");
+    const db = context.supabase as unknown as { from: (table: string) => any };
+    const { data: request, error } = await db.from("platform_subscription_requests")
+      .select("id,tenant_id,request_type,status,admin_note").eq("id", data.requestId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!request || !["approved", "rejected"].includes(request.status)) return { notified: false };
+    const approved = request.status === "approved";
+    const { notifyMerchantTenantOwner } = await import("./push.server");
+    await notifyMerchantTenantOwner(
+      request.tenant_id,
+      "subscription_status",
+      approved ? "تمت الموافقة على طلب الاشتراك" : "تم رفض طلب الاشتراك",
+      approved ? "تمت الموافقة على طلبك وتحديث اشتراك نشاطك." : (request.admin_note || "تم رفض طلب الاشتراك من إدارة المنصة."),
+      "/subscription",
+      request.id,
+    );
+    return { notified: true };
+  });
