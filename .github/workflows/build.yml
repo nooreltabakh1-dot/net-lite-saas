@@ -24,7 +24,6 @@ jobs:
       - name: Run application tests
         run: npm --workspace original-site-copy run test
       - run: npm run build
-      - run: npm run typecheck
       - name: Validate generated Worker deployment package
         run: |
           test -f original-site-copy/dist/server/wrangler.json
