@@ -133,13 +133,26 @@ export function CustomerDialog({
             </label>
           </div>
 
+          {!editing && defaultStatus === "reserved" && (
+            <Field label="موعد التجديد للحجز">
+              <Segmented
+                value={line.renewal_day}
+                onChange={(v) => setLine((current) => ({ ...current, renewal_day: v }))}
+                options={[
+                  { value: 1, label: "تجديد يوم 1" },
+                  { value: 15, label: "تجديد يوم 15" },
+                ]}
+              />
+            </Field>
+          )}
+
           {!editing && (
             <div className="space-y-3 rounded-2xl border bg-muted/40 p-3">
               <label className="flex items-center justify-between gap-3">
                 <span className="font-semibold">بيانات الخط والباقة</span>
                 <Switch checked={withLine} onCheckedChange={setWithLine} />
               </label>
-              {withLine && <LineFields value={line} onChange={setLine} showLabel={form.is_vip} />}
+              {withLine && <LineFields value={line} onChange={setLine} showLabel={form.is_vip} showRenewalDay={defaultStatus !== "reserved"} />}
             </div>
           )}
 
