@@ -106,6 +106,7 @@ export function MerchantPlatformSubscription() {
       toast.success("تم إرسال طلب الاشتراك. ستراجعه إدارة المنصة قبل التفعيل.");
       setProof(null); setNotes(""); setTransferFrom("");
       void qc.invalidateQueries({ queryKey: ["merchant-subscription-requests"] });
+      if (requestPage) navigate({ to: "/subscription" });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر إرسال طلب الاشتراك"),
   });
@@ -118,7 +119,7 @@ export function MerchantPlatformSubscription() {
   const pct = active ? Math.min(100, Math.max(0, Math.round((1 - left / totalDays) * 100))) : 0;
   return <div className="space-y-5" dir="rtl">
     <div><h1 className="text-2xl font-bold">اشتراك المنصة</h1><p className="mt-1 text-sm text-muted-foreground">تابع عدد العملاء المسموح به وموعد انتهاء اشتراكك وطلبات الدفع.</p></div>
-    <Card className="space-y-4 p-4 sm:p-5">
+    {!requestPage && <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex items-center justify-between gap-2"><h2 className="font-bold">حالة اشتراكك</h2><Pill tone={active ? "success" : expired ? "destructive" : "warning"}>{active ? "اشتراك مدفوع نشط" : expired ? "اشتراك منتهي" : "الخطة المجانية"}</Pill></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">نوع الباقة</p><p className="mt-1 text-lg font-bold">{active ? "مدفوعة" : expired ? "منتهية" : "مجانية"}</p></div>
@@ -132,7 +133,7 @@ export function MerchantPlatformSubscription() {
       </> : <p className="text-sm text-muted-foreground">الخطة المجانية تسمح بإضافة 10 عملاء، ولا تشمل مساعد الذكاء الاصطناعي أو ربط واتساب.</p>}
       {active && left <= 5 && <p className="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-700">اشتراكك على وشك الانتهاء. يمكنك التجديد الآن دون فقدان الأيام المتبقية.</p>}
       {expired && <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">اشتراكك منتهي. بياناتك متاحة للعرض فقط، وجميع التعديلات متوقفة حتى التجديد.</p>}
-    </Card>
+    </Card>}
 
     {step === 1 && <Card className="space-y-4 p-4 sm:p-5">
       <div><h2 className="font-bold">ماذا تريد أن تفعل؟</h2><p className="mt-1 text-sm text-muted-foreground">اختر الخطوة المناسبة، وستظهر لك التفاصيل المطلوبة فقط.</p></div>
@@ -141,7 +142,8 @@ export function MerchantPlatformSubscription() {
       {pending && <p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
       {!methods.data.length && <p className="text-center text-xs text-muted-foreground">طرق الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
     </Card>}
-    {step === 2 && <Card className="space-y-4 p-4 sm:p-5">\n      {requestPage && <Button type="button" variant="outline" onClick={() => navigate({ to: "/subscription" })}>رجوع لاشتراك المنصة</Button>}
+    {step === 2 && <Card className="space-y-4 p-4 sm:p-5">
+      {requestPage && <Button type="button" variant="outline" onClick={() => navigate({ to: "/subscription" })}>رجوع لاشتراك المنصة</Button>}
       <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? "تحديد تفاصيل التجديد أو الزيادة" : "تفاصيل الخطة المدفوعة"}</h2><p className="mt-1 text-xs text-muted-foreground">جنيه واحد لكل عميل شهريًا. عند زيادة السعة أثناء الاشتراك تُحسب الزيادة على المدة المتبقية فقط.</p></div>
       <ul className="grid gap-2 rounded-xl bg-muted/50 p-3 text-sm sm:grid-cols-2"><li>✓ مساعد الذكاء الاصطناعي</li><li>✓ ربط واتساب</li><li>✓ دعم فني</li><li>✓ حد عملاء حسب اختيارك</li></ul>
       <div className="space-y-2"><Label htmlFor="customer-capacity">عدد العملاء المطلوب</Label><Input id="customer-capacity" type="number" min={active ? limit : 10} step={1} disabled={requestMode === "renew"} value={active ? String(Math.max(limit, Number(capacity) || limit)) : capacity} onChange={e=>setCapacity(e.target.value)} /></div>
