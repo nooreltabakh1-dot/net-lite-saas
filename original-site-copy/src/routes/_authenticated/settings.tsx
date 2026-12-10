@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Upload, User, MessageSquare, Building2, ShieldCheck, Loader2, KeyRound, FileJson, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, UserCheck, UserX } from "lucide-react";
+import { Download, Upload, User, MessageSquare, Building2, ShieldCheck, Loader2, KeyRound, FileJson, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, UserCheck, UserX, LogOut } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus } from "@/lib/whatsapp.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
@@ -51,6 +51,7 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 }
 
 function SettingsPage() {
+  const navigate = useNavigate();
   const sq = useQuery(settingsQuery());
   const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getUser()).data.user });
   const platformOwner = useQuery({
@@ -218,6 +219,15 @@ function SettingsPage() {
             <KeyRound /> تغيير
           </Button>
         </form>
+        <Button type="button" variant="destructive" className="w-full sm:w-auto" onClick={async () => {
+          const { error } = await supabase.auth.signOut({ scope: "local" });
+          if (error) { toast.error("تعذر تسجيل الخروج. حاول مرة أخرى."); return; }
+          await qc.cancelQueries();
+          qc.clear();
+          navigate({ to: "/auth", replace: true });
+        }}>
+          <LogOut /> تسجيل الخروج من هذا الجهاز
+        </Button>
       </Section>
 
       <Section icon={Building2} title="بيانات النشاط والفواتير">
