@@ -89,6 +89,13 @@ Deno.serve(async (req: Request) => {
     imagePaths.push(...(data ?? []).map((row) => row.image_path).filter((path): path is string => !!path));
     if ((data ?? []).length < 500) break;
   }
+  const { data: queuedImages, error: queueError } = await admin
+    .from("invoice_image_cleanup_queue")
+    .select("path")
+    .eq("tenant_id", membership.tenant_id);
+  if (queueError) return response({ error: "تعذر تجهيز حذف ملفات الفواتير؛ لم يتم حذف الحساب." }, 500, corsOrigin);
+  imagePaths.push(...(queuedImages ?? []).map((row) => row.path).filter((path): path is string => !!path));
+
   for (let i = 0; i < imagePaths.length; i += 100) {
     const { error } = await admin.storage.from("invoice-images").remove(imagePaths.slice(i, i + 100));
     if (error) return response({ error: "تعذر حذف صور الفواتير؛ لم يتم حذف الحساب." }, 500, corsOrigin);
