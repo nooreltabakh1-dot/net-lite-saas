@@ -15,6 +15,7 @@ import { Logo } from "@/components/app/logo";
 import { Loading } from "@/components/app/common";
 import { generateDueInvoices } from "@/lib/actions";
 import { refreshData } from "@/lib/data";
+import { OfflineSecurityGate } from "@/components/app/offline-security-gate";
 import { todayCairo } from "@/lib/rules";
 
 const items = [
@@ -341,6 +342,7 @@ function TenantAppShell() {
                 </Link>
               )}
               <OfflineNotice />
+              <OfflineSecurityGate />
               <Outlet />
             </>
           )}
