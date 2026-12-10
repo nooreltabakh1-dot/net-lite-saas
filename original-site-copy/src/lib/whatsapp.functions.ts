@@ -11,6 +11,14 @@ async function assertOwner(context: Ctx) {
   if (!data) throw new Error("غير مسموح");
 }
 
+async function assertPaidSubscription(context: Ctx) {
+  const tenant = await context.supabase.rpc("current_tenant_id");
+  if (tenant.error || !tenant.data) throw new Error("تعذر تحديد اشتراك النشاط");
+  const { data, error } = await context.supabase.from("platform_subscriptions").select("status,ends_at").eq("tenant_id", tenant.data).maybeSingle();
+  if (error) throw new Error("تعذر التحقق من اشتراك المنصة");
+  if (!data || data.status !== "active" || !data.ends_at || new Date(data.ends_at).getTime() <= Date.now()) throw new Error("ربط واتساب متاح في الاشتراك المدفوع فقط. يرجى الاشتراك أو التجديد.");
+}
+
 function creds() {
   const key = process.env["OMDAA_API_KEY"];
   const session = process.env["OMDAA_SESSION_ID"];
@@ -29,6 +37,7 @@ export const whatsappStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await assertOwner(context as unknown as Ctx);
+    await assertPaidSubscription(context as unknown as Ctx);
     const { key, session } = creds();
     const base = { hasKey: !!key, hasSession: !!session, connected: false, state: "", phone: "", name: "", error: "" };
     if (!key || !session) return { ...base, error: "بيانات Omdaa غير مضبوطة" };
