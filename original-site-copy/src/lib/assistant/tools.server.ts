@@ -93,8 +93,42 @@ export const toolDeclarations=[
   {name:'prepare_operation',description:'تجهيز عملية للمراجعة فقط، لا ينفذها. كل تغيير يحتاج زر تأكيد المستخدم. id معرّف العميل/الفاتورة/الاشتراك حسب kind. create_customer ينشئ محجوز افتراضيًا ويمكن package_id وrenewal_day. change_package يطبق السعر الفعلي للباقة.',parametersJsonSchema:{type:'object',required:['kind'],properties:Object.fromEntries(Object.entries(operationSchema.shape).map(([key])=>[key,key==='kind'?{type:'string',enum:[...operationSchema.shape.kind.options]}:key==='renewal_day'?{type:'integer',enum:[1,15]}:['amount','price','size_gb'].includes(key)?{type:'number'}:key==='status'?{type:'string',enum:['active','reserved']}:{type:'string'}]))}},
   {name:'prepare_whatsapp',description:'تجهيز قائمة ورسالة لكل عميل دون إرسال. customer_ids تأتي من نتيجة بحث فعلية؛ أو filter audience لجميع المديونين/التجديدات. payment_request يبني الفواتير الفعلية؛ booking رسالة الحجز؛ custom يحتاج text. تأكيد واحد يغطي القائمة كاملة.',parametersJsonSchema:{type:'object',required:['kind'],properties:{customer_ids:{type:'array',items:{type:'string'}},filter:{type:'object',properties:{search:{type:'string'},status:{type:'string',enum:['active','reserved','archived','all']},audience:{type:'string',enum:['all','unpaid','overdue','renewals']},date:{type:'string'}}},kind:{type:'string',enum:['payment_request','booking','custom']},text:{type:'string'}}}},
 ];
-export const toolTitles:Record<string,string>={dashboard_summary:'ملخص NET LITE',find_customers:'البحث عن العملاء',read_records:'قراءة بيانات النظام',prepare_operation:'تجهيز عملية للمراجعة',prepare_whatsapp:'تجهيز رسائل واتساب'};
+export const platformToolDeclarations=[
+  {name:'platform_overview',description:'ملخص إدارة المنصة: أعداد التجار وحالات الحسابات وطلبات الانضمام حسب الحالة.'},
+  {name:'platform_list_tenants',description:'عرض قائمة حسابات التجار مع الاسم والحالة وتاريخ الإنشاء. للقراءة فقط.'},
+  {name:'platform_list_applications',description:'عرض طلبات انضمام التجار وحالاتها وبيانات التواصل اللازمة للمتابعة. للقراءة فقط.'},
+];
+async function runPlatformAssistantTool(context:OwnerContext,name:string):Promise<unknown>{
+  const {assertPlatformOwner}=await import('./auth.server');await assertPlatformOwner(context);
+  if(name==='platform_overview'){
+    const [total,active,suspended,trial,cancelled,apps,pending,inviting,approved,rejected]=await Promise.all([
+      context.supabase.from('tenants').select('id',{count:'exact',head:true}),
+      context.supabase.from('tenants').select('id',{count:'exact',head:true}).eq('status','active'),
+      context.supabase.from('tenants').select('id',{count:'exact',head:true}).eq('status','suspended'),
+      context.supabase.from('tenants').select('id',{count:'exact',head:true}).eq('status','trial'),
+      context.supabase.from('tenants').select('id',{count:'exact',head:true}).eq('status','cancelled'),
+      context.supabase.from('tenant_applications').select('id',{count:'exact',head:true}),
+      context.supabase.from('tenant_applications').select('id',{count:'exact',head:true}).eq('status','pending'),
+      context.supabase.from('tenant_applications').select('id',{count:'exact',head:true}).eq('status','inviting'),
+      context.supabase.from('tenant_applications').select('id',{count:'exact',head:true}).eq('status','approved'),
+      context.supabase.from('tenant_applications').select('id',{count:'exact',head:true}).eq('status','rejected')
+    ]);
+    for(const result of [total,active,suspended,trial,cancelled,apps,pending,inviting,approved,rejected])if(result.error)throw new Error('تعذر قراءة ملخص المنصة');
+    return {tenants:{total:total.count||0,active:active.count||0,suspended:suspended.count||0,trial:trial.count||0,cancelled:cancelled.count||0},applications:{total:apps.count||0,pending:pending.count||0,inviting:inviting.count||0,approved:approved.count||0,rejected:rejected.count||0}};
+  }
+  if(name==='platform_list_tenants'){
+    const r=await context.supabase.from('tenants').select('name,slug,status,created_at').order('created_at',{ascending:false}).limit(100);
+    if(r.error)throw new Error('تعذر قراءة حسابات التجار');return {total:r.data.length,tenants:r.data};
+  }
+  if(name==='platform_list_applications'){
+    const r=await context.supabase.from('tenant_applications').select('business_name,contact_name,email,phone,status,created_at,reviewed_at').order('created_at',{ascending:false}).limit(100);
+    if(r.error)throw new Error('تعذر قراءة طلبات الانضمام');return {total:r.data.length,applications:r.data};
+  }
+  throw new Error('الأداة غير متاحة لمساعد المنصة');
+}
+export const toolTitles:Record<string,string>={platform_overview:'ملخص إدارة المنصة',platform_list_tenants:'قائمة حسابات التجار',platform_list_applications:'طلبات انضمام التجار',dashboard_summary:'ملخص NET LITE',find_customers:'البحث عن العملاء',read_records:'قراءة بيانات النظام',prepare_operation:'تجهيز عملية للمراجعة',prepare_whatsapp:'تجهيز رسائل واتساب'};
 export async function runAssistantTool(context:OwnerContext,threadId:string,name:string,args:unknown):Promise<unknown>{
+  if(context.scope==='platform')return runPlatformAssistantTool(context,name);
   await assertAssistantOwner(context);
   if(name==='dashboard_summary')return checked(await context.supabase.rpc('dashboard_stats'));
   if(name==='find_customers'){const customers=await matchingCustomers(context,args);return {total:customers.length,customer_ids:customers.map(c=>c.id),customers:customers.slice(0,50),shown:Math.min(50,customers.length)};}
@@ -104,6 +138,14 @@ export async function runAssistantTool(context:OwnerContext,threadId:string,name
   throw new Error('أداة غير مسموح بها');
 }
 export async function auditTool(context:OwnerContext,threadId:string,name:string,args:unknown,result:unknown,error?:string){
+  if(context.scope==='platform'){
+    const {assertPlatformOwner}=await import('./auth.server');await assertPlatformOwner(context);
+    const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+    const summary=error?'تعذر تنفيذ استعلام المنصة':'تم تنفيذ استعلام: '+(toolTitles[name]||name);
+    const saved=await (supabaseAdmin as any).from('platform_assistant_logs').insert({owner_id:context.userId,thread_id:threadId,tool_name:name,summary,state:error?'failed':'completed'});
+    if(saved.error){console.error('[Platform assistant audit] insert failed',{code:saved.error.code,message:saved.error.message});throw new Error('تعذر تسجيل نشاط مساعد المنصة');}
+    return;
+  }
   const tenant=await context.supabase.rpc('current_tenant_id');
   if(tenant.error||!tenant.data)throw new Error('تعذر تحديد مساحة النشاط لتسجيل العملية');
   const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
