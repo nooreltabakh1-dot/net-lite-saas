@@ -933,6 +933,7 @@ export type Database = {
       }
       cairo_today: { Args: Record<PropertyKey, never>; Returns: string }
       current_tenant_id: { Args: Record<PropertyKey, never>; Returns: string }
+      current_user_tenant_status: { Args: Record<PropertyKey, never>; Returns: string | null }
       dashboard_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       generate_due_invoices: {
         Args: Record<PropertyKey, never>
