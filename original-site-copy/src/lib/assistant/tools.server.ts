@@ -58,7 +58,7 @@ async function persistAction(context:OwnerContext,threadId:string,kind:string,pa
 export async function prepareWhatsapp(context:OwnerContext,threadId:string,input:unknown):Promise<ActionPreview>{
   const p=whatsappSchema.parse(input);if(!p.filter&&!p.customer_ids?.length)throw new Error('حدد المستلمين أولًا');
   if(p.kind==='custom'&&!p.text)throw new Error('نص الرسالة مطلوب');
-  const settings=checked(await (context.supabase.from('tenant_settings' as any) as any).select('*').single());
+  const settings=checked(await context.supabase.from('tenant_settings').select('*').single());
   if(!settings.whatsapp_direct)throw new Error('الإرسال المباشر مغلق في إعدادات واتساب؛ لن يتم إرسال الرسائل أو فتح واتساب تلقائيًا');
   let customers=await matchingCustomers(context,p.filter||{});if(p.customer_ids){const ids=new Set(p.customer_ids);customers=customers.filter(c=>ids.has(c.id));if(customers.length!==ids.size)throw new Error('أحد العملاء المحددين غير موجود؛ جهز المستلمين مجددًا');}
   const invoices=p.kind==='payment_request'?await allRows<InvoiceWithRefs>((from,to)=>context.supabase.from('invoices').select('*,customer:customers(id,name,whatsapp_number,renewal_number,status,is_vip),subscription:subscriptions(id,package_name,package_type,size_gb,renewal_day,activation_number,line_number,label,family_number)').eq('status','pending').order('id').range(from,to)):[];
@@ -74,7 +74,7 @@ export async function prepareWhatsapp(context:OwnerContext,threadId:string,input
 }
 export async function readRecords(context:OwnerContext,input:unknown){
   const p=recordSchema.parse(input);const sb=context.supabase;const from=p.page*50;const to=from+49;
-  if(p.entity==='tenant_settings')return checked(await (sb.from('tenant_settings' as any) as any).select('business_name,business_phone,payment_numbers,auto_generate_invoices,whatsapp_direct,whatsapp_auto_booking,whatsapp_auto_paid').single());
+  if(p.entity==='tenant_settings')return checked(await sb.from('tenant_settings').select('business_name,business_phone,payment_numbers,auto_generate_invoices,whatsapp_direct,whatsapp_auto_booking,whatsapp_auto_paid').single());
   let query=sb.from(p.entity).select('*',{count:'exact'});
   const columns:Record<string,string>={customers:'name',packages:'name',family_groups:'group_number',subscriptions:'activation_number',invoices:'invoice_number',whatsapp_messages:'to_number',package_history:'package_name'};
   if(p.id&&p.entity!=='invoice_skips')query=query.filter('id','eq',p.id);
