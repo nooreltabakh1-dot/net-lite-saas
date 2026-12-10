@@ -1,0 +1,232 @@
+import { buildPushPayload, type PushSubscription, type VapidKeys } from "@block65/webcrypto-web-push";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+
+export type NotificationCategory =
+  | "invoice_created" | "subscription_status" | "subscription_reminder"
+  | "customer_activity" | "line_activity" | "whatsapp_status"
+  | "merchant_application" | "subscription_request" | "capacity_request"
+  | "problem_report" | "payment_proof";
+
+type NotificationInput = {
+  recipientUserId: string;
+  tenantId: string | null;
+  audience: "merchant" | "owner";
+  category: NotificationCategory;
+  title: string;
+  body: string;
+  url?: string;
+  eventId?: string;
+};
+
+function vapidConfig(): VapidKeys | null {
+  const subject = process.env["VAPID_SUBJECT"];
+  const publicKey = process.env["VAPID_PUBLIC_KEY"];
+  const privateKey = process.env["VAPID_PRIVATE_KEY"];
+  const validSubject = subject?.startsWith("mailto:") || subject?.startsWith("https://");
+  const validPublicKey = !!publicKey && /^[A-Za-z0-9_-]{80,100}$/.test(publicKey);
+  const validPrivateKey = !!privateKey && /^[A-Za-z0-9_-]{40,50}$/.test(privateKey);
+  return validSubject && validPublicKey && validPrivateKey ? { subject, publicKey, privateKey } : null;
+}
+
+function safeUrl(value?: string): string {
+  return value && value.startsWith("/") && !value.startsWith("//") ? value.slice(0, 500) : "/";
+}
+
+export async function createAndSendUserNotification(input: NotificationInput) {
+  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  let notificationId: string | null = null;
+  if (input.eventId) {
+    const { data: existing, error: duplicateError } = await db.from("user_notifications")
+      .select("id,payload")
+      .eq("recipient_user_id", input.recipientUserId)
+      .eq("category", input.category)
+      .contains("payload", { eventId: input.eventId })
+      .maybeSingle();
+    if (duplicateError) throw new Error("تعذر فحص تكرار الإشعار: " + duplicateError.message);
+    if (existing?.payload?.pushSentAt) {
+      return { notificationId: existing.id as string, sent: 0, skipped: "duplicate" };
+    }
+    if (existing) notificationId = existing.id as string;
+  }
+  if (!notificationId) {
+    const { data: saved, error: insertError } = await db.from("user_notifications").insert({
+      recipient_user_id: input.recipientUserId,
+      tenant_id: input.tenantId,
+      audience: input.audience,
+      category: input.category,
+      title: input.title.slice(0, 160),
+      body: input.body.slice(0, 500),
+      payload: { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}) },
+    }).select("id").single();
+    if (insertError) throw new Error(`تعذر حفظ الإشعار: ${insertError.message}`);
+    notificationId = saved.id as string;
+  }
+
+  const vapid = vapidConfig();
+  if (!vapid) return { notificationId, sent: 0, skipped: "vapid_not_configured" };
+
+  let preferenceQuery = db.from("notification_preferences").select("enabled")
+    .eq("user_id", input.recipientUserId).eq("category", input.category);
+  preferenceQuery = input.tenantId ? preferenceQuery.eq("tenant_id", input.tenantId) : preferenceQuery.is("tenant_id", null);
+  const { data: preference, error: preferenceError } = await preferenceQuery.maybeSingle();
+  if (preferenceError) throw new Error(`تعذر قراءة تفضيلات الإشعارات: ${preferenceError.message}`);
+  if (preference?.enabled === false) return { notificationId, sent: 0, skipped: "category_disabled" };
+
+  let query = db.from("push_subscriptions").select("id,endpoint,p256dh,auth_secret,expiration_time")
+    .eq("user_id", input.recipientUserId).eq("enabled", true);
+  query = input.tenantId ? query.eq("tenant_id", input.tenantId) : query.is("tenant_id", null);
+  const { data: subscriptions, error: subscriptionError } = await query;
+  if (subscriptionError) throw new Error(`تعذر تحميل أجهزة الإشعارات: ${subscriptionError.message}`);
+
+  let sent = 0;
+  for (const row of subscriptions ?? []) {
+    if (typeof row.endpoint !== "string") continue;
+    let endpointHost = "";
+    try {
+      const parsed = new URL(row.endpoint);
+      endpointHost = parsed.hostname.toLowerCase();
+      if (parsed.protocol !== "https:" || parsed.username || parsed.password || (parsed.port && parsed.port !== "443")) continue;
+    } catch { continue; }
+    if (![
+      "fcm.googleapis.com",
+      "updates.push.services.mozilla.com",
+      "web.push.apple.com",
+    ].includes(endpointHost) && !endpointHost.endsWith(".notify.windows.com")) continue;
+    const subscription: PushSubscription = {
+      endpoint: row.endpoint,
+      expirationTime: typeof row.expiration_time === "number" ? row.expiration_time : null,
+      keys: { p256dh: row.p256dh, auth: row.auth_secret },
+    };
+    try {
+      const request = await buildPushPayload({
+        data: JSON.stringify({
+          title: input.title.slice(0, 160),
+          body: input.body.slice(0, 500),
+          url: safeUrl(input.url),
+          tag: input.eventId ?? input.category,
+        }),
+        options: { ttl: 3600 },
+      }, subscription, vapid);
+      const response = await fetch(row.endpoint, { ...request, redirect: "manual" });
+      if (response.status === 404 || response.status === 410) {
+        await db.from("push_subscriptions").update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", row.id);
+      } else if (response.ok) {
+        sent += 1;
+      } else {
+        console.warn("Web Push provider returned a non-success status", response.status);
+      }
+    } catch (error) {
+      console.error("Web Push delivery failed", error);
+    }
+  }
+  if (sent > 0) {
+    await db.from("user_notifications").update({
+      payload: { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}), pushSentAt: new Date().toISOString() },
+    }).eq("id", notificationId);
+  }
+  return { notificationId, sent };
+}
+
+export async function notifyPlatformOwner(category: NotificationCategory, title: string, body: string, url = "/", eventId?: string) {
+  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  const { data: owners, error } = await db.from("user_roles").select("user_id").eq("role", "owner");
+  if (error) throw new Error(`تعذر تحديد مالك المنصة: ${error.message}`);
+  const results = [];
+  for (const owner of owners ?? []) {
+    results.push(await createAndSendUserNotification({
+      recipientUserId: owner.user_id, tenantId: null, audience: "owner", category, title, body, url, ...(eventId ? { eventId } : {}),
+    }));
+  }
+  return results;
+}
+
+export async function notifyMerchantTenantOwner(tenantId: string, category: NotificationCategory, title: string, body: string, url = "/", eventId?: string) {
+  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  const { data: members, error } = await db.from("tenant_memberships").select("user_id")
+    .eq("tenant_id", tenantId).eq("role", "owner").eq("status", "active");
+  if (error) throw new Error(`تعذر تحديد مدير النشاط: ${error.message}`);
+  const results = [];
+  for (const member of members ?? []) {
+    results.push(await createAndSendUserNotification({
+      recipientUserId: member.user_id, tenantId, audience: "merchant", category, title, body, url, ...(eventId ? { eventId } : {}),
+    }));
+  }
+  return results;
+}
+
+
+/** Runs from the Cloudflare daily cron; no browser or merchant session is required. */
+export async function sendDailySubscriptionReminders() {
+  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  const { data: subscriptions, error } = await db.from("platform_subscriptions")
+    .select("tenant_id,ends_at,status").eq("status", "active").not("ends_at", "is", null);
+  if (error) throw new Error("تعذر تحميل الاشتراكات للتذكير: " + error.message);
+
+  const now = Date.now();
+  const reminders = [];
+  for (const subscription of subscriptions ?? []) {
+    const endTime = new Date(subscription.ends_at).getTime();
+    if (!Number.isFinite(endTime)) continue;
+    const daysLeft = Math.ceil((endTime - now) / 86_400_000);
+    if (![5, 1, 0].includes(daysLeft)) continue;
+    const body = daysLeft === 0
+      ? "اشتراك نشاطك ينتهي اليوم. جدّد الآن حتى لا تتوقف التعديلات."
+      : "متبقي " + daysLeft + " أيام على انتهاء اشتراك نشاطك. يمكنك التجديد من قسم الاشتراك.";
+    reminders.push(await notifyMerchantTenantOwner(
+      subscription.tenant_id,
+      "subscription_reminder",
+      daysLeft === 0 ? "اشتراكك ينتهي اليوم" : "تذكير بموعد انتهاء الاشتراك",
+      body,
+      "/subscription",
+      "subscription-reminder:" + subscription.tenant_id + ":" + subscription.ends_at + ":" + daysLeft,
+    ));
+  }
+  return { tenantsNotified: reminders.length };
+}
+
+
+export async function sendPushTestToUser(recipientUserId: string, tenantId: string | null, endpoint: string) {
+  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  const vapid = vapidConfig();
+  if (!vapid) throw new Error("مفاتيح الإشعارات غير مضبوطة على الخادم");
+
+  let query = db.from("push_subscriptions").select("id,endpoint,p256dh,auth_secret,expiration_time")
+    .eq("user_id", recipientUserId).eq("enabled", true).eq("endpoint", endpoint);
+  query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
+  const { data: subscriptions, error } = await query;
+  if (error) throw new Error(error.message);
+
+  let sent = 0;
+  for (const row of subscriptions ?? []) {
+    let host = "";
+    try {
+      const parsed = new URL(row.endpoint);
+      host = parsed.hostname.toLowerCase();
+      if (parsed.protocol !== "https:" || parsed.username || parsed.password || (parsed.port && parsed.port !== "443")) continue;
+    } catch { continue; }
+    if (!["fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"].includes(host)
+      && !host.endsWith(".notify.windows.com")) continue;
+    const request = await buildPushPayload({
+      data: JSON.stringify({
+        title: "اختبار إشعارات Net Lite",
+        body: "تمام! الإشعارات وصلت لهذا الجهاز بنجاح.",
+        url: "/",
+        tag: "net-lite-push-test",
+      }),
+      options: { ttl: 300 },
+    }, {
+      endpoint: row.endpoint,
+      expirationTime: typeof row.expiration_time === "number" ? row.expiration_time : null,
+      keys: { p256dh: row.p256dh, auth: row.auth_secret },
+    }, vapid);
+    const response = await fetch(row.endpoint, { ...request, redirect: "manual" });
+    if (response.status === 404 || response.status === 410) {
+      await db.from("push_subscriptions").update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", row.id);
+    } else if (response.ok) {
+      sent += 1;
+    } else {
+      throw new Error("رفضت خدمة الإشعارات طلب الاختبار (" + response.status + ")");
+    }
+  }
+  return { sent };
+}

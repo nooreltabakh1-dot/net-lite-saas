@@ -33,8 +33,18 @@ Optional assistant secrets:
 - `GOOGLE_API_KEY`
 - `ASSISTANT_KEY_ENCRYPTION_SECRET`
 
-Do not paste secret values into chat or GitHub. The service-role key must remain
-server-side only.
+Web Push configuration for mobile notifications:
+
+- `VAPID_PUBLIC_KEY` — plain Worker variable; returned to browsers for subscription.
+- `VAPID_PRIVATE_KEY` — **Worker Secret**; used only by the server to sign/encrypt push requests.
+- `VAPID_SUBJECT` — plain Worker variable, a contact URI such as `mailto:admin@example.com`.
+
+Generate one matching VAPID key pair and use the public/private halves together.
+Never commit or paste the private key into chat. The daily Cloudflare cron runs
+at 06:00 UTC (08:00 Cairo time) to check subscription reminders.
+
+Do not paste secret values into chat or GitHub. The service-role key and VAPID
+private key must remain server-side only.
 
 ## Build and deployment
 

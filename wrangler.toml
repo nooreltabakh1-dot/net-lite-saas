@@ -1,4 +1,5 @@
 name = "net-lite-saas"
+keep_vars = true
 main = "original-site-copy/src/server.ts"
 compatibility_date = "2026-12-09"
 compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
@@ -9,3 +10,6 @@ SUPABASE_PUBLISHABLE_KEY = "sb_publishable_DX2Q1mwSfm1V6kVfZl3Lgg_i7GgOlyx"
 
 [observability]
 enabled = true
+
+[triggers]
+crons = ["0 6 * * *"]

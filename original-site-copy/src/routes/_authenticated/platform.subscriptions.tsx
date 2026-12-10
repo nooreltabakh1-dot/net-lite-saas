@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { notifyMerchantOfSubscriptionDecision } from "@/lib/push.functions";
 
 export const Route = createFileRoute("/_authenticated/platform/subscriptions")({
   beforeLoad: async () => { const { data, error } = await supabase.rpc("is_owner"); if (error || data !== true) throw redirect({ to: "/dashboard" }); },
@@ -55,6 +56,8 @@ function PlatformSubscriptions() {
       const user=await supabase.auth.getUser();
       const {data,error}=await db.from("platform_subscription_requests").update({status,admin_note:note[id]??"",reviewed_by:user.data.user?.id??null}).eq("id",id).eq("status","pending").select("id").maybeSingle();
       if(error)throw error;if(!data)throw new Error("تمت مراجعة الطلب بالفعل أو لم يعد معلقًا");
+      try { await notifyMerchantOfSubscriptionDecision({ data: { requestId: id } }); }
+      catch (notificationError) { console.warn("Could not notify merchant about subscription decision", notificationError); }
     },
     onSuccess:(_,v)=>{toast.success(v.status==="approved"?"تم قبول الطلب وتفعيل/تحديث الاشتراك.":"تم رفض الطلب.");void qc.invalidateQueries({queryKey:["platform-subscription-requests"]});void qc.invalidateQueries({queryKey:["platform-subscriptions"]});void qc.invalidateQueries({queryKey:["merchant-platform-subscription"]});},
     onError:e=>toast.error(e instanceof Error?e.message:"تعذر مراجعة الطلب"),

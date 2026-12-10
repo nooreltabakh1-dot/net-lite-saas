@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - same-worker-integration
+      - feat/web-push-notifications
   pull_request:
     branches:
       - main

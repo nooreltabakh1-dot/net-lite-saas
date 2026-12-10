@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { TablesInsert, TablesUpdate, Json } from "@/integrations/supabase/types";
 import { arabicError, type CustomerWithLines } from "./data";
 import { todayCairo } from "./rules";
+import { notifyMerchantOfCustomerCreated, notifyMerchantOfInvoiceCreated, notifyMerchantOfLineCreated } from "./push.functions";
 
 function ok<T>(res: { data: T; error: unknown }): T {
   if (res.error) throw new Error(arabicError(res.error));
@@ -68,12 +69,18 @@ export async function createCustomer(c: CustomerInput, firstLine: LineInput | nu
   };
   const created = ok(await supabase.from("customers").insert(row).select("id").single())!;
   if (firstLine) {
-    const res = await supabase.from("subscriptions").insert({ ...lineRow(firstLine), activation_date: c.status === "active" ? todayCairo() : null, customer_id: created.id });
+    const res = await supabase.from("subscriptions")
+      .insert({ ...lineRow(firstLine), activation_date: c.status === "active" ? todayCairo() : null, customer_id: created.id })
+      .select("id").single();
     if (res.error) {
       await supabase.from("customers").delete().eq("id", created.id);
       throw new Error(arabicError(res.error));
     }
+    await notifyMerchantOfLineCreated({ data: { lineId: res.data.id } })
+      .catch((error) => console.warn("Could not notify merchant about first line creation", error));
   }
+  await notifyMerchantOfCustomerCreated({ data: { customerId: created.id } })
+    .catch((error) => console.warn("Could not notify merchant about customer creation", error));
   return ok(await supabase.from("customers").select("*, subscriptions!subscriptions_tenant_customer_fkey(*)").eq("id", created.id).single()) as unknown as CustomerWithLines;
 }
 
@@ -121,8 +128,12 @@ export async function activateCustomer(id: string, activation: { activation_date
 
 // ---------- Lines ----------
 export async function createLine(customerId: string, l: LineInput) {
-  const customer = ok(await supabase.from("customers").select("status").eq("id", customerId).single());
-  ok(await supabase.from("subscriptions").insert({ ...lineRow(l), activation_date: customer.status === "active" ? todayCairo() : null, customer_id: customerId }));
+  const customer = ok(await supabase.from("customers").select("status").eq("id", customerId).single())!;
+  const created = ok(await supabase.from("subscriptions")
+    .insert({ ...lineRow(l), activation_date: customer.status === "active" ? todayCairo() : null, customer_id: customerId })
+    .select("id").single())!;
+  await notifyMerchantOfLineCreated({ data: { lineId: created.id } })
+    .catch((error) => console.warn("Could not notify merchant about line creation", error));
 }
 export async function updateLine(id: string, l: LineInput) {
   ok(await supabase.from("subscriptions").update(lineRow(l)).eq("id", id));
@@ -145,7 +156,7 @@ export type InvoiceInput = {
 };
 
 export async function createInvoice(i: InvoiceInput) {
-  return ok(
+  const id = ok(
     await supabase
       .from("invoices")
       .insert({
@@ -160,6 +171,9 @@ export async function createInvoice(i: InvoiceInput) {
       .select("id")
       .single(),
   )!.id;
+  await notifyMerchantOfInvoiceCreated({ data: { invoiceId: id } })
+    .catch((error) => console.warn("Could not notify merchant about invoice creation", error));
+  return id;
 }
 
 export async function updateInvoice(id: string, patch: TablesUpdate<"invoices">) {

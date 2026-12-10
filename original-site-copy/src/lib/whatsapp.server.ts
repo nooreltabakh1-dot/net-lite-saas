@@ -104,6 +104,21 @@ export async function sendOmdaa(data: z.infer<typeof sendSchema>, context: Owner
     }
 
     await saveLog(ok ? "sent" : "failed");
+    if (!ok && /Omdaa|بيانات Omdaa|جلسة واتساب|الوصول إلى خدمة Omdaa/.test(error)) {
+      try {
+        const { notifyMerchantTenantOwner } = await import("./push.server");
+        await notifyMerchantTenantOwner(
+          tenant.data,
+          "whatsapp_status",
+          "تعذر إرسال رسالة واتساب",
+          error,
+          "/settings",
+          "whatsapp-failure:" + tenant.data + ":" + now + ":" + crypto.randomUUID(),
+        );
+      } catch (notificationError) {
+        console.warn("Could not notify merchant about WhatsApp delivery failure", notificationError);
+      }
+    }
     await sb
       .from("tenant_settings")
       .update(ok ? { whatsapp_last_attempt_at: now, whatsapp_last_success_at: now } : { whatsapp_last_attempt_at: now });
