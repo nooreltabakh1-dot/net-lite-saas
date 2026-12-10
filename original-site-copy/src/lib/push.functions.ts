@@ -163,11 +163,15 @@ export const notifyOwnerOfIssueReport = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const tenantId = await resolvePushScope(context as unknown as PushContext);
     if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
-    const db = context.supabase as unknown as { from: (table: string) => any };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
     const { data: report, error } = await db.from("merchant_issue_reports")
-      .select("id,issue_location,status,submitted_by,created_at").eq("id", data.reportId)
-      .eq("tenant_id", tenantId).eq("submitted_by", context.userId).maybeSingle();
+      .select("id,tenant_id,issue_location,status,submitted_by,created_at").eq("id", data.reportId)
+      .maybeSingle();
     if (error) throw new Error(error.message);
+    if (report && (report.tenant_id !== tenantId || report.submitted_by !== context.userId)) {
+      throw new Error("غير مصرح بقراءة هذا البلاغ");
+    }
     if (!report || report.status !== "open" || !isRecentNotificationEvent(report.created_at)) return { notified: false };
     const { notifyPlatformOwner } = await import("./push.server");
     await notifyPlatformOwner(
