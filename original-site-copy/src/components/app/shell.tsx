@@ -28,7 +28,7 @@ const items = [
   { to: "/platform/subscriptions", label: "الاشتراكات والباقات", icon: CreditCard, ready: true },
   { to: "/platform/payments", label: "المدفوعات والإيرادات", icon: Wallet, ready: true },
   { to: "/platform/whatsapp", label: "إدارة واتساب", icon: MessageCircle, ready: false },
-  { to: "/platform/announcements", label: "الإشعارات والإعلانات", icon: ClipboardList, ready: false },
+  { to: "/platform/announcements", label: "الإشعارات والإعلانات", icon: ClipboardList, ready: true },
   { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: true },
   { to: "/platform/reports", label: "التقارير والإحصائيات", icon: LayoutGrid, ready: true },
   { to: "/platform/managers", label: "المديرون والصلاحيات", icon: ShieldCheck, ready: false },
