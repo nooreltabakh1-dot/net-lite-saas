@@ -43,7 +43,7 @@ export function lineFromSub(s: Subscription): LineInput {
   };
 }
 
-export function LineFields({ value, onChange, showLabel }: { value: LineInput; onChange: (v: LineInput) => void; showLabel?: boolean }) {
+export function LineFields({ value, onChange, showLabel, showRenewalDay = true }: { value: LineInput; onChange: (v: LineInput) => void; showLabel?: boolean; showRenewalDay?: boolean }) {
   const { data: packages = [] } = useQuery(packagesQuery());
   const { data: groups = [] } = useQuery(groupsQuery());
   const set = (patch: Partial<LineInput>) => onChange({ ...value, ...patch });
@@ -82,12 +82,12 @@ export function LineFields({ value, onChange, showLabel }: { value: LineInput; o
           <p className="mt-1 text-xs text-warning">لا توجد باقات بعد — أضف الباقات من صفحة الباقات والأسعار.</p>
         )}
       </div>
-      <Field label="يوم التجديد">
+      {showRenewalDay && <Field label="يوم التجديد">
         <NativeSelect value={value.renewal_day} onChange={(e) => set({ renewal_day: Number(e.target.value) === 15 ? 15 : 1 })}>
           <option value={1}>يوم 1 (الفاتورة تنزل يوم 28)</option>
           <option value={15}>يوم 15 (الفاتورة تنزل يوم 12)</option>
         </NativeSelect>
-      </Field>
+      </Field>}
       <Field label="رقم التفعيل">
         <Input inputMode="tel" dir="ltr" className="text-start" value={value.activation_number} onChange={(e) => set({ activation_number: e.target.value })} />
       </Field>
