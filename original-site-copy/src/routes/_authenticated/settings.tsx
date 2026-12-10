@@ -744,7 +744,7 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
     ["invoice_created", "إصدار فاتورة جديدة"],
     ["subscription_status", "حالة الاشتراك"],
     ["subscription_reminder", "تذكير بموعد انتهاء الاشتراك"],
-    ["customer_activity", "إضافة عميل أو نشاط العملاء"],
+    ["customer_activity", "إضافة عميل جديد"],
     ["line_activity", "إضافة خط جديد"],
     ["whatsapp_status", "حالة رسائل واتساب"],
   ];
