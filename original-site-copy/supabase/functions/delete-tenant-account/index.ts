@@ -31,7 +31,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return response({ error: "Method not allowed" }, 405, corsOrigin);
   if (!allowedOrigins.has(origin)) return response({ error: "عنوان الموقع غير معتمد." }, 403, corsOrigin);
 
-  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\\s+/i, "");
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) return response({ error: "يجب تسجيل الدخول أولاً." }, 401, corsOrigin);
 
   let body: { confirmation?: string };
