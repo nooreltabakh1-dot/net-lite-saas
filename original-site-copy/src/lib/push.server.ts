@@ -196,7 +196,11 @@ export async function sendPushTestToUser(recipientUserId: string, tenantId: stri
   let sent = 0;
   for (const row of subscriptions ?? []) {
     let host = "";
-    try { host = new URL(row.endpoint).hostname.toLowerCase(); } catch { continue; }
+    try {
+      const parsed = new URL(row.endpoint);
+      host = parsed.hostname.toLowerCase();
+      if (parsed.protocol !== "https:" || parsed.username || parsed.password || (parsed.port && parsed.port !== "443")) continue;
+    } catch { continue; }
     if (!["fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"].includes(host)
       && !host.endsWith(".notify.windows.com")) continue;
     const request = await buildPushPayload({
