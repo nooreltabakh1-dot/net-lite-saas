@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Field, Segmented } from "./common";
+import { Field } from "./common";
 import { useRun } from "./use-run";
 import { saveGroup } from "@/lib/actions";
 import type { FamilyGroup } from "@/lib/data";
@@ -16,7 +16,7 @@ export function GroupDialog({ open, onOpenChange, group }: { open: boolean; onOp
     if (!open) return;
     setF(
       group
-        ? { group_number: group.group_number, name: group.name, kind: group.kind as "family" | "emerald", expiry_date: group.expiry_date ?? "", notes: group.notes }
+        ? { group_number: group.group_number, name: group.name, kind: "family", expiry_date: group.expiry_date ?? "", notes: group.notes }
         : { group_number: "", name: "", kind: "family", expiry_date: "", notes: "" },
     );
   }, [open, group]);
@@ -24,29 +24,21 @@ export function GroupDialog({ open, onOpenChange, group }: { open: boolean; onOp
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{group ? "تعديل المجموعة" : "مجموعة جديدة"}</DialogTitle>
+          <DialogTitle>{group ? "تعديل خط العائله" : "خط عائله جديد"}</DialogTitle>
         </DialogHeader>
         <form
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (!f.group_number.trim()) return void toast.error("اكتب رقم المجموعة");
+            if (!f.group_number.trim()) return void toast.error("اكتب رقم خط العائله");
             const r = await run(() => saveGroup(group?.id ?? null, { ...f, expiry_date: f.expiry_date || null }), "تم حفظ المجموعة");
             if (r !== undefined) onOpenChange(false);
           }}
         >
-          <Segmented
-            value={f.kind}
-            onChange={(v) => setF({ ...f, kind: v })}
-            options={[
-              { value: "family", label: "مجموعة عائلية" },
-              { value: "emerald", label: "Emerald" },
-            ]}
-          />
-          <Field label="رقم المجموعة (رقم خط العيلة)">
+          <Field label="رقم خط العائله">
             <Input inputMode="tel" dir="ltr" className="text-start" value={f.group_number} onChange={(e) => setF({ ...f, group_number: e.target.value })} disabled={!!group} />
           </Field>
-          <Field label="اسم الخط / صاحب المجموعة">
+          <Field label="اسم الخط / صاحب خط العائله">
             <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           </Field>
           <Field label="معاد انتهاء الخصم">
