@@ -35,7 +35,7 @@ function Bookings() {
   }), [reserved, search, tab]);
   const { visible, more } = useShowMore(list, `${tab}|${search}`);
 
-  const msgFor = (c: CustomerWithLines) => bookingMessage(c, c.subscriptions.filter((s) => s.status === "active"));
+  const msgFor = (c: CustomerWithLines) => bookingMessage(c, c.subscriptions.filter((s) => s.status === "active"), wa.settings);
 
   return (
     <div>

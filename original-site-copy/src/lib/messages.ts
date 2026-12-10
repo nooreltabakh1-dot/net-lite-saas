@@ -39,7 +39,7 @@ export function paymentMessage(settings: AppSettings | null | undefined, name: s
   const paymentNumber = settings?.payment_numbers?.trim() || "يرجى التواصل مع التاجر لتأكيد بيانات الدفع";
   return invoices.map((i) => {
     const details = renewalInvoiceDetails(i, name);
-    return fillTemplate(DEFAULT_PAYMENT_TEMPLATE, {
+    return fillTemplate(settings?.payment_template?.trim() || DEFAULT_PAYMENT_TEMPLATE, {
       الاسم: details.name,
       المبلغ: details.amount.toLocaleString("en-US"),
       الباقة: details.package,
@@ -86,10 +86,10 @@ export interface BookingLine {
 }
 
 /** Booking confirmation built from the saved customer and lines; it never confirms activation or payment. */
-export function bookingMessage(customer: BookingCustomer, lines: BookingLine[]): string {
+export function bookingMessage(customer: BookingCustomer, lines: BookingLine[], settings?: AppSettings | null): string {
   const renewalDays = lines.map((line) => line.renewal_day);
   const subscribedNumbers = lines.map((line) => (line.line_number || line.activation_number || "").trim()).filter(Boolean);
-  return fillTemplate(DEFAULT_BOOKING_TEMPLATE, {
+  return fillTemplate(settings?.booking_template?.trim() || DEFAULT_BOOKING_TEMPLATE, {
     الاسم: customer.name.trim(),
     "رقم_الواتساب": customer.whatsapp_number.trim() || "غير مسجل",
     "رقم_الاشتراك": subscribedNumbers.join(" / ") || customer.renewal_number?.trim() || "غير مسجل",
@@ -139,7 +139,8 @@ export function paidMessage(settings: AppSettings | null | undefined, name: stri
     "رقم_العائلة": (sub?.family_number ?? "").trim(),
     "تاريخ_الدفع": formatDate(invoice.paid_at ? todayCairo(new Date(invoice.paid_at)) : todayCairo()),
   };
-  const tpl = (settings?.paid_template || DEFAULT_PAID_TEMPLATE)
+  // Each merchant can customize their own receipt template; empty values fall back to the approved default.
+  const tpl = (settings?.paid_template?.trim() || DEFAULT_PAID_TEMPLATE)
     .split("\n")
     .filter((line) => !Object.entries(vars).some(([k, v]) => !v && line.includes(`{${k}}`)))
     .join("\n");
