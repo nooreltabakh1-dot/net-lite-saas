@@ -41,7 +41,7 @@ export function AssistantChat({initial,ownerId,scope='tenant'}:{initial:Thread;o
         actionState(action.id,'completed');addResult(`**تقرير الإرسال**\n\n- قبل Omdaa: ${report.accepted} رسالة.\n- فشل الإرسال: ${report.failed}.\n- نتيجة غير محسومة: ${report.unknown}.\n\nقبول الرسالة لا يثبت وصولها. لن تُعاد المحاولات غير المحسومة تلقائيًا.`);
       }else if(result.state==='completed'){addResult(`تم تنفيذ **${action.title}** بنجاح.\n\n${result.result?JSON.stringify(result.result):''}`);}else{addResult(`حالة العملية: ${result.state}؛ لم يُسجل نجاح بعد.`);}
       await refreshData(qc);
-    }catch(e){setError(e instanceof Error?e.message:'تعذر تأكيد العملية');addResult('تعذر إكمال الطلب؛ راجع سجل النشاط قبل تكراره، حتى لا تُرسل الرسالة مرتين.');}finally{busy.current=false;setStatus('ready');textarea.current?.focus();}
+    }catch(e){setError(e instanceof Error?e.message:'تعذر تأكيد العملية');addResult('تعذر إكمال الطلب؛ تحقق من حالة العملية قبل تكرارها، حتى لا تُرسل الرسالة مرتين.');}finally{busy.current=false;setStatus('ready');textarea.current?.focus();}
   }
   function addProgress(id:string,accepted:number,failed:number,pending:number){actionState(id,'running');setError(`جارٍ الإرسال: قُبلت ${accepted} · فشلت ${failed} · متبقية ${pending}`);}
   async function submit(text:string){
