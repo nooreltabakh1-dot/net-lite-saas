@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/groups/")({
 function Groups() {
   const gq = useQuery(groupsQuery());
   const cq = useQuery(customersQuery());
-  const [tab, setTab] = useState<"all" | "family" | "emerald" | "d1" | "d15">("all");
+  const [tab, setTab] = useState<"all" | "d1" | "d15">("all");
   const [search, setSearch] = useState("");
   const [add, setAdd] = useState(false);
   const members = useMemo(() => membersByGroup(cq.data ?? []), [cq.data]);
@@ -30,8 +30,6 @@ function Groups() {
     const q = normalizeQuery(search);
     return (gq.data ?? []).filter((g) => {
       const m = members.get(g.group_number) ?? [];
-      if (tab === "family" && g.kind !== "family") return false;
-      if (tab === "emerald" && g.kind !== "emerald") return false;
       if (tab === "d1" && !m.some((x) => x.s.status === "active" && x.s.renewal_day === 1)) return false;
       if (tab === "d15" && !m.some((x) => x.s.status === "active" && x.s.renewal_day === 15)) return false;
       if (!q) return true;
@@ -60,8 +58,6 @@ function Groups() {
           onChange={setTab}
           options={[
             { value: "all", label: "الكل" },
-            { value: "family", label: "العيلة" },
-            { value: "emerald", label: "Emerald" },
             { value: "d1", label: "تجديد 1" },
             { value: "d15", label: "تجديد 15" },
           ]}
