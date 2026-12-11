@@ -55,8 +55,7 @@ function PlatformOverview() {
     return { total: total.count ?? 0, pending: pending.count ?? 0 };
   }});
   const memberships = useQuery({ queryKey: ["platform-memberships-count"], queryFn: async () => {
-    const { data: ownerTenantId, error: ownerError } = await supabase.rpc("platform_owner_tenant_id");
-    if (ownerError) throw ownerError;
+    const ownerTenantId = await getPlatformOwnerTenantId();
     let query = supabase.from("tenant_memberships").select("id", { count: "exact", head: true });
     if (ownerTenantId) query = query.neq("tenant_id", ownerTenantId);
     const { count, error } = await query;
@@ -64,8 +63,7 @@ function PlatformOverview() {
   }});
   const issueReports = useQuery({ queryKey: ["platform-issue-reports"], queryFn: async () => {
     const db = supabase as any;
-    const { data: ownerTenantId, error: ownerError } = await db.rpc("platform_owner_tenant_id");
-    if (ownerError) throw ownerError;
+    const ownerTenantId = await getPlatformOwnerTenantId();
     let reportQuery = db.from("merchant_issue_reports").select("id,tenant_id,issue_description,issue_location,status,created_at").order("created_at", { ascending: false });
     if (ownerTenantId) reportQuery = reportQuery.neq("tenant_id", ownerTenantId);
     const { data, error } = await reportQuery.limit(30);
