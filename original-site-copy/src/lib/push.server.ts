@@ -2,6 +2,12 @@ import { buildPushPayload, type PushSubscription, type VapidKeys } from "@block6
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { shouldSendPush } from "./push-policy";
 import { deleteExpiredRowsInBatches } from "./expired-row-cleanup";
+import {
+  haveAllPushSubscriptionsBeenHandled,
+  markPushSubscriptionDelivered,
+  readDeliveredPushSubscriptionIds,
+  shouldAttemptPushSubscription,
+} from "./push-delivery";
 
 export type NotificationCategory =
   | "invoice_created" | "subscription_status" | "subscription_reminder"
@@ -38,6 +44,8 @@ function safeUrl(value?: string): string {
 export async function createAndSendUserNotification(input: NotificationInput) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
   let notificationId: string | null = null;
+  let notificationPayload: Record<string, unknown> = {};
+  let deliveredSubscriptionIds: string[] = [];
   if (input.eventId) {
     const { data: existing, error: duplicateError } = await db.from("user_notifications")
       .select("id,payload")
@@ -49,7 +57,12 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     if (existing?.payload?.pushSentAt) {
       return { notificationId: existing.id as string, sent: 0, skipped: "duplicate" };
     }
-    if (existing) notificationId = existing.id as string;
+    if (existing) {
+      notificationId = existing.id as string;
+      notificationPayload = existing.payload && typeof existing.payload === "object" && !Array.isArray(existing.payload)
+        ? existing.payload as Record<string, unknown> : {};
+      deliveredSubscriptionIds = readDeliveredPushSubscriptionIds(notificationPayload);
+    }
   }
   if (!notificationId) {
     const { data: saved, error: insertError } = await db.from("user_notifications").insert({
@@ -77,10 +90,14 @@ export async function createAndSendUserNotification(input: NotificationInput) {
         return { notificationId: existing.id as string, sent: 0, skipped: "duplicate" };
       }
       notificationId = existing.id as string;
+      notificationPayload = existing.payload && typeof existing.payload === "object" && !Array.isArray(existing.payload)
+        ? existing.payload as Record<string, unknown> : {};
+      deliveredSubscriptionIds = readDeliveredPushSubscriptionIds(notificationPayload);
     } else if (insertError) {
       throw new Error(`تعذر حفظ الإشعار: ${insertError.message}`);
     } else {
       notificationId = saved.id as string;
+      notificationPayload = { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}) };
     }
   }
 
@@ -120,7 +137,24 @@ export async function createAndSendUserNotification(input: NotificationInput) {
 
   let sent = 0;
   let activeClaimAt = claimedAt;
+  const subscriptionIds = (subscriptions ?? []).map((row: { id: string }) => row.id);
+  const persistDeliveredSubscription = async (subscriptionId: string) => {
+    deliveredSubscriptionIds = markPushSubscriptionDelivered(deliveredSubscriptionIds, subscriptionId);
+    notificationPayload = { ...notificationPayload, pushDeliveredSubscriptionIds: deliveredSubscriptionIds };
+    const { data: saved, error } = await db.from("user_notifications").update({
+      payload: notificationPayload,
+    })
+      .eq("id", notificationId)
+      .eq("push_claimed_at", activeClaimAt.toISOString())
+      .is("push_sent_at", null)
+      .select("id")
+      .maybeSingle();
+    if (error) throw new Error(`تعذر حفظ تسليم جهاز الإشعارات: ${error.message}`);
+    if (!saved) throw new Error("فُقد حجز إرسال الإشعار قبل حفظ نتيجة الجهاز.");
+  };
+
   for (const row of subscriptions ?? []) {
+    if (!shouldAttemptPushSubscription(row.id, deliveredSubscriptionIds)) continue;
     if (typeof row.endpoint !== "string") continue;
     let endpointHost = "";
     try {
@@ -165,9 +199,14 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       }, subscription, vapid);
       const response = await fetch(row.endpoint, { ...request, redirect: "manual", signal: AbortSignal.timeout(30_000) });
       if (response.status === 404 || response.status === 410) {
-        await db.from("push_subscriptions").update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", row.id);
+        const { error: disableError } = await db.from("push_subscriptions")
+          .update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", row.id);
+        if (disableError) throw new Error(`تعذر تعطيل جهاز Push المنتهي: ${disableError.message}`);
+        // A provider-confirmed gone endpoint is terminal and must not block completion.
+        await persistDeliveredSubscription(row.id);
       } else if (response.ok) {
         sent += 1;
+        await persistDeliveredSubscription(row.id);
       } else {
         console.warn("Web Push provider returned a non-success status", response.status);
       }
@@ -175,13 +214,15 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       console.error("Web Push delivery failed", error);
     }
   }
-  const completedAt = sent > 0 ? new Date().toISOString() : null;
+  const completed = haveAllPushSubscriptionsBeenHandled(subscriptionIds, deliveredSubscriptionIds);
+  const completedAt = completed ? new Date().toISOString() : null;
+  const finalPayload = completedAt
+    ? { ...notificationPayload, pushSentAt: completedAt }
+    : notificationPayload;
   const { data: completion, error: completionError } = await db.from("user_notifications").update({
     push_sent_at: completedAt,
     push_claimed_at: null,
-    ...(completedAt ? {
-      payload: { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}), pushSentAt: completedAt },
-    } : {}),
+    payload: finalPayload,
   })
     .eq("id", notificationId)
     // A worker whose lease expired must not clear or complete a newer worker's claim.
@@ -190,7 +231,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     .maybeSingle();
   if (completionError) throw new Error(`تعذر حفظ نتيجة إرسال الإشعار: ${completionError.message}`);
   if (!completion) return { notificationId, sent, skipped: "claim_lost" };
-  return { notificationId, sent };
+  return { notificationId, sent, ...(completed ? {} : { pending: true }) };
 }
 
 export async function notifyPlatformOwner(category: NotificationCategory, title: string, body: string, url = "/", eventId?: string) {
