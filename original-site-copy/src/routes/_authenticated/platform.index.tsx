@@ -2,7 +2,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Users, ClipboardList, CheckCircle2, Clock3, Bot, ShieldCheck, Store, ArrowLeft, Activity, CreditCard, Bug } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
 import { Card, ErrorBox, Loading, Num, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 
@@ -20,8 +20,7 @@ function Metric({ title, value, hint, icon: Icon }: { title: string; value: numb
 
 function PlatformOverview() {
   const tenants = useQuery({ queryKey: ["platform-dashboard-tenant-counts"], queryFn: async () => {
-    const { data: ownerTenantId, error: ownerError } = await supabase.rpc("platform_owner_tenant_id");
-    if (ownerError) throw ownerError;
+    const ownerTenantId = await getPlatformOwnerTenantId();
     const merchantCount = (status?: "active" | "trial" | "suspended") => {
       let query = supabase.from("tenants").select("id", { count: "exact", head: true });
       if (ownerTenantId) query = query.neq("id", ownerTenantId);
