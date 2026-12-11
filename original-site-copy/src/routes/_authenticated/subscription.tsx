@@ -52,12 +52,22 @@ export function MerchantPlatformSubscription() {
     if (error) throw error;
     return data ?? [];
   }});
-  const requests = useQuery({ queryKey: ["merchant-subscription-requests"], enabled: !!tenant.data, queryFn: async () => {
+  const requests = useQuery({ queryKey: ["merchant-subscription-requests", tenant.data], enabled: !!tenant.data, queryFn: async () => {
     const { data, error } = await db.from("platform_subscription_requests").select("*").eq("tenant_id", tenant.data).order("created_at", { ascending: false }).limit(2);
     if (error) throw error;
     return data ?? [];
   }});
-  const customers = useQuery({ queryKey: ["merchant-customer-count"], queryFn: async () => {
+  // The history list is intentionally limited to two rows; check pending state
+  // independently so an older pending request cannot be hidden by newer rows.
+  const pendingRequest = useQuery({ queryKey: ["merchant-pending-subscription-request", tenant.data], enabled: !!tenant.data, queryFn: async () => {
+    const { count, error } = await db.from("platform_subscription_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenant.data)
+      .eq("status", "pending");
+    if (error) throw error;
+    return (count ?? 0) > 0;
+  }});
+  const customers = useQuery({ queryKey: ["merchant-customer-count", tenant.data], enabled: !!tenant.data, queryFn: async () => {
     const { count, error } = await supabase.from("customers").select("id", { count: "exact", head: true }).neq("status", "archived");
     if (error) throw error;
     return count ?? 0;
@@ -68,7 +78,7 @@ export function MerchantPlatformSubscription() {
   const limit = expired ? Number(current?.customer_limit ?? 10) : active ? Number(current.customer_limit) : 10;
   const currentMonthlyPrice = active || expired ? limit : 0;
   const left = active ? daysLeft(current.ends_at) : 0;
-  const pending = requests.data?.some((r: any) => r.status === "pending");
+  const pending = pendingRequest.data === true;
   const minimumCapacity = Math.max(10, customers.data ?? 0, active ? limit : 10);
   const chosen = Math.max(minimumCapacity, Math.floor(Number(capacity) || minimumCapacity));
   const totalDays = active && current?.starts_at && current?.ends_at ? Math.max(1, (new Date(current.ends_at).getTime() - new Date(current.starts_at).getTime()) / 86400000) : 30;
@@ -112,16 +122,18 @@ export function MerchantPlatformSubscription() {
     onSuccess: () => {
       toast.success("تم إرسال طلب الاشتراك. ستراجعه إدارة المنصة قبل التفعيل.");
       setProof(null); setNotes(""); setTransferFrom("");
-      void qc.invalidateQueries({ queryKey: ["merchant-subscription-requests"] });
+      void qc.invalidateQueries({ queryKey: ["merchant-subscription-requests", tenant.data] });
+      void qc.invalidateQueries({ queryKey: ["merchant-pending-subscription-request", tenant.data] });
       if (requestPage) navigate({ to: "/subscription" });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر إرسال طلب الاشتراك"),
   });
 
-  if (tenant.isLoading || subscription.isLoading || requests.isLoading || methods.isLoading || customers.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
+  if (tenant.isLoading || subscription.isLoading || requests.isLoading || pendingRequest.isLoading || methods.isLoading || customers.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
   if (tenant.error) return <ErrorBox error={tenant.error} onRetry={() => void tenant.refetch()} />;
   if (subscription.error) return <ErrorBox error={subscription.error} onRetry={() => void subscription.refetch()} />;
   if (requests.error) return <ErrorBox error={requests.error} onRetry={() => void requests.refetch()} />;
+  if (pendingRequest.error) return <ErrorBox error={pendingRequest.error} onRetry={() => void pendingRequest.refetch()} />;
   if (methods.error) return <ErrorBox error={methods.error} onRetry={() => void methods.refetch()} />;
   if (customers.error) return <ErrorBox error={customers.error} onRetry={() => void customers.refetch()} />;
   const pct = active ? Math.min(100, Math.max(0, Math.round((1 - left / totalDays) * 100))) : 0;
