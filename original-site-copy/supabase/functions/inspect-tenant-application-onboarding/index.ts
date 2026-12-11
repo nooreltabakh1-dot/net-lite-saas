@@ -128,7 +128,13 @@ Deno.serve(async (req: Request) => {
     if (error) return send({ error: "تعذر التحقق من عضوية النشاط." }, 500);
     membershipExists = !!data;
   } else if ((operation?.tenant_id || tenantExists) && matchedInviteUserId) {
-    const membershipTenantId = operation?.tenant_id ?? (await admin.from("tenants").select("id").eq("slug", `application-${body.applicationId}`).maybeSingle()).data?.id;
+    let membershipTenantId = operation?.tenant_id ?? null;
+    if (!membershipTenantId) {
+      const { data: tenant, error: tenantLookupError } = await admin.from("tenants")
+        .select("id").eq("slug", `application-${body.applicationId}`).maybeSingle();
+      if (tenantLookupError) return send({ error: "تعذر تحديد مساحة النشاط المرتبطة بالطلب." }, 500);
+      membershipTenantId = tenant?.id ?? null;
+    }
     if (membershipTenantId) {
       const { data, error } = await admin.from("tenant_memberships").select("id")
         .eq("tenant_id", membershipTenantId).eq("user_id", matchedInviteUserId).maybeSingle();
