@@ -40,16 +40,21 @@ const items = [
 export function PlatformShell() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
+  const isPlatformRoute = path === "/platform" || path.startsWith("/platform/");
   const [dark, setDark] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [profile, setProfile] = useState<{ email?: string; name?: string }>({});
   useEffect(() => {
+    if (!isPlatformRoute) {
+      navigate({ to: "/platform", replace: true });
+      return;
+    }
     setDark(document.documentElement.classList.contains("dark"));
     void supabase.auth.getUser().then(({ data }) => setProfile({
       email: data.user?.email ?? undefined,
       name: (data.user?.user_metadata?.full_name as string | undefined) ?? data.user?.email ?? undefined,
     }));
-  }, []);
+  }, [isPlatformRoute, navigate]);
   async function signOut() {
     const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) { toast.error("تعذر تسجيل الخروج. حاول مرة أخرى."); return; }
@@ -61,6 +66,7 @@ export function PlatformShell() {
     document.documentElement.classList.toggle("dark", next);
     localStorage.setItem("nl-theme", next ? "dark" : "light");
   }
+  if (!isPlatformRoute) return <Loading label="جارٍ فتح لوحة إدارة المنصة..." />;
   const current = items.find((item) => item.to === path || (item.to !== "/platform" && path.startsWith(item.to + "/")));
   const nav = <nav className="flex-1 space-y-1 overflow-y-auto p-3">
     {items.map((item) => item.ready ? (
