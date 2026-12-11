@@ -32,9 +32,14 @@ function PlatformSubscriptions() {
   const [requestPage,setRequestPage]=useState(0);
   const [subscriptionPage,setSubscriptionPage]=useState(0);
   const requests=useQuery({queryKey:["platform-subscription-requests",requestPage],queryFn:async()=>{
+    const {data:ownerTenantId,error:ownerError}=await db.rpc("platform_owner_tenant_id");
+    if(ownerError)throw ownerError;
+    let requestQuery=db.from("platform_subscription_requests").select("*",{count:"exact"}).order("created_at",{ascending:false});
+    let pendingQuery=db.from("platform_subscription_requests").select("id",{count:"exact",head:true}).eq("status","pending");
+    if(ownerTenantId){requestQuery=requestQuery.neq("tenant_id",ownerTenantId);pendingQuery=pendingQuery.neq("tenant_id",ownerTenantId);}
     const [{data,error,count},{count:pendingCount,error:pendingError}]=await Promise.all([
-      db.from("platform_subscription_requests").select("*",{count:"exact"}).order("created_at",{ascending:false}).range(requestPage*20,(requestPage+1)*20-1),
-      db.from("platform_subscription_requests").select("id",{count:"exact",head:true}).eq("status","pending"),
+      requestQuery.range(requestPage*20,(requestPage+1)*20-1),
+      pendingQuery,
     ]);
     if(error)throw error;
     if(pendingError)throw pendingError;
@@ -45,7 +50,11 @@ function PlatformSubscriptions() {
     return {rows:(data??[]).map((r:any)=>({...r,tenant:map.get(r.tenant_id)})),count:count??0,pendingCount:pendingCount??0};
   }});
   const subscriptions=useQuery({queryKey:["platform-subscriptions",subscriptionPage],queryFn:async()=>{
-    const {data:tenantRows,error:tenantError,count}=await db.from("tenants").select("id,name,slug,status,created_at",{count:"exact"}).order("created_at",{ascending:false}).range(subscriptionPage*20,(subscriptionPage+1)*20-1);
+    const {data:ownerTenantId,error:ownerError}=await db.rpc("platform_owner_tenant_id");
+    if(ownerError)throw ownerError;
+    let tenantQuery=db.from("tenants").select("id,name,slug,status,created_at",{count:"exact"}).order("created_at",{ascending:false});
+    if(ownerTenantId)tenantQuery=tenantQuery.neq("id",ownerTenantId);
+    const {data:tenantRows,error:tenantError,count}=await tenantQuery.range(subscriptionPage*20,(subscriptionPage+1)*20-1);
     if(tenantError)throw tenantError;
     const ids=(tenantRows??[]).map((t:any)=>t.id);
     const {data:subs,error:subsError}=ids.length?await db.from("platform_subscriptions").select("*").in("tenant_id",ids):{data:[],error:null};
