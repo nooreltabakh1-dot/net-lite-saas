@@ -1558,6 +1558,7 @@ export type Database = {
       import_backup_internal: { Args: { payload: Json }; Returns: Json }
       invoice_issue_date: { Args: { p_period: string }; Returns: string }
       is_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
+      platform_owner_tenant_id: { Args: Record<PropertyKey, never>; Returns: string | null }
       is_tenant_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       issue_scheduled_renewal_invoices: {
         Args: Record<PropertyKey, never>
