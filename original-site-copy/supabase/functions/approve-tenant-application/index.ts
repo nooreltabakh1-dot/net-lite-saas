@@ -129,10 +129,15 @@ Deno.serve(async (req: Request) => {
     }).select("id").single();
     if (membershipError || !membership) throw new Error("تم إنشاء الدعوة لكن تعذر ربط الحساب بمساحة النشاط.");
 
-    const { error: finishError } = await admin.from("tenant_applications")
+    const { data: finishedApplication, error: finishError } = await admin.from("tenant_applications")
       .update({ status: "approved", reviewed_at: new Date().toISOString(), reviewed_by: userData.user.id })
-      .eq("id", application.id);
-    if (finishError) throw new Error("تعذر حفظ حالة الطلب بعد إرسال الدعوة.");
+      .eq("id", application.id)
+      .eq("status", "inviting")
+      .select("id")
+      .maybeSingle();
+    if (finishError || !finishedApplication) {
+      throw new Error("تعذر تأكيد حالة الطلب بعد إرسال الدعوة؛ سيتم التراجع عن خطوات إنشاء الحساب.");
+    }
 
     // Service-role writes bypass auth.uid()-based table triggers. Append the
     // verified owner and related onboarding rows from this trusted server function.
