@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Upload, User, MessageSquare, Building2, ShieldCheck, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, UserCheck, UserX, LogOut, Trash2, AlertTriangle, Bell } from "lucide-react";
+import { Download, Upload, User, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus, whatsappConnect, whatsappDisconnect, whatsappAiAutoReplyStatus, setWhatsappAiAutoReply } from "@/lib/whatsapp.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification } from "@/lib/push.functions";
@@ -54,7 +54,7 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 
 function SettingsPage() {
   const navigate = useNavigate();
-  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "applications" | null>(null);
+  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | null>(null);
   const sq = useQuery(settingsQuery());
   const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getUser()).data.user });
   const platformOwner = useQuery({
@@ -79,15 +79,7 @@ function SettingsPage() {
       return data;
     },
   });
-  const applications = useQuery({
-    queryKey: ["tenant-applications"],
-    enabled: platformOwner.data === true,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("tenant_applications").select("*").order("created_at", { ascending: false });
-      if (error) throw new Error(arabicError(error));
-      return data;
-    },
-  });
+
   const qc = useQueryClient();
   const { run, busy } = useRun();
   const [f, setF] = useState({
@@ -303,7 +295,6 @@ function SettingsPage() {
           {!platformOwner.data && <button type="button" onClick={() => setActiveSection("templates")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><MessageSquare className="size-5" /><span><b className="block">قوالب الرسائل</b><small className="text-muted-foreground">رسائل الدفع والحجز وتأكيد استلام المبلغ</small></span></button>}
           <button type="button" onClick={() => setActiveSection("install")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><Smartphone className="size-5" /><span><b className="block">تثبيت التطبيق</b><small className="text-muted-foreground">تثبيت Net Lite على الهاتف</small></span></button>
           <button type="button" onClick={() => setActiveSection("backup")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><FileText className="size-5" /><span><b className="block">النسخ الاحتياطي</b><small className="text-muted-foreground">{platformOwner.data ? "استيراد نسخة بيانات قديمة إلى حساب المنصة" : "تنزيل تقرير PDF لبيانات نشاطك"}</small></span></button>
-          {platformOwner.data && <button type="button" onClick={() => setActiveSection("applications")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><ShieldCheck className="size-5" /><span><b className="block">طلبات انضمام التجار</b><small className="text-muted-foreground">مراجعة طلبات التجار وقبولها أو رفضها</small></span></button>}
         </div>
       ) : <Button type="button" variant="outline" onClick={() => setActiveSection(activeSection === "password" ? "account" : null)}>
         {activeSection === "password" ? "← رجوع إلى الحساب والأمان" : "← رجوع إلى أقسام الإعدادات"}
@@ -481,72 +472,7 @@ function SettingsPage() {
         )}
       </Section>}
 
-      {platformOwner.data && activeSection === "applications" && <Section icon={ShieldCheck} title="طلبات انضمام التجار">
-        <p className="text-sm text-muted-foreground">
-          الطلبات الجديدة تظهر هنا. عند الضغط على «قبول وإرسال دعوة» ينشئ النظام مساحة مستقلة للنشاط ويرسل رابط تفعيل آمن إلى بريد التاجر.
-        </p>
-        {applications.isLoading ? (
-          <Loading />
-        ) : applications.error ? (
-          <p className="text-sm text-destructive">تعذر تحميل طلبات الانضمام.</p>
-        ) : (applications.data ?? []).length === 0 ? (
-          <p className="rounded-xl border p-4 text-center text-sm text-muted-foreground">لا توجد طلبات انضمام حتى الآن.</p>
-        ) : (
-          <div className="space-y-3">
-            {applications.data!.map((a) => (
-              <div key={a.id} className="space-y-3 rounded-xl border p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="font-semibold">{a.business_name}</div>
-                  <Pill tone={a.status === "approved" ? "success" : a.status === "rejected" ? "destructive" : "info"}>
-                    {a.status === "approved" ? "تم إرسال الدعوة" : a.status === "rejected" ? "مرفوض" : a.status === "inviting" ? "جار تجهيز الدعوة" : "قيد المراجعة"}
-                  </Pill>
-                </div>
-                <div className="space-y-1 text-sm">
-                  <p>مقدم الطلب: {a.contact_name}</p>
-                  <p dir="ltr" className="text-start">{a.email}</p>
-                  {a.phone && <p dir="ltr" className="text-start">{a.phone}</p>}
-                  {a.notes && <p className="rounded-lg bg-muted p-2">{a.notes}</p>}
-                  <p className="text-xs text-muted-foreground">تاريخ الطلب: {new Date(a.created_at).toLocaleString("ar-EG")}</p>
-                </div>
-                {a.status === "pending" && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button size="sm" onClick={() => run(
-                      async () => {
-                        const { data, error } = await supabase.functions.invoke("approve-tenant-application", { body: { applicationId: a.id } });
-                        if (error) throw error;
-                        if (data?.error) throw new Error(data.error);
-                        return data;
-                      },
-                      "تم قبول التاجر وإرسال رابط التفعيل إلى بريده",
-                      ["tenant-applications"],
-                    )}>
-                      <UserCheck /> قبول وإرسال دعوة
-                    </Button>
-                    <Button size="sm" variant="outline" className="text-destructive" onClick={() => run(
-                      async () => {
-                        const { data, error } = await supabase
-                          .from("tenant_applications")
-                          .update({ status: "rejected", reviewed_at: new Date().toISOString(), reviewed_by: user.data?.id ?? null })
-                          .eq("id", a.id)
-                          .eq("status", "pending")
-                          .select("id")
-                          .maybeSingle();
-                        if (error) throw error;
-                        if (!data) throw new Error("الطلب لم يعد في حالة انتظار المراجعة.");
-                        return data;
-                      },
-                      "تم رفض الطلب",
-                      ["tenant-applications", "platform-applications"],
-                    )}>
-                      <UserX /> رفض
-                    </Button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </Section>}
+
 
       <ConfirmDialog
         open={deleteConfirmOpen}
