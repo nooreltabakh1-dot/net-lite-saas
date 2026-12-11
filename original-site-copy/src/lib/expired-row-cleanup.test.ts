@@ -54,6 +54,31 @@ describe("bounded expired-row cleanup", () => {
     expect(deleteBatch).not.toHaveBeenCalled();
   });
 
+  it("deduplicates candidate IDs and ignores empty IDs before deletion", async () => {
+    const deleteBatch = vi.fn().mockResolvedValue(1);
+    const result = await deleteExpiredRowsInBatches({
+      cutoff: "2026-12-12T00:00:00.000Z",
+      loadBatch: async () => [{ id: "a" }, { id: "a" }, { id: "" }, { id: "b" }],
+      deleteBatch,
+    });
+    expect(result).toEqual({ deleted: 1, batches: 1, hasMore: false });
+    expect(deleteBatch).toHaveBeenCalledWith(["a", "b"], "2026-12-12T00:00:00.000Z");
+  });
+
+  it("keeps cleanup bounded when concurrent changes make every delete a no-op", async () => {
+    const loadBatch = vi.fn().mockResolvedValue([{ id: "renewed-row" }]);
+    const deleteBatch = vi.fn().mockResolvedValue(0);
+    const result = await deleteExpiredRowsInBatches({
+      cutoff: "2026-12-12T00:00:00.000Z",
+      batchSize: 1,
+      maxBatches: 3,
+      loadBatch,
+      deleteBatch,
+    });
+    expect(result).toEqual({ deleted: 0, batches: 3, hasMore: true });
+    expect(loadBatch).toHaveBeenCalledTimes(3);
+  });
+
   it("propagates query failures instead of reporting a false cleanup success", async () => {
     await expect(deleteExpiredRowsInBatches({
       cutoff: "2026-12-12T00:00:00.000Z",
