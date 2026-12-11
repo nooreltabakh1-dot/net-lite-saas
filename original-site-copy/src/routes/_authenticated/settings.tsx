@@ -55,7 +55,6 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 function SettingsPage() {
   const navigate = useNavigate();
   const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | null>(null);
-  const sq = useQuery(settingsQuery());
   const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getUser()).data.user });
   const platformOwner = useQuery({
     queryKey: ["platform-owner"],
@@ -66,6 +65,8 @@ function SettingsPage() {
     },
     staleTime: 5 * 60_000,
   });
+  // Never load merchant workspace settings for the platform owner.
+  const sq = useQuery({ ...settingsQuery(), enabled: platformOwner.data === false });
   const tenantMembership = useQuery({
     queryKey: ["account-tenant-membership", user.data?.id],
     enabled: !!user.data?.id && platformOwner.data === false,
