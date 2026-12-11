@@ -1929,7 +1929,7 @@ AS $function$
   delete from public.invoice_image_cleanup_queue q
   where q.tenant_id = public.current_tenant_id()
     and q.id = any(coalesce(p_ids, '{}'::uuid[]));
-$function$
+$function$;
 
 
 alter table public."allowed_emails" add constraint "allowed_emails_pkey" PRIMARY KEY (email);
