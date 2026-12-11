@@ -10,13 +10,14 @@ as $function$
 declare
   v_tenant_id uuid;
 begin
-  if coalesce(auth.role(), '') = 'service_role' then
-    return case when tg_op = 'DELETE' then old else new end;
+  if tg_op = 'DELETE' then
+    v_tenant_id := old.tenant_id;
+  else
+    v_tenant_id := new.tenant_id;
   end if;
 
-  v_tenant_id := case when tg_op = 'DELETE' then old.tenant_id else new.tenant_id end;
-  if v_tenant_id is null then
-    return case when tg_op = 'DELETE' then old else new end;
+  if coalesce(auth.role(), '') = 'service_role' or v_tenant_id is null then
+    if tg_op = 'DELETE' then return old; else return new; end if;
   end if;
 
   -- Synchronize with begin_tenant_account_deletion's FOR UPDATE lock.
@@ -28,11 +29,12 @@ begin
     raise exception 'لا يمكن تعديل بيانات النشاط لأن عملية حذف الحساب قيد التنفيذ';
   end if;
 
-  return case when tg_op = 'DELETE' then old else new end;
+  if tg_op = 'DELETE' then return old; else return new; end if;
 end;
 $function$;
 
-revoke all on function public.block_writes_during_tenant_deletion() from public, anon, authenticated, service_role;
+revoke all on function public.block_writes_during_tenant_deletion() from public, anon, authenticated;
+grant execute on function public.block_writes_during_tenant_deletion() to service_role;
 
 do $migration$
 declare
