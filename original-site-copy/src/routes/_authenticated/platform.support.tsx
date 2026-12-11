@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, Bug, CheckCircle2, ChevronLeft, ChevronRight, Clock3, RefreshCw, Search, RotateCcw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
 import { Card, EmptyState, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,8 +28,7 @@ function PlatformSupport() {
   const reports = useQuery({
     queryKey: ["platform-support-reports", page, filter, search],
     queryFn: async () => {
-      const { data: ownerTenantId, error: ownerError } = await db.rpc("platform_owner_tenant_id");
-      if (ownerError) throw ownerError;
+      const ownerTenantId = await getPlatformOwnerTenantId();
       let query = db.from("merchant_issue_reports")
         .select("id,tenant_id,submitted_by,issue_description,issue_location,status,created_at,tenants!inner(id,name,slug)", { count: "exact" })
         .order("created_at", { ascending: false });
