@@ -43,6 +43,7 @@ function PlatformSupport() {
       }
       const { data, error, count } = await query.range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
       if (error) throw error;
+      return { rows: data ?? [], count: count ?? 0 };
     },
   });
   const updateStatus = useMutation({
