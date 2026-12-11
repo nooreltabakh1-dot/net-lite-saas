@@ -9,3 +9,8 @@ export function isTenantOnline(lastSeenAt: string | null | undefined, now = Date
   const age = now - lastSeen;
   return age >= 0 && age <= TENANT_ONLINE_WINDOW_MS;
 }
+
+/** A fresh heartbeat only means online for a merchant that can currently use the app. */
+export function isMerchantOnline(status: string, lastSeenAt: string | null | undefined, now = Date.now()): boolean {
+  return (status === "active" || status === "trial") && isTenantOnline(lastSeenAt, now);
+}
