@@ -9,13 +9,16 @@ SET search_path = pg_catalog, public
 AS $$
 DECLARE
   normalized_email text;
+  excluded_application_id uuid := NULL;
 BEGIN
   normalized_email := pg_catalog.lower(pg_catalog.btrim(NEW.email));
   NEW.email := normalized_email;
 
-  IF TG_OP = 'UPDATE'
-     AND normalized_email = pg_catalog.lower(pg_catalog.btrim(OLD.email)) THEN
-    RETURN NEW;
+  IF TG_OP = 'UPDATE' THEN
+    excluded_application_id := OLD.id;
+    IF normalized_email = pg_catalog.lower(pg_catalog.btrim(OLD.email)) THEN
+      RETURN NEW;
+    END IF;
   END IF;
 
   -- Serialize concurrent submissions for the same email before checking.
@@ -27,7 +30,7 @@ BEGIN
     SELECT 1
     FROM public.tenant_applications AS existing
     WHERE pg_catalog.lower(pg_catalog.btrim(existing.email)) = normalized_email
-      AND (TG_OP <> 'UPDATE' OR existing.id <> OLD.id)
+      AND existing.id IS DISTINCT FROM excluded_application_id
   ) THEN
     RAISE EXCEPTION 'An onboarding request already exists for this email address.'
       USING ERRCODE = '23505',
