@@ -31,7 +31,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return send({ error: "Method not allowed" }, 405);
   if (!origin || !allowedOrigins.has(origin)) return send({ error: "عنوان الموقع غير معتمد." }, 403);
 
-  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\\s+/i, "");
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) return send({ error: "يجب تسجيل الدخول أولاً." }, 401);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -61,7 +61,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const { data: application, error: applicationError } = await admin.from("tenant_applications")
-    .select("id,status").eq("id", body.applicationId).maybeSingle();
+    .select("id,status,email").eq("id", body.applicationId).maybeSingle();
   if (applicationError) return send({ error: "تعذر قراءة حالة الطلب." }, 500);
   if (!application) return send({ error: "الطلب غير موجود." }, 404);
 
@@ -84,7 +84,7 @@ Deno.serve(async (req: Request) => {
       if (settingsError) return send({ error: "تعذر التحقق من إعدادات النشاط." }, 500);
       tenantSettingsExists = !!settings;
     }
-  } else if (operation) {
+  } else {
     // Exact UUID-derived slug, never a fuzzy business-name match.
     const { data, error } = await admin.from("tenants").select("id").eq("slug", `application-${body.applicationId}`).maybeSingle();
     if (error) return send({ error: "تعذر البحث عن مساحة النشاط المرتبطة بالطلب." }, 500);
@@ -103,14 +103,18 @@ Deno.serve(async (req: Request) => {
   if (operation?.invited_user_id) {
     const { data, error } = await admin.auth.admin.getUserById(operation.invited_user_id);
     if (error && !error.message.toLowerCase().includes("not found")) return send({ error: "تعذر التحقق من حساب الدعوة." }, 500);
-    invitedUserExists = !!data.user;
-  } else if (operation) {
+    invitedUserExists = !!data.user && (data.user.email ?? "").trim().toLowerCase() === application.email.trim().toLowerCase();
+  } else {
     // Recover the narrow interruption window after Auth invite succeeds but
     // before its user ID is checkpointed. Match only the exact metadata UUID.
     for (let page = 1; page <= 5; page++) {
       const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
       if (error) return send({ error: "تعذر فحص حسابات الدعوة المرتبطة بالطلب." }, 500);
-      const matches = (data.users ?? []).filter(user => user.user_metadata?.tenant_application_id === body.applicationId);
+      const expectedEmail = application.email.trim().toLowerCase();
+      const matches = (data.users ?? []).filter(user =>
+        user.user_metadata?.tenant_application_id === body.applicationId &&
+        (user.email ?? "").trim().toLowerCase() === expectedEmail
+      );
       invitationMetadataMatchCount += matches.length;
       if (matches.length === 1 && !matchedInviteUserId) matchedInviteUserId = matches[0].id;
       if (invitationMetadataMatchCount > 1) break;
@@ -146,7 +150,7 @@ Deno.serve(async (req: Request) => {
   let assessment = "manual_review_required";
   if (!operation) assessment = "missing_operation_record";
   else if (operation.state === "completed" && application.status === "approved" && tenantExists && invitedUserExists && membershipExists) assessment = "consistent_completed";
-  else if (operation.state === "rolled_back" && application.status === "pending" && !tenantExists && invitedUserExists === false) assessment = "rolled_back_cleanly";
+  else if (operation.state === "rolled_back" && application.status === "pending" && !tenantExists && !tenantSettingsExists && invitedUserExists === false && !membershipExists) assessment = "rolled_back_cleanly";
   else if (operation.state === "processing" || operation.state === "recovery_required") assessment = "reconciliation_required";
   else assessment = "state_mismatch";
 
