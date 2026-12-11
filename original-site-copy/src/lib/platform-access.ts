@@ -45,3 +45,17 @@ export async function isPlatformOwner(): Promise<boolean> {
     if (ownerRequests.get(userId) === request) ownerRequests.delete(userId);
   }
 }
+
+/**
+ * Resolve the owner's legacy tenant before running merchant-facing admin
+ * queries. A missing owner tenant is a configuration error: fail closed
+ * rather than accidentally counting or exposing the owner's tenant as a merchant.
+ */
+export async function getPlatformOwnerTenantId(): Promise<string> {
+  const { data, error } = await supabase.rpc("platform_owner_tenant_id");
+  if (error) throw error;
+  if (typeof data !== "string" || data.trim().length === 0) {
+    throw new Error("تعذر تحديد مساحة مالك المنصة. أوقفنا تحميل بيانات التجار لحماية فصل حساب المالك.");
+  }
+  return data;
+}
