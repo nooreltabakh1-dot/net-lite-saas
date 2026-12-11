@@ -294,6 +294,20 @@ function TenantAppShell() {
     },
     staleTime: 60_000,
   });
+  const deletionStatus = useQuery({
+    queryKey: ["current-user-tenant-deletion-status"],
+    enabled: owner.data === false,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc("current_user_tenant_deletion_status");
+      if (error) throw error;
+      return data as "storage_pending" | "auth_pending" | null;
+    },
+    staleTime: 5_000,
+    refetchOnReconnect: true,
+  });
+  const [deletionBusy, setDeletionBusy] = useState(false);
+  const [deletionMessage, setDeletionMessage] = useState("");
+
   const tenantStatus = useQuery({
     queryKey: ["current-user-tenant-status"],
     queryFn: async () => {
@@ -381,6 +395,32 @@ function TenantAppShell() {
       .catch(() => sessionStorage.removeItem(key));
   }, [owner.data, qc]);
 
+  async function resumeAccountDeletion() {
+    setDeletionBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("delete-tenant-account", {
+        body: { confirmation: "DELETE" },
+      });
+      if (error) throw error;
+      if (data?.pending) {
+        const message = typeof data.message === "string" ? data.message : "عملية الحذف ما زالت مستمرة.";
+        setDeletionMessage(message);
+        toast.info(message);
+        await deletionStatus.refetch();
+        return;
+      }
+      if (data?.success !== true) throw new Error(data?.error ?? "لم يؤكد الخادم اكتمال الحذف.");
+      toast.success("تم حذف الحساب وبيانات النشاط نهائيًا");
+      await signOut();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "تعذر متابعة حذف الحساب.";
+      setDeletionMessage("تعذر إكمال الخطوة الحالية. حالة الحذف محفوظة؛ حاول المتابعة مرة أخرى.");
+      toast.error(message);
+    } finally {
+      setDeletionBusy(false);
+    }
+  }
+
   function toggleTheme() {
     const next = !dark;
     setDark(next);
@@ -452,8 +492,23 @@ function TenantAppShell() {
 
       <main className="pb-28 lg:ms-64 lg:pb-10">
         <div className="mx-auto max-w-5xl px-4 py-5 md:px-6 md:py-8">
-          {owner.isLoading || (owner.data === false && tenantStatus.isLoading) ? (
+          {owner.isLoading || (owner.data === false && (tenantStatus.isLoading || deletionStatus.isLoading)) ? (
             <Loading />
+          ) : owner.data === false && (deletionStatus.data === "storage_pending" || deletionStatus.data === "auth_pending") ? (
+            <div className="mx-auto mt-10 max-w-md space-y-4 rounded-2xl border bg-card p-6 text-center">
+              <ShieldAlert className="mx-auto size-9 text-destructive" />
+              <h1 className="text-lg font-bold">حذف النشاط قيد التنفيذ</h1>
+              <p className="text-sm leading-6 text-muted-foreground">
+                تم إيقاف مساحة النشاط مؤقتًا لحماية بياناتها أثناء الحذف. حالة العملية محفوظة، ويمكنك استكمالها دون إعادة الخطوات التي اكتملت.
+              </p>
+              {deletionMessage && <p className="text-sm text-muted-foreground">{deletionMessage}</p>}
+              <Button className="w-full" variant="destructive" onClick={resumeAccountDeletion} disabled={deletionBusy}>
+                {deletionBusy ? "جارٍ استكمال الحذف..." : "متابعة حذف الحساب"}
+              </Button>
+              <Button className="w-full" variant="outline" onClick={signOut} disabled={deletionBusy}>
+                تسجيل الخروج
+              </Button>
+            </div>
           ) : owner.data === false && tenantStatus.data === "suspended" ? (
             <div className="mx-auto mt-10 max-w-md rounded-2xl border bg-card p-6 text-center">
               <ShieldAlert className="mx-auto mb-3 size-9 text-destructive" />
