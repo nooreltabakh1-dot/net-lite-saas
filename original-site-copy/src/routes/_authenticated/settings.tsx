@@ -340,7 +340,7 @@ function SettingsPage() {
             <p className="text-sm text-muted-foreground">
               حذف حسابك سيؤدي إلى حذف النشاط بالكامل، بما في ذلك العملاء والخطوط والفواتير والباقات والمجموعات والاشتراك وسجلات المساعد وبيانات واتساب. لا يمكن التراجع عن هذه العملية.
             </p>
-            <Button type="button" variant="destructive" className="w-full sm:w-auto" onClick={() => { setDeleteProgressMessage(""); setDeleteConfirmOpen(true); }} disabled={deleteBusy}>
+            <Button type="button" variant="destructive" className="w-full sm:w-auto" onClick={() => setDeleteConfirmOpen(true)} disabled={deleteBusy}>
               <Trash2 /> حذف الحساب نهائيًا
             </Button>
           </div>
