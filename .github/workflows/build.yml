@@ -28,10 +28,12 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Type-check onboarding Edge Functions
+      - name: Type-check Supabase Edge Functions
         run: |
           deno check original-site-copy/supabase/functions/approve-tenant-application/index.ts
           deno check original-site-copy/supabase/functions/inspect-tenant-application-onboarding/index.ts
+          deno check original-site-copy/supabase/functions/delete-tenant-account/index.ts
+          deno check original-site-copy/supabase/functions/register-application-push/index.ts
       - run: npm run build
       - name: Validate generated Worker deployment package
         run: |
