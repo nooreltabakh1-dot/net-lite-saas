@@ -278,6 +278,7 @@ function SettingsPage() {
           : "عملية الحذف لم تكتمل بعد. يمكنك متابعة الحذف بأمان.";
         setDeleteProgressMessage(message);
         toast.info(message);
+        await qc.invalidateQueries({ queryKey: ["current-user-tenant-deletion-status"] });
         return;
       }
       if (data?.error) throw new Error(data.error);
