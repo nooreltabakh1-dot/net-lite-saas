@@ -1,4 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {
+  DELETION_STORAGE_BATCH_SIZE,
+  DELETION_STORAGE_MAX_BATCHES_PER_REQUEST,
+  groupDeletionStorageItems,
+  type DeletionStorageItem,
+} from "../../../src/lib/resumable-deletion.ts";
 
 const allowedOrigins = new Set([
   "https://net-lite-saas.nbebo1151.workers.dev",
@@ -36,7 +42,6 @@ function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string |
   return Deno.env.get(legacyEnvName) || null;
 }
 
-type DeletionStorageItem = { id: string; bucket_id: "invoice-images" | "platform-subscription-proofs"; object_path: string };
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin") ?? "";
@@ -134,15 +139,16 @@ Deno.serve(async (req: Request) => {
   try {
     // Keep each invocation bounded. If more than 1,000 objects remain, the
     // same authenticated owner can resume from the durable queue in another call.
-    for (let batch = 0; batch < 10; batch += 1) {
+    for (let batch = 0; batch < DELETION_STORAGE_MAX_BATCHES_PER_REQUEST; batch += 1) {
       const { data: items, error: itemsError } = await admin.from("tenant_account_deletion_storage_items")
         .select("id,bucket_id,object_path").eq("job_id", jobId)
-        .order("created_at", { ascending: true }).order("id", { ascending: true }).limit(100);
+        .order("created_at", { ascending: true }).order("id", { ascending: true }).limit(DELETION_STORAGE_BATCH_SIZE);
       if (itemsError) throw new Error("تعذر قراءة قائمة ملفات الحذف: " + itemsError.message);
       if (!items?.length) break;
 
+      const groupedItems = groupDeletionStorageItems(items as DeletionStorageItem[]);
       for (const bucketId of ["invoice-images", "platform-subscription-proofs"] as const) {
-        const bucketItems = (items as DeletionStorageItem[]).filter((item) => item.bucket_id === bucketId);
+        const bucketItems = groupedItems[bucketId];
         if (!bucketItems.length) continue;
         await renewLease();
         const { error: storageError } = await admin.storage.from(bucketId)
