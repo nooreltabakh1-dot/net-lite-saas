@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, ChevronLeft, ChevronRight, CreditCard, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
 import { Card, EmptyState, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,8 +28,7 @@ function PlatformPayments() {
   const payments = useQuery({
     queryKey: ["platform-payment-ledger", page, filter, search],
     queryFn: async () => {
-      const { data: ownerTenantId, error: ownerError } = await db.rpc("platform_owner_tenant_id");
-      if (ownerError) throw ownerError;
+      const ownerTenantId = await getPlatformOwnerTenantId();
       let query = db.from("platform_subscription_requests")
         .select("id,tenant_id,request_type,amount,payment_method_id,transfer_from,is_bank_transfer,proof_path,status,admin_note,created_at,reviewed_at,tenants!inner(id,name,slug)", { count: "exact" })
         .order("created_at", { ascending: false });
