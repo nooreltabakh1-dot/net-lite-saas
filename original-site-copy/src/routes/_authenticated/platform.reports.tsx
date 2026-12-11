@@ -28,8 +28,7 @@ function Stat({ label,value,icon:Icon,hint }: {label:string;value:number;icon:ty
 function PlatformReports() {
   const report = useQuery({ queryKey:["platform-owner-reports"],queryFn:async()=>{
     const now=new Date().toISOString();
-    const { data: ownerTenantId, error: ownerError } = await (supabase as any).rpc("platform_owner_tenant_id");
-    if (ownerError) throw ownerError;
+    const ownerTenantId = await getPlatformOwnerTenantId();
     const [tenants,activeTenants,suspendedTenants,applications,pendingApplications,approvedApplications,rejectedApplications,subscriptions,activeSubscriptions,expiredSubscriptions,pendingPayments,approvedPayments,rejectedPayments,openReports,progressReports,resolvedReports]=await Promise.all([
       exactCount("tenants", [], ownerTenantId ?? undefined),exactCount("tenants",[["status","active"]], ownerTenantId ?? undefined),exactCount("tenants",[["status","suspended"]], ownerTenantId ?? undefined),
       exactCount("tenant_applications"),exactCount("tenant_applications",[["status","pending"]]),exactCount("tenant_applications",[["status","approved"]]),exactCount("tenant_applications",[["status","rejected"]]),
