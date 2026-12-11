@@ -97,21 +97,44 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  let matchedInviteUserId: string | null = operation?.invited_user_id ?? null;
+  let invitationMetadataMatchCount = 0;
+  let invitationScanComplete = true;
   if (operation?.invited_user_id) {
     const { data, error } = await admin.auth.admin.getUserById(operation.invited_user_id);
     if (error && !error.message.toLowerCase().includes("not found")) return send({ error: "تعذر التحقق من حساب الدعوة." }, 500);
     invitedUserExists = !!data.user;
+  } else if (operation) {
+    // Recover the narrow interruption window after Auth invite succeeds but
+    // before its user ID is checkpointed. Match only the exact metadata UUID.
+    for (let page = 1; page <= 5; page++) {
+      const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) return send({ error: "تعذر فحص حسابات الدعوة المرتبطة بالطلب." }, 500);
+      const matches = (data.users ?? []).filter(user => user.user_metadata?.tenant_application_id === body.applicationId);
+      invitationMetadataMatchCount += matches.length;
+      if (matches.length === 1 && !matchedInviteUserId) matchedInviteUserId = matches[0].id;
+      if (invitationMetadataMatchCount > 1) break;
+      if ((data.users ?? []).length < 1000) {
+        invitationScanComplete = true;
+        break;
+      }
+      if (page === 5) invitationScanComplete = false;
+    }
+    invitedUserExists = invitationMetadataMatchCount === 1 ? true : invitationMetadataMatchCount > 1 ? null : invitationScanComplete ? false : null;
   }
   if (operation?.membership_id) {
     const { data, error } = await admin.from("tenant_memberships").select("id")
       .eq("id", operation.membership_id).maybeSingle();
     if (error) return send({ error: "تعذر التحقق من عضوية النشاط." }, 500);
     membershipExists = !!data;
-  } else if (operation?.tenant_id && operation?.invited_user_id) {
-    const { data, error } = await admin.from("tenant_memberships").select("id")
-      .eq("tenant_id", operation.tenant_id).eq("user_id", operation.invited_user_id).maybeSingle();
-    if (error) return send({ error: "تعذر التحقق من عضوية النشاط." }, 500);
-    membershipExists = !!data;
+  } else if ((operation?.tenant_id || tenantExists) && matchedInviteUserId) {
+    const membershipTenantId = operation?.tenant_id ?? (await admin.from("tenants").select("id").eq("slug", `application-${body.applicationId}`).maybeSingle()).data?.id;
+    if (membershipTenantId) {
+      const { data, error } = await admin.from("tenant_memberships").select("id")
+        .eq("tenant_id", membershipTenantId).eq("user_id", matchedInviteUserId).maybeSingle();
+      if (error) return send({ error: "تعذر التحقق من عضوية النشاط." }, 500);
+      membershipExists = !!data;
+    }
   }
 
   let assessment = "manual_review_required";
@@ -134,6 +157,8 @@ Deno.serve(async (req: Request) => {
       tenantSettingsExists,
       invitedUserExists,
       invitationIdentityRecorded: !!operation?.invited_user_id,
+      invitationMetadataMatchCount,
+      invitationScanComplete,
       membershipExists,
     },
     assessment,
