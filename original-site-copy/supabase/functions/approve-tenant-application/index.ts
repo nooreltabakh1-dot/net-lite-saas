@@ -215,8 +215,8 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
 
     const rollbackErrors: string[] = [];
-    if (recoveryState.error || !recoveryState.data) {
-      rollbackErrors.push("تعذر تثبيت حالة الطلب كعملية تحتاج استردادًا");
+    if (recoveryState.error) {
+      console.error("Could not mark tenant application as recovering", recoveryState.error.message);
     }
 
     if (invitedUserId) {
@@ -241,6 +241,12 @@ Deno.serve(async (req: Request) => {
     }
 
     if (rollbackErrors.length > 0) {
+      const { error: retryRecoveryStateError } = await admin.from("tenant_applications")
+        .update({ status: "inviting", reviewed_at: new Date().toISOString(), reviewed_by: userData.user.id })
+        .eq("id", application.id);
+      if (retryRecoveryStateError) {
+        rollbackErrors.push("تعذر إبقاء الطلب في حالة المعالجة اليدوية");
+      }
       console.error("Tenant application rollback incomplete", {
         applicationId: application.id,
         rollbackErrors,
