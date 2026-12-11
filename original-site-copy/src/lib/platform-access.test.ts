@@ -61,6 +61,22 @@ describe("platform access identity isolation", () => {
     );
   });
 
+  it("fails closed when resolving the owner tenant RPC returns an error", async () => {
+    rpcMock.mockResolvedValue({ data: null, error: new Error("database unavailable") });
+    const access = await loadPlatformAccess();
+
+    await expect(access.getPlatformOwnerTenantId()).rejects.toThrow("database unavailable");
+  });
+
+  it("rejects an empty owner tenant identifier", async () => {
+    rpcMock.mockResolvedValue({ data: "   ", error: null });
+    const access = await loadPlatformAccess();
+
+    await expect(access.getPlatformOwnerTenantId()).rejects.toThrow(
+      "تعذر تحديد مساحة مالك المنصة",
+    );
+  });
+
   it("does not turn an online owner lookup error into a merchant result", async () => {
     getSessionMock.mockResolvedValue({
       data: { session: { user: { id: "owner-user" } } },
