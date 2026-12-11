@@ -42,8 +42,8 @@ BEGIN
       AND v_sub.ends_at > now() THEN
       RAISE EXCEPTION 'يوجد اشتراك نشط بالفعل؛ لا يمكن اعتماد اشتراك جديد قبل انتهاء الدورة الحالية.';
     ELSIF NEW.request_type = 'renew' THEN
-      IF NOT v_has_subscription THEN
-        RAISE EXCEPTION 'لا يوجد اشتراك سابق لتجديده';
+      IF NOT v_has_subscription OR v_sub.status = 'free' THEN
+        RAISE EXCEPTION 'لا يوجد اشتراك مدفوع سابق لتجديده';
       END IF;
       IF v_sub.status = 'active'
         AND v_sub.ends_at > now()
