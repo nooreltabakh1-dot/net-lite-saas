@@ -1,7 +1,12 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app/shell";
+import { TenantPresenceHeartbeat } from "@/components/app/tenant-presence-heartbeat";
 import { isNetworkUnavailable } from "@/lib/offline-app-state";
+
+function AuthenticatedApp() {
+  return <><TenantPresenceHeartbeat /><AppShell /></>;
+}
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -25,5 +30,5 @@ export const Route = createFileRoute("/_authenticated")({
     }
     throw redirect({ to: "/auth", search: { redirect: location.href } });
   },
-  component: AppShell,
+  component: AuthenticatedApp,
 });
