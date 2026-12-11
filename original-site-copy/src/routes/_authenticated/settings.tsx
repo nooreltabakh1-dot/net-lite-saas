@@ -340,8 +340,8 @@ function SettingsPage() {
             </Button>
           </div>
         )}
-        <PushNotificationsPanel isPlatformOwner={platformOwner.data === true} />
-        {!platformOwner.data && <OfflineSecuritySettingsPanel />}
+        {platformOwner.isSuccess && <PushNotificationsPanel isPlatformOwner={platformOwner.data === true} />}
+        {platformOwner.isSuccess && !platformOwner.data && <OfflineSecuritySettingsPanel />}
       </Section>}
 
       {activeSection === "password" && <Section icon={KeyRound} title="تغيير كلمة المرور">
