@@ -1,4 +1,4 @@
--- TEST-ONLY schema snapshot generated from catalog metadata in net-lite-main.
+-- TEST-ONLY schema snapshot generated from net-lite-main catalog metadata.
 
 -- Schema only: no merchant/customer rows, auth users, storage objects, or secrets.
 
@@ -14,260 +14,251 @@ create sequence public."invoice_seq" increment by 1 minvalue 1 maxvalue 92233720
 
 create table public."allowed_emails" (
   "email" text not null,
-  "created_at" timestamp with time zone default now() not null
+  "created_at" timestamp with time zone not null
 );
 
 create table public."app_settings" (
-  "id" smallint default 1 not null,
-  "business_name" text default 'Net Lite – نت لايت'::text not null,
-  "business_phone" text default ''::text not null,
-  "payment_numbers" text default ''::text not null,
-  "payment_template" text default 'مرحبًا {الاسم} 👋
-فاتورة اشتراك {الباقة} لدورة {الدورة} بقيمة {المبلغ} جنيه.
-برجاء السداد على: {أرقام_الدفع}
-شكرًا لثقتك في Net Lite – نت لايت'::text not null,
-  "booking_template" text default 'مرحبًا {الاسم} 👋
-تم تسجيل حجزك لباقة {الباقة} بسعر {المبلغ} جنيه.
-موعد التجديد: {موعد_التجديد}، وتنزل الفاتورة يوم {موعد_الفاتورة}.
-سنتواصل معك فور التفعيل.
-Net Lite – نت لايت'::text not null,
-  "invoice_footer" text default 'شكرًا لتعاملكم مع Net Lite – نت لايت'::text not null,
-  "auto_generate_invoices" boolean default true not null,
-  "updated_at" timestamp with time zone default now() not null,
-  "whatsapp_direct" boolean default true not null,
-  "whatsapp_auto_booking" boolean default false not null,
-  "whatsapp_auto_paid" boolean default false not null,
-  "whatsapp_test_number" text default ''::text not null,
-  "paid_template" text default 'مرحبًا {الاسم} 👋
-تم استلام مبلغ {المبلغ} جنيه لاشتراك {الباقة} ({الدورة}). شكرًا لك!
-Net Lite – نت لايت'::text not null,
+  "id" smallint not null,
+  "business_name" text not null,
+  "business_phone" text not null,
+  "payment_numbers" text not null,
+  "payment_template" text not null,
+  "booking_template" text not null,
+  "invoice_footer" text not null,
+  "auto_generate_invoices" boolean not null,
+  "updated_at" timestamp with time zone not null,
+  "whatsapp_direct" boolean not null,
+  "whatsapp_auto_booking" boolean not null,
+  "whatsapp_auto_paid" boolean not null,
+  "whatsapp_test_number" text not null,
+  "paid_template" text not null,
   "whatsapp_last_attempt_at" timestamp with time zone,
   "whatsapp_last_success_at" timestamp with time zone
 );
 
 create table public."assistant_actions" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "owner_id" uuid not null,
   "thread_id" uuid not null,
   "kind" text not null,
   "payload" jsonb not null,
   "preview" jsonb not null,
-  "state" text default 'pending'::text not null,
+  "state" text not null,
   "result" jsonb,
   "error" text,
-  "created_at" timestamp with time zone default now() not null,
-  "expires_at" timestamp with time zone default (now() + '1 day'::interval) not null,
-  "tenant_id" uuid default current_tenant_id() not null
+  "created_at" timestamp with time zone not null,
+  "expires_at" timestamp with time zone not null,
+  "tenant_id" uuid not null
 );
 
 create table public."assistant_recipients" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "action_id" uuid not null,
   "customer_id" uuid not null,
   "customer_name" text not null,
   "phone" text not null,
   "body" text not null,
   "kind" text not null,
-  "invoice_ids" uuid[] default '{}'::uuid[] not null,
-  "state" text default 'pending'::text not null,
+  "invoice_ids" uuid[] not null,
+  "state" text not null,
   "provider_message_id" text,
   "error" text,
   "sent_at" timestamp with time zone,
-  "tenant_id" uuid default current_tenant_id() not null
+  "tenant_id" uuid not null
 );
 
 create table public."assistant_settings" (
   "owner_id" uuid not null,
-  "model" text default 'gemini-2.5-flash'::text not null,
+  "model" text not null,
   "encrypted_api_key" text,
-  "updated_at" timestamp with time zone default now() not null,
-  "tenant_id" uuid default current_tenant_id() not null
+  "updated_at" timestamp with time zone not null,
+  "tenant_id" uuid not null
 );
 
 create table public."customers" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "name" text not null,
-  "whatsapp_number" text default ''::text not null,
-  "renewal_number" text default ''::text not null,
-  "notes" text default ''::text not null,
-  "status" text default 'active'::text not null,
+  "whatsapp_number" text not null,
+  "renewal_number" text not null,
+  "notes" text not null,
+  "status" text not null,
   "previous_status" text,
-  "is_vip" boolean default false not null,
-  "auto_invoice" boolean default true not null,
+  "is_vip" boolean not null,
+  "auto_invoice" boolean not null,
   "archived_at" timestamp with time zone,
   "activated_at" timestamp with time zone,
   "legacy_id" text,
-  "created_at" timestamp with time zone default now() not null,
-  "updated_at" timestamp with time zone default now() not null,
-  "tenant_id" uuid default current_tenant_id() not null
+  "created_at" timestamp with time zone not null,
+  "updated_at" timestamp with time zone not null,
+  "tenant_id" uuid not null
 );
 
 create table public."family_groups" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "group_number" text not null,
-  "name" text default ''::text not null,
-  "kind" text default 'family'::text not null,
+  "name" text not null,
+  "kind" text not null,
   "expiry_date" date,
-  "notes" text default ''::text not null,
+  "notes" text not null,
   "legacy_id" text,
-  "created_at" timestamp with time zone default now() not null,
-  "updated_at" timestamp with time zone default now() not null,
-  "tenant_id" uuid default current_tenant_id() not null
+  "created_at" timestamp with time zone not null,
+  "updated_at" timestamp with time zone not null,
+  "tenant_id" uuid not null
 );
 
 create table public."invoice_image_cleanup_queue" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "tenant_id" uuid not null,
   "path" text not null,
-  "created_at" timestamp with time zone default now() not null
+  "created_at" timestamp with time zone not null
 );
 
 create table public."invoice_skips" (
   "subscription_id" uuid not null,
   "billing_period" date not null,
-  "created_at" timestamp with time zone default now() not null,
-  "tenant_id" uuid default current_tenant_id() not null
+  "created_at" timestamp with time zone not null,
+  "tenant_id" uuid not null
 );
 
 create table public."invoices" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "invoice_number" text not null,
   "customer_id" uuid not null,
   "subscription_id" uuid,
-  "amount" numeric(10,2) default 0 not null,
+  "amount" numeric(10,2) not null,
   "billing_period" date,
-  "invoice_date" date default cairo_today() not null,
-  "due_date" date default cairo_today() not null,
-  "status" text default 'pending'::text not null,
+  "invoice_date" date not null,
+  "due_date" date not null,
+  "status" text not null,
   "paid_at" timestamp with time zone,
-  "payment_notes" text default ''::text not null,
-  "transfer_from" text default ''::text not null,
+  "payment_notes" text not null,
+  "transfer_from" text not null,
   "image_path" text,
   "image_url" text,
   "payment_request_sent_at" timestamp with time zone,
   "reminder_sent_at" timestamp with time zone,
   "legacy_id" text,
-  "created_at" timestamp with time zone default now() not null,
-  "updated_at" timestamp with time zone default now() not null,
+  "created_at" timestamp with time zone not null,
+  "updated_at" timestamp with time zone not null,
   "payment_deadline_at" timestamp with time zone,
-  "tenant_id" uuid default current_tenant_id() not null
+  "tenant_id" uuid not null
 );
 
 create table public."merchant_issue_reports" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "tenant_id" uuid not null,
   "submitted_by" uuid not null,
   "issue_description" text not null,
   "issue_location" text not null,
-  "status" text default 'open'::text not null,
-  "created_at" timestamp with time zone default now() not null
+  "status" text not null,
+  "created_at" timestamp with time zone not null
 );
 
 create table public."notification_preferences" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "user_id" uuid not null,
   "tenant_id" uuid,
   "category" text not null,
-  "enabled" boolean default true not null,
-  "updated_at" timestamp with time zone default now() not null
+  "enabled" boolean not null,
+  "updated_at" timestamp with time zone not null
 );
 
 create table public."package_history" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "subscription_id" uuid not null,
   "customer_id" uuid not null,
-  "package_name" text default ''::text not null,
-  "size_gb" numeric(10,2) default 0 not null,
-  "price" numeric(10,2) default 0 not null,
-  "note" text default ''::text not null,
-  "created_at" timestamp with time zone default now() not null,
-  "tenant_id" uuid default current_tenant_id() not null
+  "package_name" text not null,
+  "size_gb" numeric(10,2) not null,
+  "price" numeric(10,2) not null,
+  "note" text not null,
+  "created_at" timestamp with time zone not null,
+  "tenant_id" uuid not null
 );
 
 create table public."packages" (
-  "id" uuid default gen_random_uuid() not null,
-  "code" text default ''::text not null,
+  "id" uuid not null,
+  "code" text not null,
   "name" text not null,
-  "type" text default 'mobile'::text not null,
-  "size_gb" numeric(10,2) default 0 not null,
-  "price" numeric(10,2) default 0 not null,
-  "is_active" boolean default true not null,
-  "notes" text default ''::text not null,
+  "type" text not null,
+  "size_gb" numeric(10,2) not null,
+  "price" numeric(10,2) not null,
+  "is_active" boolean not null,
+  "notes" text not null,
   "legacy_id" text,
-  "created_at" timestamp with time zone default now() not null,
-  "updated_at" timestamp with time zone default now() not null,
-  "tenant_id" uuid default current_tenant_id() not null
+  "created_at" timestamp with time zone not null,
+  "updated_at" timestamp with time zone not null,
+  "tenant_id" uuid not null
 );
 
 create table public."pending_application_push_subscriptions" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "application_id" uuid not null,
   "endpoint" text not null,
   "p256dh" text not null,
   "auth_secret" text not null,
   "expiration_time" bigint,
   "user_agent" text,
-  "created_at" timestamp with time zone default now() not null,
-  "expires_at" timestamp with time zone default (now() + '7 days'::interval) not null
+  "created_at" timestamp with time zone not null,
+  "expires_at" timestamp with time zone not null
 );
 
 create table public."platform_announcements" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "title" text not null,
   "body" text not null,
   "created_by" uuid not null,
-  "recipient_count" integer default 0 not null,
-  "created_at" timestamp with time zone default now() not null
+  "recipient_count" integer not null,
+  "created_at" timestamp with time zone not null
 );
 
 create table public."platform_assistant_settings" (
   "owner_id" uuid not null,
-  "model" text default 'gemini-2.5-flash'::text not null,
+  "model" text not null,
   "encrypted_api_key" text,
-  "updated_at" timestamp with time zone default now() not null
+  "updated_at" timestamp with time zone not null
 );
 
 create table public."platform_audit_log" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "actor_user_id" uuid,
   "action" text not null,
   "entity_table" text not null,
   "entity_id" text,
   "old_status" text,
   "new_status" text,
-  "created_at" timestamp with time zone default now() not null
+  "created_at" timestamp with time zone not null
 );
 
 create table public."platform_payment_methods" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "name" text not null,
   "method_type" text not null,
-  "account_number" text default ''::text not null,
-  "instructions" text default ''::text not null,
-  "is_active" boolean default true not null,
-  "sort_order" integer default 0 not null,
-  "created_at" timestamp with time zone default now() not null,
-  "updated_at" timestamp with time zone default now() not null
+  "account_number" text not null,
+  "instructions" text not null,
+  "is_active" boolean not null,
+  "sort_order" integer not null,
+  "created_at" timestamp with time zone not null,
+  "updated_at" timestamp with time zone not null
 );
 
 create table public."platform_subscription_requests" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "tenant_id" uuid not null,
   "requested_by" uuid not null,
   "request_type" text not null,
   "requested_customer_limit" integer not null,
-  "amount" numeric(12,2) default 0 not null,
+  "amount" numeric(12,2) not null,
   "payment_method_id" uuid not null,
-  "transfer_from" text default ''::text not null,
-  "is_bank_transfer" boolean default false not null,
+  "transfer_from" text not null,
+  "is_bank_transfer" boolean not null,
   "proof_path" text not null,
-  "status" text default 'pending'::text not null,
-  "admin_note" text default ''::text not null,
+  "status" text not null,
+  "admin_note" text not null,
   "reviewed_by" uuid,
   "reviewed_at" timestamp with time zone,
-  "created_at" timestamp with time zone default now() not null,
-  "updated_at" timestamp with time zone default now() not null,
-  "merchant_note" text default ''::text not null,
+  "created_at" timestamp with time zone not null,
+  "updated_at" timestamp with time zone not null,
+  "merchant_note" text not null,
   "payment_method_name_snapshot" text,
   "payment_method_type_snapshot" text,
   "payment_account_snapshot" text,
@@ -275,23 +266,23 @@ create table public."platform_subscription_requests" (
 );
 
 create table public."platform_subscriptions" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "tenant_id" uuid not null,
-  "customer_limit" integer default 10 not null,
+  "customer_limit" integer not null,
   "starts_at" timestamp with time zone,
   "ends_at" timestamp with time zone,
-  "status" text default 'free'::text not null,
-  "created_at" timestamp with time zone default now() not null,
-  "updated_at" timestamp with time zone default now() not null
+  "status" text not null,
+  "created_at" timestamp with time zone not null,
+  "updated_at" timestamp with time zone not null
 );
 
 create table public."platform_tenant_presence" (
   "tenant_id" uuid not null,
-  "last_seen_at" timestamp with time zone default now() not null
+  "last_seen_at" timestamp with time zone not null
 );
 
 create table public."push_subscriptions" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "user_id" uuid not null,
   "tenant_id" uuid,
   "endpoint" text not null,
@@ -299,32 +290,32 @@ create table public."push_subscriptions" (
   "auth_secret" text not null,
   "expiration_time" bigint,
   "user_agent" text,
-  "enabled" boolean default true not null,
-  "created_at" timestamp with time zone default now() not null,
-  "updated_at" timestamp with time zone default now() not null
+  "enabled" boolean not null,
+  "created_at" timestamp with time zone not null,
+  "updated_at" timestamp with time zone not null
 );
 
 create table public."subscriptions" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "customer_id" uuid not null,
   "package_id" uuid,
-  "package_type" text default 'mobile'::text not null,
-  "package_name" text default ''::text not null,
-  "size_gb" numeric(10,2) default 0 not null,
-  "price" numeric(10,2) default 0 not null,
-  "label" text default ''::text not null,
-  "activation_number" text default ''::text not null,
-  "line_number" text default ''::text not null,
-  "imei" text default ''::text not null,
-  "family_number" text default ''::text not null,
+  "package_type" text not null,
+  "package_name" text not null,
+  "size_gb" numeric(10,2) not null,
+  "price" numeric(10,2) not null,
+  "label" text not null,
+  "activation_number" text not null,
+  "line_number" text not null,
+  "imei" text not null,
+  "family_number" text not null,
   "activation_date" date,
-  "renewal_day" smallint default 1 not null,
-  "status" text default 'active'::text not null,
-  "notes" text default ''::text not null,
+  "renewal_day" smallint not null,
+  "status" text not null,
+  "notes" text not null,
   "legacy_id" text,
-  "created_at" timestamp with time zone default now() not null,
-  "updated_at" timestamp with time zone default now() not null,
-  "tenant_id" uuid default current_tenant_id() not null
+  "created_at" timestamp with time zone not null,
+  "updated_at" timestamp with time zone not null,
+  "tenant_id" uuid not null
 );
 
 create table public."tenant_application_onboarding" (
@@ -332,192 +323,143 @@ create table public."tenant_application_onboarding" (
   "tenant_id" uuid,
   "invited_user_id" uuid,
   "membership_id" uuid,
-  "step" text default 'claimed'::text not null,
-  "state" text default 'processing'::text not null,
+  "step" text not null,
+  "state" text not null,
   "last_error" text,
   "started_by" uuid,
-  "created_at" timestamp with time zone default now() not null,
-  "updated_at" timestamp with time zone default now() not null,
+  "created_at" timestamp with time zone not null,
+  "updated_at" timestamp with time zone not null,
   "completed_at" timestamp with time zone
 );
 
 create table public."tenant_applications" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "contact_name" text not null,
   "business_name" text not null,
   "email" text not null,
-  "phone" text default ''::text not null,
-  "notes" text default ''::text not null,
-  "status" text default 'pending'::text not null,
-  "created_at" timestamp with time zone default now() not null,
+  "phone" text not null,
+  "notes" text not null,
+  "status" text not null,
+  "created_at" timestamp with time zone not null,
   "reviewed_at" timestamp with time zone,
   "reviewed_by" uuid
 );
 
 create table public."tenant_assistant_threads" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "tenant_id" uuid not null,
   "owner_id" uuid not null,
   "thread_id" uuid not null,
-  "title" text default 'محادثة جديدة'::text not null,
-  "messages" jsonb default '[]'::jsonb not null,
-  "contents" jsonb default '[]'::jsonb not null,
-  "created_at" timestamp with time zone default now() not null,
-  "updated_at" timestamp with time zone default now() not null
+  "title" text not null,
+  "messages" jsonb not null,
+  "contents" jsonb not null,
+  "created_at" timestamp with time zone not null,
+  "updated_at" timestamp with time zone not null
 );
 
 create table public."tenant_memberships" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "tenant_id" uuid not null,
   "user_id" uuid not null,
   "role" text not null,
-  "status" text default 'active'::text not null,
-  "created_at" timestamp with time zone default now() not null
+  "status" text not null,
+  "created_at" timestamp with time zone not null
 );
 
 create table public."tenant_settings" (
   "tenant_id" uuid not null,
-  "business_name" text default 'Net Lite – نت لايت'::text not null,
-  "business_phone" text default ''::text not null,
-  "payment_numbers" text default ''::text not null,
-  "payment_template" text default '🌐 *NET LITE*
-🧾 *فاتورة التجديد*
-━━━━━━━━━━━━
-👤 اسم العميل: {الاسم}
-📱 الرقم المشترك: {رقم_الاشتراك}
-📦 الباقة: {الباقة}
-💰 سعر الباقة: {المبلغ} جنيه
-━━━━━━━━━━━━
-💳 *طريقة الدفع*
-{أرقام_الدفع}
-أو محفظة إلكترونية Insta Pay
-━━━━━━━━━━━━
-📩 *بعد التحويل برجاء إرسال:*
-🧾 صورة إيصال التحويل.
-📱 رقم الهاتف الذي تم التحويل منه.
-━━━━━━━━━━━━
-⚠️ *تنبيه مهم*
-في حالة عدم السداد قبل الموعد النهائي المحدد، سيتم إزالة رقمك من الباقة.
-❤️ شكرًا لثقتكم في NET LITE'::text not null,
-  "booking_template" text default '🌐 *NET LITE*
-✅ *تأكيد الحجز*
-━━━━━━━━━━━━
-تم تسجيل حجزك بنجاح ❤️
-
-👤 اسم العميل: {الاسم}
-📱 رقم الواتساب: {رقم_الواتساب}
-📞 الرقم المشترك: {رقم_الاشتراك}
-📦 الباقة المحجوزة: {الباقة}
-💰 سعر الباقة: {المبلغ} جنيه
-📅 موعد التفعيل: {موعد_التفعيل}
-💳 طريقة الدفع: الدفع بعد التفعيل.
-🧾 موعد نزول الفاتورة: {موعد_الفاتورة}
-━━━━━━━━━━━━
-🎉 *تم تأكيد حجزك بنجاح.*
-برجاء انتظار موعد التفعيل، وسيتم التواصل معك عند إتمام الاشتراك.
-_شكرًا لثقتكم في NET LITE ❤️_'::text not null,
-  "invoice_footer" text default 'شكرًا لتعاملكم مع Net Lite – نت لايت'::text not null,
-  "auto_generate_invoices" boolean default true not null,
-  "updated_at" timestamp with time zone default now() not null,
-  "whatsapp_direct" boolean default true not null,
-  "whatsapp_auto_booking" boolean default false not null,
-  "whatsapp_auto_paid" boolean default false not null,
-  "whatsapp_test_number" text default ''::text not null,
-  "paid_template" text default '🌐 *NET LITE*
-🧾 *فاتورة دفع*
-━━━━━━━━━━━━
-دي تفاصيل الدفع الخاصة بحضرتك:
-
-👤 اسم العميل: {الاسم}
-📱 رقم الواتساب: {رقم_الواتساب}
-📞 رقم الاشتراك: {رقم_الاشتراك}
-👨‍👩‍👧 رقم العائلة: {رقم_العائلة}
-📦 الباقة: {الباقة}
-💰 المبلغ المدفوع: {المبلغ} جنيه
-📅 تاريخ الدفع: {تاريخ_الدفع}
-━━━━━━━━━━━━
-✅ *تم استلام المبلغ بنجاح*
-شكرًا لاختيارك نت لايت ❤️
-_ثقتكم تهمنا – NET LITE_'::text not null,
+  "business_name" text not null,
+  "business_phone" text not null,
+  "payment_numbers" text not null,
+  "payment_template" text not null,
+  "booking_template" text not null,
+  "invoice_footer" text not null,
+  "auto_generate_invoices" boolean not null,
+  "updated_at" timestamp with time zone not null,
+  "whatsapp_direct" boolean not null,
+  "whatsapp_auto_booking" boolean not null,
+  "whatsapp_auto_paid" boolean not null,
+  "whatsapp_test_number" text not null,
+  "paid_template" text not null,
   "whatsapp_last_attempt_at" timestamp with time zone,
   "whatsapp_last_success_at" timestamp with time zone
 );
 
 create table public."tenant_whatsapp_ai_settings" (
   "tenant_id" uuid not null,
-  "enabled" boolean default false not null,
+  "enabled" boolean not null,
   "paused_until" timestamp with time zone,
-  "updated_at" timestamp with time zone default now() not null
+  "updated_at" timestamp with time zone not null
 );
 
 create table public."tenant_whatsapp_sessions" (
   "tenant_id" uuid not null,
   "omdaa_session_id" text not null,
-  "connection_status" text default 'created'::text not null,
+  "connection_status" text not null,
   "connected_phone" text,
   "connected_name" text,
   "last_connected_at" timestamp with time zone,
   "last_error" text,
-  "created_at" timestamp with time zone default now() not null,
-  "updated_at" timestamp with time zone default now() not null
+  "created_at" timestamp with time zone not null,
+  "updated_at" timestamp with time zone not null
 );
 
 create table public."tenants" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "name" text not null,
   "slug" text not null,
-  "status" text default 'trial'::text not null,
-  "created_at" timestamp with time zone default now() not null,
-  "updated_at" timestamp with time zone default now() not null
+  "status" text not null,
+  "created_at" timestamp with time zone not null,
+  "updated_at" timestamp with time zone not null
 );
 
 create table public."user_notifications" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "recipient_user_id" uuid not null,
   "tenant_id" uuid,
   "audience" text not null,
   "category" text not null,
   "title" text not null,
   "body" text not null,
-  "payload" jsonb default '{}'::jsonb not null,
+  "payload" jsonb not null,
   "read_at" timestamp with time zone,
-  "created_at" timestamp with time zone default now() not null,
+  "created_at" timestamp with time zone not null,
   "expires_at" timestamp with time zone,
   "push_sent_at" timestamp with time zone,
   "push_claimed_at" timestamp with time zone
 );
 
 create table public."user_roles" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "user_id" uuid not null,
   "role" app_role not null
 );
 
 create table public."whatsapp_incoming_messages" (
-  "id" uuid default gen_random_uuid() not null,
+  "id" uuid not null,
   "tenant_id" uuid not null,
   "provider_message_id" text not null,
   "from_number" text not null,
   "body" text not null,
-  "status" text default 'received'::text not null,
+  "status" text not null,
   "reply_body" text,
   "error" text,
-  "created_at" timestamp with time zone default now() not null,
+  "created_at" timestamp with time zone not null,
   "processed_at" timestamp with time zone
 );
 
 create table public."whatsapp_messages" (
-  "id" uuid default gen_random_uuid() not null,
-  "created_at" timestamp with time zone default now() not null,
+  "id" uuid not null,
+  "created_at" timestamp with time zone not null,
   "to_number" text not null,
   "body" text not null,
   "kind" text not null,
   "customer_id" uuid,
-  "invoice_ids" uuid[] default '{}'::uuid[] not null,
+  "invoice_ids" uuid[] not null,
   "status" text not null,
   "error" text,
   "provider_message_id" text,
-  "tenant_id" uuid default current_tenant_id() not null
+  "tenant_id" uuid not null
 );
 
 CREATE OR REPLACE FUNCTION public.apply_platform_subscription_request()
