@@ -90,4 +90,22 @@ describe("platform access identity isolation", () => {
     await expect(access.isPlatformOwner()).resolves.toBe(true);
     expect(readOfflineAppStateMock).toHaveBeenCalledWith("owner-user");
   });
+  it("does not reuse an owner's offline flag for a different signed-in user", async () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    getSessionMock.mockResolvedValue({
+      data: { session: { user: { id: "merchant-user" } } },
+      error: null,
+    });
+    rpcMock.mockResolvedValue({ data: null, error: new Error("network request failed") });
+    isNetworkUnavailableMock.mockReturnValue(true);
+    readOfflineAppStateMock.mockImplementation((userId: string) =>
+      userId === "owner-user" ? { userId, isPlatformOwner: true } : null,
+    );
+
+    const access = await loadPlatformAccess();
+
+    await expect(access.isPlatformOwner()).rejects.toThrow("network request failed");
+    expect(readOfflineAppStateMock).toHaveBeenCalledWith("merchant-user");
+  });
+
 });
