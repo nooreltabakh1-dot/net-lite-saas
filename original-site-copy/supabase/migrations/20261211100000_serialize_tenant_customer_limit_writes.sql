@@ -30,10 +30,7 @@ BEGIN
     IF v_consumes_capacity THEN
       -- The tenant row exists even on the free tier. It is a stable lock target
       -- for concurrent inserts and archived-customer restorations.
-      PERFORM 1
-      FROM public.tenants
-      WHERE id = v_tenant
-      FOR UPDATE;
+      PERFORM pg_advisory_xact_lock(hashtextextended(v_tenant::text, 0));
     END IF;
   END IF;
 
