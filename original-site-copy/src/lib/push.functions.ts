@@ -288,6 +288,15 @@ const notificationCategorySchema = z.enum([
   "problem_report", "payment_proof",
 ]);
 
+const ownerPreferenceCategories = new Set<z.infer<typeof notificationCategorySchema>>([
+  "merchant_application", "subscription_request", "capacity_request",
+  "problem_report", "payment_proof",
+]);
+const merchantPreferenceCategories = new Set<z.infer<typeof notificationCategorySchema>>([
+  "subscription_status", "subscription_reminder", "whatsapp_status",
+]);
+
+
 export const getNotificationPreferences = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -306,6 +315,10 @@ export const setNotificationPreference = createServerFn({ method: "POST" })
     z.object({ category: notificationCategorySchema, enabled: z.boolean() }).parse(input))
   .handler(async ({ data, context }) => {
     const tenantId = await resolvePushScope(context as unknown as PushContext);
+    const allowedCategories = tenantId === null ? ownerPreferenceCategories : merchantPreferenceCategories;
+    if (!allowedCategories.has(data.category)) {
+      throw new Error("نوع الإشعار غير متاح لهذا الحساب");
+    }
     const db = context.supabase as unknown as { from: (table: string) => any };
     let query = db.from("notification_preferences").select("id")
       .eq("user_id", context.userId).eq("category", data.category);
