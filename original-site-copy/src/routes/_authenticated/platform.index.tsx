@@ -57,7 +57,11 @@ function PlatformOverview() {
   }});
   const issueReports = useQuery({ queryKey: ["platform-issue-reports"], queryFn: async () => {
     const db = supabase as any;
-    const { data, error } = await db.from("merchant_issue_reports").select("id,tenant_id,issue_description,issue_location,status,created_at").order("created_at", { ascending: false }).limit(30);
+    const { data: ownerTenantId, error: ownerError } = await db.rpc("platform_owner_tenant_id");
+    if (ownerError) throw ownerError;
+    let reportQuery = db.from("merchant_issue_reports").select("id,tenant_id,issue_description,issue_location,status,created_at").order("created_at", { ascending: false });
+    if (ownerTenantId) reportQuery = reportQuery.neq("tenant_id", ownerTenantId);
+    const { data, error } = await reportQuery.limit(30);
     if (error) throw error;
     const ids = [...new Set((data ?? []).map((r: any) => r.tenant_id))];
     const tenants = ids.length ? await db.from("tenants").select("id,name,slug").in("id", ids) : { data: [], error: null };
