@@ -41,10 +41,10 @@ function PlatformAudit() {
         .order("id", { ascending: false });
       if (filter !== "all") query = query.eq("action", filter);
       if (search.trim()) {
-        const term = search.trim().replace(/[,%()]/g, " ");
-        if (/^[0-9a-f-]{36}$/i.test(term)) {
+        const term = search.trim().replace(/[^\\p{L}\\p{N}\\s-]/gu, " ").replace(/\\s+/g, " ").trim();
+        if (term && /^[0-9a-f-]{36}$/i.test(term)) {
           query = query.or(`actor_user_id.eq.${term},entity_id.eq.${term}`);
-        } else {
+        } else if (term) {
           query = query.or(`entity_table.ilike.%${term}%,entity_id.ilike.%${term}%`);
         }
       }
