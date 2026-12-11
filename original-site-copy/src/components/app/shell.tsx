@@ -16,7 +16,7 @@ import { Loading } from "@/components/app/common";
 import { generateDueInvoices } from "@/lib/actions";
 import { refreshData } from "@/lib/data";
 import { OfflineConflictReview } from "@/components/app/offline-conflict-review";
-import { readOfflineCustomerMutations, resolveOfflineCustomerScope } from "@/lib/offline-customer-cache";
+import { lockOfflineProtection, readOfflineCustomerMutations, resolveOfflineCustomerScope } from "@/lib/offline-customer-cache";
 import { syncOfflineCustomerMutations } from "@/lib/offline-customer-sync";
 import { todayCairo } from "@/lib/rules";
 import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from "@/lib/offline-app-state";
@@ -134,6 +134,8 @@ export function AppShell() {
       const nextUserId = session?.user.id ?? null;
       // Never carry one account's cached tenant data into another account's session.
       if (previousAuthUserId.current !== undefined && previousAuthUserId.current !== nextUserId) {
+        // Drop in-memory offline encryption keys whenever the authenticated account changes or signs out.
+        lockOfflineProtection();
         qc.clear();
       }
       previousAuthUserId.current = nextUserId;
