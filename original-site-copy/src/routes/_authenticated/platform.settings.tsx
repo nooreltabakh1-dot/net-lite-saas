@@ -74,8 +74,9 @@ function PlatformSettings() {
             .eq("user_id", userId).is("tenant_id", null).eq("category", category).maybeSingle();
           if (retryLookup.error || !retryLookup.data?.id) throw result.error;
           const retry = await db.from("notification_preferences").update({ enabled })
-            .eq("id", retryLookup.data.id).eq("user_id", userId);
+            .eq("id", retryLookup.data.id).eq("user_id", userId).select("id").maybeSingle();
           if (retry.error) throw retry.error;
+          if (!retry.data) throw new Error("لم يتم حفظ التفضيل. حدّث الصفحة وحاول مرة أخرى.");
         }
       }
       return { category, enabled };
