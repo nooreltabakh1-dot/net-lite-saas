@@ -160,25 +160,27 @@ Deno.serve(async (req: Request) => {
   } else {
     invitationScanComplete = true;
   }
+  let membershipTenantId = operation?.tenant_id ?? null;
+  if (!membershipTenantId && tenantExists) {
+    const { data: tenant, error: tenantLookupError } = await admin.from("tenants")
+      .select("id").eq("slug", `application-${body.applicationId}`).maybeSingle();
+    if (tenantLookupError) return send({ error: "تعذر تحديد مساحة النشاط المرتبطة بالطلب." }, 500);
+    membershipTenantId = tenant?.id ?? null;
+  }
   if (operation?.membership_id) {
+    // A recorded membership ID is only evidence when it still belongs to the
+    // exact tenant and invite identity reconciled above. An unrelated/stale
+    // membership row must never make onboarding appear complete.
+    const { data, error } = await admin.from("tenant_memberships")
+      .select("id,tenant_id,user_id").eq("id", operation.membership_id).maybeSingle();
+    if (error) return send({ error: "تعذر التحقق من عضوية النشاط." }, 500);
+    membershipExists = !!data && !!membershipTenantId && !!matchedInviteUserId &&
+      data.tenant_id === membershipTenantId && data.user_id === matchedInviteUserId;
+  } else if (membershipTenantId && matchedInviteUserId) {
     const { data, error } = await admin.from("tenant_memberships").select("id")
-      .eq("id", operation.membership_id).maybeSingle();
+      .eq("tenant_id", membershipTenantId).eq("user_id", matchedInviteUserId).maybeSingle();
     if (error) return send({ error: "تعذر التحقق من عضوية النشاط." }, 500);
     membershipExists = !!data;
-  } else if ((operation?.tenant_id || tenantExists) && matchedInviteUserId) {
-    let membershipTenantId = operation?.tenant_id ?? null;
-    if (!membershipTenantId) {
-      const { data: tenant, error: tenantLookupError } = await admin.from("tenants")
-        .select("id").eq("slug", `application-${body.applicationId}`).maybeSingle();
-      if (tenantLookupError) return send({ error: "تعذر تحديد مساحة النشاط المرتبطة بالطلب." }, 500);
-      membershipTenantId = tenant?.id ?? null;
-    }
-    if (membershipTenantId) {
-      const { data, error } = await admin.from("tenant_memberships").select("id")
-        .eq("tenant_id", membershipTenantId).eq("user_id", matchedInviteUserId).maybeSingle();
-      if (error) return send({ error: "تعذر التحقق من عضوية النشاط." }, 500);
-      membershipExists = !!data;
-    }
   }
 
   let assessment = "manual_review_required";
