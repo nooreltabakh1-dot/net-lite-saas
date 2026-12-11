@@ -91,24 +91,49 @@ Deno.serve(async (req: Request) => {
   let tenantId: string | null = null;
   let invitedUserId: string | null = null;
   try {
-    const { error: operationError } = await admin.from("tenant_application_onboarding").insert({
-      application_id: application.id,
-      started_by: userData.user.id,
-      step: "claimed",
-      state: "processing",
-    });
-    if (operationError) throw new Error("تعذر إنشاء سجل آمن لعملية تجهيز التاجر.");
+    const { data: priorOperation, error: priorOperationError } = await admin
+      .from("tenant_application_onboarding")
+      .select("state")
+      .eq("application_id", application.id)
+      .maybeSingle();
+    if (priorOperationError) throw new Error("تعذر التحقق من سجل تجهيز التاجر.");
+    if (priorOperation && priorOperation.state !== "rolled_back") {
+      throw new Error("يوجد سجل تجهيز سابق يحتاج إلى مراجعة آمنة قبل إعادة المحاولة.");
+    }
+
+    const operationWrite = priorOperation
+      ? await admin.from("tenant_application_onboarding").update({
+          tenant_id: null, invited_user_id: null, membership_id: null,
+          step: "claimed", state: "processing", last_error: null,
+          started_by: userData.user.id, updated_at: new Date().toISOString(),
+          completed_at: null,
+        }).eq("application_id", application.id)
+      : await admin.from("tenant_application_onboarding").insert({
+          application_id: application.id,
+          started_by: userData.user.id,
+          step: "claimed",
+          state: "processing",
+        });
+    if (operationWrite.error) throw new Error("تعذر إنشاء سجل آمن لعملية تجهيز التاجر.");
 
     // The application-derived slug makes a tenant created just before a
     // process interruption discoverable without guessing by business name.
     const slug = `application-${application.id}`;
-
-    const { data: tenant, error: tenantError } = await admin
-      .from("tenants")
-      .insert({ name: application.business_name, slug, status: "active" })
-      .select("id")
-      .single();
-    if (tenantError || !tenant) throw new Error("تعذر إنشاء مساحة النشاط.");
+    const { data: existingTenant, error: existingTenantError } = await admin
+      .from("tenants").select("id,name").eq("slug", slug).maybeSingle();
+    if (existingTenantError) throw new Error("تعذر التحقق من مساحة النشاط السابقة.");
+    let tenant = existingTenant;
+    if (!tenant) {
+      const { data: createdTenant, error: tenantError } = await admin
+        .from("tenants")
+        .insert({ name: application.business_name, slug, status: "active" })
+        .select("id,name")
+        .single();
+      if (tenantError || !createdTenant) throw new Error("تعذر إنشاء مساحة النشاط.");
+      tenant = createdTenant;
+    } else if (tenant.name !== application.business_name) {
+      throw new Error("تعارض في سجل مساحة النشاط؛ يلزم فحص المالك قبل المتابعة.");
+    }
     tenantId = tenant.id;
     const { error: tenantCheckpointError } = await admin.from("tenant_application_onboarding")
       .update({ tenant_id: tenantId, step: "tenant_created", updated_at: new Date().toISOString() })
