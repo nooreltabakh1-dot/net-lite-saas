@@ -24,7 +24,7 @@ BEGIN
       AND status <> 'archived';
 
     IF NEW.requested_customer_limit < greatest(10, v_active_customer_count) THEN
-      RAISE EXCEPTION 'لا يمكن اعتماد سعة أقل من عدد العملاء الحاليين غير المؤرشفين.';
+      RAISE EXCEPTION 'لا يمكن اعتماد سعة أقل من عدد العملاء الحاليين غير المؤرشفين. ارفض الطلب واطلب من التاجر تقديم طلب بسعة مناسبة.';
     END IF;
 
     SELECT *
