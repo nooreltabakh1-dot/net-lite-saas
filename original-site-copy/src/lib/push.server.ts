@@ -139,10 +139,10 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   let activeClaimAt = claimedAt;
   const subscriptionIds = (subscriptions ?? []).map((row: { id: string }) => row.id);
   const persistDeliveredSubscription = async (subscriptionId: string) => {
-    deliveredSubscriptionIds = markPushSubscriptionDelivered(deliveredSubscriptionIds, subscriptionId);
-    notificationPayload = { ...notificationPayload, pushDeliveredSubscriptionIds: deliveredSubscriptionIds };
+    const nextDeliveredIds = markPushSubscriptionDelivered(deliveredSubscriptionIds, subscriptionId);
+    const nextPayload = { ...notificationPayload, pushDeliveredSubscriptionIds: nextDeliveredIds };
     const { data: saved, error } = await db.from("user_notifications").update({
-      payload: notificationPayload,
+      payload: nextPayload,
     })
       .eq("id", notificationId)
       .eq("push_claimed_at", activeClaimAt.toISOString())
@@ -151,6 +151,9 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       .maybeSingle();
     if (error) throw new Error(`تعذر حفظ تسليم جهاز الإشعارات: ${error.message}`);
     if (!saved) throw new Error("فُقد حجز إرسال الإشعار قبل حفظ نتيجة الجهاز.");
+    // Update in-memory state only after the database confirms persistence.
+    deliveredSubscriptionIds = nextDeliveredIds;
+    notificationPayload = nextPayload;
   };
 
   for (const row of subscriptions ?? []) {
