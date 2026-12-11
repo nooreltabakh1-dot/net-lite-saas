@@ -30,8 +30,8 @@ BEGIN
     END IF;
 
     IF v_consumes_capacity THEN
-      -- The tenant row exists even on the free tier. It is a stable lock target
-      -- for concurrent inserts and archived-customer restorations.
+      -- Use a tenant-scoped transaction lock, including for free-tier tenants
+      -- that do not yet have a platform_subscriptions row.
       PERFORM pg_advisory_xact_lock(hashtextextended(v_tenant::text, 0));
     END IF;
   END IF;
