@@ -103,15 +103,22 @@ Deno.serve(async (req: Request) => {
     imagePaths.push(...(data ?? []).map((row) => row.image_path).filter((path): path is string => !!path));
     if ((data ?? []).length < 500) break;
   }
-  const { data: queuedImages, error: queueError } = await admin
-    .from("invoice_image_cleanup_queue")
-    .select("path")
-    .eq("tenant_id", membership.tenant_id);
-  if (queueError) return response({ error: "تعذر تجهيز حذف ملفات الفواتير؛ لم يتم حذف الحساب." }, 500, corsOrigin);
-  imagePaths.push(...(queuedImages ?? []).map((row) => row.path).filter((path): path is string => !!path));
+  // Paginate the cleanup queue too; a single PostgREST read can be capped at 1,000 rows.
+  for (let from = 0; ; from += 500) {
+    const { data, error } = await admin
+      .from("invoice_image_cleanup_queue")
+      .select("path")
+      .eq("tenant_id", membership.tenant_id)
+      .range(from, from + 499);
+    if (error) return response({ error: "تعذر تجهيز حذف ملفات الفواتير؛ لم يتم حذف الحساب." }, 500, corsOrigin);
+    imagePaths.push(...(data ?? []).map((row) => row.path).filter((path): path is string => !!path));
+    if ((data ?? []).length < 500) break;
+  }
 
-  for (let i = 0; i < imagePaths.length; i += 100) {
-    const { error } = await admin.storage.from("invoice-images").remove(imagePaths.slice(i, i + 100));
+  // Queue and invoice rows can reference the same object; remove each path once.
+  const uniqueImagePaths = [...new Set(imagePaths)];
+  for (let i = 0; i < uniqueImagePaths.length; i += 100) {
+    const { error } = await admin.storage.from("invoice-images").remove(uniqueImagePaths.slice(i, i + 100));
     if (error) return response({ error: "تعذر حذف صور الفواتير؛ لم يتم حذف الحساب." }, 500, corsOrigin);
   }
 
