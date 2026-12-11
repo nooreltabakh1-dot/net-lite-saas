@@ -340,7 +340,7 @@ function SettingsPage() {
             </Button>
           </div>
         )}
-        {platformOwner.isSuccess && <PushNotificationsPanel isPlatformOwner={platformOwner.data === true} />}
+        {platformOwner.isSuccess && user.data?.id && <PushNotificationsPanel userId={user.data.id} isPlatformOwner={platformOwner.data === true} />}
         {platformOwner.isSuccess && !platformOwner.data && <OfflineSecuritySettingsPanel />}
       </Section>}
 
@@ -765,7 +765,7 @@ function decodeApplicationServerKey(value: string): Uint8Array {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
-function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean }) {
+function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; isPlatformOwner: boolean }) {
   const getPublicKey = useServerFn(getPushPublicKey);
   const getDeviceState = useServerFn(getPushSubscriptionState);
   const saveSubscription = useServerFn(savePushSubscription);
@@ -786,19 +786,19 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
     retry: false,
   });
   const device = useQuery({
-    queryKey: ["push-device-state", endpoint],
+    queryKey: ["push-device-state", userId, isPlatformOwner ? "owner" : "merchant", endpoint],
     queryFn: () => getDeviceState({ data: { endpoint } }),
     enabled: !!endpoint,
     retry: false,
   });
   const preferences = useQuery({
-    queryKey: ["notification-preferences"],
+    queryKey: ["notification-preferences", userId, isPlatformOwner ? "owner" : "merchant"],
     queryFn: () => getPreferences(),
     staleTime: 60_000,
     retry: false,
   });
   const history = useQuery({
-    queryKey: ["user-notifications"],
+    queryKey: ["user-notifications", userId],
     queryFn: async () => {
       const { data, error } = await (supabase as any).from("user_notifications")
         .select("id,title,body,category,created_at")
@@ -876,7 +876,7 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
       if (permission === "denied") throw new Error("إذن الإشعارات مرفوض من إعدادات المتصفح؛ غيّره إلى سماح");
       if (endpoint && registered) {
         await setSubscriptionEnabled({ data: { endpoint, enabled: !enabled } });
-        await qc.invalidateQueries({ queryKey: ["push-device-state", endpoint] });
+        await qc.invalidateQueries({ queryKey: ["push-device-state", userId, isPlatformOwner ? "owner" : "merchant", endpoint] });
         toast.success(enabled ? "تم إيقاف الإشعارات على هذا الجهاز" : "تم تشغيل الإشعارات على هذا الجهاز");
         return;
       }
@@ -909,7 +909,7 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
         },
       });
       setEndpoint(json.endpoint);
-      await qc.invalidateQueries({ queryKey: ["push-device-state", json.endpoint] });
+      await qc.invalidateQueries({ queryKey: ["push-device-state", userId, isPlatformOwner ? "owner" : "merchant", json.endpoint] });
       toast.success("تم تفعيل إشعارات الموبايل على هذا الجهاز");
     } catch (error) {
       toast.error(arabicError(error));
@@ -964,7 +964,7 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
                   onCheckedChange={async (enabled) => {
                     try {
                       await setPreference({ data: { category, enabled } });
-                      await qc.invalidateQueries({ queryKey: ["notification-preferences"] });
+                      await qc.invalidateQueries({ queryKey: ["notification-preferences", userId, isPlatformOwner ? "owner" : "merchant"] });
                     } catch (error) {
                       toast.error(arabicError(error));
                     }
