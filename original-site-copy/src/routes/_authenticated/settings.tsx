@@ -838,9 +838,9 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
   const enabled = device.data?.enabled === true;
   const registered = device.data?.registered === true;
   type PreferenceCategory =
-    | "invoice_created" | "subscription_status" | "subscription_reminder"
-    | "whatsapp_status" | "merchant_application" | "subscription_request"
-    | "capacity_request" | "problem_report" | "payment_proof";
+    | "subscription_status" | "subscription_reminder" | "whatsapp_status"
+    | "merchant_application" | "subscription_request" | "capacity_request"
+    | "problem_report" | "payment_proof";
   const preferenceOptions: Array<[PreferenceCategory, string]> = isPlatformOwner ? [
     ["merchant_application", "طلبات انضمام التجار"],
     ["subscription_request", "طلبات الاشتراك والتجديد"],
