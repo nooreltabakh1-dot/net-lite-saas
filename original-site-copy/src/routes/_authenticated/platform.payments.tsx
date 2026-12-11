@@ -28,11 +28,15 @@ function PlatformPayments() {
   const payments = useQuery({
     queryKey: ["platform-payment-ledger", page, filter, search],
     queryFn: async () => {
+      const { data: ownerTenantId, error: ownerError } = await db.rpc("platform_owner_tenant_id");
+      if (ownerError) throw ownerError;
       let tenantIds: string[] | null = null;
       if (search.trim()) {
         const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
         if (!term) return { rows: [], count: 0, tenants: [], methods: [] };
-        const { data, error } = await db.from("tenants").select("id").or(`name.ilike.%${term}%,slug.ilike.%${term}%`).limit(100);
+        let tenantQuery = db.from("tenants").select("id").or(`name.ilike.%${term}%,slug.ilike.%${term}%`);
+        if (ownerTenantId) tenantQuery = tenantQuery.neq("id", ownerTenantId);
+        const { data, error } = await tenantQuery.limit(100);
         if (error) throw error;
         tenantIds = (data ?? []).map((tenant: { id: string }) => tenant.id);
         if (!tenantIds.length) return { rows: [], count: 0, tenants: [], methods: [] };
@@ -41,6 +45,7 @@ function PlatformPayments() {
         .select("id,tenant_id,request_type,amount,payment_method_id,transfer_from,is_bank_transfer,proof_path,status,admin_note,created_at,reviewed_at", { count: "exact" })
         .order("created_at", { ascending: false });
       if (filter !== "all") query = query.eq("status", filter);
+      if (ownerTenantId) query = query.neq("tenant_id", ownerTenantId);
       if (tenantIds) query = query.in("tenant_id", tenantIds);
       const { data, error, count } = await query.range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
       if (error) throw error;
