@@ -23,9 +23,11 @@ BEGIN
   END IF;
 
   IF TG_TABLE_NAME = 'customers' THEN
-    v_consumes_capacity :=
-      (TG_OP = 'INSERT' AND NEW.status <> 'archived')
-      OR (TG_OP = 'UPDATE' AND OLD.status = 'archived' AND NEW.status <> 'archived');
+    IF TG_OP = 'INSERT' THEN
+      v_consumes_capacity := NEW.status <> 'archived';
+    ELSIF TG_OP = 'UPDATE' THEN
+      v_consumes_capacity := OLD.status = 'archived' AND NEW.status <> 'archived';
+    END IF;
 
     IF v_consumes_capacity THEN
       -- The tenant row exists even on the free tier. It is a stable lock target
