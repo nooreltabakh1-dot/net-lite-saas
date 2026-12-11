@@ -223,28 +223,53 @@ export async function notifyMerchantTenantOwner(tenantId: string, category: Noti
 /** Runs from the Cloudflare daily cron; no browser or merchant session is required. */
 export async function sendDailySubscriptionReminders() {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
-  const { data: subscriptions, error } = await db.from("platform_subscriptions")
-    .select("tenant_id,ends_at,status").eq("status", "active").not("ends_at", "is", null);
-  if (error) throw new Error("تعذر تحميل الاشتراكات للتذكير: " + error.message);
+
+  // Resolve the single platform owner's legacy tenant and fail closed if the
+  // owner identity cannot be resolved. The owner must never receive merchant
+  // subscription reminders from the merchant-facing scheduled job.
+  const { data: ownerRole, error: ownerRoleError } = await db.from("user_roles")
+    .select("user_id").eq("role", "owner").limit(1).maybeSingle();
+  if (ownerRoleError) throw new Error("تعذر تحديد مالك المنصة لاستثناء حسابه من التذكيرات: " + ownerRoleError.message);
+  if (!ownerRole?.user_id) throw new Error("تعذر تحديد مالك المنصة؛ تم إيقاف تذكيرات التجار احترازيًا.");
+
+  const { data: ownerMembership, error: ownerMembershipError } = await db.from("tenant_memberships")
+    .select("tenant_id").eq("user_id", ownerRole.user_id).eq("role", "owner").limit(1).maybeSingle();
+  if (ownerMembershipError) throw new Error("تعذر تحديد نشاط مالك المنصة: " + ownerMembershipError.message);
+  if (!ownerMembership?.tenant_id) throw new Error("تعذر تحديد نشاط مالك المنصة؛ تم إيقاف تذكيرات التجار احترازيًا.");
 
   const now = Date.now();
   const reminders = [];
-  for (const subscription of subscriptions ?? []) {
-    const endTime = new Date(subscription.ends_at).getTime();
-    if (!Number.isFinite(endTime)) continue;
-    const daysLeft = Math.ceil((endTime - now) / 86_400_000);
-    if (![5, 1, 0].includes(daysLeft)) continue;
-    const body = daysLeft === 0
-      ? "اشتراك نشاطك ينتهي اليوم. جدّد الآن حتى لا تتوقف التعديلات."
-      : "متبقي " + daysLeft + " أيام على انتهاء اشتراك نشاطك. يمكنك التجديد من قسم الاشتراك.";
-    reminders.push(await notifyMerchantTenantOwner(
-      subscription.tenant_id,
-      "subscription_reminder",
-      daysLeft === 0 ? "اشتراكك ينتهي اليوم" : "تذكير بموعد انتهاء الاشتراك",
-      body,
-      "/subscription",
-      "subscription-reminder:" + subscription.tenant_id + ":" + subscription.ends_at + ":" + daysLeft,
-    ));
+  const pageSize = 500;
+  for (let from = 0; ; from += pageSize) {
+    let query = db.from("platform_subscriptions")
+      .select("tenant_id,ends_at,status")
+      .eq("status", "active")
+      .not("ends_at", "is", null)
+      .neq("tenant_id", ownerMembership.tenant_id)
+      .order("tenant_id", { ascending: true })
+      .range(from, from + pageSize - 1);
+    const { data: subscriptions, error } = await query;
+    if (error) throw new Error("تعذر تحميل الاشتراكات للتذكير: " + error.message);
+
+    for (const subscription of subscriptions ?? []) {
+      const endTime = new Date(subscription.ends_at).getTime();
+      if (!Number.isFinite(endTime)) continue;
+      const daysLeft = Math.ceil((endTime - now) / 86_400_000);
+      if (![5, 1, 0].includes(daysLeft)) continue;
+      const body = daysLeft === 0
+        ? "اشتراك نشاطك ينتهي اليوم. جدّد الآن حتى لا تتوقف التعديلات."
+        : "متبقي " + daysLeft + " أيام على انتهاء اشتراك نشاطك. يمكنك التجديد من قسم الاشتراك.";
+      reminders.push(await notifyMerchantTenantOwner(
+        subscription.tenant_id,
+        "subscription_reminder",
+        daysLeft === 0 ? "اشتراكك ينتهي اليوم" : "تذكير بموعد انتهاء الاشتراك",
+        body,
+        "/subscription",
+        "subscription-reminder:" + subscription.tenant_id + ":" + subscription.ends_at + ":" + daysLeft,
+      ));
+    }
+
+    if (!subscriptions || subscriptions.length < pageSize) break;
   }
   return { tenantsNotified: reminders.length };
 }
