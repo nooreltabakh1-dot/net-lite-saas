@@ -117,7 +117,13 @@ export function MerchantPlatformSubscription() {
         merchant_note: notes.trim(),
       }).select("id").single();
       if (inserted.error) {
+        // The partial unique index is the authoritative protection against
+        // concurrent pending requests. Remove the just-uploaded proof if the
+        // database rejects this request, then explain the conflict clearly.
         await supabase.storage.from("platform-subscription-proofs").remove([path]);
+        if (inserted.error.code === "23505") {
+          throw new Error("لديك بالفعل طلب اشتراك أو تجديد قيد المراجعة. انتظر قرار الإدارة قبل إرسال طلب جديد.");
+        }
         throw inserted.error;
       }
       try { await notifyOwnerOfSubscriptionRequest({ data: { requestId: inserted.data.id } }); }
