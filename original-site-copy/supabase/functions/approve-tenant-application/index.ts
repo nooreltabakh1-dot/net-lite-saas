@@ -5,6 +5,23 @@ const allowedOrigins = new Set([
   "http://localhost:3000",
 ]);
 
+function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string | null {
+  const jsonValue = Deno.env.get(jsonEnvName);
+  if (jsonValue !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(jsonValue);
+      if (parsed && typeof parsed === "object" && "default" in parsed &&
+        typeof (parsed as { default?: unknown }).default === "string") {
+        return (parsed as { default: string }).default;
+      }
+    } catch {
+      // Treat malformed server configuration as missing; never crash the handler.
+    }
+    return null;
+  }
+  return Deno.env.get(legacyEnvName) ?? null;
+}
+
 function corsHeaders(origin: string | null) {
   return {
     ...(origin && allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
@@ -42,12 +59,8 @@ Deno.serve(async (req: Request) => {
   if (!token) return respond({ error: "يجب تسجيل الدخول أولاً." }, 401);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const publishableKeys = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
-  const secretKeys = Deno.env.get("SUPABASE_SECRET_KEYS");
-  const legacyAnon = Deno.env.get("SUPABASE_ANON_KEY");
-  const legacyService = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const publishableKey = publishableKeys ? JSON.parse(publishableKeys).default : legacyAnon;
-  const secretKey = secretKeys ? JSON.parse(secretKeys).default : legacyService;
+  const publishableKey = readConfiguredKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY");
+  const secretKey = readConfiguredKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !publishableKey || !secretKey) {
     return respond({ error: "إعدادات الخادم غير مكتملة." }, 500);
   }
