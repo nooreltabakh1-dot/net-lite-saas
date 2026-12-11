@@ -848,7 +848,6 @@ function PushNotificationsPanel({ isPlatformOwner }: { isPlatformOwner: boolean 
     ["problem_report", "بلاغات المشكلات"],
     ["payment_proof", "إثباتات الدفع"],
   ] : [
-    ["invoice_created", "إصدار فاتورة جديدة"],
     ["subscription_status", "حالة الاشتراك"],
     ["subscription_reminder", "تذكير بموعد انتهاء الاشتراك"],
     ["whatsapp_status", "حالة رسائل واتساب"],
