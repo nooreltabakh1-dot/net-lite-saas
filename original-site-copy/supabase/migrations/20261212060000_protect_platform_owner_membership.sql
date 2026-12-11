@@ -1,4 +1,4 @@
--- Keep the platform owner's tenant membership immutable.
+-- Keep the platform owner's tenant membership immutable, including preventing additional mappings.
 -- The owner is a platform principal, not a merchant tenant administrator.
 -- This protects the legacy tenant mapping used by platform_owner_tenant_id()
 -- from direct PostgREST updates/deletes and cascading deletes.
@@ -17,12 +17,13 @@ BEGIN
   WHERE ur.role = 'owner'
   LIMIT 1;
 
-  IF (TG_OP = 'DELETE' AND OLD.user_id = v_owner_user_id)
+  IF (TG_OP = 'INSERT' AND NEW.user_id = v_owner_user_id)
+     OR (TG_OP = 'DELETE' AND OLD.user_id = v_owner_user_id)
      OR (TG_OP = 'UPDATE' AND (
        OLD.user_id = v_owner_user_id
        OR NEW.user_id = v_owner_user_id
      )) THEN
-    RAISE EXCEPTION 'The platform owner tenant membership is protected from update or deletion.'
+    RAISE EXCEPTION 'The platform owner tenant membership is protected from insertion, update, or deletion.'
       USING ERRCODE = '42501';
   END IF;
 
@@ -41,6 +42,6 @@ DROP TRIGGER IF EXISTS protect_platform_owner_membership
   ON public.tenant_memberships;
 
 CREATE TRIGGER protect_platform_owner_membership
-  BEFORE UPDATE OR DELETE ON public.tenant_memberships
+  BEFORE INSERT OR UPDATE OR DELETE ON public.tenant_memberships
   FOR EACH ROW
   EXECUTE FUNCTION public.prevent_platform_owner_membership_mutation();
