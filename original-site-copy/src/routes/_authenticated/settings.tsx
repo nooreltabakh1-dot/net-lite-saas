@@ -520,9 +520,20 @@ function SettingsPage() {
                       <UserCheck /> قبول وإرسال دعوة
                     </Button>
                     <Button size="sm" variant="outline" className="text-destructive" onClick={() => run(
-                      async () => await supabase.from("tenant_applications").update({ status: "rejected", reviewed_at: new Date().toISOString(), reviewed_by: user.data?.id ?? null }).eq("id", a.id),
+                      async () => {
+                        const { data, error } = await supabase
+                          .from("tenant_applications")
+                          .update({ status: "rejected", reviewed_at: new Date().toISOString(), reviewed_by: user.data?.id ?? null })
+                          .eq("id", a.id)
+                          .eq("status", "pending")
+                          .select("id")
+                          .maybeSingle();
+                        if (error) throw error;
+                        if (!data) throw new Error("الطلب لم يعد في حالة انتظار المراجعة.");
+                        return data;
+                      },
                       "تم رفض الطلب",
-                      ["tenant-applications"],
+                      ["tenant-applications", "platform-applications"],
                     )}>
                       <UserX /> رفض
                     </Button>
