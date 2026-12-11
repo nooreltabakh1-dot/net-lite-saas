@@ -104,6 +104,36 @@ Deno.serve(async (req: Request) => {
   if (preexistingTenantError) return respond({ error: "تعذر التحقق من مساحة النشاط السابقة." }, 500);
   if (preexistingTenant) return respond({ error: "توجد مساحة نشاط مرتبطة بهذا الطلب بالفعل؛ استخدم فحص حالة التجهيز قبل أي محاولة جديدة." }, 409);
 
+  // A previous invite may have reached Auth even if its response/checkpoint was
+  // lost. Never retry a rolled-back operation while the application email
+  // already belongs to an Auth user, or while the bounded scan is inconclusive.
+  if (priorOperation?.state === "rolled_back") {
+    let existingInviteUser = false;
+    let inviteScanComplete = false;
+    const applicationEmail = (await admin.from("tenant_applications")
+      .select("email").eq("id", body.applicationId).maybeSingle()).data?.email;
+    if (!applicationEmail) return respond({ error: "تعذر التحقق من بريد طلب الانضمام قبل إعادة المحاولة." }, 500);
+    for (let page = 1; page <= 5; page++) {
+      const { data: usersPage, error: usersError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (usersError) return respond({ error: "تعذر التحقق من حسابات البريد المرتبطة بالطلب؛ يلزم الفحص اليدوي." }, 500);
+      existingInviteUser = (usersPage.users ?? []).some(user =>
+        (user.email ?? "").trim().toLowerCase() === applicationEmail.trim().toLowerCase()
+      );
+      if (existingInviteUser) break;
+      if ((usersPage.users ?? []).length < 1000) {
+        inviteScanComplete = true;
+        break;
+      }
+    }
+    if (existingInviteUser || !inviteScanComplete) {
+      return respond({
+        error: existingInviteUser
+          ? "يوجد حساب بهذا البريد بالفعل بعد محاولة تجهيز سابقة؛ يلزم فحص الحالة يدويًا قبل أي إعادة محاولة."
+          : "تعذر استكمال فحص حسابات البريد؛ أوقفنا إعادة المحاولة حفاظًا على سلامة الحسابات.",
+      }, 409);
+    }
+  }
+
   const { data: application, error: claimError } = await admin
     .from("tenant_applications")
     .update({ status: "inviting", reviewed_at: new Date().toISOString(), reviewed_by: userData.user.id })
