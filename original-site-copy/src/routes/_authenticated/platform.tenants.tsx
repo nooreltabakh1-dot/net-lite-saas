@@ -22,8 +22,8 @@ function PlatformTenants() {
   const [page, setPage] = useState(0);
   const tenants = useQuery({ queryKey: ["platform-tenants", page, search], queryFn: async () => {
     let query = supabase.from("tenants").select("id,name,slug,status,created_at,updated_at", { count: "exact" }).order("created_at", { ascending: false });
-    const term = search.trim().replace(/[,%()]/g, " ");
-    if (term) query = query.or(`name.ilike.%${term}%,slug.ilike.%${term}%`);
+    const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
+    if (term) query = query.or(\`name.ilike.%\${term}%,slug.ilike.%\${term}%\`);
     const { data, error, count } = await query.range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
     if (error) throw error;
     return { rows: data ?? [], count: count ?? 0 };
