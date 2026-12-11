@@ -1,7 +1,7 @@
 -- Keep the platform owner's tenant membership immutable, including preventing additional mappings.
 -- The owner is a platform principal, not a merchant tenant administrator.
 -- This protects the legacy tenant mapping used by platform_owner_tenant_id()
--- from direct PostgREST updates/deletes and cascading deletes.
+-- from direct PostgREST inserts, updates, deletes, and cascading deletes.
 CREATE OR REPLACE FUNCTION public.prevent_platform_owner_membership_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
