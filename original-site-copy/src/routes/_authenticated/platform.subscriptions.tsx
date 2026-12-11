@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, CheckCircle2, CreditCard, RefreshCw, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
 import { Card, EmptyState, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,8 +32,7 @@ function PlatformSubscriptions() {
   const [requestPage,setRequestPage]=useState(0);
   const [subscriptionPage,setSubscriptionPage]=useState(0);
   const requests=useQuery({queryKey:["platform-subscription-requests",requestPage],queryFn:async()=>{
-    const {data:ownerTenantId,error:ownerError}=await db.rpc("platform_owner_tenant_id");
-    if(ownerError)throw ownerError;
+    const ownerTenantId = await getPlatformOwnerTenantId();
     let requestQuery=db.from("platform_subscription_requests").select("*",{count:"exact"}).order("created_at",{ascending:false});
     let pendingQuery=db.from("platform_subscription_requests").select("id",{count:"exact",head:true}).eq("status","pending");
     if(ownerTenantId){requestQuery=requestQuery.neq("tenant_id",ownerTenantId);pendingQuery=pendingQuery.neq("tenant_id",ownerTenantId);}
