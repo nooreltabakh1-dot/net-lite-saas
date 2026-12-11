@@ -53,7 +53,10 @@ BEGIN
     END IF;
 
     IF NEW.request_type = 'upgrade' THEN
-      IF NOT v_has_subscription OR v_sub.ends_at <= now() THEN
+      IF NOT v_has_subscription
+        OR v_sub.status <> 'active'
+        OR v_sub.ends_at IS NULL
+        OR v_sub.ends_at <= now() THEN
         RAISE EXCEPTION 'انتهى الاشتراك قبل اعتماد الزيادة';
       END IF;
       IF NEW.requested_customer_limit <= v_sub.customer_limit THEN
