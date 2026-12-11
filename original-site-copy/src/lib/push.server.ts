@@ -237,7 +237,7 @@ export async function cleanupExpiredPendingApplicationPushSubscriptions(now = ne
     loadBatch: async (expiryCutoff, limit) => {
       const { data, error } = await db.from("pending_application_push_subscriptions")
         .select("id")
-        .lt("expires_at", expiryCutoff)
+        .lte("expires_at", expiryCutoff)
         .order("expires_at", { ascending: true })
         .limit(limit);
       if (error) throw new Error("تعذر تحميل اشتراكات Push المؤقتة المنتهية: " + error.message);
@@ -248,7 +248,7 @@ export async function cleanupExpiredPendingApplicationPushSubscriptions(now = ne
         .delete()
         .in("id", ids)
         // Re-check expiry at deletion time so a concurrently renewed row survives.
-        .lt("expires_at", expiryCutoff)
+        .lte("expires_at", expiryCutoff)
         .select("id");
       if (error) throw new Error("تعذر حذف اشتراكات Push المؤقتة المنتهية: " + error.message);
       return data?.length ?? 0;
