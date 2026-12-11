@@ -49,8 +49,7 @@ function PlatformSubscriptions() {
     return {rows:(data??[]).map((r:any)=>({...r,tenant:map.get(r.tenant_id)})),count:count??0,pendingCount:pendingCount??0};
   }});
   const subscriptions=useQuery({queryKey:["platform-subscriptions",subscriptionPage],queryFn:async()=>{
-    const {data:ownerTenantId,error:ownerError}=await db.rpc("platform_owner_tenant_id");
-    if(ownerError)throw ownerError;
+    const ownerTenantId = await getPlatformOwnerTenantId();
     let tenantQuery=db.from("tenants").select("id,name,slug,status,created_at",{count:"exact"}).order("created_at",{ascending:false});
     if(ownerTenantId)tenantQuery=tenantQuery.neq("id",ownerTenantId);
     const {data:tenantRows,error:tenantError,count}=await tenantQuery.range(subscriptionPage*20,(subscriptionPage+1)*20-1);
