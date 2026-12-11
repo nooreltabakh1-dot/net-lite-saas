@@ -31,20 +31,29 @@ function PlatformWhatsApp() {
   const query = useQuery({
     queryKey: ["platform-whatsapp-sessions", page, filter, search],
     queryFn: async () => {
+      const { data: ownerTenantId, error: ownerError } = await db.rpc("platform_owner_tenant_id");
+      if (ownerError) throw ownerError;
       let tenantIds: string[] | null = null;
       if (search.trim()) {
         const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
         if (!term) return { rows: [], count: 0, tenants: [], total: 0, connected: 0 };
-        const found = await db.from("tenants").select("id").or(`name.ilike.%${term}%,slug.ilike.%${term}%`).limit(100);
+        let foundQuery = db.from("tenants").select("id").or(`name.ilike.%${term}%,slug.ilike.%${term}%`).limit(100);
+        if (ownerTenantId) foundQuery = foundQuery.neq("id", ownerTenantId);
+        const found = await foundQuery;
         if (found.error) throw found.error;
         tenantIds = (found.data ?? []).map((row: { id: string }) => row.id);
         if (!tenantIds.length) return { rows: [], count: 0, tenants: [], total: 0, connected: 0 };
       }
       let rowsQuery = db.from("tenant_whatsapp_sessions").select("tenant_id,connection_status,connected_phone,connected_name,last_connected_at,updated_at", { count: "exact" }).order("updated_at", { ascending: false });
       if (filter !== "all") rowsQuery = rowsQuery.eq("connection_status", filter);
+      if (ownerTenantId) rowsQuery = rowsQuery.neq("tenant_id", ownerTenantId);
       if (tenantIds) rowsQuery = rowsQuery.in("tenant_id", tenantIds);
-      const totalQuery = db.from("tenant_whatsapp_sessions").select("tenant_id", { count: "exact", head: true });
-      const connectedQuery = db.from("tenant_whatsapp_sessions").select("tenant_id", { count: "exact", head: true }).eq("connection_status", "connected");
+      let totalQuery = db.from("tenant_whatsapp_sessions").select("tenant_id", { count: "exact", head: true });
+      let connectedQuery = db.from("tenant_whatsapp_sessions").select("tenant_id", { count: "exact", head: true }).eq("connection_status", "connected");
+      if (ownerTenantId) {
+        totalQuery = totalQuery.neq("tenant_id", ownerTenantId);
+        connectedQuery = connectedQuery.neq("tenant_id", ownerTenantId);
+      }
       const [rows, total, connected] = await Promise.all([rowsQuery.range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1), totalQuery, connectedQuery]);
       if (rows.error) throw rows.error;
       if (total.error) throw total.error;
