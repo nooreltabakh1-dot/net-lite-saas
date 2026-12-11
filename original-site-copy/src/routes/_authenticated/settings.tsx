@@ -105,6 +105,7 @@ function SettingsPage() {
   const [resetBusy, setResetBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteProgressMessage, setDeleteProgressMessage] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -271,17 +272,28 @@ function SettingsPage() {
         body: { confirmation: "DELETE" },
       });
       if (error) throw error;
+      if (data?.pending) {
+        const message = typeof data.message === "string"
+          ? data.message
+          : "عملية الحذف لم تكتمل بعد. يمكنك متابعة الحذف بأمان.";
+        setDeleteProgressMessage(message);
+        toast.info(message);
+        return;
+      }
       if (data?.error) throw new Error(data.error);
+      if (data?.success !== true) throw new Error("لم يؤكد الخادم اكتمال حذف الحساب.");
+      setDeleteConfirmOpen(false);
       await supabase.auth.signOut({ scope: "local" });
       await qc.cancelQueries();
       qc.clear();
       toast.success("تم حذف الحساب وبيانات النشاط نهائيًا");
       navigate({ to: "/auth", replace: true });
     } catch (error) {
-      toast.error(arabicError(error));
+      const message = arabicError(error);
+      setDeleteProgressMessage("تعذر إكمال الحذف في هذه المحاولة. إذا بدأت العملية بالفعل، يمكنك الضغط على متابعة الحذف لاستكمال الخطوات المتبقية.");
+      toast.error(message);
     } finally {
       setDeleteBusy(false);
-      setDeleteConfirmOpen(false);
     }
   }
 
@@ -328,7 +340,7 @@ function SettingsPage() {
             <p className="text-sm text-muted-foreground">
               حذف حسابك سيؤدي إلى حذف النشاط بالكامل، بما في ذلك العملاء والخطوط والفواتير والباقات والمجموعات والاشتراك وسجلات المساعد وبيانات واتساب. لا يمكن التراجع عن هذه العملية.
             </p>
-            <Button type="button" variant="destructive" className="w-full sm:w-auto" onClick={() => setDeleteConfirmOpen(true)} disabled={deleteBusy}>
+            <Button type="button" variant="destructive" className="w-full sm:w-auto" onClick={() => { setDeleteProgressMessage(""); setDeleteConfirmOpen(true); }} disabled={deleteBusy}>
               <Trash2 /> حذف الحساب نهائيًا
             </Button>
           </div>
@@ -479,8 +491,8 @@ function SettingsPage() {
         open={deleteConfirmOpen}
         onOpenChange={(v) => !deleteBusy && setDeleteConfirmOpen(v)}
         title="تأكيد حذف الحساب نهائيًا"
-        description="تحذير: سيتم حذف حساب الدخول ومساحة النشاط وجميع بياناتها نهائيًا، بما فيها العملاء والخطوط والفواتير والباقات والمجموعات والاشتراك. لا يمكن استرجاع أي من هذه البيانات بعد الحذف."
-        confirmLabel={deleteBusy ? "جارٍ الحذف..." : "نعم، احذف حسابي نهائيًا"}
+        description={deleteProgressMessage || "تحذير: سيتم حذف حساب الدخول ومساحة النشاط وجميع بياناتها نهائيًا، بما فيها العملاء والخطوط والفواتير والباقات والمجموعات والاشتراك. لا يمكن استرجاع أي من هذه البيانات بعد الحذف."}
+        confirmLabel={deleteBusy ? "جارٍ الحذف..." : deleteProgressMessage ? "متابعة الحذف" : "نعم، احذف حسابي نهائيًا"}
         destructive
         onConfirm={deleteMerchantAccount}
       />
