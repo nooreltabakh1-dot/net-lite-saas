@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { isNetworkUnavailable, readOfflineAppState } from "@/lib/offline-app-state";
 
 type OwnerCache = { value: boolean; expiresAt: number };
 
@@ -20,11 +21,21 @@ export async function isPlatformOwner(): Promise<boolean> {
   if (pending) return pending;
 
   const request = (async () => {
-    const { data, error } = await supabase.rpc("is_owner");
-    if (error) throw error;
-    const value = data === true;
-    ownerCache.set(userId, { value, expiresAt: Date.now() + 15_000 });
-    return value;
+    try {
+      const { data, error } = await supabase.rpc("is_owner");
+      if (error) throw error;
+      const value = data === true;
+      ownerCache.set(userId, { value, expiresAt: Date.now() + 15_000 });
+      return value;
+    } catch (error) {
+      const offline = typeof navigator !== "undefined" && !navigator.onLine;
+      const local = readOfflineAppState(userId);
+      if (local?.isPlatformOwner !== undefined && (offline || isNetworkUnavailable(error))) {
+        ownerCache.set(userId, { value: local.isPlatformOwner, expiresAt: Date.now() + 15_000 });
+        return local.isPlatformOwner;
+      }
+      throw error;
+    }
   })();
 
   ownerRequests.set(userId, request);
