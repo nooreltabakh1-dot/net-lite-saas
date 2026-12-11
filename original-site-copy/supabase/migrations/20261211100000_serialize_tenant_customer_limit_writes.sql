@@ -1,6 +1,6 @@
--- Serialize customer creation per tenant before enforcing the platform customer limit.
--- Without a stable per-tenant lock, concurrent inserts can both observe the same
--- count and exceed the configured customer_limit.
+-- Serialize customer activation/restoration per tenant before enforcing the
+-- platform customer limit. Preserve the archived-customer behavior from the
+-- original guard: archived rows do not consume capacity.
 CREATE OR REPLACE FUNCTION public.guard_tenant_writes_for_platform_subscription()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -11,6 +11,7 @@ DECLARE
   v_tenant uuid;
   v_sub public.platform_subscriptions%rowtype;
   v_count bigint;
+  v_consumes_capacity boolean := false;
 BEGIN
   IF public.is_owner() THEN
     RETURN COALESCE(NEW, OLD);
@@ -21,14 +22,19 @@ BEGIN
     RETURN COALESCE(NEW, OLD);
   END IF;
 
-  -- The tenant row exists even when the merchant is on the free tier and has
-  -- no platform_subscriptions row. Locking it serializes all customer inserts
-  -- for this tenant, including the first ten free customers.
-  IF TG_TABLE_NAME = 'customers' AND TG_OP = 'INSERT' THEN
-    PERFORM 1
-    FROM public.tenants
-    WHERE id = v_tenant
-    FOR UPDATE;
+  IF TG_TABLE_NAME = 'customers' THEN
+    v_consumes_capacity :=
+      (TG_OP = 'INSERT' AND NEW.status <> 'archived')
+      OR (TG_OP = 'UPDATE' AND OLD.status = 'archived' AND NEW.status <> 'archived');
+
+    IF v_consumes_capacity THEN
+      -- The tenant row exists even on the free tier. It is a stable lock target
+      -- for concurrent inserts and archived-customer restorations.
+      PERFORM 1
+      FROM public.tenants
+      WHERE id = v_tenant
+      FOR UPDATE;
+    END IF;
   END IF;
 
   SELECT *
@@ -47,7 +53,7 @@ BEGIN
     RAISE EXCEPTION 'اشتراك المنصة منتهي. يمكنك عرض بياناتك فقط، ولإجراء أي تعديل يرجى تجديد الاشتراك.';
   END IF;
 
-  IF TG_TABLE_NAME = 'customers' AND TG_OP = 'INSERT' THEN
+  IF v_consumes_capacity THEN
     SELECT count(*)
     INTO v_count
     FROM public.customers
