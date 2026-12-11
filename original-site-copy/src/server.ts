@@ -62,8 +62,26 @@ export default {
     }
   },
   scheduled(_controller: unknown, _env: unknown, context: { waitUntil: (promise: Promise<unknown>) => void }) {
-    context.waitUntil(
-      import("./lib/push.server").then(({ sendDailySubscriptionReminders }) => sendDailySubscriptionReminders()),
-    );
+    context.waitUntil((async () => {
+      const { sendDailySubscriptionReminders, cleanupExpiredPendingApplicationPushSubscriptions } =
+        await import("./lib/push.server");
+
+      // Run independent maintenance tasks even if one fails; report failures for
+      // observability without suppressing the other task.
+      const results = await Promise.allSettled([
+        sendDailySubscriptionReminders(),
+        cleanupExpiredPendingApplicationPushSubscriptions(),
+      ]);
+      const [reminders, cleanup] = results;
+
+      if (reminders.status === "rejected") {
+        console.error("[Scheduled subscription reminders] failed", reminders.reason);
+      }
+      if (cleanup.status === "rejected") {
+        console.error("[Scheduled expired Push cleanup] failed", cleanup.reason);
+      } else {
+        console.info("[Scheduled expired Push cleanup]", cleanup.value);
+      }
+    })());
   },
 };
