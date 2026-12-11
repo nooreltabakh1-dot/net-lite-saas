@@ -1,7 +1,5 @@
--- Remove assistant activity history and clear all completed historical activity.
--- Pending or running operations remain temporarily available until they are resolved.
-DELETE FROM public.assistant_actions
-WHERE state IN ('completed','failed','cancelled')
-   OR kind LIKE 'tool:%';
-
-DROP TABLE IF EXISTS public.platform_assistant_logs;
+-- Retired destructive cleanup migration.
+-- This migration was never applied to the connected database. Do not delete
+-- assistant_actions history or drop platform_assistant_logs as part of the
+-- platform-owner rollout; preserving existing operational/audit data is required.
+-- Intentionally left as a no-op so a future migration push cannot erase history.
