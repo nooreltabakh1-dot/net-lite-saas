@@ -38,10 +38,14 @@ function PlatformReports() {
       exactCount("platform_subscription_requests",[["status","pending"]], ownerTenantId ?? undefined),exactCount("platform_subscription_requests",[["status","approved"]], ownerTenantId ?? undefined),exactCount("platform_subscription_requests",[["status","rejected"]], ownerTenantId ?? undefined),
       exactCount("merchant_issue_reports",[["status","open"]], ownerTenantId ?? undefined),exactCount("merchant_issue_reports",[["status","in_progress"]], ownerTenantId ?? undefined),exactCount("merchant_issue_reports",[["status","resolved"]], ownerTenantId ?? undefined),
     ]);
-    const {count:currentlyActive,error}=await (supabase as any).from("platform_subscriptions").select("id",{count:"exact",head:true}).eq("status","active").gt("ends_at",now);
-    const activeFiltered = ownerTenantId ? await (supabase as any).from("platform_subscriptions").select("id", { count: "exact", head: true }).eq("status","active").gt("ends_at",now).neq("tenant_id",ownerTenantId) : {count:currentlyActive,error};
-    if(error)throw error;
-    const {count:timeExpired,error:expiredError}=await (supabase as any).from("platform_subscriptions").select("id",{count:"exact",head:true}).eq("status","active").lte("ends_at",now);
+    let activeQuery = (supabase as any).from("platform_subscriptions").select("id",{count:"exact",head:true}).eq("status","active").gt("ends_at",now);
+    let timeExpiredQuery = (supabase as any).from("platform_subscriptions").select("id",{count:"exact",head:true}).eq("status","active").lte("ends_at",now);
+    if (ownerTenantId) {
+      activeQuery = activeQuery.neq("tenant_id", ownerTenantId);
+      timeExpiredQuery = timeExpiredQuery.neq("tenant_id", ownerTenantId);
+    }
+    const [{count:currentlyActive,error:activeError},{count:timeExpired,error:expiredError}] = await Promise.all([activeQuery,timeExpiredQuery]);
+    if(activeError)throw activeError;
     if(expiredError)throw expiredError;
     return {tenants,activeTenants,suspendedTenants,applications,pendingApplications,approvedApplications,rejectedApplications,subscriptions,activeSubscriptions:currentlyActive??0,expiredSubscriptions:expiredSubscriptions+(timeExpired??0),pendingPayments,approvedPayments,rejectedPayments,openReports,progressReports,resolvedReports};
   }});
