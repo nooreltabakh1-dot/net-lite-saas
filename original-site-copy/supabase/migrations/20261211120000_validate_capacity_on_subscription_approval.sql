@@ -34,6 +34,24 @@ BEGIN
     FOR UPDATE;
     v_has_subscription := FOUND;
 
+    -- Recheck request assumptions because the subscription may have changed
+    -- after the merchant submitted this request.
+    IF NEW.request_type = 'subscribe'
+      AND v_has_subscription
+      AND v_sub.status = 'active'
+      AND v_sub.ends_at > now() THEN
+      RAISE EXCEPTION 'يوجد اشتراك نشط بالفعل؛ لا يمكن اعتماد اشتراك جديد قبل انتهاء الدورة الحالية.';
+    ELSIF NEW.request_type = 'renew' THEN
+      IF NOT v_has_subscription THEN
+        RAISE EXCEPTION 'لا يوجد اشتراك سابق لتجديده';
+      END IF;
+      IF v_sub.status = 'active'
+        AND v_sub.ends_at > now()
+        AND NEW.requested_customer_limit <> v_sub.customer_limit THEN
+        RAISE EXCEPTION 'لا يمكن تخفيض السعة أثناء الاشتراك النشط. ارفض الطلب واطلب من التاجر تقديم طلب مناسب.';
+      END IF;
+    END IF;
+
     IF NEW.request_type = 'upgrade' THEN
       IF NOT v_has_subscription OR v_sub.ends_at <= now() THEN
         RAISE EXCEPTION 'انتهى الاشتراك قبل اعتماد الزيادة';
