@@ -36,6 +36,10 @@ BEGIN
     RAISE EXCEPTION 'نوع التحويل لا يتوافق مع طريقة الدفع المختارة';
   END IF;
 
+  -- Serialize request creation with customer inserts/restorations. The same
+  -- advisory lock is also acquired by the capacity guard and approval trigger.
+  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.tenant_id::text, 0));
+
   SELECT *
   INTO v_sub
   FROM public.platform_subscriptions
