@@ -148,6 +148,10 @@ GitHub Actions (`.github/workflows/build.yml`): `npm test` → `npm run build` �
 
 هذه حالة اختلاف تاريخي محدد في سجل الترحيلات، وليست غيابًا لقاعدة البيانات. لا تنفذ أيًا من الأوامر التالية لتجاوز الاختلاف: `supabase db push` أو `supabase db reset --linked` أو `supabase migration repair`. لا تنشئ ملفات SQL فارغة أو تخمينية لتعويض الترحيلات التاريخية.
 
+### إعدادات Auth والتنبيهات الأمنية الحالية
+
+فحص Supabase read-only بتاريخ 12 ديسمبر 2026 على مشروع `net-lite-main` أظهر تحذيرًا واحدًا على مستوى Auth: **Leaked Password Protection Disabled**. هذا إعداد مشروع Auth وليس ترحيل SQL، لذلك لا تحاول تغييره عبر migration أو SQL. راجعه من Supabase Dashboard → Authentication → Settings، وفعّله إذا كان متاحًا ضمن خطة المشروع الحالية. لا ترفع الخطة أو تنشئ تكلفة لهذا الغرض دون موافقة صريحة. كما ظهرت 10 تحذيرات lint لدوال `SECURITY DEFINER`؛ تمت مراجعة الدوال وصلاحياتها في نطاق المشروع، ولا تُلغَ صلاحياتها جماعيًا لمجرد إسكات التحذير.
+
 ### خطوات الإغلاق المطلوبة
 
 1. استخراج schema-only dump موثوق من مشروع `net-lite-main` نفسه، دون بيانات صفوف أو أسرار، مع حفظه خارج Git إلى أن تتم مراجعته.
