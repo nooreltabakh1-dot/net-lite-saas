@@ -36,7 +36,7 @@ function PlatformSupport() {
       if (filter !== "all") query = query.eq("status", filter);
       if (ownerTenantId) query = query.neq("tenant_id", ownerTenantId);
       if (search.trim()) {
-        const term = search.trim().replace(/[^\\p{L}\\p{N}\\s-]/gu, " ").replace(/\\s+/g, " ").trim();
+        const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
         if (!term) return { rows: [], count: 0 };
         // Filter through the tenant relation instead of fetching an arbitrary first 100 tenant IDs.
         query = query.or(`name.ilike.%${term}%,slug.ilike.%${term}%`, { referencedTable: "tenants" });
