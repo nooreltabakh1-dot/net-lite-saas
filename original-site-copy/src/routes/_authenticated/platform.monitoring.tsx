@@ -2,7 +2,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, ArrowRight, Building2, CheckCircle2, Clock3, Database, RefreshCw, ShieldAlert, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
 import { Card, ErrorBox, Loading } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 
