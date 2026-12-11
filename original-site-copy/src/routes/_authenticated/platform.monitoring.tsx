@@ -47,8 +47,7 @@ function PlatformMonitoring() {
   const monitoring = useQuery({
     queryKey: ["platform-owner-system-monitoring"],
     queryFn: async () => {
-      const { data: ownerTenantId, error: ownerError } = await (supabase as any).rpc("platform_owner_tenant_id");
-      if (ownerError) throw ownerError;
+      const ownerTenantId = await getPlatformOwnerTenantId();
       const excludeOwner = ownerTenantId ?? undefined;
       const now = new Date().toISOString();
       const [
