@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useLocation, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Upload, RefreshCw } from "lucide-react";
@@ -10,8 +10,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
+import { isPlatformOwner } from "@/lib/platform-access";
 
 export const Route = createFileRoute("/_authenticated/subscription")({
+  beforeLoad: async () => {
+    // The platform owner is not a merchant and must never enter merchant billing.
+    if (await isPlatformOwner()) throw redirect({ to: "/platform" });
+  },
   head: () => ({ meta: [{ title: "اشتراك المنصة | Net Lite" }] }),
   component: MerchantPlatformSubscription,
 });
