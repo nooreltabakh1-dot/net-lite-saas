@@ -33,7 +33,7 @@ function PlatformWhatsApp() {
     queryFn: async () => {
       let tenantIds: string[] | null = null;
       if (search.trim()) {
-        const term = search.trim().replace(/[^\\p{L}\\p{N}\\s-]/gu, " ").replace(/\\s+/g, " ").trim();
+        const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
         if (!term) return { rows: [], count: 0, tenants: [], total: 0, connected: 0 };
         const found = await db.from("tenants").select("id").or(`name.ilike.%${term}%,slug.ilike.%${term}%`).limit(100);
         if (found.error) throw found.error;
