@@ -99,6 +99,7 @@ Deno.serve(async (req: Request) => {
   if (!application) return respond({ error: "تمت مراجعة هذا الطلب بالفعل أو لم يعد متاحًا." }, 409);
 
   let tenantId: string | null = null;
+  let tenantCreatedByAttempt = false;
   let invitedUserId: string | null = null;
   try {
 
@@ -123,19 +124,19 @@ Deno.serve(async (req: Request) => {
     const { data: existingTenant, error: existingTenantError } = await admin
       .from("tenants").select("id,name").eq("slug", slug).maybeSingle();
     if (existingTenantError) throw new Error("تعذر التحقق من مساحة النشاط السابقة.");
-    let tenant = existingTenant;
-    if (!tenant) {
-      const { data: createdTenant, error: tenantError } = await admin
-        .from("tenants")
-        .insert({ name: application.business_name, slug, status: "active" })
-        .select("id,name")
-        .single();
-      if (tenantError || !createdTenant) throw new Error("تعذر إنشاء مساحة النشاط.");
-      tenant = createdTenant;
-    } else if (tenant.name !== application.business_name) {
-      throw new Error("تعارض في سجل مساحة النشاط؛ يلزم فحص المالك قبل المتابعة.");
+    if (existingTenant) {
+      throw new Error(existingTenant.name === application.business_name
+        ? "توجد مساحة نشاط سابقة مرتبطة بهذا الطلب؛ يلزم فحص سجل التجهيز قبل المتابعة."
+        : "تعارض في سجل مساحة النشاط؛ يلزم فحص المالك قبل المتابعة.");
     }
+    const { data: tenant, error: tenantError } = await admin
+      .from("tenants")
+      .insert({ name: application.business_name, slug, status: "active" })
+      .select("id,name")
+      .single();
+    if (tenantError || !tenant) throw new Error("تعذر إنشاء مساحة النشاط.");
     tenantId = tenant.id;
+    tenantCreatedByAttempt = true;
     const { error: tenantCheckpointError } = await admin.from("tenant_application_onboarding")
       .update({ tenant_id: tenantId, step: "tenant_created", updated_at: new Date().toISOString() })
       .eq("application_id", application.id);
@@ -193,6 +194,12 @@ Deno.serve(async (req: Request) => {
       throw new Error("تعذر تأكيد حالة الطلب بعد إرسال الدعوة؛ سيتم التراجع عن خطوات إنشاء الحساب.");
     }
 
+    const { error: completedOperationError } = await admin.from("tenant_application_onboarding")
+      .update({ state: "completed", step: "completed", completed_at: new Date().toISOString(), updated_at: new Date().toISOString(), last_error: null })
+      .eq("application_id", application.id);
+    if (completedOperationError) throw new Error("تم تجهيز الحساب لكن تعذر إغلاق سجل العملية.");
+
+
     // Service-role writes bypass auth.uid()-based table triggers. Append the
     // verified owner and related onboarding rows from this trusted server function.
     const { error: auditError } = await admin.from("platform_audit_log").insert([
@@ -225,11 +232,6 @@ Deno.serve(async (req: Request) => {
       console.error("Could not record platform application approval audit event", auditError.message);
       throw new Error("تعذر توثيق عملية القبول؛ تم إلغاء إجراءات إنشاء النشاط والدعوة ويمكنك المحاولة مرة أخرى.");
     }
-
-    const { error: completedOperationError } = await admin.from("tenant_application_onboarding")
-      .update({ state: "completed", step: "completed", completed_at: new Date().toISOString(), updated_at: new Date().toISOString(), last_error: null })
-      .eq("application_id", application.id);
-    if (completedOperationError) throw new Error("تم تجهيز الحساب لكن تعذر إغلاق سجل العملية.");
 
     // Move the browser subscription saved before sign-in into the merchant's account.
     // Push delivery itself is performed by the Cloudflare app server, where VAPID keys live.
@@ -288,7 +290,7 @@ Deno.serve(async (req: Request) => {
       if (deleteUserError) rollbackErrors.push("تعذر حذف حساب الدعوة الذي تم إنشاؤه");
     }
 
-    if (tenantId) {
+    if (tenantId && tenantCreatedByAttempt) {
       const { error: deleteTenantError } = await admin.from("tenants").delete().eq("id", tenantId);
       if (deleteTenantError) rollbackErrors.push("تعذر حذف مساحة النشاط التي تم إنشاؤها");
     }
