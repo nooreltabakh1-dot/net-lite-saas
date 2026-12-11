@@ -117,13 +117,19 @@ Deno.serve(async (req: Request) => {
   let invitationScanComplete = false;
   let invitationEmailMatchFound = false;
   if (operation?.invited_user_id) {
-    invitationScanComplete = true;
     const { data, error } = await admin.auth.admin.getUserById(operation.invited_user_id);
-    if (error && !error.message.toLowerCase().includes("not found")) return send({ error: "تعذر التحقق من حساب الدعوة." }, 500);
-    invitedUserExists = !!data.user && (data.user.email ?? "").trim().toLowerCase() === application.email.trim().toLowerCase();
-  } else {
-    // Recover the narrow interruption window after Auth invite succeeds but
-    // before its user ID is checkpointed. Match only the exact metadata UUID.
+    if (error && !error.message.toLowerCase().includes("not found")) {
+      return send({ error: "تعذر التحقق من حساب الدعوة." }, 500);
+    }
+    invitedUserExists = !!data.user &&
+      (data.user.email ?? "").trim().toLowerCase() === application.email.trim().toLowerCase();
+  }
+
+  // If the recorded Auth user is missing (or its email no longer matches),
+  // perform the same bounded email/metadata reconciliation used for retries.
+  // This prevents a recreated account with the same email from being reported
+  // as a clean rollback merely because the old user ID was deleted.
+  if (invitedUserExists !== true) {
     for (let page = 1; page <= 5; page++) {
       const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
       if (error) return send({ error: "تعذر فحص حسابات الدعوة المرتبطة بالطلب." }, 500);
@@ -149,6 +155,8 @@ Deno.serve(async (req: Request) => {
       : invitationMetadataMatchCount === 1 || invitationEmailMatchFound
         ? true
         : invitationScanComplete ? false : null;
+  } else {
+    invitationScanComplete = true;
   }
   if (operation?.membership_id) {
     const { data, error } = await admin.from("tenant_memberships").select("id")
