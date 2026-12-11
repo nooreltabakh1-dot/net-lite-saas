@@ -51,6 +51,13 @@ function PlatformTenants() {
   }});
   const toggle = useMutation({
     mutationFn: async ({ id, next }: { id: string; next: "active" | "suspended" }) => {
+      // Defense in depth: the platform owner's legacy tenant is not a merchant
+      // and must never be changed through the merchant administration workflow.
+      const { data: ownerTenantId, error: ownerError } = await supabase.rpc("platform_owner_tenant_id");
+      if (ownerError) throw ownerError;
+      if (ownerTenantId && ownerTenantId === id) {
+        throw new Error("لا يمكن تغيير حالة حساب مالك المنصة من إدارة التجار.");
+      }
       const { data, error } = await supabase.from("tenants").update({ status: next }).eq("id", id).select("id,status").single();
       if (error) throw error;
       if (!data || data.status !== next) throw new Error("لم يتم تأكيد تغيير حالة النشاط.");
