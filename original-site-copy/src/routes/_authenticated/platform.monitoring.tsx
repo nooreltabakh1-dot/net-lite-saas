@@ -50,9 +50,11 @@ function PlatformMonitoring() {
       const { data: ownerTenantId, error: ownerError } = await (supabase as any).rpc("platform_owner_tenant_id");
       if (ownerError) throw ownerError;
       const excludeOwner = ownerTenantId ?? undefined;
+      const now = new Date().toISOString();
       const [
         tenants,
         activeTenants,
+        trialTenants,
         pendingApplications,
         pendingSubscriptionRequests,
         activeSubscriptions,
@@ -61,21 +63,41 @@ function PlatformMonitoring() {
       ] = await Promise.all([
         countRows("tenants", [], excludeOwner),
         countRows("tenants", [["status", "active"]], excludeOwner),
+        countRows("tenants", [["status", "trial"]], excludeOwner),
         countRows("tenant_applications", [["status", "pending"]]),
         countRows("platform_subscription_requests", [["status", "pending"]], excludeOwner),
-        countRows("platform_subscriptions", [["status", "active"]], excludeOwner),
-        countRows("platform_subscriptions", [["status", "expired"]], excludeOwner),
+        (async () => {
+          let query = (supabase as any).from("platform_subscriptions")
+            .select("id", { count: "exact", head: true })
+            .eq("status", "active")
+            .gt("ends_at", now);
+          if (excludeOwner) query = query.neq("tenant_id", excludeOwner);
+          const { count, error } = await query;
+          if (error) throw error;
+          return count ?? 0;
+        })(),
+        (async () => {
+          let query = (supabase as any).from("platform_subscriptions")
+            .select("id", { count: "exact", head: true })
+            .neq("status", "free")
+            .not("ends_at", "is", null)
+            .lte("ends_at", now);
+          if (excludeOwner) query = query.neq("tenant_id", excludeOwner);
+          const { count, error } = await query;
+          if (error) throw error;
+          return count ?? 0;
+        })(),
         countRows("merchant_issue_reports", [["status", "open"]], excludeOwner),
       ]);
       return {
         tenants,
-        activeTenants,
+        activeTenants: activeTenants + trialTenants,
         pendingApplications,
         pendingSubscriptionRequests,
         activeSubscriptions,
         expiredSubscriptions,
         openReports,
-        checkedAt: new Date().toISOString(),
+        checkedAt: now,
       };
     },
     refetchInterval: 60_000,
@@ -108,11 +130,11 @@ function PlatformMonitoring() {
         <h2 className="flex items-center gap-2 text-lg font-bold"><Activity className="size-5" /> مؤشرات التشغيل</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
           <Metric label="إجمالي الأنشطة" value={data.tenants} icon={Building2} hint="كل حسابات التجار المسجلة" />
-          <Metric label="الأنشطة النشطة" value={data.activeTenants} icon={CheckCircle2} hint="حالة النشاط نشطة" />
+          <Metric label="الأنشطة المتاحة" value={data.activeTenants} icon={CheckCircle2} hint="النشطة والتجريبية التي يمكنها استخدام الموقع" />
           <Metric label="طلبات الانضمام المعلقة" value={data.pendingApplications} icon={Clock3} hint="تحتاج مراجعة المالك" />
           <Metric label="طلبات الاشتراك المعلقة" value={data.pendingSubscriptionRequests} icon={Clock3} hint="تحتاج مراجعة المالك" />
-          <Metric label="الاشتراكات النشطة" value={data.activeSubscriptions} icon={CheckCircle2} hint="حسب حالة سجل الاشتراك" />
-          <Metric label="الاشتراكات المنتهية" value={data.expiredSubscriptions} icon={XCircle} hint="حسب حالة سجل الاشتراك" />
+          <Metric label="الاشتراكات النشطة" value={data.activeSubscriptions} icon={CheckCircle2} hint="نشطة ولم يصل تاريخ انتهائها" />
+          <Metric label="الاشتراكات المنتهية" value={data.expiredSubscriptions} icon={XCircle} hint="تجاوزت تاريخ الانتهاء، باستثناء المجانية" />
           <Metric label="بلاغات الدعم المفتوحة" value={data.openReports} icon={ShieldAlert} hint="بلاغات لم تغلق بعد" />
         </div>
       </section>
