@@ -56,38 +56,7 @@ BEGIN
   -- Enforce basic email structure at the database boundary as well as in the
   -- browser. This prevents malformed multi-@ addresses from being interpreted
   -- as Gmail aliases and blocking a legitimate mailbox.
-  IF normalized_email !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+
-
-  IF TG_OP = 'UPDATE' THEN
-    excluded_application_id := OLD.id;
-    IF email_identity = public.tenant_application_email_identity(OLD.email) THEN
-      RETURN NEW;
-    END IF;
-  END IF;
-
-  -- Serialize concurrent submissions for the same canonical mailbox.
-  PERFORM pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended(email_identity, 0)
-  );
-
-  IF EXISTS (
-    SELECT 1
-    FROM public.tenant_applications AS existing
-    WHERE public.tenant_application_email_identity(existing.email) = email_identity
-      AND existing.id IS DISTINCT FROM excluded_application_id
-  ) THEN
-    RAISE EXCEPTION 'An onboarding request already exists for this email address.'
-      USING ERRCODE = '23505',
-            CONSTRAINT = 'tenant_applications_one_request_per_email';
-  END IF;
-
-  RETURN NEW;
-END;
-$$;
-
-REVOKE ALL ON FUNCTION public.enforce_one_tenant_application_per_email()
-  FROM PUBLIC, anon, authenticated;
- THEN
+  IF normalized_email !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$' THEN
     RAISE EXCEPTION 'A valid email address is required.'
       USING ERRCODE = '23514',
             CONSTRAINT = 'tenant_applications_email_check';
