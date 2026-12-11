@@ -494,6 +494,14 @@ function TenantAppShell() {
         <div className="mx-auto max-w-5xl px-4 py-5 md:px-6 md:py-8">
           {owner.isLoading || (owner.data === false && (tenantStatus.isLoading || deletionStatus.isLoading)) ? (
             <Loading />
+          ) : owner.data === false && deletionStatus.isError ? (
+            <div className="mx-auto mt-10 max-w-md space-y-3 rounded-2xl border bg-card p-6 text-center">
+              <ShieldAlert className="mx-auto size-9 text-destructive" />
+              <h1 className="text-lg font-bold">تعذر التحقق من حالة الحساب</h1>
+              <p className="text-sm leading-6 text-muted-foreground">لم نتمكن من التحقق مما إذا كانت هناك عملية حذف تحتاج إلى استكمال. أعد المحاولة قبل استخدام لوحة النشاط.</p>
+              <Button className="w-full" onClick={() => void deletionStatus.refetch()}>إعادة المحاولة</Button>
+              <Button className="w-full" variant="outline" onClick={signOut}>تسجيل الخروج</Button>
+            </div>
           ) : owner.data === false && (deletionStatus.data === "storage_pending" || deletionStatus.data === "auth_pending") ? (
             <div className="mx-auto mt-10 max-w-md space-y-4 rounded-2xl border bg-card p-6 text-center">
               <ShieldAlert className="mx-auto size-9 text-destructive" />
