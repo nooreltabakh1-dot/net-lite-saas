@@ -18,6 +18,24 @@ function response(body: unknown, status = 200, origin = "https://net-lite-saas.n
   });
 }
 
+function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string | null {
+  const jsonValue = Deno.env.get(jsonEnvName);
+  if (jsonValue !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(jsonValue);
+      if (parsed && typeof parsed === "object" && "default" in parsed &&
+        typeof (parsed as { default?: unknown }).default === "string" &&
+        (parsed as { default: string }).default.length > 0) {
+        return (parsed as { default: string }).default;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+  return Deno.env.get(legacyEnvName) || null;
+}
+
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin") ?? "";
   const corsOrigin = allowedOrigins.has(origin) ? origin : "https://net-lite-saas.nbebo1151.workers.dev";
@@ -39,12 +57,8 @@ Deno.serve(async (req: Request) => {
   if (body.confirmation !== "DELETE") return response({ error: "تأكيد الحذف غير صحيح." }, 400, corsOrigin);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const publishableKeys = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
-  const secretKeys = Deno.env.get("SUPABASE_SECRET_KEYS");
-  const legacyAnon = Deno.env.get("SUPABASE_ANON_KEY");
-  const legacyService = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const publishableKey = publishableKeys ? JSON.parse(publishableKeys).default : legacyAnon;
-  const secretKey = secretKeys ? JSON.parse(secretKeys).default : legacyService;
+  const publishableKey = readConfiguredKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY");
+  const secretKey = readConfiguredKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !publishableKey || !secretKey) {
     return response({ error: "إعدادات الخادم غير مكتملة." }, 500, corsOrigin);
   }
