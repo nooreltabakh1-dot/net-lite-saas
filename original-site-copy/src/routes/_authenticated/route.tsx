@@ -18,7 +18,8 @@ export const Route = createFileRoute("/_authenticated")({
       throw redirect({ to: "/auth", search: { redirect: location.href } });
     }
 
-    const isPlatformPath = location.pathname === "/platform" || location.pathname.startsWith("/platform/");
+    // The owner may use the platform assistant and account/security settings; all merchant workspace routes remain blocked.
+    const isPlatformPath = location.pathname === "/platform" || location.pathname.startsWith("/platform/") || location.pathname === "/assistant" || location.pathname === "/settings";
 
     // Keep the owner out of every merchant route, including direct URLs.
     // When offline, use only this user's cached owner flag; never share it across accounts.
