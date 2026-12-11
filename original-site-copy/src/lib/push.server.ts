@@ -1,6 +1,7 @@
 import { buildPushPayload, type PushSubscription, type VapidKeys } from "@block65/webcrypto-web-push";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { shouldSendPush } from "./push-policy";
+import { deleteExpiredRowsInBatches } from "./expired-row-cleanup";
 
 export type NotificationCategory =
   | "invoice_created" | "subscription_status" | "subscription_reminder"
@@ -219,6 +220,41 @@ export async function notifyMerchantTenantOwner(tenantId: string, category: Noti
   return results;
 }
 
+
+/**
+ * Removes expired pre-approval browser Push subscriptions only.
+ * These rows are temporary, are ignored by the approval flow after expires_at,
+ * and have a dedicated expiry index. Approved merchant subscriptions are untouched.
+ */
+export async function cleanupExpiredPendingApplicationPushSubscriptions(now = new Date()) {
+  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  const cutoff = now.toISOString();
+
+  return deleteExpiredRowsInBatches({
+    cutoff,
+    batchSize: 500,
+    maxBatches: 10,
+    loadBatch: async (expiryCutoff, limit) => {
+      const { data, error } = await db.from("pending_application_push_subscriptions")
+        .select("id")
+        .lt("expires_at", expiryCutoff)
+        .order("expires_at", { ascending: true })
+        .limit(limit);
+      if (error) throw new Error("تعذر تحميل اشتراكات Push المؤقتة المنتهية: " + error.message);
+      return (data ?? []) as { id: string }[];
+    },
+    deleteBatch: async (ids, expiryCutoff) => {
+      const { data, error } = await db.from("pending_application_push_subscriptions")
+        .delete()
+        .in("id", ids)
+        // Re-check expiry at deletion time so a concurrently renewed row survives.
+        .lt("expires_at", expiryCutoff)
+        .select("id");
+      if (error) throw new Error("تعذر حذف اشتراكات Push المؤقتة المنتهية: " + error.message);
+      return data?.length ?? 0;
+    },
+  });
+}
 
 /** Runs from the Cloudflare daily cron; no browser or merchant session is required. */
 export async function sendDailySubscriptionReminders() {
