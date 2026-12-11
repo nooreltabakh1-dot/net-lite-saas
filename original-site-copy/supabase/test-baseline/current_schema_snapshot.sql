@@ -10,7 +10,7 @@ create extension if not exists "uuid-ossp" with schema extensions;
 
 create type public.app_role as enum ('owner');
 
-create sequence public."invoice_seq" increment by 1 minvalue 1 maxvalue 9223372036854776000 start with 1001 cache 1 no cycle;
+create sequence public."invoice_seq" increment by 1 minvalue 1 maxvalue 9223372036854775807 start with 1001 cache 1 no cycle;
 
 create table public."allowed_emails" (
   "email" text not null,
