@@ -117,11 +117,12 @@ export function MerchantPlatformSubscription() {
         merchant_note: notes.trim(),
       }).select("id").single();
       if (inserted.error) {
-        // The partial unique index is the authoritative protection against
-        // concurrent pending requests. Remove the just-uploaded proof if the
-        // database rejects this request, then explain the conflict clearly.
-        await supabase.storage.from("platform-subscription-proofs").remove([path]);
+        // A lost/ambiguous network response does not prove the insert rolled
+        // back. Only clean up when PostgreSQL explicitly confirms the unique
+        // constraint rejected this insert; otherwise retain the proof so a
+        // committed request can never be left pointing at a deleted object.
         if (inserted.error.code === "23505") {
+          await supabase.storage.from("platform-subscription-proofs").remove([path]);
           throw new Error("لديك بالفعل طلب اشتراك أو تجديد قيد المراجعة. انتظر قرار الإدارة قبل إرسال طلب جديد.");
         }
         throw inserted.error;
