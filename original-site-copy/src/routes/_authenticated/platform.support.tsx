@@ -30,31 +30,19 @@ function PlatformSupport() {
     queryFn: async () => {
       const { data: ownerTenantId, error: ownerError } = await db.rpc("platform_owner_tenant_id");
       if (ownerError) throw ownerError;
-      let tenantIds: string[] | null = null;
-      if (search.trim()) {
-        const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
-        if (!term) return { rows: [], count: 0, tenants: [] };
-        let tenantQuery = db.from("tenants").select("id").or(`name.ilike.%${term}%,slug.ilike.%${term}%`);
-        if (ownerTenantId) tenantQuery = tenantQuery.neq("id", ownerTenantId);
-        const { data, error } = await tenantQuery.limit(100);
-        if (error) throw error;
-        tenantIds = (data ?? []).map((tenant: { id: string }) => tenant.id);
-        if (!tenantIds.length) return { rows: [], count: 0, tenants: [] };
-      }
       let query = db.from("merchant_issue_reports")
-        .select("id,tenant_id,submitted_by,issue_description,issue_location,status,created_at", { count: "exact" })
+        .select("id,tenant_id,submitted_by,issue_description,issue_location,status,created_at,tenants!inner(id,name,slug)", { count: "exact" })
         .order("created_at", { ascending: false });
       if (filter !== "all") query = query.eq("status", filter);
       if (ownerTenantId) query = query.neq("tenant_id", ownerTenantId);
-      if (tenantIds) query = query.in("tenant_id", tenantIds);
+      if (search.trim()) {
+        const term = search.trim().replace(/[^\\p{L}\\p{N}\\s-]/gu, " ").replace(/\\s+/g, " ").trim();
+        if (!term) return { rows: [], count: 0 };
+        // Filter through the tenant relation instead of fetching an arbitrary first 100 tenant IDs.
+        query = query.or(`name.ilike.%${term}%,slug.ilike.%${term}%`, { referencedTable: "tenants" });
+      }
       const { data, error, count } = await query.range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
       if (error) throw error;
-      const ids = [...new Set((data ?? []).map((row: { tenant_id: string }) => row.tenant_id))];
-      const tenantResult = ids.length
-        ? await db.from("tenants").select("id,name,slug").in("id", ids)
-        : { data: [], error: null };
-      if (tenantResult.error) throw tenantResult.error;
-      return { rows: data ?? [], count: count ?? 0, tenants: tenantResult.data ?? [] };
     },
   });
   const updateStatus = useMutation({
@@ -81,7 +69,7 @@ function PlatformSupport() {
   if (reports.isLoading) return <Loading label="جارٍ تحميل بلاغات الدعم..." />;
   if (reports.error) return <ErrorBox error={reports.error} onRetry={() => void reports.refetch()} />;
   const result = reports.data;
-  const tenants = new Map(result.tenants.map((tenant: any) => [tenant.id, tenant]));
+  const tenants = new Map(result.rows.map((row: any) => [row.tenant_id, row.tenants]));
   const pages = Math.max(1, Math.ceil(result.count / PAGE_SIZE));
   return <div className="space-y-5" dir="rtl">
     <div className="flex flex-wrap items-center justify-between gap-3">
