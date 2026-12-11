@@ -69,7 +69,8 @@ export function MerchantPlatformSubscription() {
   const currentMonthlyPrice = active || expired ? limit : 0;
   const left = active ? daysLeft(current.ends_at) : 0;
   const pending = requests.data?.some((r: any) => r.status === "pending");
-  const chosen = Math.max(active ? limit : 10, Math.floor(Number(capacity) || (active ? limit : 10)));
+  const minimumCapacity = Math.max(10, customers.data ?? 0, active ? limit : 10);
+  const chosen = Math.max(minimumCapacity, Math.floor(Number(capacity) || minimumCapacity));
   const totalDays = active && current?.starts_at && current?.ends_at ? Math.max(1, (new Date(current.ends_at).getTime() - new Date(current.starts_at).getTime()) / 86400000) : 30;
   const exactDaysLeft = active && current?.ends_at ? Math.max(0, (new Date(current.ends_at).getTime() - Date.now()) / 86400000) : 0;
   const amount = useMemo(() => {
@@ -117,11 +118,12 @@ export function MerchantPlatformSubscription() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر إرسال طلب الاشتراك"),
   });
 
-  if (tenant.isLoading || subscription.isLoading || requests.isLoading || methods.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
+  if (tenant.isLoading || subscription.isLoading || requests.isLoading || methods.isLoading || customers.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
   if (tenant.error) return <ErrorBox error={tenant.error} onRetry={() => void tenant.refetch()} />;
   if (subscription.error) return <ErrorBox error={subscription.error} onRetry={() => void subscription.refetch()} />;
   if (requests.error) return <ErrorBox error={requests.error} onRetry={() => void requests.refetch()} />;
   if (methods.error) return <ErrorBox error={methods.error} onRetry={() => void methods.refetch()} />;
+  if (customers.error) return <ErrorBox error={customers.error} onRetry={() => void customers.refetch()} />;
   const pct = active ? Math.min(100, Math.max(0, Math.round((1 - left / totalDays) * 100))) : 0;
   return <div className="space-y-5" dir="rtl">
     <div><h1 className="text-2xl font-bold">اشتراك المنصة</h1><p className="mt-1 text-sm text-muted-foreground">تابع عدد العملاء المسموح به وموعد انتهاء اشتراكك وطلبات الدفع.</p></div>
@@ -153,8 +155,9 @@ export function MerchantPlatformSubscription() {
       {requestPage && <Button type="button" variant="outline" onClick={openSubscriptionPage}>رجوع لاشتراك المنصة</Button>}
       <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? "تحديد تفاصيل التجديد أو الزيادة" : "تفاصيل الخطة المدفوعة"}</h2><p className="mt-1 text-xs text-muted-foreground">جنيه واحد لكل عميل شهريًا. عند زيادة السعة أثناء الاشتراك تُحسب الزيادة على المدة المتبقية فقط.</p></div>
       <ul className="grid gap-2 rounded-xl bg-muted/50 p-3 text-sm sm:grid-cols-2"><li>✓ مساعد الذكاء الاصطناعي</li><li>✓ ربط واتساب</li><li>✓ دعم فني</li><li>✓ حد عملاء حسب اختيارك</li></ul>
-      <div className="space-y-2"><Label htmlFor="customer-capacity">عدد العملاء المطلوب</Label><Input id="customer-capacity" type="number" min={active ? limit : 10} step={1} disabled={requestMode === "renew"} value={active ? String(Math.max(limit, Number(capacity) || limit)) : capacity} onChange={e=>setCapacity(e.target.value)} /></div>
+      <div className="space-y-2"><Label htmlFor="customer-capacity">عدد العملاء المطلوب</Label><Input id="customer-capacity" type="number" min={minimumCapacity} step={1} disabled={requestMode === "renew" && !!active} value={String(Math.max(minimumCapacity, Math.floor(Number(capacity) || minimumCapacity)))} onChange={e=>setCapacity(e.target.value)} /></div>
       {active && <p className="text-xs text-muted-foreground">حدك الحالي {limit} عميل. اكتب عددًا أكبر لطلب الزيادة، أو اتركه كما هو للتجديد. لا يمكن تقليل الحد قبل انتهاء الاشتراك.</p>}
+      {!active && (customers.data ?? 0) > 10 && <p className="text-xs text-muted-foreground">لديك {customers.data} عميلًا غير مؤرشف. عند التجديد يمكنك تقليل السعة، لكن لا يمكن أن تقل عن عدد عملائك الحاليين.</p>}
       <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>المبلغ المطلوب</span><strong className="text-xl text-primary">{money(amount)}</strong></div><p className="mt-1 text-xs text-muted-foreground">{kind === "upgrade" ? "قيمة الزيادة حتى موعد انتهاء اشتراكك الحالي." : active ? "قيمة تجديد شهر كامل، ويبدأ بعد انتهاء اشتراكك الحالي إذا جددت مبكرًا." : "قيمة اشتراك شهر واحد."}</p></div>
       <div className="flex gap-2"><Button variant="outline" className="flex-1" onClick={() => requestPage ? navigate({ to: "/subscription" }) : setStep(1)}>رجوع</Button><Button className="flex-1" disabled={!!pending || methods.data.length===0} onClick={() => setStep(3)}>متابعة للدفع</Button></div>
     </Card>}
