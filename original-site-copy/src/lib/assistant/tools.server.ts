@@ -107,7 +107,7 @@ async function runPlatformAssistantTool(context:OwnerContext,name:string):Promis
     if(typeof ownerTenantId!=='string'||!ownerTenantId.trim())throw new Error('تعذر تحديد مساحة مالك المنصة؛ أوقفنا ملخص التجار لحماية فصل حساب المالك');
     const merchantCount=(status?:'active'|'suspended'|'trial'|'cancelled')=>{
       let query=context.supabase.from('tenants').select('id',{count:'exact',head:true});
-      if(ownerTenantId)query=query.neq('id',ownerTenantId);
+      query=query.neq('id',ownerTenantId);
       if(status)query=query.eq('status',status);
       return query;
     };
