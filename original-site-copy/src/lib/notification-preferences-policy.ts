@@ -1,0 +1,20 @@
+const ownerPreferenceCategories = new Set([
+  "merchant_application",
+  "subscription_request",
+  "capacity_request",
+  "problem_report",
+  "payment_proof",
+]);
+
+const merchantPreferenceCategories = new Set([
+  "subscription_status",
+  "subscription_reminder",
+  "whatsapp_status",
+]);
+
+/** Owner scope is represented by a null tenant; merchant scope requires a tenant ID. */
+export function canSetNotificationPreference(tenantId: string | null, category: string): boolean {
+  return tenantId === null
+    ? ownerPreferenceCategories.has(category)
+    : merchantPreferenceCategories.has(category);
+}
