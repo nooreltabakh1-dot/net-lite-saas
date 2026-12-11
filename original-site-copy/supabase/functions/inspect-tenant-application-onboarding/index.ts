@@ -164,7 +164,7 @@ Deno.serve(async (req: Request) => {
 
   let assessment = "manual_review_required";
   if (!operation) assessment = "missing_operation_record";
-  else if (operation.state === "completed" && application.status === "approved" && tenantExists && invitedUserExists && membershipExists) assessment = "consistent_completed";
+  else if (operation.state === "completed" && application.status === "approved" && tenantExists && tenantSettingsExists && invitedUserExists && membershipExists) assessment = "consistent_completed";
   else if (operation.state === "rolled_back" && application.status === "pending" && !tenantExists && !tenantSettingsExists && invitedUserExists === false && !membershipExists) assessment = "rolled_back_cleanly";
   else if (operation.state === "processing" || operation.state === "recovery_required") assessment = "reconciliation_required";
   else assessment = "state_mismatch";
