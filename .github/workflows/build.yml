@@ -24,6 +24,13 @@ jobs:
       - run: npm install --no-audit --no-fund
       - name: Run application tests
         run: npm --workspace original-site-copy run test
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check onboarding Edge Functions
+        run: |
+          deno check original-site-copy/supabase/functions/approve-tenant-application/index.ts
+          deno check original-site-copy/supabase/functions/inspect-tenant-application-onboarding/index.ts
       - run: npm run build
       - name: Validate generated Worker deployment package
         run: |
