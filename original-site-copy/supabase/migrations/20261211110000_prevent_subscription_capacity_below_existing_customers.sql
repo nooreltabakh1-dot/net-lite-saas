@@ -12,6 +12,7 @@ DECLARE
   v_total_days numeric;
   v_active_customer_count bigint;
   v_has_subscription boolean;
+  v_method_type text;
 BEGIN
   IF NEW.tenant_id <> public.current_tenant_id() OR NEW.requested_by <> auth.uid() THEN
     RAISE EXCEPTION 'غير مسموح بإنشاء طلب اشتراك لهذا النشاط';
@@ -21,12 +22,18 @@ BEGIN
     RAISE EXCEPTION 'حالة الطلب الأولية يجب أن تكون قيد المراجعة';
   END IF;
 
-  IF NEW.payment_method_id IS NOT NULL AND NOT EXISTS (
-    SELECT 1
-    FROM public.platform_payment_methods m
-    WHERE m.id = NEW.payment_method_id AND m.is_active
-  ) THEN
+  SELECT m.method_type
+  INTO v_method_type
+  FROM public.platform_payment_methods m
+  WHERE m.id = NEW.payment_method_id
+    AND m.is_active;
+
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'طريقة الدفع غير متاحة';
+  END IF;
+
+  IF NEW.is_bank_transfer IS DISTINCT FROM (v_method_type = 'bank') THEN
+    RAISE EXCEPTION 'نوع التحويل لا يتوافق مع طريقة الدفع المختارة';
   END IF;
 
   SELECT *
