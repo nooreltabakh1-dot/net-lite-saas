@@ -576,7 +576,7 @@ BEGIN
   RETURN NEW;
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.assistant_execute_action(p_id uuid, p_approve boolean)
  RETURNS jsonb
@@ -645,7 +645,7 @@ UPDATE public.assistant_actions SET state='failed',error=SQLERRM WHERE id=p_id;
 RETURN jsonb_build_object('state','failed','error',SQLERRM);
 END;
 END $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.capture_platform_payment_method_snapshot()
  RETURNS trigger
@@ -672,7 +672,7 @@ BEGIN
   RETURN NEW;
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.delete_tenant_account_data(p_user_id uuid)
  RETURNS uuid
@@ -711,7 +711,7 @@ begin
   return v_tenant_id;
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.enforce_one_tenant_application_per_email()
  RETURNS trigger
@@ -764,7 +764,7 @@ BEGIN
   RETURN NEW;
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.force_customer_auto_invoice()
  RETURNS trigger
@@ -776,7 +776,7 @@ begin
   return new;
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.generate_due_invoices()
  RETURNS integer
@@ -808,7 +808,7 @@ BEGIN
   RETURN total;
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.generate_invoices(p_period date)
  RETURNS integer
@@ -845,7 +845,7 @@ BEGIN
   RETURN n;
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.guard_platform_subscription_request_review()
  RETURNS trigger
@@ -875,7 +875,7 @@ BEGIN
   RETURN NEW;
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.guard_tenant_writes_for_platform_subscription()
  RETURNS trigger
@@ -943,7 +943,7 @@ BEGIN
   RETURN COALESCE(NEW, OLD);
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
  RETURNS trigger
@@ -967,7 +967,7 @@ begin
   return new;
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.import_backup(payload jsonb)
  RETURNS jsonb
@@ -980,7 +980,7 @@ begin
   return public.import_backup_internal(payload);
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.import_backup_internal(payload jsonb)
  RETURNS jsonb
@@ -1196,7 +1196,7 @@ begin
   );
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.invoice_set_payment_deadline()
  RETURNS trigger
@@ -1215,7 +1215,7 @@ NEW.payment_deadline_at := CASE WHEN v_day IS NOT NULL THEN public.payment_deadl
 END IF;
 RETURN NEW;
 END; $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.invoices_defaults()
  RETURNS trigger
@@ -1231,7 +1231,7 @@ begin
   return new;
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.invoices_remember_delete()
  RETURNS trigger
@@ -1254,7 +1254,7 @@ begin
   return old;
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.issue_scheduled_renewal_invoices()
  RETURNS integer
@@ -1307,7 +1307,7 @@ BEGIN
   RETURN total;
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.keep_latest_two_customer_invoices()
  RETURNS trigger
@@ -1344,7 +1344,7 @@ begin
   return new;
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.keep_latest_two_customer_package_history()
  RETURNS trigger
@@ -1371,7 +1371,7 @@ begin
   return new;
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.nl_date(_v text)
  RETURNS date
@@ -1386,7 +1386,7 @@ exception when others then
   begin return _v::date; exception when others then return null; end;
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.nl_ts(_v text)
  RETURNS timestamp with time zone
@@ -1400,7 +1400,7 @@ begin
 exception when others then return null;
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.packages_propagate()
  RETURNS trigger
@@ -1427,7 +1427,7 @@ begin
   return new;
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.prepare_platform_subscription_request()
  RETURNS trigger
@@ -1517,7 +1517,7 @@ BEGIN
   RETURN NEW;
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.prevent_platform_announcement_mutation()
  RETURNS trigger
@@ -1530,7 +1530,7 @@ BEGIN
     USING ERRCODE = '42501';
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.prevent_platform_audit_log_mutation()
  RETURNS trigger
@@ -1541,7 +1541,7 @@ BEGIN
   RAISE EXCEPTION 'Platform audit log is append-only';
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.prevent_platform_owner_membership_mutation()
  RETURNS trigger
@@ -1575,7 +1575,7 @@ BEGIN
   RETURN NEW;
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.prevent_platform_owner_role_mutation()
  RETURNS trigger
@@ -1594,7 +1594,7 @@ BEGIN
   RETURN NEW;
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.record_platform_audit_event()
  RETURNS trigger
@@ -1635,7 +1635,7 @@ BEGIN
   IF TG_OP = 'DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF;
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.record_tenant_presence()
  RETURNS void
@@ -1664,7 +1664,7 @@ BEGIN
   DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at;
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.save_tenant_assistant_thread(p_thread_id uuid, p_title text, p_messages jsonb, p_contents jsonb)
  RETURNS void
@@ -1686,7 +1686,7 @@ begin
     and id not in (select id from public.tenant_assistant_threads where tenant_id=v_tenant_id and owner_id=auth.uid() order by updated_at desc, id desc limit 2);
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.send_platform_announcement(p_title text, p_body text)
  RETURNS TABLE(announcement_id uuid, recipient_count integer)
@@ -1764,7 +1764,7 @@ BEGIN
   RETURN QUERY SELECT v_announcement_id, v_recipient_count;
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.set_updated_at()
  RETURNS trigger
@@ -1773,7 +1773,7 @@ CREATE OR REPLACE FUNCTION public.set_updated_at()
 AS $function$
 begin new.updated_at = now(); return new; end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.subs_apply_package()
  RETURNS trigger
@@ -1795,7 +1795,7 @@ begin
   return new;
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.subs_ensure_group()
  RETURNS trigger
@@ -1810,7 +1810,7 @@ begin
   return new;
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.subs_log_history()
  RETURNS trigger
@@ -1830,7 +1830,7 @@ begin
   return new;
 end;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.validate_platform_subscription_request_proof()
  RETURNS trigger
@@ -1849,7 +1849,7 @@ BEGIN
   RETURN NEW;
 END;
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.cairo_today()
  RETURNS date
@@ -1857,51 +1857,7 @@ CREATE OR REPLACE FUNCTION public.cairo_today()
  STABLE
  SET search_path TO 'public'
 AS $function$ select (now() at time zone 'Africa/Cairo')::date $function$
-;
 
-CREATE OR REPLACE FUNCTION public.complete_invoice_image_cleanup(p_ids uuid[])
- RETURNS void
- LANGUAGE sql
- SET search_path TO 'public'
-AS $function$
-  delete from public.invoice_image_cleanup_queue q
-  where q.tenant_id = public.current_tenant_id()
-    and q.id = any(coalesce(p_ids, '{}'::uuid[]));
-$function$
-;
-
-CREATE OR REPLACE FUNCTION public.current_tenant_id()
- RETURNS uuid
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'pg_catalog', 'public', 'auth'
-AS $function$
-  SELECT tm.tenant_id
-  FROM public.tenant_memberships tm
-  JOIN public.tenants t ON t.id = tm.tenant_id
-  WHERE tm.user_id = auth.uid()
-    AND NOT public.is_owner()
-    AND tm.status = 'active'
-    AND t.status IN ('active', 'trial')
-  LIMIT 1
-$function$
-;
-
-CREATE OR REPLACE FUNCTION public.current_user_tenant_status()
- RETURNS text
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'pg_catalog', 'public', 'auth'
-AS $function$
-  SELECT t.status
-  FROM public.tenant_memberships tm
-  JOIN public.tenants t ON t.id = tm.tenant_id
-  WHERE tm.user_id = auth.uid()
-    AND NOT public.is_owner()
-    AND tm.status = 'active'
-  LIMIT 1
-$function$
-;
 
 CREATE OR REPLACE FUNCTION public.dashboard_stats()
  RETURNS jsonb
@@ -1922,21 +1878,7 @@ SELECT jsonb_build_object(
 'paid_amount_month',(SELECT coalesce(sum(amount),0) FROM public.invoices,t WHERE status='paid' AND date_trunc('month',paid_at AT TIME ZONE 'Africa/Cairo')=date_trunc('month',t.d)),
 'paid_count_month',(SELECT count(*) FROM public.invoices,t WHERE status='paid' AND date_trunc('month',paid_at AT TIME ZONE 'Africa/Cairo')=date_trunc('month',t.d)),
 'today',(SELECT d FROM t)); $function$
-;
 
-CREATE OR REPLACE FUNCTION public.get_invoice_image_cleanup_batch()
- RETURNS TABLE(id uuid, path text)
- LANGUAGE sql
- STABLE
- SET search_path TO 'public'
-AS $function$
-  select q.id, q.path
-  from public.invoice_image_cleanup_queue q
-  where q.tenant_id = public.current_tenant_id()
-  order by q.created_at
-  limit 100;
-$function$
-;
 
 CREATE OR REPLACE FUNCTION public.has_role(_user_id uuid, _role app_role)
  RETURNS boolean
@@ -1952,7 +1894,7 @@ AS $function$
         AND role = _role
     )
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.invoice_issue_date(p_period date)
  RETURNS date
@@ -1965,7 +1907,7 @@ AS $function$
     else ((date_trunc('month', p_period) - interval '1 month')::date + 27)
   end
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.is_owner()
  RETURNS boolean
@@ -1975,7 +1917,7 @@ CREATE OR REPLACE FUNCTION public.is_owner()
 AS $function$
   select public.has_role(auth.uid(), 'owner')
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.is_tenant_admin()
  RETURNS boolean
@@ -1994,7 +1936,7 @@ AS $function$
         AND t.status IN ('active', 'trial')
     )
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.nl_nearest_cycle(_d date, _day integer)
  RETURNS date
@@ -2007,7 +1949,7 @@ AS $function$
     from generate_series(-1, 1) k
   ) x order by abs(c - _d), c desc limit 1
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.nl_num(_v text)
  RETURNS numeric
@@ -2017,7 +1959,7 @@ CREATE OR REPLACE FUNCTION public.nl_num(_v text)
 AS $function$
   select nullif(regexp_replace(coalesce(_v,''), '[^0-9.]', '', 'g'), '')::numeric
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.payment_deadline(p_issue date, p_renewal_day integer)
  RETURNS timestamp with time zone
@@ -2027,7 +1969,7 @@ CREATE OR REPLACE FUNCTION public.payment_deadline(p_issue date, p_renewal_day i
 AS $function$
 SELECT ((CASE WHEN p_renewal_day = 15 THEN date_trunc('month', p_issue)::date + 13 ELSE (date_trunc('month', p_issue) + interval '1 month - 1 day')::date END)::timestamp + interval '16 hours') AT TIME ZONE 'Africa/Cairo';
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.platform_owner_tenant_id()
  RETURNS uuid
@@ -2044,7 +1986,7 @@ AS $function$
     AND tm.status = 'active'
   LIMIT 1
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.signup_allowed(_email text)
  RETURNS boolean
@@ -2054,7 +1996,7 @@ CREATE OR REPLACE FUNCTION public.signup_allowed(_email text)
 AS $function$
   select exists (select 1 from public.allowed_emails where lower(email) = lower(trim(_email)))
 $function$
-;
+
 
 CREATE OR REPLACE FUNCTION public.tenant_application_email_identity(input_email text)
  RETURNS text
@@ -2083,7 +2025,65 @@ AS $function$
     ELSE pg_catalog.lower(pg_catalog.btrim(input_email))
   END;
 $function$
-;
+
+
+CREATE OR REPLACE FUNCTION public.current_tenant_id()
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'auth'
+AS $function$
+  SELECT tm.tenant_id
+  FROM public.tenant_memberships tm
+  JOIN public.tenants t ON t.id = tm.tenant_id
+  WHERE tm.user_id = auth.uid()
+    AND NOT public.is_owner()
+    AND tm.status = 'active'
+    AND t.status IN ('active', 'trial')
+  LIMIT 1
+$function$
+
+
+CREATE OR REPLACE FUNCTION public.current_user_tenant_status()
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'auth'
+AS $function$
+  SELECT t.status
+  FROM public.tenant_memberships tm
+  JOIN public.tenants t ON t.id = tm.tenant_id
+  WHERE tm.user_id = auth.uid()
+    AND NOT public.is_owner()
+    AND tm.status = 'active'
+  LIMIT 1
+$function$
+
+
+CREATE OR REPLACE FUNCTION public.get_invoice_image_cleanup_batch()
+ RETURNS TABLE(id uuid, path text)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+  select q.id, q.path
+  from public.invoice_image_cleanup_queue q
+  where q.tenant_id = public.current_tenant_id()
+  order by q.created_at
+  limit 100;
+$function$
+
+
+CREATE OR REPLACE FUNCTION public.complete_invoice_image_cleanup(p_ids uuid[])
+ RETURNS void
+ LANGUAGE sql
+ SET search_path TO 'public'
+AS $function$
+  delete from public.invoice_image_cleanup_queue q
+  where q.tenant_id = public.current_tenant_id()
+    and q.id = any(coalesce(p_ids, '{}'::uuid[]));
+$function$
+
 
 alter table public."allowed_emails" add constraint "allowed_emails_pkey" PRIMARY KEY (email);
 
