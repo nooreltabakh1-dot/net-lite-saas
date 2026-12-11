@@ -87,8 +87,12 @@ function PlatformSubscriptions() {
   const review=useMutation({
     mutationFn:async({id,status}: {id:string;status:"approved"|"rejected"})=>{
       if(status==="approved"){
-        const requestRow=requests.data?.rows.find((row:any)=>row.id===id);
-        if(!requestRow?.proof_path)throw new Error("لا يمكن اعتماد الطلب قبل إرفاق إثبات التحويل");
+        // Re-read the authoritative row before approval; the cached list may be stale.
+        const {data:requestRow,error:requestError}=await db.from("platform_subscription_requests")
+          .select("proof_path,status").eq("id",id).maybeSingle();
+        if(requestError)throw requestError;
+        if(!requestRow||requestRow.status!=="pending")throw new Error("الطلب لم يعد معلقًا. حدّث القائمة وحاول مرة أخرى.");
+        if(!requestRow.proof_path)throw new Error("لا يمكن اعتماد الطلب قبل إرفاق إثبات التحويل");
       }
       const user=await supabase.auth.getUser();
       const {data,error}=await db.from("platform_subscription_requests").update({status,admin_note:note[id]??"",reviewed_by:user.data.user?.id??null}).eq("id",id).eq("status","pending").select("id").maybeSingle();
