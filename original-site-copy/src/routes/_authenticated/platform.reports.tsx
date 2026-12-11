@@ -12,9 +12,10 @@ export const Route = createFileRoute("/_authenticated/platform/reports")({
   component: PlatformReports,
 });
 
-async function exactCount(table: string, filters: Array<[string,string]> = []) {
+async function exactCount(table: string, filters: Array<[string,string]> = [], excludeTenantId?: string) {
   let query = (supabase as any).from(table).select("id", { count: "exact", head: true });
   for (const [column,value] of filters) query = query.eq(column,value);
+  if (excludeTenantId) query = query.neq(table === "tenants" ? "id" : "tenant_id", excludeTenantId);
   const { count,error } = await query;
   if (error) throw error;
   return count ?? 0;
@@ -27,15 +28,18 @@ function Stat({ label,value,icon:Icon,hint }: {label:string;value:number;icon:ty
 function PlatformReports() {
   const report = useQuery({ queryKey:["platform-owner-reports"],queryFn:async()=>{
     const now=new Date().toISOString();
+    const { data: ownerTenantId, error: ownerError } = await (supabase as any).rpc("platform_owner_tenant_id");
+    if (ownerError) throw ownerError;
     const [tenants,activeTenants,suspendedTenants,applications,pendingApplications,approvedApplications,rejectedApplications,subscriptions,activeSubscriptions,expiredSubscriptions,pendingPayments,approvedPayments,rejectedPayments,openReports,progressReports,resolvedReports]=await Promise.all([
-      exactCount("tenants"),exactCount("tenants",[["status","active"]]),exactCount("tenants",[["status","suspended"]]),
+      exactCount("tenants", [], ownerTenantId ?? undefined),exactCount("tenants",[["status","active"]], ownerTenantId ?? undefined),exactCount("tenants",[["status","suspended"]], ownerTenantId ?? undefined),
       exactCount("tenant_applications"),exactCount("tenant_applications",[["status","pending"]]),exactCount("tenant_applications",[["status","approved"]]),exactCount("tenant_applications",[["status","rejected"]]),
-      exactCount("platform_subscriptions"),exactCount("platform_subscriptions",[["status","active"]]),
-      exactCount("platform_subscriptions",[["status","expired"]]),
-      exactCount("platform_subscription_requests",[["status","pending"]]),exactCount("platform_subscription_requests",[["status","approved"]]),exactCount("platform_subscription_requests",[["status","rejected"]]),
-      exactCount("merchant_issue_reports",[["status","open"]]),exactCount("merchant_issue_reports",[["status","in_progress"]]),exactCount("merchant_issue_reports",[["status","resolved"]]),
+      exactCount("platform_subscriptions", [], ownerTenantId ?? undefined),exactCount("platform_subscriptions",[["status","active"]], ownerTenantId ?? undefined),
+      exactCount("platform_subscriptions",[["status","expired"]], ownerTenantId ?? undefined),
+      exactCount("platform_subscription_requests",[["status","pending"]], ownerTenantId ?? undefined),exactCount("platform_subscription_requests",[["status","approved"]], ownerTenantId ?? undefined),exactCount("platform_subscription_requests",[["status","rejected"]], ownerTenantId ?? undefined),
+      exactCount("merchant_issue_reports",[["status","open"]], ownerTenantId ?? undefined),exactCount("merchant_issue_reports",[["status","in_progress"]], ownerTenantId ?? undefined),exactCount("merchant_issue_reports",[["status","resolved"]], ownerTenantId ?? undefined),
     ]);
     const {count:currentlyActive,error}=await (supabase as any).from("platform_subscriptions").select("id",{count:"exact",head:true}).eq("status","active").gt("ends_at",now);
+    const activeFiltered = ownerTenantId ? await (supabase as any).from("platform_subscriptions").select("id", { count: "exact", head: true }).eq("status","active").gt("ends_at",now).neq("tenant_id",ownerTenantId) : {count:currentlyActive,error};
     if(error)throw error;
     const {count:timeExpired,error:expiredError}=await (supabase as any).from("platform_subscriptions").select("id",{count:"exact",head:true}).eq("status","active").lte("ends_at",now);
     if(expiredError)throw expiredError;
