@@ -22,6 +22,16 @@
 - `SUPABASE_URL`
 - `SUPABASE_PUBLISHABLE_KEY`
 
+## إعدادات Supabase Edge Functions منفصلة عن أسرار Cloudflare
+
+الدالتان `approve-tenant-application` و`delete-tenant-account` و`register-application-push` تعملان داخل Supabase Edge Runtime، ولا تقرآن أسرار Cloudflare Worker. تأكد من ضبط إعدادات المشروع المستهدف `jinagoojhznhrnsxexvb` في Supabase Dashboard → Edge Functions → Secrets، وفق أسماء المتغيرات التي يقرأها الكود:
+
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEYS` بصيغة JSON تحتوي المفتاح الافتراضي `default`، أو متغير التوافق القديم `SUPABASE_ANON_KEY`.
+- `SUPABASE_SECRET_KEYS` بصيغة JSON تحتوي المفتاح الافتراضي `default`، أو متغير التوافق القديم `SUPABASE_SERVICE_ROLE_KEY`.
+
+لا تضع أي قيمة سرية في Git أو في ملف إعدادات عام، ولا تنسخ أسرار مشروع آخر. يجب أن تشير هذه القيم إلى مشروع النسخة نفسه. لا نملك من فحص المستودع وحده دليلًا على أن الأسرار الحالية مضبوطة في لوحة Supabase؛ يلزم التحقق منها هناك دون كشف قيمها.
+
 ## أسرار Worker (Secrets)
 
 أضفها من Cloudflare Dashboard → Worker `net-lite-saas` → Settings → Variables and Secrets. **لا تلصق القيم في Git أو المحادثات.**
