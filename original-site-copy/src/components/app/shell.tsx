@@ -298,7 +298,7 @@ function TenantAppShell() {
     queryKey: ["current-user-tenant-deletion-status"],
     enabled: owner.data === false,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc("current_user_tenant_deletion_status");
+      const { data, error } = await supabase.rpc("current_user_tenant_deletion_status");
       if (error) throw error;
       return data as "storage_pending" | "auth_pending" | null;
     },
