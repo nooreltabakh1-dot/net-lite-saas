@@ -152,11 +152,15 @@ Deno.serve(async (req: Request) => {
       }
       if (page === 5) invitationScanComplete = false;
     }
-    invitedUserExists = invitationMetadataMatchCount > 1
+    // A positive match is not conclusive until the bounded scan reaches
+    // the end: another matching account may exist on a later page.
+    invitedUserExists = !invitationScanComplete
       ? null
-      : invitationMetadataMatchCount === 1 || invitationEmailMatchFound
-        ? true
-        : invitationScanComplete ? false : null;
+      : invitationMetadataMatchCount > 1
+        ? null
+        : invitationMetadataMatchCount === 1 || invitationEmailMatchFound
+          ? true
+          : false;
   } else {
     invitationScanComplete = true;
   }
