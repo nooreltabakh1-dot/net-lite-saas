@@ -23,7 +23,10 @@ function PlatformTenants() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const tenants = useQuery({ queryKey: ["platform-tenants", page, search], refetchInterval: 15_000, queryFn: async () => {
+    const { data: ownerTenantId, error: ownerError } = await supabase.rpc("platform_owner_tenant_id");
+    if (ownerError) throw ownerError;
     let query = supabase.from("tenants").select("id,name,slug,status,created_at,updated_at", { count: "exact" }).order("created_at", { ascending: false });
+    if (ownerTenantId) query = query.neq("id", ownerTenantId);
     const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
     if (term) query = query.or(`name.ilike.%${term}%,slug.ilike.%${term}%`);
     const { data, error, count } = await query.range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
@@ -38,7 +41,11 @@ function PlatformTenants() {
     return { rows: (data ?? []).map((tenant) => ({ ...tenant, last_seen_at: presenceByTenant.get(tenant.id) ?? null })), count: count ?? 0 };
   }});
   const suspended = useQuery({ queryKey: ["platform-tenants-suspended-count"], queryFn: async () => {
-    const { count, error } = await supabase.from("tenants").select("id", { count: "exact", head: true }).eq("status", "suspended");
+    const { data: ownerTenantId, error: ownerError } = await supabase.rpc("platform_owner_tenant_id");
+    if (ownerError) throw ownerError;
+    let query = supabase.from("tenants").select("id", { count: "exact", head: true }).eq("status", "suspended");
+    if (ownerTenantId) query = query.neq("id", ownerTenantId);
+    const { count, error } = await query;
     if (error) throw error;
     return count ?? 0;
   }});
