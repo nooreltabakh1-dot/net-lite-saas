@@ -30,35 +30,26 @@ function PlatformPayments() {
     queryFn: async () => {
       const { data: ownerTenantId, error: ownerError } = await db.rpc("platform_owner_tenant_id");
       if (ownerError) throw ownerError;
-      let tenantIds: string[] | null = null;
-      if (search.trim()) {
-        const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
-        if (!term) return { rows: [], count: 0, tenants: [], methods: [] };
-        let tenantQuery = db.from("tenants").select("id").or(`name.ilike.%${term}%,slug.ilike.%${term}%`);
-        if (ownerTenantId) tenantQuery = tenantQuery.neq("id", ownerTenantId);
-        const { data, error } = await tenantQuery.limit(100);
-        if (error) throw error;
-        tenantIds = (data ?? []).map((tenant: { id: string }) => tenant.id);
-        if (!tenantIds.length) return { rows: [], count: 0, tenants: [], methods: [] };
-      }
       let query = db.from("platform_subscription_requests")
-        .select("id,tenant_id,request_type,amount,payment_method_id,transfer_from,is_bank_transfer,proof_path,status,admin_note,created_at,reviewed_at", { count: "exact" })
+        .select("id,tenant_id,request_type,amount,payment_method_id,transfer_from,is_bank_transfer,proof_path,status,admin_note,created_at,reviewed_at,tenants!inner(id,name,slug)", { count: "exact" })
         .order("created_at", { ascending: false });
       if (filter !== "all") query = query.eq("status", filter);
       if (ownerTenantId) query = query.neq("tenant_id", ownerTenantId);
-      if (tenantIds) query = query.in("tenant_id", tenantIds);
+      if (search.trim()) {
+        const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
+        if (!term) return { rows: [], count: 0, methods: [] };
+        // Search through the tenant relation so merchants beyond an arbitrary first page are included.
+        query = query.or(`name.ilike.%${term}%,slug.ilike.%${term}%`, { referencedTable: "tenants" });
+      }
       const { data, error, count } = await query.range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
       if (error) throw error;
       const rows = data ?? [];
-      const ids = [...new Set(rows.map((row: { tenant_id: string }) => row.tenant_id))];
       const methodIds = [...new Set(rows.map((row: { payment_method_id: string | null }) => row.payment_method_id).filter(Boolean))];
-      const [tenantResult, methodResult] = await Promise.all([
-        ids.length ? db.from("tenants").select("id,name,slug").in("id", ids) : Promise.resolve({ data: [], error: null }),
-        methodIds.length ? db.from("platform_payment_methods").select("id,name").in("id", methodIds) : Promise.resolve({ data: [], error: null }),
-      ]);
-      if (tenantResult.error) throw tenantResult.error;
+      const methodResult = methodIds.length
+        ? await db.from("platform_payment_methods").select("id,name").in("id", methodIds)
+        : { data: [], error: null };
       if (methodResult.error) throw methodResult.error;
-      return { rows, count: count ?? 0, tenants: tenantResult.data ?? [], methods: methodResult.data ?? [] };
+      return { rows, count: count ?? 0, methods: methodResult.data ?? [] };
     },
   });
   async function openProof(path: string) {
@@ -69,8 +60,6 @@ function PlatformPayments() {
   if (payments.isLoading) return <Loading label="جارٍ تحميل سجل المدفوعات..." />;
   if (payments.error) return <ErrorBox error={payments.error} onRetry={() => void payments.refetch()} />;
   const result = payments.data;
-  const tenantNames = new Map(result.tenants.map((tenant: any) => [tenant.id, tenant.name]));
-  const tenantSlugs = new Map(result.tenants.map((tenant: any) => [tenant.id, tenant.slug]));
   const methodNames = new Map(result.methods.map((method: any) => [method.id, method.name]));
   const pages = Math.max(1, Math.ceil(result.count / PAGE_SIZE));
   const confirmedOnPage = result.rows.filter((row: any) => row.status === "approved").reduce((sum: number, row: any) => sum + Number(row.amount || 0), 0);
@@ -93,7 +82,7 @@ function PlatformPayments() {
     {result.rows.length === 0 ? <EmptyState title="لا توجد مدفوعات مطابقة" hint="جرّب تغيير البحث أو حالة الدفع." /> : <div className="space-y-3">
       {result.rows.map((row: any) => <Card key={row.id} className="space-y-3 p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div><h2 className="font-bold">{tenantNames.get(row.tenant_id) ?? "تاجر"}</h2><p className="text-xs text-muted-foreground">{tenantSlugs.get(row.tenant_id) ?? ""} · {date(row.created_at)}</p></div>
+          <div><h2 className="font-bold">{row.tenants?.name ?? "تاجر"}</h2><p className="text-xs text-muted-foreground">{row.tenants?.slug ?? ""} · {date(row.created_at)}</p></div>
           <Pill tone={row.status === "approved" ? "success" : row.status === "rejected" ? "destructive" : "warning"}>{row.status === "approved" ? "معتمدة" : row.status === "rejected" ? "مرفوضة" : "معلقة"}</Pill>
         </div>
         <div className="grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
