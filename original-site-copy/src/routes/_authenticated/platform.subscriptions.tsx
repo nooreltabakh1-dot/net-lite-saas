@@ -122,9 +122,23 @@ function PlatformSubscriptions() {
     onError:e=>toast.error(e instanceof Error?e.message:"تعذر تحديث طريقة الدفع"),
   });
   async function openProof(path:string) {
-    const {data,error}=await supabase.storage.from("platform-subscription-proofs").createSignedUrl(path,300);
-    if(error||!data?.signedUrl){toast.error("تعذر فتح إثبات التحويل");return;}
-    window.open(data.signedUrl,"_blank","noopener,noreferrer");
+    // Open synchronously from the click handler so popup blockers do not reject
+    // the new tab after the asynchronous signed-URL request.
+    const proofWindow = window.open("about:blank", "_blank");
+    if (!proofWindow) {
+      toast.error("المتصفح منع فتح نافذة إثبات التحويل. اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى.");
+      return;
+    }
+    proofWindow.opener = null;
+    try {
+      const {data,error}=await supabase.storage.from("platform-subscription-proofs").createSignedUrl(path,300);
+      if(error||!data?.signedUrl) throw new Error("تعذر فتح إثبات التحويل");
+      if(proofWindow.closed) throw new Error("تم إغلاق نافذة إثبات التحويل قبل اكتمال التحميل.");
+      proofWindow.location.replace(data.signedUrl);
+    } catch(error) {
+      if(!proofWindow.closed) proofWindow.close();
+      toast.error(error instanceof Error ? error.message : "تعذر فتح إثبات التحويل");
+    }
   }
   if(requests.isLoading||subscriptions.isLoading||methods.isLoading)return <Loading label="جارٍ تحميل الاشتراكات وطلبات الدفع..."/>;
   if(requests.error)return <ErrorBox error={requests.error} onRetry={()=>void requests.refetch()}/>;
