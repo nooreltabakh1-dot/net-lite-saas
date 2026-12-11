@@ -17,7 +17,6 @@ BEGIN
   IF v_tenant_id IS NULL OR NOT EXISTS (
     SELECT 1 FROM public.tenants t
     WHERE t.id = v_tenant_id AND t.status IN ('active', 'trial')
-      AND t.id <> public.platform_owner_tenant_id()
   ) THEN
     RETURN;
   END IF;
