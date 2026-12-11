@@ -1,0 +1,3 @@
+-- Compatibility marker: the secure delete RPC definition and service_role-only
+-- EXECUTE grant are already included in 20261210064150_delete_merchant_account_data.sql.
+-- Intentionally no-op to preserve the original applied migration history.
