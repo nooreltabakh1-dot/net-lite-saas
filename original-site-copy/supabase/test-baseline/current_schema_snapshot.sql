@@ -575,10 +575,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.assistant_execute_action(p_id uuid, p_approve boolean)
+$function$;CREATE OR REPLACE FUNCTION public.assistant_execute_action(p_id uuid, p_approve boolean)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -644,10 +641,7 @@ EXCEPTION WHEN OTHERS THEN
 UPDATE public.assistant_actions SET state='failed',error=SQLERRM WHERE id=p_id;
 RETURN jsonb_build_object('state','failed','error',SQLERRM);
 END;
-END $function$
-
-
-CREATE OR REPLACE FUNCTION public.capture_platform_payment_method_snapshot()
+END $function$;CREATE OR REPLACE FUNCTION public.capture_platform_payment_method_snapshot()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'public'
@@ -671,10 +665,7 @@ BEGIN
   NEW.payment_instructions_snapshot := v_method.instructions;
   RETURN NEW;
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.delete_tenant_account_data(p_user_id uuid)
+$function$;CREATE OR REPLACE FUNCTION public.delete_tenant_account_data(p_user_id uuid)
  RETURNS uuid
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -710,10 +701,7 @@ begin
   delete from public.tenants where id = v_tenant_id;
   return v_tenant_id;
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.enforce_one_tenant_application_per_email()
+$function$;CREATE OR REPLACE FUNCTION public.enforce_one_tenant_application_per_email()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -763,10 +751,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.force_customer_auto_invoice()
+$function$;CREATE OR REPLACE FUNCTION public.force_customer_auto_invoice()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'public'
@@ -775,10 +760,7 @@ begin
   new.auto_invoice := true;
   return new;
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.generate_due_invoices()
+$function$;CREATE OR REPLACE FUNCTION public.generate_due_invoices()
  RETURNS integer
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -807,10 +789,7 @@ BEGIN
   IF t >= public.invoice_issue_date(n1) THEN total := total + public.generate_invoices(n1); END IF;
   RETURN total;
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.generate_invoices(p_period date)
+$function$;CREATE OR REPLACE FUNCTION public.generate_invoices(p_period date)
  RETURNS integer
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -844,10 +823,7 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT;
   RETURN n;
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.guard_platform_subscription_request_review()
+$function$;CREATE OR REPLACE FUNCTION public.guard_platform_subscription_request_review()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'public'
@@ -874,10 +850,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.guard_tenant_writes_for_platform_subscription()
+$function$;CREATE OR REPLACE FUNCTION public.guard_tenant_writes_for_platform_subscription()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -942,10 +915,7 @@ BEGIN
 
   RETURN COALESCE(NEW, OLD);
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
+$function$;CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -966,10 +936,7 @@ begin
   -- Never grant the platform-level owner role from this Auth trigger.
   return new;
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.import_backup(payload jsonb)
+$function$;CREATE OR REPLACE FUNCTION public.import_backup(payload jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -979,10 +946,7 @@ begin
   if not public.is_owner() then raise exception 'غير مصرح'; end if;
   return public.import_backup_internal(payload);
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.import_backup_internal(payload jsonb)
+$function$;CREATE OR REPLACE FUNCTION public.import_backup_internal(payload jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1195,10 +1159,7 @@ begin
     'invoices', jsonb_build_object('added', c_inv_new, 'skipped', c_inv_skip)
   );
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.invoice_set_payment_deadline()
+$function$;CREATE OR REPLACE FUNCTION public.invoice_set_payment_deadline()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'public'
@@ -1214,10 +1175,7 @@ ELSE v_issue := NEW.due_date; END IF;
 NEW.payment_deadline_at := CASE WHEN v_day IS NOT NULL THEN public.payment_deadline(v_issue,v_day) ELSE (NEW.due_date::timestamp + interval '16 hours') AT TIME ZONE 'Africa/Cairo' END;
 END IF;
 RETURN NEW;
-END; $function$
-
-
-CREATE OR REPLACE FUNCTION public.invoices_defaults()
+END; $function$;CREATE OR REPLACE FUNCTION public.invoices_defaults()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'public'
@@ -1230,10 +1188,7 @@ begin
   if new.status = 'pending' then new.paid_at := null; end if;
   return new;
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.invoices_remember_delete()
+$function$;CREATE OR REPLACE FUNCTION public.invoices_remember_delete()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1253,10 +1208,7 @@ begin
 
   return old;
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.issue_scheduled_renewal_invoices()
+$function$;CREATE OR REPLACE FUNCTION public.issue_scheduled_renewal_invoices()
  RETURNS integer
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1306,10 +1258,7 @@ BEGIN
   END LOOP;
   RETURN total;
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.keep_latest_two_customer_invoices()
+$function$;CREATE OR REPLACE FUNCTION public.keep_latest_two_customer_invoices()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1343,10 +1292,7 @@ begin
   perform set_config('app.invoice_retention_cleanup', 'off', true);
   return new;
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.keep_latest_two_customer_package_history()
+$function$;CREATE OR REPLACE FUNCTION public.keep_latest_two_customer_package_history()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1370,10 +1316,7 @@ begin
 
   return new;
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.nl_date(_v text)
+$function$;CREATE OR REPLACE FUNCTION public.nl_date(_v text)
  RETURNS date
  LANGUAGE plpgsql
  IMMUTABLE
@@ -1385,10 +1328,7 @@ begin
 exception when others then
   begin return _v::date; exception when others then return null; end;
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.nl_ts(_v text)
+$function$;CREATE OR REPLACE FUNCTION public.nl_ts(_v text)
  RETURNS timestamp with time zone
  LANGUAGE plpgsql
  IMMUTABLE
@@ -1399,10 +1339,7 @@ begin
   return _v::timestamptz;
 exception when others then return null;
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.packages_propagate()
+$function$;CREATE OR REPLACE FUNCTION public.packages_propagate()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1426,10 +1363,7 @@ begin
   end if;
   return new;
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.prepare_platform_subscription_request()
+$function$;CREATE OR REPLACE FUNCTION public.prepare_platform_subscription_request()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'public', 'auth'
@@ -1516,10 +1450,7 @@ BEGIN
   NEW.updated_at := now();
   RETURN NEW;
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.prevent_platform_announcement_mutation()
+$function$;CREATE OR REPLACE FUNCTION public.prevent_platform_announcement_mutation()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1529,10 +1460,7 @@ BEGIN
   RAISE EXCEPTION 'Platform announcements are append-only.'
     USING ERRCODE = '42501';
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.prevent_platform_audit_log_mutation()
+$function$;CREATE OR REPLACE FUNCTION public.prevent_platform_audit_log_mutation()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog', 'public'
@@ -1540,10 +1468,7 @@ AS $function$
 BEGIN
   RAISE EXCEPTION 'Platform audit log is append-only';
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.prevent_platform_owner_membership_mutation()
+$function$;CREATE OR REPLACE FUNCTION public.prevent_platform_owner_membership_mutation()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1574,10 +1499,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.prevent_platform_owner_role_mutation()
+$function$;CREATE OR REPLACE FUNCTION public.prevent_platform_owner_role_mutation()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1593,10 +1515,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.record_platform_audit_event()
+$function$;CREATE OR REPLACE FUNCTION public.record_platform_audit_event()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1634,10 +1553,7 @@ BEGIN
 
   IF TG_OP = 'DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF;
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.record_tenant_presence()
+$function$;CREATE OR REPLACE FUNCTION public.record_tenant_presence()
  RETURNS void
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1663,10 +1579,7 @@ BEGIN
   ON CONFLICT (tenant_id)
   DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at;
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.save_tenant_assistant_thread(p_thread_id uuid, p_title text, p_messages jsonb, p_contents jsonb)
+$function$;CREATE OR REPLACE FUNCTION public.save_tenant_assistant_thread(p_thread_id uuid, p_title text, p_messages jsonb, p_contents jsonb)
  RETURNS void
  LANGUAGE plpgsql
  SET search_path TO 'public'
@@ -1685,10 +1598,7 @@ begin
   delete from public.tenant_assistant_threads where tenant_id=v_tenant_id and owner_id=auth.uid()
     and id not in (select id from public.tenant_assistant_threads where tenant_id=v_tenant_id and owner_id=auth.uid() order by updated_at desc, id desc limit 2);
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.send_platform_announcement(p_title text, p_body text)
+$function$;CREATE OR REPLACE FUNCTION public.send_platform_announcement(p_title text, p_body text)
  RETURNS TABLE(announcement_id uuid, recipient_count integer)
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1763,19 +1673,13 @@ BEGIN
 
   RETURN QUERY SELECT v_announcement_id, v_recipient_count;
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.set_updated_at()
+$function$;CREATE OR REPLACE FUNCTION public.set_updated_at()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'public'
 AS $function$
 begin new.updated_at = now(); return new; end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.subs_apply_package()
+$function$;CREATE OR REPLACE FUNCTION public.subs_apply_package()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'public'
@@ -1794,10 +1698,7 @@ begin
   end if;
   return new;
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.subs_ensure_group()
+$function$;CREATE OR REPLACE FUNCTION public.subs_ensure_group()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1809,10 +1710,7 @@ begin
   end if;
   return new;
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.subs_log_history()
+$function$;CREATE OR REPLACE FUNCTION public.subs_log_history()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1829,10 +1727,7 @@ begin
   end if;
   return new;
 end;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.validate_platform_subscription_request_proof()
+$function$;CREATE OR REPLACE FUNCTION public.validate_platform_subscription_request_proof()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'public', 'storage'
@@ -1848,18 +1743,12 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.cairo_today()
+$function$;CREATE OR REPLACE FUNCTION public.cairo_today()
  RETURNS date
  LANGUAGE sql
  STABLE
  SET search_path TO 'public'
-AS $function$ select (now() at time zone 'Africa/Cairo')::date $function$
-
-
-CREATE OR REPLACE FUNCTION public.dashboard_stats()
+AS $function$ select (now() at time zone 'Africa/Cairo')::date $function$;CREATE OR REPLACE FUNCTION public.dashboard_stats()
  RETURNS jsonb
  LANGUAGE sql
  STABLE
@@ -1877,10 +1766,7 @@ SELECT jsonb_build_object(
 'pending_amount',(SELECT coalesce(sum(amount),0) FROM open_inv),
 'paid_amount_month',(SELECT coalesce(sum(amount),0) FROM public.invoices,t WHERE status='paid' AND date_trunc('month',paid_at AT TIME ZONE 'Africa/Cairo')=date_trunc('month',t.d)),
 'paid_count_month',(SELECT count(*) FROM public.invoices,t WHERE status='paid' AND date_trunc('month',paid_at AT TIME ZONE 'Africa/Cairo')=date_trunc('month',t.d)),
-'today',(SELECT d FROM t)); $function$
-
-
-CREATE OR REPLACE FUNCTION public.has_role(_user_id uuid, _role app_role)
+'today',(SELECT d FROM t)); $function$;CREATE OR REPLACE FUNCTION public.has_role(_user_id uuid, _role app_role)
  RETURNS boolean
  LANGUAGE sql
  STABLE SECURITY DEFINER
@@ -1893,10 +1779,7 @@ AS $function$
       WHERE user_id = _user_id
         AND role = _role
     )
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.invoice_issue_date(p_period date)
+$function$;CREATE OR REPLACE FUNCTION public.invoice_issue_date(p_period date)
  RETURNS date
  LANGUAGE sql
  IMMUTABLE
@@ -1906,20 +1789,14 @@ AS $function$
     when extract(day from p_period) = 15 then p_period - 3
     else ((date_trunc('month', p_period) - interval '1 month')::date + 27)
   end
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.is_owner()
+$function$;CREATE OR REPLACE FUNCTION public.is_owner()
  RETURNS boolean
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO 'pg_catalog', 'public', 'auth'
 AS $function$
   select public.has_role(auth.uid(), 'owner')
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.is_tenant_admin()
+$function$;CREATE OR REPLACE FUNCTION public.is_tenant_admin()
  RETURNS boolean
  LANGUAGE sql
  STABLE
@@ -1935,10 +1812,7 @@ AS $function$
         AND tm.role IN ('owner', 'admin')
         AND t.status IN ('active', 'trial')
     )
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.nl_nearest_cycle(_d date, _day integer)
+$function$;CREATE OR REPLACE FUNCTION public.nl_nearest_cycle(_d date, _day integer)
  RETURNS date
  LANGUAGE sql
  IMMUTABLE
@@ -1948,30 +1822,21 @@ AS $function$
     select (date_trunc('month', _d) + (k || ' month')::interval)::date + (_day - 1) as c
     from generate_series(-1, 1) k
   ) x order by abs(c - _d), c desc limit 1
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.nl_num(_v text)
+$function$;CREATE OR REPLACE FUNCTION public.nl_num(_v text)
  RETURNS numeric
  LANGUAGE sql
  IMMUTABLE
  SET search_path TO 'public'
 AS $function$
   select nullif(regexp_replace(coalesce(_v,''), '[^0-9.]', '', 'g'), '')::numeric
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.payment_deadline(p_issue date, p_renewal_day integer)
+$function$;CREATE OR REPLACE FUNCTION public.payment_deadline(p_issue date, p_renewal_day integer)
  RETURNS timestamp with time zone
  LANGUAGE sql
  STABLE
  SET search_path TO 'public'
 AS $function$
 SELECT ((CASE WHEN p_renewal_day = 15 THEN date_trunc('month', p_issue)::date + 13 ELSE (date_trunc('month', p_issue) + interval '1 month - 1 day')::date END)::timestamp + interval '16 hours') AT TIME ZONE 'Africa/Cairo';
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.platform_owner_tenant_id()
+$function$;CREATE OR REPLACE FUNCTION public.platform_owner_tenant_id()
  RETURNS uuid
  LANGUAGE sql
  STABLE SECURITY DEFINER
@@ -1985,20 +1850,14 @@ AS $function$
     AND tm.role = 'owner'
     AND tm.status = 'active'
   LIMIT 1
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.signup_allowed(_email text)
+$function$;CREATE OR REPLACE FUNCTION public.signup_allowed(_email text)
  RETURNS boolean
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
   select exists (select 1 from public.allowed_emails where lower(email) = lower(trim(_email)))
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.tenant_application_email_identity(input_email text)
+$function$;CREATE OR REPLACE FUNCTION public.tenant_application_email_identity(input_email text)
  RETURNS text
  LANGUAGE sql
  IMMUTABLE STRICT
@@ -2024,10 +1883,7 @@ AS $function$
       ) || '@gmail.com'
     ELSE pg_catalog.lower(pg_catalog.btrim(input_email))
   END;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.current_tenant_id()
+$function$;CREATE OR REPLACE FUNCTION public.current_tenant_id()
  RETURNS uuid
  LANGUAGE sql
  STABLE SECURITY DEFINER
@@ -2041,10 +1897,7 @@ AS $function$
     AND tm.status = 'active'
     AND t.status IN ('active', 'trial')
   LIMIT 1
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.current_user_tenant_status()
+$function$;CREATE OR REPLACE FUNCTION public.current_user_tenant_status()
  RETURNS text
  LANGUAGE sql
  STABLE SECURITY DEFINER
@@ -2057,10 +1910,7 @@ AS $function$
     AND NOT public.is_owner()
     AND tm.status = 'active'
   LIMIT 1
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.get_invoice_image_cleanup_batch()
+$function$;CREATE OR REPLACE FUNCTION public.get_invoice_image_cleanup_batch()
  RETURNS TABLE(id uuid, path text)
  LANGUAGE sql
  STABLE
@@ -2071,10 +1921,7 @@ AS $function$
   where q.tenant_id = public.current_tenant_id()
   order by q.created_at
   limit 100;
-$function$
-
-
-CREATE OR REPLACE FUNCTION public.complete_invoice_image_cleanup(p_ids uuid[])
+$function$;CREATE OR REPLACE FUNCTION public.complete_invoice_image_cleanup(p_ids uuid[])
  RETURNS void
  LANGUAGE sql
  SET search_path TO 'public'
