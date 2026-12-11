@@ -93,6 +93,10 @@ function PlatformSubscriptions() {
         if(requestError)throw requestError;
         if(!requestRow||requestRow.status!=="pending")throw new Error("الطلب لم يعد معلقًا. حدّث القائمة وحاول مرة أخرى.");
         if(!requestRow.proof_path)throw new Error("لا يمكن اعتماد الطلب قبل إرفاق إثبات التحويل");
+        // Confirm the private Storage object exists and is readable, not merely that a path was saved.
+        const {data:proofFile,error:proofError}=await supabase.storage
+          .from("platform-subscription-proofs").createSignedUrl(requestRow.proof_path,60);
+        if(proofError||!proofFile?.signedUrl)throw new Error("تعذر التحقق من ملف إثبات التحويل. اطلب من التاجر إعادة رفع الإثبات.");
       }
       const user=await supabase.auth.getUser();
       const {data,error}=await db.from("platform_subscription_requests").update({status,admin_note:note[id]??"",reviewed_by:user.data.user?.id??null}).eq("id",id).eq("status","pending").select("id").maybeSingle();
