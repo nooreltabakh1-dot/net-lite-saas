@@ -35,12 +35,15 @@ const items = [
   { to: "/platform/audit", label: "سجل العمليات", icon: Activity, ready: true },
   { to: "/platform/monitoring", label: "مراقبة النظام والنسخ", icon: ShieldAlert, ready: true },
   { to: "/platform/settings", label: "إعدادات المنصة", icon: Settings, ready: true },
+  { to: "/assistant", label: "المساعد الذكي", icon: Bot, ready: true },
+  { to: "/settings", label: "إعدادات الحساب", icon: ShieldCheck, ready: true },
 ];
 
 export function PlatformShell() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
-  const isPlatformRoute = path === "/platform" || path.startsWith("/platform/");
+  // Owners may open their platform assistant and account/security settings, but never merchant workspace routes.
+  const isPlatformRoute = path === "/platform" || path.startsWith("/platform/") || path === "/assistant" || path === "/settings";
   const [dark, setDark] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [profile, setProfile] = useState<{ email?: string; name?: string }>({});
