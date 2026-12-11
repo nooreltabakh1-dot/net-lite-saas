@@ -12,7 +12,6 @@ AS $function$
   JOIN public.tenant_memberships tm ON tm.user_id = ur.user_id
   WHERE ur.user_id = auth.uid()
     AND ur.role = 'owner'
-    AND tm.status = 'active'
   LIMIT 1
 $function$;
 
