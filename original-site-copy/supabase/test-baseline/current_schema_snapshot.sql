@@ -1932,6 +1932,130 @@ AS $function$
 $function$;
 
 
+CREATE INDEX assistant_actions_owner_created ON public.assistant_actions USING btree (owner_id, created_at DESC);
+
+CREATE INDEX assistant_recipients_action_state ON public.assistant_recipients USING btree (action_id, state);
+
+CREATE INDEX assistant_recipients_tenant_action_fk_idx ON public.assistant_recipients USING btree (tenant_id, action_id);
+
+CREATE INDEX assistant_recipients_tenant_customer_fk_idx ON public.assistant_recipients USING btree (tenant_id, customer_id);
+
+CREATE INDEX customers_renewal_idx ON public.customers USING btree (renewal_number);
+
+CREATE INDEX customers_status_idx ON public.customers USING btree (status);
+
+CREATE INDEX customers_tenant_created_idx ON public.customers USING btree (tenant_id, created_at DESC);
+
+CREATE INDEX customers_whatsapp_idx ON public.customers USING btree (whatsapp_number);
+
+CREATE INDEX invoice_image_cleanup_queue_tenant_created_idx ON public.invoice_image_cleanup_queue USING btree (tenant_id, created_at);
+
+CREATE INDEX invoice_skips_tenant_subscription_fk_idx ON public.invoice_skips USING btree (tenant_id, subscription_id);
+
+CREATE INDEX invoices_customer_idx ON public.invoices USING btree (customer_id);
+
+CREATE INDEX invoices_period_idx ON public.invoices USING btree (billing_period);
+
+CREATE INDEX invoices_status_idx ON public.invoices USING btree (status, due_date);
+
+CREATE INDEX invoices_tenant_customer_fk_idx ON public.invoices USING btree (tenant_id, customer_id);
+
+CREATE INDEX invoices_tenant_status_due_idx ON public.invoices USING btree (tenant_id, status, due_date);
+
+CREATE INDEX invoices_tenant_subscription_fk_idx ON public.invoices USING btree (tenant_id, subscription_id);
+
+CREATE INDEX merchant_issue_reports_created_at_idx ON public.merchant_issue_reports USING btree (created_at DESC);
+
+CREATE INDEX merchant_issue_reports_submitted_by_fk_idx ON public.merchant_issue_reports USING btree (submitted_by);
+
+CREATE INDEX merchant_issue_reports_tenant_id_idx ON public.merchant_issue_reports USING btree (tenant_id);
+
+CREATE UNIQUE INDEX notification_preferences_scope_category_uidx ON public.notification_preferences USING btree (user_id, COALESCE(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid), category);
+
+CREATE INDEX notification_preferences_tenant_fk_idx ON public.notification_preferences USING btree (tenant_id);
+
+CREATE INDEX package_history_subscription_fk_idx ON public.package_history USING btree (subscription_id);
+
+CREATE INDEX package_history_tenant_customer_fk_idx ON public.package_history USING btree (tenant_id, customer_id);
+
+CREATE INDEX package_history_tenant_subscription_fk_idx ON public.package_history USING btree (tenant_id, subscription_id);
+
+CREATE INDEX pkg_hist_customer_idx ON public.package_history USING btree (customer_id);
+
+CREATE INDEX pending_application_push_subscriptions_expiry_idx ON public.pending_application_push_subscriptions USING btree (expires_at);
+
+CREATE INDEX platform_announcements_created_at_idx ON public.platform_announcements USING btree (created_at DESC);
+
+CREATE INDEX platform_audit_log_created_idx ON public.platform_audit_log USING btree (created_at DESC, id DESC);
+
+CREATE INDEX platform_audit_log_entity_idx ON public.platform_audit_log USING btree (entity_table, entity_id, created_at DESC);
+
+CREATE UNIQUE INDEX platform_subscription_requests_one_pending_per_tenant ON public.platform_subscription_requests USING btree (tenant_id) WHERE (status = 'pending'::text);
+
+CREATE INDEX platform_subscription_requests_payment_method_idx ON public.platform_subscription_requests USING btree (payment_method_id);
+
+CREATE INDEX platform_subscription_requests_requested_by_idx ON public.platform_subscription_requests USING btree (requested_by);
+
+CREATE INDEX platform_subscription_requests_reviewed_by_idx ON public.platform_subscription_requests USING btree (reviewed_by);
+
+CREATE INDEX platform_subscription_requests_status_created_idx ON public.platform_subscription_requests USING btree (status, created_at DESC);
+
+CREATE INDEX platform_subscription_requests_tenant_created_idx ON public.platform_subscription_requests USING btree (tenant_id, created_at DESC);
+
+CREATE INDEX push_subscriptions_tenant_fk_idx ON public.push_subscriptions USING btree (tenant_id);
+
+CREATE INDEX push_subscriptions_user_scope_idx ON public.push_subscriptions USING btree (user_id, tenant_id, enabled);
+
+CREATE INDEX subs_activation_idx ON public.subscriptions USING btree (activation_number);
+
+CREATE INDEX subs_customer_idx ON public.subscriptions USING btree (customer_id);
+
+CREATE INDEX subs_family_idx ON public.subscriptions USING btree (family_number);
+
+CREATE INDEX subs_package_idx ON public.subscriptions USING btree (package_id);
+
+CREATE INDEX subscriptions_tenant_customer_idx ON public.subscriptions USING btree (tenant_id, customer_id);
+
+CREATE INDEX subscriptions_tenant_package_fk_idx ON public.subscriptions USING btree (tenant_id, package_id);
+
+CREATE INDEX tenant_application_onboarding_state_updated_idx ON public.tenant_application_onboarding USING btree (state, updated_at DESC);
+
+CREATE INDEX tenant_applications_email_identity_idx ON public.tenant_applications USING btree (tenant_application_email_identity(email));
+
+CREATE UNIQUE INDEX tenant_applications_one_pending_email_idx ON public.tenant_applications USING btree (lower(email)) WHERE (status = 'pending'::text);
+
+CREATE INDEX tenant_applications_reviewed_by_fk_idx ON public.tenant_applications USING btree (reviewed_by);
+
+CREATE INDEX tenant_applications_status_created_idx ON public.tenant_applications USING btree (status, created_at DESC);
+
+CREATE INDEX tenant_assistant_threads_owner_fk_idx ON public.tenant_assistant_threads USING btree (owner_id);
+
+CREATE INDEX tenant_assistant_threads_owner_recent_idx ON public.tenant_assistant_threads USING btree (tenant_id, owner_id, updated_at DESC);
+
+CREATE INDEX tenant_memberships_tenant_role_idx ON public.tenant_memberships USING btree (tenant_id, role, status);
+
+CREATE INDEX tenant_whatsapp_sessions_status_idx ON public.tenant_whatsapp_sessions USING btree (connection_status);
+
+CREATE INDEX tenants_status_created_idx ON public.tenants USING btree (status, created_at DESC);
+
+CREATE UNIQUE INDEX user_notifications_event_dedupe_idx ON public.user_notifications USING btree (recipient_user_id, category, ((payload ->> 'eventId'::text))) WHERE ((payload ? 'eventId'::text) AND (jsonb_typeof((payload -> 'eventId'::text)) = 'string'::text));
+
+CREATE INDEX user_notifications_recipient_created_idx ON public.user_notifications USING btree (recipient_user_id, created_at DESC);
+
+CREATE INDEX user_notifications_tenant_created_idx ON public.user_notifications USING btree (tenant_id, created_at DESC);
+
+CREATE UNIQUE INDEX user_roles_single_platform_owner_uidx ON public.user_roles USING btree (role) WHERE (role = 'owner'::app_role);
+
+CREATE INDEX whatsapp_incoming_messages_conversation_idx ON public.whatsapp_incoming_messages USING btree (tenant_id, from_number, created_at DESC);
+
+CREATE INDEX whatsapp_messages_created_idx ON public.whatsapp_messages USING btree (created_at DESC);
+
+CREATE INDEX whatsapp_messages_customer_idx ON public.whatsapp_messages USING btree (customer_id);
+
+CREATE INDEX whatsapp_messages_tenant_created_idx ON public.whatsapp_messages USING btree (tenant_id, created_at DESC);
+
+CREATE INDEX whatsapp_messages_tenant_customer_fk_idx ON public.whatsapp_messages USING btree (tenant_id, customer_id);
+
 alter table public."allowed_emails" add constraint "allowed_emails_pkey" PRIMARY KEY (email);
 
 alter table public."app_settings" add constraint "app_settings_id_check" CHECK (id = 1);
@@ -2248,129 +2372,67 @@ alter table public."whatsapp_messages" add constraint "whatsapp_messages_status_
 
 alter table public."whatsapp_messages" add constraint "whatsapp_messages_tenant_customer_fkey" FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) ON DELETE SET NULL (customer_id);
 
-CREATE INDEX assistant_actions_owner_created ON public.assistant_actions USING btree (owner_id, created_at DESC);
 
-CREATE INDEX assistant_recipients_action_state ON public.assistant_recipients USING btree (action_id, state);
 
-CREATE INDEX assistant_recipients_tenant_action_fk_idx ON public.assistant_recipients USING btree (tenant_id, action_id);
 
-CREATE INDEX assistant_recipients_tenant_customer_fk_idx ON public.assistant_recipients USING btree (tenant_id, customer_id);
 
-CREATE INDEX customers_renewal_idx ON public.customers USING btree (renewal_number);
 
-CREATE INDEX customers_status_idx ON public.customers USING btree (status);
 
-CREATE INDEX customers_tenant_created_idx ON public.customers USING btree (tenant_id, created_at DESC);
 
-CREATE INDEX customers_whatsapp_idx ON public.customers USING btree (whatsapp_number);
 
-CREATE INDEX invoice_image_cleanup_queue_tenant_created_idx ON public.invoice_image_cleanup_queue USING btree (tenant_id, created_at);
 
-CREATE INDEX invoice_skips_tenant_subscription_fk_idx ON public.invoice_skips USING btree (tenant_id, subscription_id);
 
-CREATE INDEX invoices_customer_idx ON public.invoices USING btree (customer_id);
 
-CREATE INDEX invoices_period_idx ON public.invoices USING btree (billing_period);
 
-CREATE INDEX invoices_status_idx ON public.invoices USING btree (status, due_date);
 
-CREATE INDEX invoices_tenant_customer_fk_idx ON public.invoices USING btree (tenant_id, customer_id);
 
-CREATE INDEX invoices_tenant_status_due_idx ON public.invoices USING btree (tenant_id, status, due_date);
 
-CREATE INDEX invoices_tenant_subscription_fk_idx ON public.invoices USING btree (tenant_id, subscription_id);
 
-CREATE INDEX merchant_issue_reports_created_at_idx ON public.merchant_issue_reports USING btree (created_at DESC);
 
-CREATE INDEX merchant_issue_reports_submitted_by_fk_idx ON public.merchant_issue_reports USING btree (submitted_by);
 
-CREATE INDEX merchant_issue_reports_tenant_id_idx ON public.merchant_issue_reports USING btree (tenant_id);
 
-CREATE UNIQUE INDEX notification_preferences_scope_category_uidx ON public.notification_preferences USING btree (user_id, COALESCE(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid), category);
 
-CREATE INDEX notification_preferences_tenant_fk_idx ON public.notification_preferences USING btree (tenant_id);
 
-CREATE INDEX package_history_subscription_fk_idx ON public.package_history USING btree (subscription_id);
 
-CREATE INDEX package_history_tenant_customer_fk_idx ON public.package_history USING btree (tenant_id, customer_id);
 
-CREATE INDEX package_history_tenant_subscription_fk_idx ON public.package_history USING btree (tenant_id, subscription_id);
 
-CREATE INDEX pkg_hist_customer_idx ON public.package_history USING btree (customer_id);
 
-CREATE INDEX pending_application_push_subscriptions_expiry_idx ON public.pending_application_push_subscriptions USING btree (expires_at);
 
-CREATE INDEX platform_announcements_created_at_idx ON public.platform_announcements USING btree (created_at DESC);
 
-CREATE INDEX platform_audit_log_created_idx ON public.platform_audit_log USING btree (created_at DESC, id DESC);
 
-CREATE INDEX platform_audit_log_entity_idx ON public.platform_audit_log USING btree (entity_table, entity_id, created_at DESC);
 
-CREATE UNIQUE INDEX platform_subscription_requests_one_pending_per_tenant ON public.platform_subscription_requests USING btree (tenant_id) WHERE (status = 'pending'::text);
 
-CREATE INDEX platform_subscription_requests_payment_method_idx ON public.platform_subscription_requests USING btree (payment_method_id);
 
-CREATE INDEX platform_subscription_requests_requested_by_idx ON public.platform_subscription_requests USING btree (requested_by);
 
-CREATE INDEX platform_subscription_requests_reviewed_by_idx ON public.platform_subscription_requests USING btree (reviewed_by);
 
-CREATE INDEX platform_subscription_requests_status_created_idx ON public.platform_subscription_requests USING btree (status, created_at DESC);
 
-CREATE INDEX platform_subscription_requests_tenant_created_idx ON public.platform_subscription_requests USING btree (tenant_id, created_at DESC);
 
-CREATE INDEX push_subscriptions_tenant_fk_idx ON public.push_subscriptions USING btree (tenant_id);
 
-CREATE INDEX push_subscriptions_user_scope_idx ON public.push_subscriptions USING btree (user_id, tenant_id, enabled);
 
-CREATE INDEX subs_activation_idx ON public.subscriptions USING btree (activation_number);
 
-CREATE INDEX subs_customer_idx ON public.subscriptions USING btree (customer_id);
 
-CREATE INDEX subs_family_idx ON public.subscriptions USING btree (family_number);
 
-CREATE INDEX subs_package_idx ON public.subscriptions USING btree (package_id);
 
-CREATE INDEX subscriptions_tenant_customer_idx ON public.subscriptions USING btree (tenant_id, customer_id);
 
-CREATE INDEX subscriptions_tenant_package_fk_idx ON public.subscriptions USING btree (tenant_id, package_id);
 
-CREATE INDEX tenant_application_onboarding_state_updated_idx ON public.tenant_application_onboarding USING btree (state, updated_at DESC);
 
-CREATE INDEX tenant_applications_email_identity_idx ON public.tenant_applications USING btree (tenant_application_email_identity(email));
 
-CREATE UNIQUE INDEX tenant_applications_one_pending_email_idx ON public.tenant_applications USING btree (lower(email)) WHERE (status = 'pending'::text);
 
-CREATE INDEX tenant_applications_reviewed_by_fk_idx ON public.tenant_applications USING btree (reviewed_by);
 
-CREATE INDEX tenant_applications_status_created_idx ON public.tenant_applications USING btree (status, created_at DESC);
 
-CREATE INDEX tenant_assistant_threads_owner_fk_idx ON public.tenant_assistant_threads USING btree (owner_id);
 
-CREATE INDEX tenant_assistant_threads_owner_recent_idx ON public.tenant_assistant_threads USING btree (tenant_id, owner_id, updated_at DESC);
 
-CREATE INDEX tenant_memberships_tenant_role_idx ON public.tenant_memberships USING btree (tenant_id, role, status);
 
-CREATE INDEX tenant_whatsapp_sessions_status_idx ON public.tenant_whatsapp_sessions USING btree (connection_status);
 
-CREATE INDEX tenants_status_created_idx ON public.tenants USING btree (status, created_at DESC);
 
-CREATE UNIQUE INDEX user_notifications_event_dedupe_idx ON public.user_notifications USING btree (recipient_user_id, category, ((payload ->> 'eventId'::text))) WHERE ((payload ? 'eventId'::text) AND (jsonb_typeof((payload -> 'eventId'::text)) = 'string'::text));
 
-CREATE INDEX user_notifications_recipient_created_idx ON public.user_notifications USING btree (recipient_user_id, created_at DESC);
 
-CREATE INDEX user_notifications_tenant_created_idx ON public.user_notifications USING btree (tenant_id, created_at DESC);
 
-CREATE UNIQUE INDEX user_roles_single_platform_owner_uidx ON public.user_roles USING btree (role) WHERE (role = 'owner'::app_role);
 
-CREATE INDEX whatsapp_incoming_messages_conversation_idx ON public.whatsapp_incoming_messages USING btree (tenant_id, from_number, created_at DESC);
 
-CREATE INDEX whatsapp_messages_created_idx ON public.whatsapp_messages USING btree (created_at DESC);
 
-CREATE INDEX whatsapp_messages_customer_idx ON public.whatsapp_messages USING btree (customer_id);
 
-CREATE INDEX whatsapp_messages_tenant_created_idx ON public.whatsapp_messages USING btree (tenant_id, created_at DESC);
 
-CREATE INDEX whatsapp_messages_tenant_customer_fk_idx ON public.whatsapp_messages USING btree (tenant_id, customer_id);
 
 alter table public."allowed_emails" alter column "created_at" set default now();
 
