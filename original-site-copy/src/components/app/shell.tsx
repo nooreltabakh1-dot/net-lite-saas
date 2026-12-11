@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -124,16 +124,24 @@ export function PlatformShell() {
   );
 }
 export function AppShell() {
+  const qc = useQueryClient();
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const previousAuthUserId = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAuthUserId(session?.user.id ?? null);
+      const nextUserId = session?.user.id ?? null;
+      // Never carry one account's cached tenant data into another account's session.
+      if (previousAuthUserId.current !== undefined && previousAuthUserId.current !== nextUserId) {
+        qc.clear();
+      }
+      previousAuthUserId.current = nextUserId;
+      setAuthUserId(nextUserId);
       setAuthReady(true);
     });
     return () => subscription.unsubscribe();
-  }, []);
+  }, [qc]);
 
   const owner = useQuery({
     queryKey: ["is-platform-owner", authUserId],
