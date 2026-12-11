@@ -206,11 +206,50 @@ Deno.serve(async (req: Request) => {
       pushSubscriptionTransferred,
     });
   } catch (error) {
-    if (invitedUserId) await admin.auth.admin.deleteUser(invitedUserId);
-    if (tenantId) await admin.from("tenants").delete().eq("id", tenantId);
-    await admin.from("tenant_applications")
-      .update({ status: "pending", reviewed_at: null, reviewed_by: null })
-      .eq("id", application.id);
+    // Keep the request visibly in progress while compensating for the
+    // non-transactional Auth + database onboarding sequence.
+    const recoveryState = await admin.from("tenant_applications")
+      .update({ status: "inviting", reviewed_at: new Date().toISOString(), reviewed_by: userData.user.id })
+      .eq("id", application.id)
+      .select("id")
+      .maybeSingle();
+
+    const rollbackErrors: string[] = [];
+    if (recoveryState.error || !recoveryState.data) {
+      rollbackErrors.push("تعذر تثبيت حالة الطلب كعملية تحتاج استردادًا");
+    }
+
+    if (invitedUserId) {
+      const { error: deleteUserError } = await admin.auth.admin.deleteUser(invitedUserId);
+      if (deleteUserError) rollbackErrors.push("تعذر حذف حساب الدعوة الذي تم إنشاؤه");
+    }
+
+    if (tenantId) {
+      const { error: deleteTenantError } = await admin.from("tenants").delete().eq("id", tenantId);
+      if (deleteTenantError) rollbackErrors.push("تعذر حذف مساحة النشاط التي تم إنشاؤها");
+    }
+
+    if (rollbackErrors.length === 0) {
+      const { data: resetApplication, error: resetError } = await admin.from("tenant_applications")
+        .update({ status: "pending", reviewed_at: null, reviewed_by: null })
+        .eq("id", application.id)
+        .select("id")
+        .maybeSingle();
+      if (resetError || !resetApplication) {
+        rollbackErrors.push("تعذر إعادة الطلب إلى قائمة المراجعة");
+      }
+    }
+
+    if (rollbackErrors.length > 0) {
+      console.error("Tenant application rollback incomplete", {
+        applicationId: application.id,
+        rollbackErrors,
+      });
+      return respond({
+        error: "حدث خطأ أثناء تجهيز الحساب ولم يكتمل التراجع تلقائيًا. تم الاحتفاظ بالطلب للمراجعة اليدوية. رقم الطلب: " + application.id,
+      }, 500);
+    }
+
     return respond({ error: error instanceof Error ? error.message : "تعذر إرسال الدعوة." }, 400);
   }
 });
