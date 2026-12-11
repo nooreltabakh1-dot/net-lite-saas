@@ -77,6 +77,16 @@ Deno.serve(async (req: Request) => {
     return respond({ error: "رقم الطلب غير صحيح." }, 400);
   }
 
+  const { data: priorOperation, error: priorOperationError } = await admin
+    .from("tenant_application_onboarding")
+    .select("state")
+    .eq("application_id", body.applicationId)
+    .maybeSingle();
+  if (priorOperationError) return respond({ error: "تعذر التحقق من سجل تجهيز التاجر." }, 500);
+  if (priorOperation && priorOperation.state !== "rolled_back") {
+    return respond({ error: "يوجد سجل تجهيز سابق يحتاج إلى مراجعة آمنة قبل إعادة المحاولة." }, 409);
+  }
+
   const { data: application, error: claimError } = await admin
     .from("tenant_applications")
     .update({ status: "inviting", reviewed_at: new Date().toISOString(), reviewed_by: userData.user.id })
@@ -91,15 +101,6 @@ Deno.serve(async (req: Request) => {
   let tenantId: string | null = null;
   let invitedUserId: string | null = null;
   try {
-    const { data: priorOperation, error: priorOperationError } = await admin
-      .from("tenant_application_onboarding")
-      .select("state")
-      .eq("application_id", application.id)
-      .maybeSingle();
-    if (priorOperationError) throw new Error("تعذر التحقق من سجل تجهيز التاجر.");
-    if (priorOperation && priorOperation.state !== "rolled_back") {
-      throw new Error("يوجد سجل تجهيز سابق يحتاج إلى مراجعة آمنة قبل إعادة المحاولة.");
-    }
 
     const operationWrite = priorOperation
       ? await admin.from("tenant_application_onboarding").update({
