@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, Search, Store, Power, RefreshCw, ShieldCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
 import { isTenantOnline } from "@/lib/tenant-presence";
 import { Card, ErrorBox, Loading, EmptyState, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
@@ -23,8 +23,7 @@ function PlatformTenants() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const tenants = useQuery({ queryKey: ["platform-tenants", page, search], refetchInterval: 15_000, queryFn: async () => {
-    const { data: ownerTenantId, error: ownerError } = await supabase.rpc("platform_owner_tenant_id");
-    if (ownerError) throw ownerError;
+    const ownerTenantId = await getPlatformOwnerTenantId();
     let query = supabase.from("tenants").select("id,name,slug,status,created_at,updated_at", { count: "exact" }).order("created_at", { ascending: false });
     if (ownerTenantId) query = query.neq("id", ownerTenantId);
     const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
