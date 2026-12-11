@@ -116,6 +116,7 @@ Deno.serve(async (req: Request) => {
   let invitationMetadataMatchCount = 0;
   let invitationScanComplete = false;
   let invitationEmailMatchFound = false;
+  let invitationEmailMatchCount = 0;
   if (operation?.invited_user_id) {
     const { data, error } = await admin.auth.admin.getUserById(operation.invited_user_id);
     if (error && !error.message.toLowerCase().includes("not found")) {
@@ -140,6 +141,7 @@ Deno.serve(async (req: Request) => {
         (user.email ?? "").trim().toLowerCase() === expectedEmail
       );
       if (emailMatches.length > 0) invitationEmailMatchFound = true;
+      invitationEmailMatchCount += emailMatches.length;
       const matches = emailMatches.filter(user =>
         user.user_metadata?.tenant_application_id === body.applicationId
       );
@@ -156,7 +158,7 @@ Deno.serve(async (req: Request) => {
     // the end: another matching account may exist on a later page.
     invitedUserExists = !invitationScanComplete
       ? null
-      : invitationMetadataMatchCount > 1
+      : invitationMetadataMatchCount > 1 || invitationEmailMatchCount > 1
         ? null
         : invitationMetadataMatchCount === 1 || invitationEmailMatchFound
           ? true
