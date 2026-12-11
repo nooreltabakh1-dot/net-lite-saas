@@ -132,7 +132,8 @@ function SettingsPage() {
       });
   }, [sq.data]);
 
-  if (sq.isLoading) return <Loading />;
+  if (sq.isLoading || platformOwner.isLoading) return <Loading />;
+  if (platformOwner.isError) return <div className="p-6 text-center text-sm text-destructive">تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.</div>;
 
   async function onFile(file: File) {
     try {
@@ -297,9 +298,9 @@ function SettingsPage() {
       {activeSection === null ? (
         <div className="grid gap-3 sm:grid-cols-2">
           <button type="button" onClick={() => setActiveSection("account")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><User className="size-5" /><span><b className="block">الحساب والأمان</b><small className="text-muted-foreground">البريد الإلكتروني وكلمة المرور وتسجيل الخروج</small></span></button>
-          <button type="button" onClick={() => setActiveSection("business")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><Building2 className="size-5" /><span><b className="block">بيانات النشاط والفواتير</b><small className="text-muted-foreground">بيانات النشاط وطرق الدفع وإعدادات الفواتير</small></span></button>
-          <button type="button" onClick={() => setActiveSection("whatsapp")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><MessageCircle className="size-5" /><span><b className="block">إعدادات واتساب</b><small className="text-muted-foreground">الاتصال والإرسال التلقائي والاختبار وسجل الرسائل</small></span></button>
-          <button type="button" onClick={() => setActiveSection("templates")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><MessageSquare className="size-5" /><span><b className="block">قوالب الرسائل</b><small className="text-muted-foreground">رسائل الدفع والحجز وتأكيد استلام المبلغ</small></span></button>
+          {!platformOwner.data && <button type="button" onClick={() => setActiveSection("business")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><Building2 className="size-5" /><span><b className="block">بيانات النشاط والفواتير</b><small className="text-muted-foreground">بيانات النشاط وطرق الدفع وإعدادات الفواتير</small></span></button>}
+          {!platformOwner.data && <button type="button" onClick={() => setActiveSection("whatsapp")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><MessageCircle className="size-5" /><span><b className="block">إعدادات واتساب</b><small className="text-muted-foreground">الاتصال والإرسال التلقائي والاختبار وسجل الرسائل</small></span></button>}
+          {!platformOwner.data && <button type="button" onClick={() => setActiveSection("templates")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><MessageSquare className="size-5" /><span><b className="block">قوالب الرسائل</b><small className="text-muted-foreground">رسائل الدفع والحجز وتأكيد استلام المبلغ</small></span></button>}
           <button type="button" onClick={() => setActiveSection("install")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><Smartphone className="size-5" /><span><b className="block">تثبيت التطبيق</b><small className="text-muted-foreground">تثبيت Net Lite على الهاتف</small></span></button>
           <button type="button" onClick={() => setActiveSection("backup")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><FileText className="size-5" /><span><b className="block">النسخ الاحتياطي</b><small className="text-muted-foreground">تنزيل تقرير PDF لبيانات نشاطك</small></span></button>
           {platformOwner.data && <button type="button" onClick={() => setActiveSection("applications")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><ShieldCheck className="size-5" /><span><b className="block">طلبات انضمام التجار</b><small className="text-muted-foreground">مراجعة طلبات التجار وقبولها أو رفضها</small></span></button>}
@@ -457,12 +458,14 @@ function SettingsPage() {
             </Button>
           </>
         )}
-        <div className="space-y-2">
-          <p className="text-sm text-muted-foreground">نزّل ملف PDF واضحًا يحتوي على العملاء والخطوط والفواتير والباقات وخطوط العائلة، مع تاريخ إنشاء النسخة.</p>
-          <Button variant="outline" onClick={doExport} disabled={exporting}>
-            {exporting ? <Loader2 className="animate-spin" /> : <Download />} تنزيل نسخة احتياطية PDF
-          </Button>
-        </div>
+        {!platformOwner.data && (
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">نزّل ملف PDF واضحًا يحتوي على العملاء والخطوط والفواتير والباقات وخطوط العائلة، مع تاريخ إنشاء النسخة.</p>
+            <Button variant="outline" onClick={doExport} disabled={exporting}>
+              {exporting ? <Loader2 className="animate-spin" /> : <Download />} تنزيل نسخة احتياطية PDF
+            </Button>
+          </div>
+        )}
         {platformOwner.data && result && (
           <div className="rounded-xl bg-success-soft p-3 text-sm">
             <p className="mb-1 font-semibold text-success">نتيجة الاستيراد</p>
