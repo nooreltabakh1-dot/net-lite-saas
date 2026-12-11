@@ -121,7 +121,7 @@ export const notifyOwnerOfNewApplication = createServerFn({ method: "POST" })
       .select("id,business_name,status,created_at").eq("id", data.applicationId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!application || application.status !== "pending") return { notified: false };
-    if (Date.now() - new Date(application.created_at).getTime() > 10 * 60_000) return { notified: false };
+    if (!isRecentNotificationEvent(application.created_at)) return { notified: false };
     const { notifyPlatformOwner } = await import("./push.server");
     await notifyPlatformOwner(
       "merchant_application",
