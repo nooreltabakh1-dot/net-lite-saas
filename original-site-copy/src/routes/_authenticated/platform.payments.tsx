@@ -53,9 +53,20 @@ function PlatformPayments() {
     },
   });
   async function openProof(path: string) {
-    const { data, error } = await supabase.storage.from("platform-subscription-proofs").createSignedUrl(path, 300);
-    if (error || !data?.signedUrl) throw new Error("تعذر فتح إثبات الدفع");
-    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+    // Open a placeholder synchronously while the click still has user activation;
+    // browsers may block window.open after the signed-URL request resolves.
+    const proofWindow = window.open("about:blank", "_blank");
+    if (!proofWindow) throw new Error("المتصفح منع فتح نافذة إثبات الدفع. اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى.");
+    proofWindow.opener = null;
+    try {
+      const { data, error } = await supabase.storage.from("platform-subscription-proofs").createSignedUrl(path, 300);
+      if (error || !data?.signedUrl) throw new Error("تعذر فتح إثبات الدفع");
+      if (proofWindow.closed) throw new Error("تم إغلاق نافذة إثبات الدفع قبل اكتمال التحميل.");
+      proofWindow.location.replace(data.signedUrl);
+    } catch (error) {
+      if (!proofWindow.closed) proofWindow.close();
+      throw error;
+    }
   }
   if (payments.isLoading) return <Loading label="جارٍ تحميل سجل المدفوعات..." />;
   if (payments.error) return <ErrorBox error={payments.error} onRetry={() => void payments.refetch()} />;
