@@ -20,10 +20,18 @@ function Metric({ title, value, hint, icon: Icon }: { title: string; value: numb
 
 function PlatformOverview() {
   const tenants = useQuery({ queryKey: ["platform-dashboard-tenant-counts"], queryFn: async () => {
+    const { data: ownerTenantId, error: ownerError } = await supabase.rpc("platform_owner_tenant_id");
+    if (ownerError) throw ownerError;
+    const merchantCount = (status?: "active" | "suspended") => {
+      let query = supabase.from("tenants").select("id", { count: "exact", head: true });
+      if (ownerTenantId) query = query.neq("id", ownerTenantId);
+      if (status) query = query.eq("status", status);
+      return query;
+    };
     const [total, active, suspended] = await Promise.all([
-      supabase.from("tenants").select("id", { count: "exact", head: true }),
-      supabase.from("tenants").select("id", { count: "exact", head: true }).eq("status", "active"),
-      supabase.from("tenants").select("id", { count: "exact", head: true }).eq("status", "suspended"),
+      merchantCount(),
+      merchantCount("active"),
+      merchantCount("suspended"),
     ]);
     if (total.error) throw total.error;
     if (active.error) throw active.error;
@@ -40,7 +48,11 @@ function PlatformOverview() {
     return { total: total.count ?? 0, pending: pending.count ?? 0 };
   }});
   const memberships = useQuery({ queryKey: ["platform-memberships-count"], queryFn: async () => {
-    const { count, error } = await supabase.from("tenant_memberships").select("id", { count: "exact", head: true });
+    const { data: ownerTenantId, error: ownerError } = await supabase.rpc("platform_owner_tenant_id");
+    if (ownerError) throw ownerError;
+    let query = supabase.from("tenant_memberships").select("id", { count: "exact", head: true });
+    if (ownerTenantId) query = query.neq("tenant_id", ownerTenantId);
+    const { count, error } = await query;
     if (error) throw error; return count ?? 0;
   }});
   const issueReports = useQuery({ queryKey: ["platform-issue-reports"], queryFn: async () => {
