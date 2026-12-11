@@ -29,10 +29,6 @@ BEGIN
     RAISE EXCEPTION 'طريقة الدفع غير متاحة';
   END IF;
 
-  -- Share the same transaction lock used by customer inserts/restores so
-  -- the capacity check cannot race with a customer being activated.
-  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.tenant_id::text, 0));
-
   SELECT *
   INTO v_sub
   FROM public.platform_subscriptions
