@@ -115,7 +115,7 @@ function PlatformSubscriptions() {
     onError:e=>toast.error(e instanceof Error?e.message:"تعذر إضافة طريقة الدفع"),
   });
   const toggleMethod=useMutation({
-    mutationFn:async({id,is_active}:{id:string;is_active:boolean})=>{const {error}=await db.from("platform_payment_methods").update({is_active}).eq("id",id);if(error)throw error;},
+    mutationFn:async({id,is_active}:{id:string;is_active:boolean})=>{const {data,error}=await db.from("platform_payment_methods").update({is_active}).eq("id",id).select("id,is_active").maybeSingle();if(error)throw error;if(!data||data.is_active!==is_active)throw new Error("طريقة الدفع لم تعد متاحة أو لم يتم تأكيد تحديث حالتها. حدّث القائمة وحاول مرة أخرى.");return data;},
     onSuccess:()=>{void qc.invalidateQueries({queryKey:["platform-payment-methods-admin"]});void qc.invalidateQueries({queryKey:["platform-payment-methods"]});},
     onError:e=>toast.error(e instanceof Error?e.message:"تعذر تحديث طريقة الدفع"),
   });
