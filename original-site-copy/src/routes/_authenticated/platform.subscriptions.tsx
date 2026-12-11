@@ -57,10 +57,28 @@ function PlatformSubscriptions() {
     const {data:tenantRows,error:tenantError,count}=await tenantQuery.range(subscriptionPage*20,(subscriptionPage+1)*20-1);
     if(tenantError)throw tenantError;
     const ids=(tenantRows??[]).map((t:any)=>t.id);
-    const {data:subs,error:subsError}=ids.length?await db.from("platform_subscriptions").select("*").in("tenant_id",ids):{data:[],error:null};
-    if(subsError)throw subsError;
-    const map=new Map((subs??[]).map((s:any)=>[s.tenant_id,s]));
-    return {rows:(tenantRows??[]).map((t:any)=>({...map.get(t.id),tenant_id:t.id,customer_limit:map.get(t.id)?.customer_limit??10,status:map.get(t.id)?.status??"free",starts_at:map.get(t.id)?.starts_at??null,ends_at:map.get(t.id)?.ends_at??null,tenant:t})),count:count??0};
+    const now=new Date().toISOString();
+    let activeCountQuery=db.from("platform_subscriptions").select("id",{count:"exact",head:true}).eq("status","active").gt("ends_at",now);
+    let expiredCountQuery=db.from("platform_subscriptions").select("id",{count:"exact",head:true}).not("ends_at","is",null).lte("ends_at",now).neq("status","free");
+    if(ownerTenantId){
+      activeCountQuery=activeCountQuery.neq("tenant_id",ownerTenantId);
+      expiredCountQuery=expiredCountQuery.neq("tenant_id",ownerTenantId);
+    }
+    const [subsResult,activeResult,expiredResult]=await Promise.all([
+      ids.length?db.from("platform_subscriptions").select("*").in("tenant_id",ids):Promise.resolve({data:[],error:null}),
+      activeCountQuery,
+      expiredCountQuery,
+    ]);
+    if(subsResult.error)throw subsResult.error;
+    if(activeResult.error)throw activeResult.error;
+    if(expiredResult.error)throw expiredResult.error;
+    const map=new Map((subsResult.data??[]).map((s:any)=>[s.tenant_id,s]));
+    return {
+      rows:(tenantRows??[]).map((t:any)=>({...map.get(t.id),tenant_id:t.id,customer_limit:map.get(t.id)?.customer_limit??10,status:map.get(t.id)?.status??"free",starts_at:map.get(t.id)?.starts_at??null,ends_at:map.get(t.id)?.ends_at??null,tenant:t})),
+      count:count??0,
+      activeCount:activeResult.count??0,
+      expiredCount:expiredResult.count??0,
+    };
   }});
   const methods=useQuery({queryKey:["platform-payment-methods-admin"],queryFn:async()=>{
     const {data,error}=await db.from("platform_payment_methods").select("*").order("sort_order");
@@ -101,10 +119,9 @@ function PlatformSubscriptions() {
   if(subscriptions.error)return <ErrorBox error={subscriptions.error} onRetry={()=>void subscriptions.refetch()}/>;
   if(methods.error)return <ErrorBox error={methods.error} onRetry={()=>void methods.refetch()}/>;
   const pendingCount=requests.data.pendingCount;
-  const active=subscriptions.data.rows.filter((s:any)=>s.status==="active"&&new Date(s.ends_at).getTime()>Date.now());
   return <div className="space-y-6" dir="rtl">
     <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرجوع للنظرة العامة</Link><h1 className="text-2xl font-bold">اشتراكات التجار</h1><p className="mt-1 text-sm text-muted-foreground">مراجعة التحويلات، تفعيل الاشتراكات، متابعة السعة وموعد الانتهاء، وإدارة طرق الدفع.</p></div>
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-4"><Card className="p-4"><p className="text-xs text-muted-foreground">طلبات تنتظر المراجعة</p><p className="mt-1 text-2xl font-bold">{pendingCount}</p></Card><Card className="p-4"><p className="text-xs text-muted-foreground">اشتراكات نشطة</p><p className="mt-1 text-2xl font-bold">{active.length}</p><p className="text-[10px] text-muted-foreground">في الصفحة الحالية</p></Card><Card className="p-4"><p className="text-xs text-muted-foreground">اشتراكات منتهية</p><p className="mt-1 text-2xl font-bold">{subscriptions.data.rows.filter((s:any)=>s.ends_at&&new Date(s.ends_at).getTime()<=Date.now()).length}</p><p className="text-[10px] text-muted-foreground">في الصفحة الحالية</p></Card><Card className="p-4"><p className="text-xs text-muted-foreground">إجمالي التجار</p><p className="mt-1 text-2xl font-bold">{subscriptions.data.count}</p></Card></div>
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4"><Card className="p-4"><p className="text-xs text-muted-foreground">طلبات تنتظر المراجعة</p><p className="mt-1 text-2xl font-bold">{pendingCount}</p></Card><Card className="p-4"><p className="text-xs text-muted-foreground">اشتراكات نشطة</p><p className="mt-1 text-2xl font-bold">{subscriptions.data.activeCount}</p><p className="text-[10px] text-muted-foreground">على مستوى المنصة</p></Card><Card className="p-4"><p className="text-xs text-muted-foreground">اشتراكات منتهية</p><p className="mt-1 text-2xl font-bold">{subscriptions.data.expiredCount}</p><p className="text-[10px] text-muted-foreground">على مستوى المنصة</p></Card><Card className="p-4"><p className="text-xs text-muted-foreground">إجمالي التجار</p><p className="mt-1 text-2xl font-bold">{subscriptions.data.count}</p></Card></div>
 
     <section className="space-y-3"><div className="flex items-center justify-between"><h2 className="text-lg font-bold">طلبات الاشتراك والدفع</h2><Button size="icon" variant="outline" onClick={()=>void requests.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button></div>
       {!requests.data.rows.length?<EmptyState title="لا توجد طلبات في هذه الصفحة" hint="يمكنك الانتقال بين الصفحات أو تحديث القائمة."/>:<div className="grid gap-3">{requests.data.rows.map((r:any)=><Card key={r.id} className="space-y-3 p-4">
