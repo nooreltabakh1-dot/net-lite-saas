@@ -86,6 +86,10 @@ Deno.serve(async (req: Request) => {
   if (priorOperation && priorOperation.state !== "rolled_back") {
     return respond({ error: "يوجد سجل تجهيز سابق يحتاج إلى مراجعة آمنة قبل إعادة المحاولة." }, 409);
   }
+  const { data: preexistingTenant, error: preexistingTenantError } = await admin.from("tenants")
+    .select("id").eq("slug", `application-${body.applicationId}`).maybeSingle();
+  if (preexistingTenantError) return respond({ error: "تعذر التحقق من مساحة النشاط السابقة." }, 500);
+  if (preexistingTenant) return respond({ error: "توجد مساحة نشاط مرتبطة بهذا الطلب بالفعل؛ استخدم فحص حالة التجهيز قبل أي محاولة جديدة." }, 409);
 
   const { data: application, error: claimError } = await admin
     .from("tenant_applications")
@@ -121,14 +125,6 @@ Deno.serve(async (req: Request) => {
     // The application-derived slug makes a tenant created just before a
     // process interruption discoverable without guessing by business name.
     const slug = `application-${application.id}`;
-    const { data: existingTenant, error: existingTenantError } = await admin
-      .from("tenants").select("id,name").eq("slug", slug).maybeSingle();
-    if (existingTenantError) throw new Error("تعذر التحقق من مساحة النشاط السابقة.");
-    if (existingTenant) {
-      throw new Error(existingTenant.name === application.business_name
-        ? "توجد مساحة نشاط سابقة مرتبطة بهذا الطلب؛ يلزم فحص سجل التجهيز قبل المتابعة."
-        : "تعارض في سجل مساحة النشاط؛ يلزم فحص المالك قبل المتابعة.");
-    }
     const { data: tenant, error: tenantError } = await admin
       .from("tenants")
       .insert({ name: application.business_name, slug, status: "active" })
