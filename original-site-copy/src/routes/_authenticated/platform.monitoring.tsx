@@ -14,9 +14,10 @@ export const Route = createFileRoute("/_authenticated/platform/monitoring")({
   component: PlatformMonitoring,
 });
 
-async function countRows(table: string, filters: Array<[string, string]> = []) {
+async function countRows(table: string, filters: Array<[string, string]> = [], excludeTenantId?: string) {
   let query = (supabase as any).from(table).select("id", { count: "exact", head: true });
   for (const [column, value] of filters) query = query.eq(column, value);
+  if (excludeTenantId) query = query.neq(table === "tenants" ? "id" : "tenant_id", excludeTenantId);
   const { count, error } = await query;
   if (error) throw error;
   return count ?? 0;
@@ -46,6 +47,9 @@ function PlatformMonitoring() {
   const monitoring = useQuery({
     queryKey: ["platform-owner-system-monitoring"],
     queryFn: async () => {
+      const { data: ownerTenantId, error: ownerError } = await (supabase as any).rpc("platform_owner_tenant_id");
+      if (ownerError) throw ownerError;
+      const excludeOwner = ownerTenantId ?? undefined;
       const [
         tenants,
         activeTenants,
@@ -55,13 +59,13 @@ function PlatformMonitoring() {
         expiredSubscriptions,
         openReports,
       ] = await Promise.all([
-        countRows("tenants"),
-        countRows("tenants", [["status", "active"]]),
+        countRows("tenants", [], excludeOwner),
+        countRows("tenants", [["status", "active"]], excludeOwner),
         countRows("tenant_applications", [["status", "pending"]]),
-        countRows("platform_subscription_requests", [["status", "pending"]]),
-        countRows("platform_subscriptions", [["status", "active"]]),
-        countRows("platform_subscriptions", [["status", "expired"]]),
-        countRows("merchant_issue_reports", [["status", "open"]]),
+        countRows("platform_subscription_requests", [["status", "pending"]], excludeOwner),
+        countRows("platform_subscriptions", [["status", "active"]], excludeOwner),
+        countRows("platform_subscriptions", [["status", "expired"]], excludeOwner),
+        countRows("merchant_issue_reports", [["status", "open"]], excludeOwner),
       ]);
       return {
         tenants,
