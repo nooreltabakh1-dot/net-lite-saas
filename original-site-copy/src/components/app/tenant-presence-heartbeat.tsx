@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { isPlatformOwner } from "@/lib/platform-access";
 
-// A lightweight workspace heartbeat. The RPC derives the tenant from the
-// authenticated membership, so clients cannot report presence for another tenant.
+// Record workspace presence for merchants only. The RPC derives the tenant
+// from the authenticated membership; clients cannot report another tenant.
 export function TenantPresenceHeartbeat() {
   useEffect(() => {
     let disposed = false;
@@ -12,8 +13,12 @@ export function TenantPresenceHeartbeat() {
       if (disposed || inFlight || document.visibilityState !== "visible" || !navigator.onLine) return;
       inFlight = true;
       try {
+        if (await isPlatformOwner()) return;
+        if (disposed) return;
         const { error } = await (supabase as any).rpc("record_tenant_presence");
         if (error) console.warn("Tenant presence heartbeat failed", error);
+      } catch (error) {
+        console.warn("Tenant presence heartbeat failed", error);
       } finally {
         inFlight = false;
       }
