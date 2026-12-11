@@ -33,21 +33,14 @@ function PlatformWhatsApp() {
     queryFn: async () => {
       const { data: ownerTenantId, error: ownerError } = await db.rpc("platform_owner_tenant_id");
       if (ownerError) throw ownerError;
-      let tenantIds: string[] | null = null;
-      if (search.trim()) {
-        const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
-        if (!term) return { rows: [], count: 0, tenants: [], total: 0, connected: 0 };
-        let foundQuery = db.from("tenants").select("id").or(`name.ilike.%${term}%,slug.ilike.%${term}%`).limit(100);
-        if (ownerTenantId) foundQuery = foundQuery.neq("id", ownerTenantId);
-        const found = await foundQuery;
-        if (found.error) throw found.error;
-        tenantIds = (found.data ?? []).map((row: { id: string }) => row.id);
-        if (!tenantIds.length) return { rows: [], count: 0, tenants: [], total: 0, connected: 0 };
-      }
-      let rowsQuery = db.from("tenant_whatsapp_sessions").select("tenant_id,connection_status,connected_phone,connected_name,last_connected_at,updated_at", { count: "exact" }).order("updated_at", { ascending: false });
+      const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
+      if (search.trim() && !term) return { rows: [], count: 0, total: 0, connected: 0 };
+      let rowsQuery = db.from("tenant_whatsapp_sessions")
+        .select("tenant_id,connection_status,connected_phone,connected_name,last_connected_at,updated_at,tenants!inner(id,name,slug)", { count: "exact" })
+        .order("updated_at", { ascending: false });
       if (filter !== "all") rowsQuery = rowsQuery.eq("connection_status", filter);
       if (ownerTenantId) rowsQuery = rowsQuery.neq("tenant_id", ownerTenantId);
-      if (tenantIds) rowsQuery = rowsQuery.in("tenant_id", tenantIds);
+      if (term) rowsQuery = rowsQuery.or(`name.ilike.%${term}%,slug.ilike.%${term}%`, { referencedTable: "tenants" });
       let totalQuery = db.from("tenant_whatsapp_sessions").select("tenant_id", { count: "exact", head: true });
       let connectedQuery = db.from("tenant_whatsapp_sessions").select("tenant_id", { count: "exact", head: true }).eq("connection_status", "connected");
       if (ownerTenantId) {
@@ -58,16 +51,13 @@ function PlatformWhatsApp() {
       if (rows.error) throw rows.error;
       if (total.error) throw total.error;
       if (connected.error) throw connected.error;
-      const ids = [...new Set((rows.data ?? []).map((row: { tenant_id: string }) => row.tenant_id))];
-      const tenantResult = ids.length ? await db.from("tenants").select("id,name,slug").in("id", ids) : { data: [], error: null };
-      if (tenantResult.error) throw tenantResult.error;
-      return { rows: rows.data ?? [], count: rows.count ?? 0, tenants: tenantResult.data ?? [], total: total.count ?? 0, connected: connected.count ?? 0 };
+      return { rows: rows.data ?? [], count: rows.count ?? 0, total: total.count ?? 0, connected: connected.count ?? 0 };
     },
   });
   if (query.isLoading) return <Loading label="جارٍ تحميل حالات اتصال واتساب..." />;
   if (query.error) return <ErrorBox error={query.error} onRetry={() => void query.refetch()} />;
   const data = query.data;
-  const tenants = new Map(data.tenants.map((row: any) => [row.id, row]));
+
   const pages = Math.max(1, Math.ceil(data.count / PAGE_SIZE));
   return <div className="space-y-5" dir="rtl">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -80,7 +70,7 @@ function PlatformWhatsApp() {
       <select className="h-10 rounded-lg border bg-background px-3 text-sm" value={filter} onChange={event => { setFilter(event.target.value as Filter); setPage(0); }} aria-label="حالة الاتصال"><option value="all">كل الحالات</option><option value="connected">متصل</option><option value="disconnected">غير متصل</option><option value="qr_pending">في انتظار QR</option><option value="created">تم الإنشاء</option><option value="failed">فشل الاتصال</option></select>
     </div>
     {!data.rows.length ? <EmptyState title="لا توجد جلسات واتساب مطابقة" hint="ستظهر هنا الجلسات التي تم إنشاؤها للتجار." /> : <div className="space-y-3">
-      {data.rows.map((row: any) => { const tenant = tenants.get(row.tenant_id); return <Card key={row.tenant_id} className="space-y-3 p-4">
+      {data.rows.map((row: any) => { const tenant = row.tenants; return <Card key={row.tenant_id} className="space-y-3 p-4">
         <div className="flex flex-wrap items-start justify-between gap-2"><div className="flex min-w-0 items-center gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="size-5" /></span><div className="min-w-0"><h2 className="truncate font-bold">{tenant?.name ?? "تاجر"}</h2><p className="truncate text-xs text-muted-foreground">{tenant?.slug ?? ""}</p></div></div><span className={`rounded-full px-3 py-1 text-xs font-semibold ${styles[row.connection_status] ?? "bg-muted text-muted-foreground"}`}>{labels[row.connection_status] ?? row.connection_status}</span></div>
         <div className="grid gap-3 text-sm sm:grid-cols-2"><div className="flex items-center gap-2"><Smartphone className="size-4 text-muted-foreground" /><span>{row.connected_phone || "لم يتم تسجيل رقم متصل"}</span></div><div><span className="text-xs text-muted-foreground">اسم الحساب: </span>{row.connected_name || "—"}</div></div>
         <div className="flex flex-wrap justify-between gap-2 border-t pt-3 text-xs text-muted-foreground"><span>آخر اتصال ناجح: {row.last_connected_at ? new Date(row.last_connected_at).toLocaleString("ar-EG") : "لا يوجد"}</span><span>آخر تحديث: {new Date(row.updated_at).toLocaleString("ar-EG")}</span></div>
