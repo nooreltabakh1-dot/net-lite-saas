@@ -34,6 +34,11 @@ $$;
 REVOKE ALL ON FUNCTION public.tenant_application_email_identity(text)
   FROM PUBLIC, anon, authenticated;
 
+-- The trigger compares the canonical identity for every existing request.
+-- This immutable expression index keeps that lifetime duplicate check scalable.
+CREATE INDEX IF NOT EXISTS tenant_applications_email_identity_idx
+  ON public.tenant_applications (public.tenant_application_email_identity(email));
+
 CREATE OR REPLACE FUNCTION public.enforce_one_tenant_application_per_email()
 RETURNS trigger
 LANGUAGE plpgsql
