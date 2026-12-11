@@ -2056,6 +2056,164 @@ CREATE INDEX whatsapp_messages_tenant_created_idx ON public.whatsapp_messages US
 
 CREATE INDEX whatsapp_messages_tenant_customer_fk_idx ON public.whatsapp_messages USING btree (tenant_id, customer_id);
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 alter table public."allowed_emails" add constraint "allowed_emails_pkey" PRIMARY KEY (email);
 
 alter table public."app_settings" add constraint "app_settings_id_check" CHECK (id = 1);
@@ -2068,17 +2226,11 @@ alter table public."assistant_actions" add constraint "assistant_actions_state_c
 
 alter table public."assistant_actions" add constraint "assistant_actions_tenant_id_id_key" UNIQUE (tenant_id, id);
 
-alter table public."assistant_recipients" add constraint "assistant_recipients_action_id_fkey" FOREIGN KEY (action_id) REFERENCES assistant_actions(id) ON DELETE CASCADE;
-
 alter table public."assistant_recipients" add constraint "assistant_recipients_action_id_phone_key" UNIQUE (action_id, phone);
 
 alter table public."assistant_recipients" add constraint "assistant_recipients_pkey" PRIMARY KEY (id);
 
 alter table public."assistant_recipients" add constraint "assistant_recipients_state_check" CHECK (state = ANY (ARRAY['pending'::text, 'sending'::text, 'accepted'::text, 'failed'::text, 'unknown'::text]));
-
-alter table public."assistant_recipients" add constraint "assistant_recipients_tenant_action_fkey" FOREIGN KEY (tenant_id, action_id) REFERENCES assistant_actions(tenant_id, id) ON DELETE CASCADE;
-
-alter table public."assistant_recipients" add constraint "assistant_recipients_tenant_customer_fkey" FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) ON DELETE CASCADE;
 
 alter table public."assistant_settings" add constraint "assistant_settings_pkey" PRIMARY KEY (owner_id);
 
@@ -2102,12 +2254,6 @@ alter table public."invoice_image_cleanup_queue" add constraint "invoice_image_c
 
 alter table public."invoice_skips" add constraint "invoice_skips_pkey" PRIMARY KEY (subscription_id, billing_period);
 
-alter table public."invoice_skips" add constraint "invoice_skips_subscription_id_fkey" FOREIGN KEY (subscription_id) REFERENCES subscriptions(id) ON DELETE CASCADE;
-
-alter table public."invoice_skips" add constraint "invoice_skips_tenant_subscription_fkey" FOREIGN KEY (tenant_id, subscription_id) REFERENCES subscriptions(tenant_id, id) ON DELETE CASCADE;
-
-alter table public."invoices" add constraint "invoices_customer_id_fkey" FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE;
-
 alter table public."invoices" add constraint "invoices_invoice_number_key" UNIQUE (invoice_number);
 
 alter table public."invoices" add constraint "invoices_legacy_id_key" UNIQUE (legacy_id);
@@ -2118,12 +2264,6 @@ alter table public."invoices" add constraint "invoices_status_check" CHECK (stat
 
 alter table public."invoices" add constraint "invoices_subscription_id_billing_period_key" UNIQUE (subscription_id, billing_period);
 
-alter table public."invoices" add constraint "invoices_subscription_id_fkey" FOREIGN KEY (subscription_id) REFERENCES subscriptions(id) ON DELETE SET NULL;
-
-alter table public."invoices" add constraint "invoices_tenant_customer_fkey" FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) ON DELETE CASCADE;
-
-alter table public."invoices" add constraint "invoices_tenant_subscription_fkey" FOREIGN KEY (tenant_id, subscription_id) REFERENCES subscriptions(tenant_id, id) ON DELETE SET NULL (subscription_id);
-
 alter table public."merchant_issue_reports" add constraint "merchant_issue_reports_issue_description_check" CHECK (char_length(TRIM(BOTH FROM issue_description)) >= 5 AND char_length(TRIM(BOTH FROM issue_description)) <= 5000);
 
 alter table public."merchant_issue_reports" add constraint "merchant_issue_reports_issue_location_check" CHECK (char_length(TRIM(BOTH FROM issue_location)) >= 2 AND char_length(TRIM(BOTH FROM issue_location)) <= 500);
@@ -2132,27 +2272,11 @@ alter table public."merchant_issue_reports" add constraint "merchant_issue_repor
 
 alter table public."merchant_issue_reports" add constraint "merchant_issue_reports_status_check" CHECK (status = ANY (ARRAY['open'::text, 'in_progress'::text, 'resolved'::text]));
 
-alter table public."merchant_issue_reports" add constraint "merchant_issue_reports_submitted_by_fkey" FOREIGN KEY (submitted_by) REFERENCES auth.users(id) ON DELETE RESTRICT;
-
-alter table public."merchant_issue_reports" add constraint "merchant_issue_reports_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
-
 alter table public."notification_preferences" add constraint "notification_preferences_category_check" CHECK (category = ANY (ARRAY['invoice_created'::text, 'subscription_status'::text, 'subscription_reminder'::text, 'customer_activity'::text, 'line_activity'::text, 'whatsapp_status'::text, 'merchant_application'::text, 'subscription_request'::text, 'capacity_request'::text, 'problem_report'::text, 'payment_proof'::text]));
 
 alter table public."notification_preferences" add constraint "notification_preferences_pkey" PRIMARY KEY (id);
 
-alter table public."notification_preferences" add constraint "notification_preferences_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
-
-alter table public."notification_preferences" add constraint "notification_preferences_user_id_fkey" FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
-
-alter table public."package_history" add constraint "package_history_customer_id_fkey" FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE;
-
 alter table public."package_history" add constraint "package_history_pkey" PRIMARY KEY (id);
-
-alter table public."package_history" add constraint "package_history_subscription_id_fkey" FOREIGN KEY (subscription_id) REFERENCES subscriptions(id) ON DELETE CASCADE;
-
-alter table public."package_history" add constraint "package_history_tenant_customer_fkey" FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) ON DELETE CASCADE;
-
-alter table public."package_history" add constraint "package_history_tenant_subscription_fkey" FOREIGN KEY (tenant_id, subscription_id) REFERENCES subscriptions(tenant_id, id) ON DELETE CASCADE;
 
 alter table public."packages" add constraint "packages_legacy_id_key" UNIQUE (legacy_id);
 
@@ -2162,8 +2286,6 @@ alter table public."packages" add constraint "packages_tenant_id_id_key" UNIQUE 
 
 alter table public."packages" add constraint "packages_type_check" CHECK (type = ANY (ARRAY['mobile'::text, 'air'::text]));
 
-alter table public."pending_application_push_subscriptions" add constraint "pending_application_push_subscriptions_application_id_fkey" FOREIGN KEY (application_id) REFERENCES tenant_applications(id) ON DELETE CASCADE;
-
 alter table public."pending_application_push_subscriptions" add constraint "pending_application_push_subscriptions_application_id_key" UNIQUE (application_id);
 
 alter table public."pending_application_push_subscriptions" add constraint "pending_application_push_subscriptions_endpoint_key" UNIQUE (endpoint);
@@ -2172,15 +2294,11 @@ alter table public."pending_application_push_subscriptions" add constraint "pend
 
 alter table public."platform_announcements" add constraint "platform_announcements_body_check" CHECK (char_length(btrim(body)) >= 5 AND char_length(btrim(body)) <= 3000);
 
-alter table public."platform_announcements" add constraint "platform_announcements_created_by_fkey" FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE RESTRICT;
-
 alter table public."platform_announcements" add constraint "platform_announcements_pkey" PRIMARY KEY (id);
 
 alter table public."platform_announcements" add constraint "platform_announcements_recipient_count_check" CHECK (recipient_count >= 0);
 
 alter table public."platform_announcements" add constraint "platform_announcements_title_check" CHECK (char_length(btrim(title)) >= 3 AND char_length(btrim(title)) <= 160);
-
-alter table public."platform_assistant_settings" add constraint "platform_assistant_settings_owner_id_fkey" FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 alter table public."platform_assistant_settings" add constraint "platform_assistant_settings_pkey" PRIMARY KEY (owner_id);
 
@@ -2194,23 +2312,15 @@ alter table public."platform_payment_methods" add constraint "platform_payment_m
 
 alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_amount_check" CHECK (amount >= 0::numeric);
 
-alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_payment_method_id_fkey" FOREIGN KEY (payment_method_id) REFERENCES platform_payment_methods(id) ON DELETE SET NULL;
-
 alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_pkey" PRIMARY KEY (id);
 
 alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_proof_path_tenant_check" CHECK (proof_path IS NULL OR proof_path ~~ (tenant_id::text || '/%'::text));
 
 alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_request_type_check" CHECK (request_type = ANY (ARRAY['subscribe'::text, 'renew'::text, 'upgrade'::text]));
 
-alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_requested_by_fkey" FOREIGN KEY (requested_by) REFERENCES auth.users(id);
-
 alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_requested_customer_limit_check" CHECK (requested_customer_limit >= 10);
 
-alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_reviewed_by_fkey" FOREIGN KEY (reviewed_by) REFERENCES auth.users(id);
-
 alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_status_check" CHECK (status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text]));
-
-alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
 
 alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_transfer_source_check" CHECK (is_bank_transfer OR length(btrim(transfer_from)) > 0);
 
@@ -2222,27 +2332,15 @@ alter table public."platform_subscriptions" add constraint "platform_subscriptio
 
 alter table public."platform_subscriptions" add constraint "platform_subscriptions_status_check" CHECK (status = ANY (ARRAY['free'::text, 'active'::text, 'expired'::text]));
 
-alter table public."platform_subscriptions" add constraint "platform_subscriptions_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
-
 alter table public."platform_subscriptions" add constraint "platform_subscriptions_tenant_id_key" UNIQUE (tenant_id);
 
 alter table public."platform_tenant_presence" add constraint "platform_tenant_presence_pkey" PRIMARY KEY (tenant_id);
-
-alter table public."platform_tenant_presence" add constraint "platform_tenant_presence_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
 
 alter table public."push_subscriptions" add constraint "push_subscriptions_endpoint_key" UNIQUE (endpoint);
 
 alter table public."push_subscriptions" add constraint "push_subscriptions_pkey" PRIMARY KEY (id);
 
-alter table public."push_subscriptions" add constraint "push_subscriptions_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
-
-alter table public."push_subscriptions" add constraint "push_subscriptions_user_id_fkey" FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
-
-alter table public."subscriptions" add constraint "subscriptions_customer_id_fkey" FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE;
-
 alter table public."subscriptions" add constraint "subscriptions_legacy_id_key" UNIQUE (legacy_id);
-
-alter table public."subscriptions" add constraint "subscriptions_package_id_fkey" FOREIGN KEY (package_id) REFERENCES packages(id) ON DELETE SET NULL;
 
 alter table public."subscriptions" add constraint "subscriptions_package_type_check" CHECK (package_type = ANY (ARRAY['mobile'::text, 'air'::text]));
 
@@ -2252,25 +2350,13 @@ alter table public."subscriptions" add constraint "subscriptions_renewal_day_che
 
 alter table public."subscriptions" add constraint "subscriptions_status_check" CHECK (status = ANY (ARRAY['active'::text, 'archived'::text]));
 
-alter table public."subscriptions" add constraint "subscriptions_tenant_customer_fkey" FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) ON DELETE CASCADE;
-
 alter table public."subscriptions" add constraint "subscriptions_tenant_id_id_key" UNIQUE (tenant_id, id);
 
-alter table public."subscriptions" add constraint "subscriptions_tenant_package_fkey" FOREIGN KEY (tenant_id, package_id) REFERENCES packages(tenant_id, id) ON DELETE SET NULL (package_id);
-
-alter table public."tenant_application_onboarding" add constraint "tenant_application_onboarding_application_id_fkey" FOREIGN KEY (application_id) REFERENCES tenant_applications(id) ON DELETE CASCADE;
-
-alter table public."tenant_application_onboarding" add constraint "tenant_application_onboarding_invited_user_id_fkey" FOREIGN KEY (invited_user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
-
 alter table public."tenant_application_onboarding" add constraint "tenant_application_onboarding_pkey" PRIMARY KEY (application_id);
-
-alter table public."tenant_application_onboarding" add constraint "tenant_application_onboarding_started_by_fkey" FOREIGN KEY (started_by) REFERENCES auth.users(id) ON DELETE SET NULL;
 
 alter table public."tenant_application_onboarding" add constraint "tenant_application_onboarding_state_check" CHECK (state = ANY (ARRAY['processing'::text, 'recovery_required'::text, 'completed'::text, 'rolled_back'::text]));
 
 alter table public."tenant_application_onboarding" add constraint "tenant_application_onboarding_step_check" CHECK (step = ANY (ARRAY['claimed'::text, 'tenant_created'::text, 'settings_created'::text, 'user_invited'::text, 'membership_created'::text, 'completed'::text]));
-
-alter table public."tenant_application_onboarding" add constraint "tenant_application_onboarding_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE SET NULL;
 
 alter table public."tenant_applications" add constraint "tenant_applications_business_name_check" CHECK (char_length(TRIM(BOTH FROM business_name)) >= 2 AND char_length(TRIM(BOTH FROM business_name)) <= 160);
 
@@ -2284,19 +2370,13 @@ alter table public."tenant_applications" add constraint "tenant_applications_pho
 
 alter table public."tenant_applications" add constraint "tenant_applications_pkey" PRIMARY KEY (id);
 
-alter table public."tenant_applications" add constraint "tenant_applications_reviewed_by_fkey" FOREIGN KEY (reviewed_by) REFERENCES auth.users(id) ON DELETE SET NULL;
-
 alter table public."tenant_applications" add constraint "tenant_applications_status_check" CHECK (status = ANY (ARRAY['pending'::text, 'inviting'::text, 'approved'::text, 'rejected'::text]));
 
 alter table public."tenant_assistant_threads" add constraint "tenant_assistant_threads_contents_array" CHECK (jsonb_typeof(contents) = 'array'::text);
 
 alter table public."tenant_assistant_threads" add constraint "tenant_assistant_threads_messages_array" CHECK (jsonb_typeof(messages) = 'array'::text AND jsonb_array_length(messages) <= 20);
 
-alter table public."tenant_assistant_threads" add constraint "tenant_assistant_threads_owner_id_fkey" FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE;
-
 alter table public."tenant_assistant_threads" add constraint "tenant_assistant_threads_pkey" PRIMARY KEY (id);
-
-alter table public."tenant_assistant_threads" add constraint "tenant_assistant_threads_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
 
 alter table public."tenant_assistant_threads" add constraint "tenant_assistant_threads_unique" UNIQUE (tenant_id, owner_id, thread_id);
 
@@ -2306,29 +2386,19 @@ alter table public."tenant_memberships" add constraint "tenant_memberships_role_
 
 alter table public."tenant_memberships" add constraint "tenant_memberships_status_check" CHECK (status = ANY (ARRAY['active'::text, 'invited'::text, 'suspended'::text]));
 
-alter table public."tenant_memberships" add constraint "tenant_memberships_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
-
 alter table public."tenant_memberships" add constraint "tenant_memberships_tenant_id_user_id_key" UNIQUE (tenant_id, user_id);
-
-alter table public."tenant_memberships" add constraint "tenant_memberships_user_id_fkey" FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 alter table public."tenant_memberships" add constraint "tenant_memberships_user_id_key" UNIQUE (user_id);
 
 alter table public."tenant_settings" add constraint "tenant_settings_pkey" PRIMARY KEY (tenant_id);
 
-alter table public."tenant_settings" add constraint "tenant_settings_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
-
 alter table public."tenant_whatsapp_ai_settings" add constraint "tenant_whatsapp_ai_settings_pkey" PRIMARY KEY (tenant_id);
-
-alter table public."tenant_whatsapp_ai_settings" add constraint "tenant_whatsapp_ai_settings_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
 
 alter table public."tenant_whatsapp_sessions" add constraint "tenant_whatsapp_sessions_connection_status_check" CHECK (connection_status = ANY (ARRAY['created'::text, 'qr_pending'::text, 'connected'::text, 'disconnected'::text, 'failed'::text]));
 
 alter table public."tenant_whatsapp_sessions" add constraint "tenant_whatsapp_sessions_omdaa_session_id_key" UNIQUE (omdaa_session_id);
 
 alter table public."tenant_whatsapp_sessions" add constraint "tenant_whatsapp_sessions_pkey" PRIMARY KEY (tenant_id);
-
-alter table public."tenant_whatsapp_sessions" add constraint "tenant_whatsapp_sessions_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
 
 alter table public."tenants" add constraint "tenants_pkey" PRIMARY KEY (id);
 
@@ -2344,13 +2414,7 @@ alter table public."user_notifications" add constraint "user_notifications_categ
 
 alter table public."user_notifications" add constraint "user_notifications_pkey" PRIMARY KEY (id);
 
-alter table public."user_notifications" add constraint "user_notifications_recipient_user_id_fkey" FOREIGN KEY (recipient_user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
-
-alter table public."user_notifications" add constraint "user_notifications_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
-
 alter table public."user_roles" add constraint "user_roles_pkey" PRIMARY KEY (id);
-
-alter table public."user_roles" add constraint "user_roles_user_id_fkey" FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 alter table public."user_roles" add constraint "user_roles_user_id_role_key" UNIQUE (user_id, role);
 
@@ -2358,11 +2422,7 @@ alter table public."whatsapp_incoming_messages" add constraint "whatsapp_incomin
 
 alter table public."whatsapp_incoming_messages" add constraint "whatsapp_incoming_messages_status_check" CHECK (status = ANY (ARRAY['received'::text, 'processing'::text, 'replied'::text, 'failed'::text]));
 
-alter table public."whatsapp_incoming_messages" add constraint "whatsapp_incoming_messages_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
-
 alter table public."whatsapp_incoming_messages" add constraint "whatsapp_incoming_messages_tenant_id_provider_message_id_key" UNIQUE (tenant_id, provider_message_id);
-
-alter table public."whatsapp_messages" add constraint "whatsapp_messages_customer_id_fkey" FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL;
 
 alter table public."whatsapp_messages" add constraint "whatsapp_messages_kind_check" CHECK (kind = ANY (ARRAY['payment_request'::text, 'booking'::text, 'paid'::text, 'test'::text, 'custom'::text]));
 
@@ -2370,69 +2430,105 @@ alter table public."whatsapp_messages" add constraint "whatsapp_messages_pkey" P
 
 alter table public."whatsapp_messages" add constraint "whatsapp_messages_status_check" CHECK (status = ANY (ARRAY['sent'::text, 'failed'::text]));
 
+alter table public."assistant_recipients" add constraint "assistant_recipients_action_id_fkey" FOREIGN KEY (action_id) REFERENCES assistant_actions(id) ON DELETE CASCADE;
+
+alter table public."assistant_recipients" add constraint "assistant_recipients_tenant_action_fkey" FOREIGN KEY (tenant_id, action_id) REFERENCES assistant_actions(tenant_id, id) ON DELETE CASCADE;
+
+alter table public."assistant_recipients" add constraint "assistant_recipients_tenant_customer_fkey" FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) ON DELETE CASCADE;
+
+alter table public."invoice_skips" add constraint "invoice_skips_subscription_id_fkey" FOREIGN KEY (subscription_id) REFERENCES subscriptions(id) ON DELETE CASCADE;
+
+alter table public."invoice_skips" add constraint "invoice_skips_tenant_subscription_fkey" FOREIGN KEY (tenant_id, subscription_id) REFERENCES subscriptions(tenant_id, id) ON DELETE CASCADE;
+
+alter table public."invoices" add constraint "invoices_customer_id_fkey" FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE;
+
+alter table public."invoices" add constraint "invoices_subscription_id_fkey" FOREIGN KEY (subscription_id) REFERENCES subscriptions(id) ON DELETE SET NULL;
+
+alter table public."invoices" add constraint "invoices_tenant_customer_fkey" FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) ON DELETE CASCADE;
+
+alter table public."invoices" add constraint "invoices_tenant_subscription_fkey" FOREIGN KEY (tenant_id, subscription_id) REFERENCES subscriptions(tenant_id, id) ON DELETE SET NULL (subscription_id);
+
+alter table public."merchant_issue_reports" add constraint "merchant_issue_reports_submitted_by_fkey" FOREIGN KEY (submitted_by) REFERENCES auth.users(id) ON DELETE RESTRICT;
+
+alter table public."merchant_issue_reports" add constraint "merchant_issue_reports_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
+
+alter table public."notification_preferences" add constraint "notification_preferences_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
+
+alter table public."notification_preferences" add constraint "notification_preferences_user_id_fkey" FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+alter table public."package_history" add constraint "package_history_customer_id_fkey" FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE;
+
+alter table public."package_history" add constraint "package_history_subscription_id_fkey" FOREIGN KEY (subscription_id) REFERENCES subscriptions(id) ON DELETE CASCADE;
+
+alter table public."package_history" add constraint "package_history_tenant_customer_fkey" FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) ON DELETE CASCADE;
+
+alter table public."package_history" add constraint "package_history_tenant_subscription_fkey" FOREIGN KEY (tenant_id, subscription_id) REFERENCES subscriptions(tenant_id, id) ON DELETE CASCADE;
+
+alter table public."pending_application_push_subscriptions" add constraint "pending_application_push_subscriptions_application_id_fkey" FOREIGN KEY (application_id) REFERENCES tenant_applications(id) ON DELETE CASCADE;
+
+alter table public."platform_announcements" add constraint "platform_announcements_created_by_fkey" FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE RESTRICT;
+
+alter table public."platform_assistant_settings" add constraint "platform_assistant_settings_owner_id_fkey" FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_payment_method_id_fkey" FOREIGN KEY (payment_method_id) REFERENCES platform_payment_methods(id) ON DELETE SET NULL;
+
+alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_requested_by_fkey" FOREIGN KEY (requested_by) REFERENCES auth.users(id);
+
+alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_reviewed_by_fkey" FOREIGN KEY (reviewed_by) REFERENCES auth.users(id);
+
+alter table public."platform_subscription_requests" add constraint "platform_subscription_requests_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
+
+alter table public."platform_subscriptions" add constraint "platform_subscriptions_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
+
+alter table public."platform_tenant_presence" add constraint "platform_tenant_presence_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
+
+alter table public."push_subscriptions" add constraint "push_subscriptions_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
+
+alter table public."push_subscriptions" add constraint "push_subscriptions_user_id_fkey" FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+alter table public."subscriptions" add constraint "subscriptions_customer_id_fkey" FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE;
+
+alter table public."subscriptions" add constraint "subscriptions_package_id_fkey" FOREIGN KEY (package_id) REFERENCES packages(id) ON DELETE SET NULL;
+
+alter table public."subscriptions" add constraint "subscriptions_tenant_customer_fkey" FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) ON DELETE CASCADE;
+
+alter table public."subscriptions" add constraint "subscriptions_tenant_package_fkey" FOREIGN KEY (tenant_id, package_id) REFERENCES packages(tenant_id, id) ON DELETE SET NULL (package_id);
+
+alter table public."tenant_application_onboarding" add constraint "tenant_application_onboarding_application_id_fkey" FOREIGN KEY (application_id) REFERENCES tenant_applications(id) ON DELETE CASCADE;
+
+alter table public."tenant_application_onboarding" add constraint "tenant_application_onboarding_invited_user_id_fkey" FOREIGN KEY (invited_user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+alter table public."tenant_application_onboarding" add constraint "tenant_application_onboarding_started_by_fkey" FOREIGN KEY (started_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+alter table public."tenant_application_onboarding" add constraint "tenant_application_onboarding_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE SET NULL;
+
+alter table public."tenant_applications" add constraint "tenant_applications_reviewed_by_fkey" FOREIGN KEY (reviewed_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+alter table public."tenant_assistant_threads" add constraint "tenant_assistant_threads_owner_id_fkey" FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+alter table public."tenant_assistant_threads" add constraint "tenant_assistant_threads_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
+
+alter table public."tenant_memberships" add constraint "tenant_memberships_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
+
+alter table public."tenant_memberships" add constraint "tenant_memberships_user_id_fkey" FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+alter table public."tenant_settings" add constraint "tenant_settings_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
+
+alter table public."tenant_whatsapp_ai_settings" add constraint "tenant_whatsapp_ai_settings_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
+
+alter table public."tenant_whatsapp_sessions" add constraint "tenant_whatsapp_sessions_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
+
+alter table public."user_notifications" add constraint "user_notifications_recipient_user_id_fkey" FOREIGN KEY (recipient_user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+alter table public."user_notifications" add constraint "user_notifications_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
+
+alter table public."user_roles" add constraint "user_roles_user_id_fkey" FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+alter table public."whatsapp_incoming_messages" add constraint "whatsapp_incoming_messages_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
+
+alter table public."whatsapp_messages" add constraint "whatsapp_messages_customer_id_fkey" FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL;
+
 alter table public."whatsapp_messages" add constraint "whatsapp_messages_tenant_customer_fkey" FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) ON DELETE SET NULL (customer_id);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 alter table public."allowed_emails" alter column "created_at" set default now();
 
