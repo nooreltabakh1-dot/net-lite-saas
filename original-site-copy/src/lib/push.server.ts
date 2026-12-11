@@ -118,6 +118,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   if (!claim) return { notificationId, sent: 0, skipped: "duplicate_or_in_progress" };
 
   let sent = 0;
+  let activeClaimAt = claimedAt;
   for (const row of subscriptions ?? []) {
     if (typeof row.endpoint !== "string") continue;
     let endpointHost = "";
@@ -131,6 +132,21 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       "updates.push.services.mozilla.com",
       "web.push.apple.com",
     ].includes(endpointHost) && !endpointHost.endsWith(".notify.windows.com")) continue;
+
+    // Renew the lease before each provider request. A slow batch must not let
+    // another worker take over while this worker is still actively delivering.
+    const renewedAt = new Date();
+    const { data: renewed, error: renewalError } = await db.from("user_notifications")
+      .update({ push_claimed_at: renewedAt.toISOString() })
+      .eq("id", notificationId)
+      .eq("push_claimed_at", activeClaimAt.toISOString())
+      .is("push_sent_at", null)
+      .select("id")
+      .maybeSingle();
+    if (renewalError) throw new Error(`تعذر تجديد حجز إرسال الإشعار: ${renewalError.message}`);
+    if (!renewed) return { notificationId, sent, skipped: "claim_lost" };
+    activeClaimAt = renewedAt;
+
     const subscription: PushSubscription = {
       endpoint: row.endpoint,
       expirationTime: typeof row.expiration_time === "number" ? row.expiration_time : null,
@@ -146,7 +162,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
         }),
         options: { ttl: 3600 },
       }, subscription, vapid);
-      const response = await fetch(row.endpoint, { ...request, redirect: "manual" });
+      const response = await fetch(row.endpoint, { ...request, redirect: "manual", signal: AbortSignal.timeout(30_000) });
       if (response.status === 404 || response.status === 410) {
         await db.from("push_subscriptions").update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", row.id);
       } else if (response.ok) {
@@ -168,7 +184,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   })
     .eq("id", notificationId)
     // A worker whose lease expired must not clear or complete a newer worker's claim.
-    .eq("push_claimed_at", claimedAt.toISOString())
+    .eq("push_claimed_at", activeClaimAt.toISOString())
     .select("id")
     .maybeSingle();
   if (completionError) throw new Error(`تعذر حفظ نتيجة إرسال الإشعار: ${completionError.message}`);
