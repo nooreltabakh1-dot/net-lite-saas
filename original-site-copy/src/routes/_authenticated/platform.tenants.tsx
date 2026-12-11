@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ArrowRight, Search, Store, Power, RefreshCw, ShieldCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformOwner } from "@/lib/platform-access";
+import { isTenantOnline } from "@/lib/tenant-presence";
 import { Card, ErrorBox, Loading, EmptyState, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,6 @@ export const Route = createFileRoute("/_authenticated/platform/tenants")({
 });
 
 const PAGE_SIZE = 25;
-const ONLINE_WINDOW_MS = 2 * 60 * 1000;
 
 function PlatformTenants() {
   const qc = useQueryClient();
@@ -77,7 +77,7 @@ function PlatformTenants() {
     {rows.length===0 ? <EmptyState title="لا توجد أنشطة مطابقة" hint="جرّب كلمة بحث مختلفة."/> : <div className="grid gap-3">{rows.map(t=>{
       const active=t.status==="active";
       const trial=t.status==="trial";
-      const online=!!t.last_seen_at && Date.now()-new Date(t.last_seen_at).getTime()<=ONLINE_WINDOW_MS;
+      const online=isTenantOnline(t.last_seen_at);
       return <Card key={t.id} className="space-y-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div className="min-w-0"><h2 className="truncate font-bold">{t.name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{t.slug}</p></div></div><div className="flex flex-wrap items-center gap-2"><Pill tone={online?"success":"muted"}>{online?"متصل الآن":"غير متصل"}</Pill><Pill tone={active?"success":trial?"warning":"destructive"}>{active?"نشط":trial?"تجريبي":t.status==="suspended"?"موقوف":"ملغي"}</Pill></div></div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground"><span>تاريخ التسجيل: {new Date(t.created_at).toLocaleDateString("ar-EG")}</span><span>{t.last_seen_at?online?"آخر نشاط: منذ لحظات":"آخر ظهور: "+new Date(t.last_seen_at).toLocaleString("ar-EG"):"لم يسجل دخولًا منذ تفعيل المتابعة"}</span></div>
