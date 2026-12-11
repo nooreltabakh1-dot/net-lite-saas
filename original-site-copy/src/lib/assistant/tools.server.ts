@@ -101,12 +101,21 @@ export const platformToolDeclarations=[
 async function runPlatformAssistantTool(context:OwnerContext,name:string):Promise<unknown>{
   const {assertPlatformOwner}=await import('./auth.server');await assertPlatformOwner(context);
   if(name==='platform_overview'){
+    const ownerTenantResult=await context.supabase.rpc('platform_owner_tenant_id');
+    if(ownerTenantResult.error)throw new Error('تعذر تحديد حساب مالك المنصة');
+    const ownerTenantId=ownerTenantResult.data;
+    const merchantCount=(status?:'active'|'suspended'|'trial'|'cancelled')=>{
+      let query=context.supabase.from('tenants').select('id',{count:'exact',head:true});
+      if(ownerTenantId)query=query.neq('id',ownerTenantId);
+      if(status)query=query.eq('status',status);
+      return query;
+    };
     const [total,active,suspended,trial,cancelled,apps,pending,inviting,approved,rejected]=await Promise.all([
-      context.supabase.from('tenants').select('id',{count:'exact',head:true}),
-      context.supabase.from('tenants').select('id',{count:'exact',head:true}).eq('status','active'),
-      context.supabase.from('tenants').select('id',{count:'exact',head:true}).eq('status','suspended'),
-      context.supabase.from('tenants').select('id',{count:'exact',head:true}).eq('status','trial'),
-      context.supabase.from('tenants').select('id',{count:'exact',head:true}).eq('status','cancelled'),
+      merchantCount(),
+      merchantCount('active'),
+      merchantCount('suspended'),
+      merchantCount('trial'),
+      merchantCount('cancelled'),
       context.supabase.from('tenant_applications').select('id',{count:'exact',head:true}),
       context.supabase.from('tenant_applications').select('id',{count:'exact',head:true}).eq('status','pending'),
       context.supabase.from('tenant_applications').select('id',{count:'exact',head:true}).eq('status','inviting'),
@@ -117,7 +126,11 @@ async function runPlatformAssistantTool(context:OwnerContext,name:string):Promis
     return {tenants:{total:total.count||0,active:active.count||0,suspended:suspended.count||0,trial:trial.count||0,cancelled:cancelled.count||0},applications:{total:apps.count||0,pending:pending.count||0,inviting:inviting.count||0,approved:approved.count||0,rejected:rejected.count||0}};
   }
   if(name==='platform_list_tenants'){
-    const r=await context.supabase.from('tenants').select('name,slug,status,created_at').order('created_at',{ascending:false}).limit(100);
+    const ownerTenantResult=await context.supabase.rpc('platform_owner_tenant_id');
+    if(ownerTenantResult.error)throw new Error('تعذر تحديد حساب مالك المنصة');
+    let query=context.supabase.from('tenants').select('name,slug,status,created_at').order('created_at',{ascending:false});
+    if(ownerTenantResult.data)query=query.neq('id',ownerTenantResult.data);
+    const r=await query.limit(100);
     if(r.error)throw new Error('تعذر قراءة حسابات التجار');return {total:r.data.length,tenants:r.data};
   }
   if(name==='platform_list_applications'){
