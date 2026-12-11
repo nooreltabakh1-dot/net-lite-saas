@@ -114,8 +114,10 @@ Deno.serve(async (req: Request) => {
 
   let matchedInviteUserId: string | null = operation?.invited_user_id ?? null;
   let invitationMetadataMatchCount = 0;
-  let invitationScanComplete = true;
+  let invitationScanComplete = false;
+  let invitationEmailMatchFound = false;
   if (operation?.invited_user_id) {
+    invitationScanComplete = true;
     const { data, error } = await admin.auth.admin.getUserById(operation.invited_user_id);
     if (error && !error.message.toLowerCase().includes("not found")) return send({ error: "تعذر التحقق من حساب الدعوة." }, 500);
     invitedUserExists = !!data.user && (data.user.email ?? "").trim().toLowerCase() === application.email.trim().toLowerCase();
@@ -126,9 +128,12 @@ Deno.serve(async (req: Request) => {
       const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
       if (error) return send({ error: "تعذر فحص حسابات الدعوة المرتبطة بالطلب." }, 500);
       const expectedEmail = application.email.trim().toLowerCase();
-      const matches = (data.users ?? []).filter(user =>
-        user.user_metadata?.tenant_application_id === body.applicationId &&
+      const emailMatches = (data.users ?? []).filter(user =>
         (user.email ?? "").trim().toLowerCase() === expectedEmail
+      );
+      if (emailMatches.length > 0) invitationEmailMatchFound = true;
+      const matches = emailMatches.filter(user =>
+        user.user_metadata?.tenant_application_id === body.applicationId
       );
       invitationMetadataMatchCount += matches.length;
       if (matches.length === 1 && !matchedInviteUserId) matchedInviteUserId = matches[0].id;
@@ -139,7 +144,11 @@ Deno.serve(async (req: Request) => {
       }
       if (page === 5) invitationScanComplete = false;
     }
-    invitedUserExists = invitationMetadataMatchCount === 1 ? true : invitationMetadataMatchCount > 1 ? null : invitationScanComplete ? false : null;
+    invitedUserExists = invitationMetadataMatchCount > 1
+      ? null
+      : invitationMetadataMatchCount === 1 || invitationEmailMatchFound
+        ? true
+        : invitationScanComplete ? false : null;
   }
   if (operation?.membership_id) {
     const { data, error } = await admin.from("tenant_memberships").select("id")
