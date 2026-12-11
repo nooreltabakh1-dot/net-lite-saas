@@ -24,7 +24,7 @@
 
 ## إعدادات Supabase Edge Functions منفصلة عن أسرار Cloudflare
 
-الدالتان `approve-tenant-application` و`delete-tenant-account` و`register-application-push` تعملان داخل Supabase Edge Runtime، ولا تقرآن أسرار Cloudflare Worker. تأكد من ضبط إعدادات المشروع المستهدف `jinagoojhznhrnsxexvb` في Supabase Dashboard → Edge Functions → Secrets، وفق أسماء المتغيرات التي يقرأها الكود:
+الدوال `approve-tenant-application` و`delete-tenant-account` و`register-application-push` تعملان داخل Supabase Edge Runtime، ولا تقرآن أسرار Cloudflare Worker. تأكد من ضبط إعدادات المشروع المستهدف `jinagoojhznhrnsxexvb` في Supabase Dashboard → Edge Functions → Secrets، وفق أسماء المتغيرات التي يقرأها الكود:
 
 - `SUPABASE_URL`
 - `SUPABASE_PUBLISHABLE_KEYS` بصيغة JSON تحتوي المفتاح الافتراضي `default`، أو متغير التوافق القديم `SUPABASE_ANON_KEY`.
