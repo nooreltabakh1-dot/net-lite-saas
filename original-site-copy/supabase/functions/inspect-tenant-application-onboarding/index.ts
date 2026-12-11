@@ -1,0 +1,143 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const allowedOrigins = new Set([
+  "https://net-lite-saas.nbebo1151.workers.dev",
+  "http://localhost:3000",
+]);
+
+function corsHeaders(origin: string | null) {
+  return {
+    ...(origin && allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
+
+function respond(body: unknown, status = 200, origin: string | null = null) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders(origin), "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+}
+
+Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("Origin");
+  const send = (body: unknown, status = 200) => respond(body, status, origin);
+  if (req.method === "OPTIONS") {
+    const allowed = !!origin && allowedOrigins.has(origin);
+    return new Response(allowed ? "ok" : "forbidden", { status: allowed ? 200 : 403, headers: corsHeaders(origin) });
+  }
+  if (req.method !== "POST") return send({ error: "Method not allowed" }, 405);
+  if (!origin || !allowedOrigins.has(origin)) return send({ error: "عنوان الموقع غير معتمد." }, 403);
+
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\\s+/i, "");
+  if (!token) return send({ error: "يجب تسجيل الدخول أولاً." }, 401);
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const publishableKeys = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
+  const secretKeys = Deno.env.get("SUPABASE_SECRET_KEYS");
+  const publishableKey = publishableKeys ? JSON.parse(publishableKeys).default : Deno.env.get("SUPABASE_ANON_KEY");
+  const secretKey = secretKeys ? JSON.parse(secretKeys).default : Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !publishableKey || !secretKey) return send({ error: "إعدادات الخادم غير مكتملة." }, 500);
+
+  const userClient = createClient(supabaseUrl, publishableKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const admin = createClient(supabaseUrl, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: auth, error: authError } = await userClient.auth.getUser(token);
+  if (authError || !auth.user) return send({ error: "جلسة الدخول غير صالحة." }, 401);
+
+  const { data: owner, error: ownerError } = await admin.from("user_roles")
+    .select("role").eq("user_id", auth.user.id).eq("role", "owner").maybeSingle();
+  if (ownerError) return send({ error: "تعذر التحقق من صلاحيات الحساب." }, 500);
+  if (!owner) return send({ error: "هذه العملية متاحة لمالك المنصة فقط." }, 403);
+
+  let body: { applicationId?: string };
+  try { body = await req.json(); } catch { return send({ error: "الطلب غير صحيح." }, 400); }
+  if (!body.applicationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.applicationId)) {
+    return send({ error: "رقم الطلب غير صحيح." }, 400);
+  }
+
+  const { data: application, error: applicationError } = await admin.from("tenant_applications")
+    .select("id,status").eq("id", body.applicationId).maybeSingle();
+  if (applicationError) return send({ error: "تعذر قراءة حالة الطلب." }, 500);
+  if (!application) return send({ error: "الطلب غير موجود." }, 404);
+
+  const { data: operation, error: operationError } = await admin.from("tenant_application_onboarding")
+    .select("tenant_id,invited_user_id,membership_id,step,state,updated_at,last_error")
+    .eq("application_id", body.applicationId).maybeSingle();
+  if (operationError) return send({ error: "تعذر قراءة سجل تجهيز الطلب. تأكد من تطبيق migration الخاصة بسجل التجهيز على بيئة الاختبار أولًا." }, 500);
+
+  let tenantExists = false;
+  let tenantSettingsExists = false;
+  let membershipExists = false;
+  let invitedUserExists: boolean | null = null;
+  if (operation?.tenant_id) {
+    const { data, error } = await admin.from("tenants").select("id").eq("id", operation.tenant_id).maybeSingle();
+    if (error) return send({ error: "تعذر التحقق من مساحة النشاط." }, 500);
+    tenantExists = !!data;
+    if (tenantExists) {
+      const { data: settings, error: settingsError } = await admin.from("tenant_settings")
+        .select("tenant_id").eq("tenant_id", operation.tenant_id).maybeSingle();
+      if (settingsError) return send({ error: "تعذر التحقق من إعدادات النشاط." }, 500);
+      tenantSettingsExists = !!settings;
+    }
+  } else if (operation) {
+    // Exact UUID-derived slug, never a fuzzy business-name match.
+    const { data, error } = await admin.from("tenants").select("id").eq("slug", `application-${body.applicationId}`).maybeSingle();
+    if (error) return send({ error: "تعذر البحث عن مساحة النشاط المرتبطة بالطلب." }, 500);
+    tenantExists = !!data;
+    if (data) {
+      const { data: settings, error: settingsError } = await admin.from("tenant_settings")
+        .select("tenant_id").eq("tenant_id", data.id).maybeSingle();
+      if (settingsError) return send({ error: "تعذر التحقق من إعدادات النشاط." }, 500);
+      tenantSettingsExists = !!settings;
+    }
+  }
+
+  if (operation?.invited_user_id) {
+    const { data, error } = await admin.auth.admin.getUserById(operation.invited_user_id);
+    if (error && !error.message.toLowerCase().includes("not found")) return send({ error: "تعذر التحقق من حساب الدعوة." }, 500);
+    invitedUserExists = !!data.user;
+  }
+  if (operation?.membership_id) {
+    const { data, error } = await admin.from("tenant_memberships").select("id")
+      .eq("id", operation.membership_id).maybeSingle();
+    if (error) return send({ error: "تعذر التحقق من عضوية النشاط." }, 500);
+    membershipExists = !!data;
+  } else if (operation?.tenant_id && operation?.invited_user_id) {
+    const { data, error } = await admin.from("tenant_memberships").select("id")
+      .eq("tenant_id", operation.tenant_id).eq("user_id", operation.invited_user_id).maybeSingle();
+    if (error) return send({ error: "تعذر التحقق من عضوية النشاط." }, 500);
+    membershipExists = !!data;
+  }
+
+  let assessment = "manual_review_required";
+  if (!operation) assessment = "missing_operation_record";
+  else if (operation.state === "completed" && application.status === "approved" && tenantExists && invitedUserExists && membershipExists) assessment = "consistent_completed";
+  else if (operation.state === "rolled_back" && application.status === "pending" && !tenantExists && invitedUserExists === false) assessment = "rolled_back_cleanly";
+  else if (operation.state === "processing" || operation.state === "recovery_required") assessment = "reconciliation_required";
+  else assessment = "state_mismatch";
+
+  return send({
+    applicationStatus: application.status,
+    operation: operation ? {
+      state: operation.state,
+      step: operation.step,
+      updatedAt: operation.updated_at,
+      hasRecordedError: !!operation.last_error,
+    } : null,
+    resources: {
+      tenantExists,
+      tenantSettingsExists,
+      invitedUserExists,
+      invitationIdentityRecorded: !!operation?.invited_user_id,
+      membershipExists,
+    },
+    assessment,
+    safeToRetry: assessment === "rolled_back_cleanly",
+    note: "هذا فحص للقراءة فقط؛ لا يرسل دعوات ولا ينشئ أو يحذف أي بيانات.",
+  });
+});
