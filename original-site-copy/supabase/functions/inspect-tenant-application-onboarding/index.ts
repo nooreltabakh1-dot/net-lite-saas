@@ -130,6 +130,8 @@ Deno.serve(async (req: Request) => {
   // This prevents a recreated account with the same email from being reported
   // as a clean rollback merely because the old user ID was deleted.
   if (invitedUserExists !== true) {
+    // Do not use a stale/deleted/mismatched recorded ID when reconciling membership.
+    matchedInviteUserId = null;
     for (let page = 1; page <= 5; page++) {
       const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
       if (error) return send({ error: "تعذر فحص حسابات الدعوة المرتبطة بالطلب." }, 500);
