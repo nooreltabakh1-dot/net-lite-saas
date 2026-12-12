@@ -65,6 +65,7 @@ export default {
     context.waitUntil((async () => {
       const {
         retryPendingPushNotifications,
+        issueScheduledRenewalInvoices,
         sendDailySubscriptionReminders,
         cleanupExpiredPendingApplicationPushSubscriptions,
       } = await import("./lib/push.server");
@@ -78,6 +79,7 @@ export default {
       ];
       if (isDailyMaintenance) {
         jobs.push(
+          { name: "scheduled renewal invoices", run: issueScheduledRenewalInvoices },
           { name: "subscription reminders", run: sendDailySubscriptionReminders },
           { name: "expired Push cleanup", run: cleanupExpiredPendingApplicationPushSubscriptions },
         );
