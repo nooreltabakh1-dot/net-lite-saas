@@ -76,6 +76,17 @@ function Dashboard() {
           </Button>
         }
       />
+      {renewalOverviewFlag.isError && (
+        <Card role="status" className="mb-3 border-destructive/30">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-semibold text-destructive">تعذر التحقق من حالة التحديث التجريبي</p>
+              <p className="mt-1 text-sm text-muted-foreground">باقي لوحة التحكم تعمل بشكل طبيعي. حاول إعادة التحقق لعرض ملخص متابعة التجديدات إذا كان مفعّلًا لحسابك.</p>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => void renewalOverviewFlag.refetch()}>إعادة المحاولة</Button>
+          </div>
+        </Card>
+      )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat icon={Users} label="العملاء النشطون" value={<Num>{s.active_customers}</Num>} to="/customers" />
         <Stat icon={CalendarClock} label="تجديدات اليوم" value={<Num>{dueToday}</Num>} tone="text-info" to="/renewals" />
