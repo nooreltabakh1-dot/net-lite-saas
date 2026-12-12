@@ -466,6 +466,16 @@ function TenantAppShell() {
               {n.label}
             </Link>
           ))}
+          <Link
+            to={MORE_EXTRA.to}
+            className={cn(
+              "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+              isActive(path, MORE_EXTRA.to) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}
+          >
+            <MORE_EXTRA.icon className="size-4" />
+            {MORE_EXTRA.label}
+          </Link>
         </nav>
         <div className="flex gap-2 border-t p-3">
           <Button variant="outline" size="icon" onClick={toggleTheme} aria-label="الوضع الليلي">
