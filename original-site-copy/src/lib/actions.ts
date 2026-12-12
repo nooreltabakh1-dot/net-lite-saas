@@ -104,7 +104,7 @@ export async function createCustomer(c: CustomerInput, firstLine: LineInput) {
     p_notes: row.notes,
     p_status: row.status,
     p_is_vip: row.is_vip,
-    p_package_id: firstLine.package_id,
+    p_package_id: firstLine.package_id!,
     p_activation_number: clean(firstLine.activation_number),
     p_family_number: clean(firstLine.family_number),
     p_renewal_day: firstLine.renewal_day,
