@@ -80,7 +80,7 @@ function PlatformMonitoring() {
             .neq("status", "free")
             .not("ends_at", "is", null)
             .lte("ends_at", now);
-          if (excludedTenantIds) query = query.neq("tenant_id", excludedTenantIds);
+          for (const excludedId of excludedTenantIds) query = query.neq("tenant_id", excludedId);
           const { count, error } = await query;
           if (error) throw error;
           return count ?? 0;
