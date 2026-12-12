@@ -13,3 +13,13 @@ enabled = true
 
 [triggers]
 crons = ["*/5 * * * *"]
+
+[[queues.producers]]
+binding = "PLATFORM_ANNOUNCEMENT_PUSH_QUEUE"
+queue = "net-lite-platform-announcement-push"
+
+[[queues.consumers]]
+queue = "net-lite-platform-announcement-push"
+max_batch_size = 10
+max_batch_timeout = 1
+max_retries = 5
