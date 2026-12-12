@@ -1,4 +1,4 @@
-const STATIC_CACHE = "net-lite-static-v2";
+const STATIC_CACHE = "net-lite-static-v3";
 const APP_SHELL_CACHE = "net-lite-app-shell-v1";
 const APP_ROUTE = /^\/(?:dashboard|customers|subscriptions|bookings|renewals|invoices|debts|groups|search|archive|packages|settings|subscription|assistant|report-issue|platform)(?:\/|$)/;
 const OFFLINE_URL = "/offline.html";
@@ -20,10 +20,37 @@ self.addEventListener("message", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
+    const hasPreviousAppCache = names.some(
+      (name) => name.startsWith("net-lite-static-") && name !== STATIC_CACHE,
+    );
+
     await Promise.all(names
       .filter((name) => name.startsWith("net-lite-static-") && name !== STATIC_CACHE)
       .map((name) => caches.delete(name)));
+
     await self.clients.claim();
+
+    // A previous app build may still be running in already-open tabs. In
+    // particular, old linked-account code could revoke a session during
+    // temporary-client cleanup. Once a replacement worker is active, reload
+    // those existing app windows so they stop executing the obsolete bundle.
+    // Do this only when upgrading an existing cached app, not on first install.
+    if (hasPreviousAppCache) {
+      const windows = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+      await Promise.all(windows.map(async (client) => {
+        try {
+          const url = new URL(client.url);
+          if (url.origin === self.location.origin && "navigate" in client) {
+            await client.navigate(url.href);
+          }
+        } catch {
+          // A single closed or unavailable window must not block activation.
+        }
+      }));
+    }
   })());
 });
 
