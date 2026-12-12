@@ -7,6 +7,17 @@ const inAppOnlyCategories = new Set<NotificationCategory>([
   "line_activity",
 ]);
 
+export const PUSH_RETRY_CATEGORIES = [
+  "subscription_status",
+  "subscription_reminder",
+  "whatsapp_status",
+  "merchant_application",
+  "subscription_request",
+  "capacity_request",
+  "problem_report",
+  "payment_proof",
+] as const satisfies readonly NotificationCategory[];
+
 export function shouldSendPush(category: NotificationCategory): boolean {
   return !inAppOnlyCategories.has(category);
 }
