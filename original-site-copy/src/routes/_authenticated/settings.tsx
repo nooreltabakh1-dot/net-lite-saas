@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Upload, User, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell } from "lucide-react";
+import { Download, Upload, User, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus, whatsappConnect, whatsappDisconnect, whatsappAiAutoReplyStatus, setWhatsappAiAutoReply } from "@/lib/whatsapp.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification } from "@/lib/push.functions";
@@ -21,6 +21,7 @@ import { importBackup, importMerchantBackup, saveSettings } from "@/lib/actions"
 import { parseCSV } from "@/lib/csv";
 import { DEFAULT_BOOKING_TEMPLATE, DEFAULT_PAID_TEMPLATE, DEFAULT_PAYMENT_TEMPLATE } from "@/lib/messages";
 import { OfflineSecuritySettingsPanel } from "@/components/app/offline-security-gate";
+import { MerchantLegalSection } from "@/components/app/merchant-legal-section";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({ meta: [{ title: "الإعدادات | Net Lite" }, { name: "description", content: "الإعدادات وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "الإعدادات | Net Lite" }, { property: "og:description", content: "الإعدادات وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -54,7 +55,7 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 
 function SettingsPage() {
   const navigate = useNavigate();
-  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "notifications" | null>(null);
+  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "notifications" | "legal" | null>(null);
   const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getUser()).data.user });
   const platformOwner = useQuery({
     queryKey: ["platform-owner"],
@@ -345,6 +346,7 @@ function SettingsPage() {
           <button type="button" onClick={() => setActiveSection("install")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><Smartphone className="size-5" /><span><b className="block">تثبيت التطبيق</b><small className="text-muted-foreground">تثبيت Net Lite على الهاتف</small></span></button>
           <button type="button" onClick={() => setActiveSection("notifications")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><Bell className="size-5" /><span><b className="block">إشعارات الموبايل</b><small className="text-muted-foreground">تفعيل الإشعارات والتحكم في أنواعها وسجل آخر 5 إشعارات</small></span></button>
           <button type="button" onClick={() => setActiveSection("backup")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><FileText className="size-5" /><span><b className="block">النسخ الاحتياطي</b><small className="text-muted-foreground">تنزيل واستعادة بيانات نشاطك بصيغة JSON أو استيراد الباقات من CSV</small></span></button>
+          {platformOwner.data === false && <button type="button" onClick={() => setActiveSection("legal")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><ShieldCheck className="size-5" /><span><b className="block">الشروط والخصوصية وحقوق المنصة</b><small className="text-muted-foreground">حقوق Net Lite وحماية بيانات نشاطك وعملائك وسياسة واتساب</small></span></button>}
         </div>
       ) : <Button type="button" variant="outline" onClick={() => setActiveSection(activeSection === "password" ? "account" : null)}>
         {activeSection === "password" ? "← رجوع إلى الحساب والأمان" : "← رجوع إلى أقسام الإعدادات"}
@@ -453,6 +455,7 @@ function SettingsPage() {
       </Section>}
 
       {activeSection === "whatsapp" && <WhatsAppSection f={f} setF={setF} />}
+      {activeSection === "legal" && platformOwner.data === false && <MerchantLegalSection version={import.meta.env.VITE_APP_VERSION || "1.0.0"} />}
       {activeSection === "install" && <InstallSection />}
 
       {activeSection === "templates" && <Section icon={MessageSquare} title="قوالب الرسائل">
