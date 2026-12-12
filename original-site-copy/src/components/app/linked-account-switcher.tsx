@@ -115,9 +115,9 @@ export function LinkedAccountSwitcher() {
         onClick={() => { setOpen(true); void loadAccounts(); }}
         aria-label="الحسابات المرتبطة والتبديل بينها"
         title="تبديل الحسابات"
-        className="size-11 shrink-0 rounded-full border-2 border-primary/50 bg-primary/10 text-primary shadow-sm hover:bg-primary/15"
+        className="size-12 shrink-0 rounded-full border-2 border-primary/60 bg-primary/10 text-primary shadow-md ring-2 ring-primary/10 hover:bg-primary/15"
       >
-        <UsersRound className="size-5 stroke-[2.4]" />
+        <UsersRound className="size-6 stroke-[2.5]" />
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" className="w-[min(92vw,25rem)] overflow-y-auto">
