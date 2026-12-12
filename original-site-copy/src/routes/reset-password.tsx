@@ -28,11 +28,30 @@ function ResetPassword() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    // This route is public and must dismiss the global startup overlay even
+    // while Supabase finishes exchanging the recovery link for a session.
+    window.dispatchEvent(new Event("net-lite-app-ready"));
+
+    const hasRecoveryHash = window.location.hash.includes("type=recovery");
+    const hasPkceCode = new URLSearchParams(window.location.search).has("code");
+
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") setReady(true);
+      if (event === "PASSWORD_RECOVERY") setReady(true);
     });
-    if (window.location.hash.includes("type=recovery")) setReady(true);
-    supabase.auth.getSession().then(({ data: s }) => s.session && setReady(true));
+
+    // Implicit-flow recovery links carry the recovery type in the URL hash.
+    // PKCE links are enabled only after Supabase emits PASSWORD_RECOVERY.
+    if (hasRecoveryHash) setReady(true);
+
+    // For PKCE links, Supabase exchanges the code automatically. If that
+    // exchange already completed before this listener mounted, recover the
+    // resulting session without enabling the form for unrelated old sessions.
+    if (hasPkceCode) {
+      void supabase.auth.getSession().then(({ data: sessionData, error }) => {
+        if (!error && sessionData.session) setReady(true);
+      });
+    }
+
     return () => data.subscription.unsubscribe();
   }, []);
 
