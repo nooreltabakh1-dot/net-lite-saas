@@ -148,7 +148,11 @@ function SettingsPage() {
           invoices: j.invoices ?? [],
           settings: j.settings ?? null,
         };
-        if (!Object.values(payload).some((a) => a.length)) throw new Error("الملف لا يحتوي على بيانات قابلة للاستيراد");
+        for (const key of ["packages", "family_lines", "customers", "subscriptions", "invoices"]) {
+          if (!Array.isArray(payload[key])) throw new Error("تنسيق بيانات النسخة الاحتياطية غير صالح");
+        }
+        if (payload.settings !== null && (typeof payload.settings !== "object" || Array.isArray(payload.settings))) throw new Error("إعدادات النسخة الاحتياطية غير صالحة");
+        if (!Object.values(payload).some((value) => Array.isArray(value) && value.length > 0)) throw new Error("الملف لا يحتوي على بيانات قابلة للاستيراد");
       }
       setResult(null);
       setPending({ name: file.name, payload });
@@ -189,7 +193,9 @@ function SettingsPage() {
         settings: sq.data ?? null,
         packages, family_lines: family_groups, customers, subscriptions, invoices,
       };
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json;charset=utf-8" });
+      const json = JSON.stringify(backup, null, 2);
+      if (new TextEncoder().encode(json).byteLength > 8 * 1024 * 1024) throw new Error("حجم النسخة أكبر من حد الاستعادة الحالي (8 ميجابايت). قلّل البيانات أو نزّل أقسامًا منفصلة.");
+      const blob = new Blob([json], { type: "application/json;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
