@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Users, CalendarPlus, AlertCircle, Wallet, CheckCircle2, BookmarkPlus, Plus, ArrowLeft } from "lucide-react";
+import { Users, CalendarPlus, AlertCircle, Wallet, CheckCircle2, BookmarkPlus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, ErrorBox, Loading, Num, PageHeader } from "@/components/app/common";
 import { CustomerDialog } from "@/components/app/customer-dialog";
-import { customersQuery, openInvoicesQuery, statsQuery } from "@/lib/data";
-import { cycleLabel, currentCycle, money, nextCycle, todayCairo, isOverdue, parseISO, nextInvoiceIssue } from "@/lib/rules";
+import { customersQuery, statsQuery } from "@/lib/data";
+import { cycleLabel, currentCycle, money, nextCycle, todayCairo, parseISO, nextInvoiceIssue } from "@/lib/rules";
 import { useClock } from "@/components/app/use-clock";
 import { cn } from "@/lib/utils";
 import { isPlatformFeatureEnabled } from "@/lib/platform-feature-flags";
@@ -38,7 +38,6 @@ function Stat({ icon: Icon, label, value, tone, to }: { icon: typeof Users; labe
 function Dashboard() {
   const stats = useQuery(statsQuery());
   const customers = useQuery(customersQuery());
-  const open = useQuery(openInvoicesQuery());
   const renewalOverviewFlag = useQuery({
     queryKey: ["platform-feature-enabled", "renewal_overview_card"],
     queryFn: () => isPlatformFeatureEnabled("renewal_overview_card"),
@@ -62,8 +61,6 @@ function Dashboard() {
   );
   const dueToday = todayDay === 1 || todayDay === 15 ? activeLines.filter((l) => l.renewal_day === todayDay).length : 0;
   const nextCount = activeLines.filter((l) => l.renewal_day === next.day).length;
-  const overdueInvoices = (open.data ?? []).filter((i) => isOverdue(i, now) && i.customer?.status !== "archived");
-  const overdueList = overdueInvoices.slice(0, 6);
 
   return (
     <div>
@@ -120,7 +117,7 @@ function Dashboard() {
         </Button>
       </div>
 
-      {renewalOverviewFlag.data === true && !customers.isLoading && !open.isLoading && (
+      {renewalOverviewFlag.data === true && !customers.isLoading && (
         <Card className="mt-6 space-y-3 border-primary/30">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -138,10 +135,6 @@ function Dashboard() {
               <p className="text-xs text-muted-foreground">الدورة القادمة</p>
               <p className="mt-1 text-2xl font-bold">{nextCount}</p>
             </div>
-            <div className="rounded-lg bg-muted/60 p-3">
-              <p className="text-xs text-muted-foreground">فواتير متأخرة</p>
-              <p className="mt-1 text-2xl font-bold text-destructive">{overdueInvoices.length}</p>
-            </div>
           </div>
           <p className="text-xs text-muted-foreground">الأرقام محسوبة من بيانات نشاطك الحالية، ويمكنك فتح التفاصيل من قسم التجديدات أو المديونيات.</p>
           <div className="flex flex-wrap gap-2">
@@ -151,33 +144,6 @@ function Dashboard() {
         </Card>
       )}
 
-      <section className="mt-6">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-bold">أحدث الفواتير المتأخرة</h2>
-          <Link to="/debts" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-            الكل <ArrowLeft className="size-4" />
-          </Link>
-        </div>
-        {overdueList.length === 0 ? (
-          <Card className="text-sm text-muted-foreground">لا توجد فواتير متأخرة 👌</Card>
-        ) : (
-          <div className="space-y-2">
-            {overdueList.map((i) => (
-              <Link key={i.id} to="/customers/$id" params={{ id: i.customer_id }} className="block">
-                <Card className="flex items-center justify-between gap-3 p-3 hover:border-foreground/20">
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold">{i.customer?.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      استحقاق {cycleLabel(i.due_date)}
-                    </p>
-                  </div>
-                  <span className="font-bold text-destructive">{money(i.amount)}</span>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
       <CustomerDialog open={add} onOpenChange={setAdd} />
     </div>
   );
