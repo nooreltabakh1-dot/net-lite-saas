@@ -215,7 +215,10 @@ export async function createInvoice(i: InvoiceInput) {
 }
 
 export async function updateInvoice(id: string, patch: TablesUpdate<"invoices">) {
-  ok(await supabase.from("invoices").update(patch).eq("id", id));
+  const updated = ok(
+    await supabase.from("invoices").update(patch).eq("id", id).eq("status", "pending").select("id").maybeSingle(),
+  );
+  if (!updated) throw new Error("لا يمكن تعديل فاتورة بعد تأكيد الدفع.");
 }
 
 export async function invoiceImageUrl(path: string) {
@@ -225,7 +228,7 @@ export async function invoiceImageUrl(path: string) {
 }
 
 export async function markPaid(id: string, opts: { notes?: string; transfer_from?: string }) {
-  ok(
+  const updated = ok(
     await supabase
       .from("invoices")
       .update({
@@ -234,12 +237,12 @@ export async function markPaid(id: string, opts: { notes?: string; transfer_from
         payment_notes: clean(opts.notes),
         transfer_from: clean(opts.transfer_from),
       })
-      .eq("id", id),
+      .eq("id", id)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle(),
   );
-}
-
-export async function markUnpaid(id: string) {
-  ok(await supabase.from("invoices").update({ status: "pending", paid_at: null }).eq("id", id));
+  if (!updated) throw new Error("الفاتورة لم تعد معلقة أو تم تأكيد دفعها بالفعل.");
 }
 
 export async function deleteInvoice(id: string, imagePath?: string | null) {
