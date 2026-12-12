@@ -51,7 +51,14 @@ WITH ranked AS (
 DELETE FROM public.package_history h
 USING ranked r
 WHERE h.id = r.id
-  AND r.row_num > 1;
+  AND r.row_num > 1
+  -- Leave rows to an in-progress tenant-account deletion job untouched.
+  AND NOT EXISTS (
+    SELECT 1
+    FROM public.tenant_account_deletion_jobs d
+    WHERE d.tenant_id = h.tenant_id
+      AND d.status <> 'completed'
+  );
 
 ALTER TABLE public.package_history ENABLE TRIGGER trg_platform_subscription_write_guard;
 
