@@ -2,7 +2,7 @@ import { createClient, type Session } from "@supabase/supabase-js";
 
 const SESSION_PREFIX = "nl-linked-account-session-v1:";
 
-type StoredSession = { access_token?: string; refresh_token?: string };
+type StoredSession = { access_token?: string; refresh_token?: string; expires_at?: number; updated_at?: number };
 
 function getAvailableStorages(): Storage[] {
   if (typeof window === "undefined") return [];
@@ -27,17 +27,23 @@ export function linkedAccountSessionKey(userId: string) {
 
 function readStoredSession(userId: string): StoredSession | null {
   const key = linkedAccountSessionKey(userId);
+  const candidates: StoredSession[] = [];
   for (const storage of getAvailableStorages()) {
     try {
       const raw = storage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as StoredSession;
-      if (parsed.access_token && parsed.refresh_token) return parsed;
+      if (parsed.access_token && parsed.refresh_token) candidates.push(parsed);
     } catch {
-      // Try the other browser storage before reporting that the session is missing.
+      // Ignore a malformed copy and inspect the other browser storage.
     }
   }
-  return null;
+  // localStorage and sessionStorage can briefly diverge across tabs. Prefer
+  // the copy with the newest token expiry, then the most recently saved copy.
+  return candidates.sort((a, b) =>
+    (b.expires_at ?? 0) - (a.expires_at ?? 0) ||
+    (b.updated_at ?? 0) - (a.updated_at ?? 0)
+  )[0] ?? null;
 }
 
 export function saveLinkedAccountSession(session: Session | null) {
@@ -46,6 +52,8 @@ export function saveLinkedAccountSession(session: Session | null) {
   const value = JSON.stringify({
     access_token: session.access_token,
     refresh_token: session.refresh_token,
+    expires_at: session.expires_at ?? 0,
+    updated_at: Date.now(),
   });
   let saved = false;
   for (const storage of getAvailableStorages()) {
@@ -77,8 +85,8 @@ function authErrorDetails(error: unknown) {
 
 function isExpiredLinkedSession(error: unknown) {
   const { code, message } = authErrorDetails(error);
-  return /session_not_found|refresh_token_not_found|invalid_refresh_token|invalid_grant/.test(code) ||
-    /session not found|refresh token.*(invalid|not found|revoked)|invalid refresh token/.test(message);
+  return /session_not_found|refresh_token_not_found|refresh_token_already_used|refresh_token_reuse_detected|invalid_refresh_token|invalid_grant/.test(code) ||
+    /session not found|refresh token.*(invalid|not found|revoked|already used|reuse)|invalid refresh token/.test(message);
 }
 
 function linkedSessionFailure(error: unknown) {
