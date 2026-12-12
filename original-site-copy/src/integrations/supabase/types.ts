@@ -982,6 +982,16 @@ export type Database = {
         Args: { p_issue: string; p_renewal_day: number }
         Returns: string
       }
+      submit_tenant_application: {
+        Args: {
+          p_business_name: string
+          p_contact_name: string
+          p_email: string
+          p_notes?: string
+          p_phone?: string
+        }
+        Returns: string
+      }
       signup_allowed: { Args: { _email: string }; Returns: boolean }
     }
     Enums: {
