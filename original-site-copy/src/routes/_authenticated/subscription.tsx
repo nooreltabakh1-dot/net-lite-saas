@@ -47,24 +47,29 @@ export function MerchantPlatformSubscription() {
     if (!data) throw new Error("تعذر تحديد حساب التاجر الحالي");
     return data as string;
   }});
-  const subscription = useQuery({ queryKey: ["merchant-platform-subscription"], enabled: !!tenant.data, queryFn: async () => {
+  const testTenant = useQuery({ queryKey: ["platform-test-tenant", tenant.data], enabled: !!tenant.data, queryFn: async () => {
+    const { data, error } = await supabase.rpc("is_platform_test_tenant");
+    if (error) throw error;
+    return data === true;
+  }});
+  const subscription = useQuery({ queryKey: ["merchant-platform-subscription"], enabled: !!tenant.data && testTenant.data !== true, queryFn: async () => {
     const { data, error } = await db.from("platform_subscriptions").select("*").eq("tenant_id", tenant.data).maybeSingle();
     if (error) throw error;
     return data;
   }});
-  const methods = useQuery({ queryKey: ["platform-payment-methods"], queryFn: async () => {
+  const methods = useQuery({ queryKey: ["platform-payment-methods"], enabled: testTenant.data !== true, queryFn: async () => {
     const { data, error } = await db.from("platform_payment_methods").select("*").eq("is_active", true).order("sort_order");
     if (error) throw error;
     return data ?? [];
   }});
-  const requests = useQuery({ queryKey: ["merchant-subscription-requests", tenant.data], enabled: !!tenant.data, queryFn: async () => {
+  const requests = useQuery({ queryKey: ["merchant-subscription-requests", tenant.data], enabled: !!tenant.data && testTenant.data !== true, queryFn: async () => {
     const { data, error } = await db.from("platform_subscription_requests").select("*").eq("tenant_id", tenant.data).order("created_at", { ascending: false }).limit(2);
     if (error) throw error;
     return data ?? [];
   }});
   // The history list is intentionally limited to two rows; check pending state
   // independently so an older pending request cannot be hidden by newer rows.
-  const pendingRequest = useQuery({ queryKey: ["merchant-pending-subscription-request", tenant.data], enabled: !!tenant.data, queryFn: async () => {
+  const pendingRequest = useQuery({ queryKey: ["merchant-pending-subscription-request", tenant.data], enabled: !!tenant.data && testTenant.data !== true, queryFn: async () => {
     const { count, error } = await db.from("platform_subscription_requests")
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", tenant.data)
@@ -72,7 +77,7 @@ export function MerchantPlatformSubscription() {
     if (error) throw error;
     return (count ?? 0) > 0;
   }});
-  const customers = useQuery({ queryKey: ["merchant-customer-count", tenant.data], enabled: !!tenant.data, queryFn: async () => {
+  const customers = useQuery({ queryKey: ["merchant-customer-count", tenant.data], enabled: !!tenant.data && testTenant.data !== true, queryFn: async () => {
     const { count, error } = await supabase.from("customers").select("id", { count: "exact", head: true }).neq("status", "archived");
     if (error) throw error;
     return count ?? 0;
@@ -143,8 +148,19 @@ export function MerchantPlatformSubscription() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر إرسال طلب الاشتراك"),
   });
 
-  if (tenant.isLoading || subscription.isLoading || requests.isLoading || pendingRequest.isLoading || methods.isLoading || customers.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
+  if (tenant.isLoading || testTenant.isLoading) return <Loading label="جارٍ تحديد نوع الخطة..." />;
   if (tenant.error) return <ErrorBox error={tenant.error} onRetry={() => void tenant.refetch()} />;
+  if (testTenant.error) return <ErrorBox error={testTenant.error} onRetry={() => void testTenant.refetch()} />;
+  if (testTenant.data === true) return <div className="space-y-5" dir="rtl">
+    <div><h1 className="text-2xl font-bold">الخطة التجريبية</h1><p className="mt-1 text-sm text-muted-foreground">حساب مخصص لاختبار تحديثات Net Lite قبل تعميمها.</p></div>
+    <Card className="space-y-4 border-primary/30 p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-2"><h2 className="font-bold">حالة الحساب</h2><Pill tone="success">حساب اختبار مستقل</Pill></div>
+      <div className="rounded-xl bg-primary/10 p-4"><p className="text-lg font-bold">الخطة التجريبية</p><p className="mt-1 text-sm text-muted-foreground">مفتوحة بلا حد أقصى للعملاء، وبدون رسوم أو تجديد أو طلبات دفع.</p></div>
+      <ul className="space-y-2 text-sm"><li>✓ حد العملاء غير محدود.</li><li>✓ لا يوجد اشتراك مدفوع أو تاريخ انتهاء.</li><li>✓ لا تُنشأ طلبات دفع أو تجديد لهذا الحساب.</li><li>✓ مخصص لاختبار الميزات والتحديثات الجديدة.</li></ul>
+      <p className="text-xs text-muted-foreground">بيانات هذا الحساب تظل خاصة به، ولا تختلط ببيانات حسابات التجار الأخرى.</p>
+    </Card>
+  </div>;
+  if (subscription.isLoading || requests.isLoading || pendingRequest.isLoading || methods.isLoading || customers.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
   if (subscription.error) return <ErrorBox error={subscription.error} onRetry={() => void subscription.refetch()} />;
   if (requests.error) return <ErrorBox error={requests.error} onRetry={() => void requests.refetch()} />;
   if (pendingRequest.error) return <ErrorBox error={pendingRequest.error} onRetry={() => void pendingRequest.refetch()} />;
