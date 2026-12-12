@@ -28,13 +28,19 @@ const daysLeft = (v?: string | null) => v ? Math.max(0, Math.ceil((new Date(v).g
 
 export function MerchantPlatformSubscription() {
   const navigate = useNavigate();
-  const openRequestPage = (mode: string) => window.location.assign(`/subscription/request?mode=${mode}`);
+  const openRequestPage = (mode: string) => navigate({ to: "/subscription/request", search: { mode } as any });
   const location = useLocation();
   const requestPage = location.pathname.endsWith("/request");
   const requestMode = (location.search as Record<string, string | undefined>)["mode"] ?? null;
   const qc = useQueryClient();
   const [capacity, setCapacity] = useState("");
   const [step, setStep] = useState<1 | 2 | 3>(requestPage ? 2 : 1);
+  // Both routes intentionally share this component. Reset the wizard whenever
+  // navigation crosses between the overview and request routes so stale steps
+  // cannot leak back into the overview after Back navigation.
+  useEffect(() => {
+    setStep(requestPage ? 2 : 1);
+  }, [location.pathname, requestPage]);
   const [methodId, setMethodId] = useState("");
   const [transferFrom, setTransferFrom] = useState("");
   const [bankTransfer, setBankTransfer] = useState(false);
