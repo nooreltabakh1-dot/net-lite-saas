@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { ArrowLeftRight, Check, Loader2, Plus, ShieldCheck, Store, Unlink, UsersRound } from "lucide-react";
@@ -24,6 +24,7 @@ export function LinkedAccountSwitcher() {
   const [canUseFeature, setCanUseFeature] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
+  const switchingRef = useRef(false);
   const [adding, setAdding] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [email, setEmail] = useState("");
@@ -107,23 +108,33 @@ export function LinkedAccountSwitcher() {
   }
 
   async function switchAccount(account: LinkedAccount) {
+    if (switchingRef.current) return;
     if (!account.can_switch) {
       toast.error("الحساب الآخر يحتاج إلى تجربة مجانية سارية أو اشتراك مدفوع لاستخدام التبديل.");
       return;
     }
-    const { data: canSwitch, error: accessError } = await (supabase as any).rpc("can_switch_linked_account", {
-      p_other_user_id: account.user_id,
-    });
-    if (accessError || canSwitch !== true) {
-      toast.error("انتهت أهلية الحساب الآخر لاستخدام التبديل. اشترك لتفعيل الميزة مرة أخرى.");
-      await loadAccounts();
-      return;
-    }
+
+    switchingRef.current = true;
     setSwitching(account.user_id);
     try {
+      const { data: canSwitch, error: accessError } = await (supabase as any).rpc("can_switch_linked_account", {
+        p_other_user_id: account.user_id,
+      });
+
+      if (accessError) {
+        throw new Error("تعذر التحقق من أهلية الحساب بسبب مشكلة اتصال. لم يتم تغيير الحساب؛ حاول مرة أخرى.");
+      }
+      if (canSwitch !== true) {
+        toast.error("الحساب الآخر غير مؤهل حاليًا لاستخدام التبديل. تحقق من الاشتراك أو التجربة المجانية.");
+        await loadAccounts();
+        return;
+      }
+
       await switchLinkedAccount(account.user_id);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "تعذر تبديل الحساب.");
+      toast.error(error instanceof Error ? error.message : "تعذر تبديل الحساب. تحقق من الاتصال وحاول مرة أخرى.");
+    } finally {
+      switchingRef.current = false;
       setSwitching(null);
     }
   }
