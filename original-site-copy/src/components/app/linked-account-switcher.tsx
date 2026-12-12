@@ -111,6 +111,14 @@ export function LinkedAccountSwitcher() {
       toast.error("الحساب الآخر يحتاج إلى تجربة مجانية سارية أو اشتراك مدفوع لاستخدام التبديل.");
       return;
     }
+    const { data: canSwitch, error: accessError } = await (supabase as any).rpc("can_switch_linked_account", {
+      p_other_user_id: account.user_id,
+    });
+    if (accessError || canSwitch !== true) {
+      toast.error("انتهت أهلية الحساب الآخر لاستخدام التبديل. اشترك لتفعيل الميزة مرة أخرى.");
+      await loadAccounts();
+      return;
+    }
     setSwitching(account.user_id);
     try {
       await switchLinkedAccount(account.user_id);
