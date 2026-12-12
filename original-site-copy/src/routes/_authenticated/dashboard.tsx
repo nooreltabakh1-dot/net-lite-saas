@@ -7,7 +7,6 @@ import { Card, ErrorBox, Loading, Num, PageHeader } from "@/components/app/commo
 import { CustomerDialog } from "@/components/app/customer-dialog";
 import { customersQuery, statsQuery } from "@/lib/data";
 import { cycleLabel, currentCycle, money, nextCycle, todayCairo, parseISO, nextInvoiceIssue } from "@/lib/rules";
-import { useClock } from "@/components/app/use-clock";
 import { cn } from "@/lib/utils";
 import { isPlatformFeatureEnabled } from "@/lib/platform-feature-flags";
 
@@ -46,7 +45,6 @@ function Dashboard() {
   });
   const [add, setAdd] = useState(false);
   const today = todayCairo();
-  const now = useClock();
   const todayDay = parseISO(today).d;
   const next = nextCycle(today);
   const cur = currentCycle(today);
@@ -139,7 +137,6 @@ function Dashboard() {
           <p className="text-xs text-muted-foreground">الأرقام محسوبة من بيانات نشاطك الحالية، ويمكنك فتح التفاصيل من قسم التجديدات أو المديونيات.</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" asChild><Link to="/renewals">تفاصيل التجديدات</Link></Button>
-            <Button size="sm" variant="outline" asChild><Link to="/debts">متابعة المتأخرات</Link></Button>
           </div>
         </Card>
       )}
