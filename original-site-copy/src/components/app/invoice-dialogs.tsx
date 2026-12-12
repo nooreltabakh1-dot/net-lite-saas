@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { CheckCircle2, FileText, ImageIcon, Pencil, Trash2, Undo2, Loader2 } from "lucide-react";
+import { CheckCircle2, FileText, ImageIcon, Pencil, Trash2, Loader2 } from "lucide-react";
 import { Field, Num, Pill, Card } from "./common";
 import { NativeSelect } from "./native-select";
 import { ConfirmDialog } from "./confirm";
@@ -19,7 +19,6 @@ import {
   deleteInvoice,
   invoiceImageUrl,
   markPaid,
-  markUnpaid,
   updateInvoice,
 } from "@/lib/actions";
 import type { Invoice, InvoiceWithRefs, Subscription } from "@/lib/data";
@@ -284,7 +283,6 @@ export function InvoiceRow({ invoice, lines, showCustomer }: { invoice: InvoiceW
   const [edit, setEdit] = useState(false);
   const [img, setImg] = useState(false);
   const [del, setDel] = useState(false);
-  const [unpay, setUnpay] = useState(false);
   const { run, busy } = useRun();
   const hasImage = !!(invoice.image_path || invoice.image_url);
 
@@ -302,7 +300,7 @@ export function InvoiceRow({ invoice, lines, showCustomer }: { invoice: InvoiceW
             </Link>
           )}
           <p className="mt-1 text-sm text-muted-foreground">
-            آخر موعد للسداد {deadlineLabel(invoice)} · {money(invoice.amount)}
+            {invoice.status === "paid" ? "المبلغ المدفوع" : "آخر موعد للسداد " + deadlineLabel(invoice)} · {money(invoice.amount)}
             {invoice.subscription && ` · ${invoice.subscription.label ? invoice.subscription.label + " · " : ""}${packageLabel(invoice.subscription)}`}
           </p>
           {invoice.status === "paid" && (
@@ -321,22 +319,20 @@ export function InvoiceRow({ invoice, lines, showCustomer }: { invoice: InvoiceW
           <Button size="sm" variant="whatsapp" onClick={() => setPay(true)}>
             <CheckCircle2 /> تأكيد الدفع
           </Button>
-        ) : (
-          <Button size="sm" variant="outline" onClick={() => setUnpay(true)} disabled={busy}>
-            <Undo2 /> إلغاء الدفع
+        ) : null}
+        {invoice.status === "paid" && (
+          <Button size="sm" variant="outline" asChild>
+            <Link to="/invoices/$id" params={{ id: invoice.id }}>
+              <FileText /> عرض الفاتورة
+            </Link>
           </Button>
         )}
-        <Button size="sm" variant="outline" asChild>
-          <Link to="/invoices/$id" params={{ id: invoice.id }}>
-            <FileText /> عرض / تنزيل
-          </Link>
-        </Button>
         {hasImage && (
           <Button size="sm" variant="outline" onClick={() => setImg(true)}>
             <ImageIcon /> عرض الإيصال
           </Button>
         )}
-        {lines && (
+        {lines && invoice.status === "pending" && (
           <Button size="sm" variant="outline" onClick={() => setEdit(true)}>
             <Pencil /> تعديل
           </Button>
@@ -357,13 +353,7 @@ export function InvoiceRow({ invoice, lines, showCustomer }: { invoice: InvoiceW
         confirmLabel="حذف"
         onConfirm={() => run(() => deleteInvoice(invoice.id, invoice.image_path), "تم حذف الفاتورة")}
       />
-      <ConfirmDialog
-        open={unpay}
-        onOpenChange={setUnpay}
-        title="إلغاء تأكيد الدفع؟"
-        description="ستعود الفاتورة إلى قائمة غير المسددين."
-        onConfirm={() => run(() => markUnpaid(invoice.id), "تم إلغاء الدفع")}
-      />
+
     </Card>
   );
 }
