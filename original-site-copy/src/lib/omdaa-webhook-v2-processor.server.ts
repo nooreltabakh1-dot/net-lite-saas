@@ -84,14 +84,16 @@ export async function processOmdaaWebhookV2Event(eventId: string): Promise<{ sta
     throw new Error("رسالة واتساب قيد المعالجة بالفعل");
   }
 
-  const claim = await db.from("omdaa_webhook_events_v2").update({
+  let claimQuery = db.from("omdaa_webhook_events_v2").update({
     processing_status: "processing",
     processing_started_at: new Date().toISOString(),
     processing_attempts: Number(event.processing_attempts ?? 0) + 1,
     last_error: null,
-  }).eq("id", eventId)
-    .eq("processing_status", event.processing_status)
-    .select("id").maybeSingle();
+  }).eq("id", eventId).eq("processing_status", event.processing_status);
+  claimQuery = event.processing_started_at
+    ? claimQuery.eq("processing_started_at", event.processing_started_at)
+    : claimQuery.is("processing_started_at", null);
+  const claim = await claimQuery.select("id").maybeSingle();
   if (claim.error) throw new Error("تعذر حجز رسالة واتساب للمعالجة");
   if (!claim.data) return { status: "already_claimed" };
 
