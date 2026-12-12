@@ -180,7 +180,6 @@ type NavItem = { to: string; label: string; icon: typeof Users };
 const NAV: NavItem[] = [
   { to: "/dashboard", label: "الرئيسية", icon: LayoutGrid },
   { to: "/customers", label: "العملاء", icon: Users },
-  { to: "/subscriptions", label: "الاشتراكات", icon: Layers },
   { to: "/bookings", label: "الحجوزات والتفعيل", icon: BookmarkPlus },
   { to: "/renewals", label: "التجديدات", icon: CalendarClock },
   { to: "/debts", label: "المديونيات", icon: Wallet },
