@@ -131,6 +131,7 @@ function SettingsPage() {
 
   async function onFile(file: File) {
     try {
+      if (file.size > 8 * 1024 * 1024) throw new Error("حجم الملف أكبر من الحد المسموح (8 ميجابايت)");
       const text = await file.text();
       let payload: Payload;
       if (file.name.toLowerCase().endsWith(".csv")) {
