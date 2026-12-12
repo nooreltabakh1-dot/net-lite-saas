@@ -34,21 +34,17 @@ function json(body: unknown, status = 200) {
 }
 
 Deno.serve(async (req: Request) => {
-  const origin = req.headers.get("Origin");
-  const respond = (body: unknown, status = 200) => json(body, status, origin);
+  const respond = (body: unknown, status = 200) => json(body, status);
 
+  // CORS preflight is unauthenticated by design. The POST below verifies
+  // both user tokens explicitly with Supabase Auth before linking.
   if (req.method === "OPTIONS") {
-    const allowed = !!origin && allowedOrigins.has(origin);
-    return new Response(allowed ? "ok" : "forbidden", {
-      status: allowed ? 200 : 403,
-      headers: corsHeaders(origin),
-    });
+    return new Response(null, { status: 204, headers: corsHeaders() });
   }
   if (req.method !== "POST") return respond({ error: "Method not allowed" }, 405);
-  if (!origin || !allowedOrigins.has(origin)) return respond({ error: "عنوان الموقع غير معتمد." }, 403);
 
   const authorization = req.headers.get("Authorization") ?? "";
-  const primaryToken = authorization.replace(/^Bearer\s+/i, "");
+  const primaryToken = authorization.replace(/^Bearer\\s+/i, "");
   if (!primaryToken) return respond({ error: "يجب تسجيل الدخول بالحساب الحالي أولاً." }, 401);
 
   let body: { secondaryAccessToken?: string };
