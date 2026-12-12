@@ -35,7 +35,7 @@ export const Route=createFileRoute('/api/public/assistant/chat')({server:{handle
   const encryption=process.env['ASSISTANT_KEY_ENCRYPTION_SECRET'];
   const encoder=new TextEncoder();
   const stream=new ReadableStream<Uint8Array>({async start(controller){
-    const emit=(event:import('@/lib/assistant/contracts').ChatEvent)=>controller.enqueue(encoder.encode(`${JSON.stringify(event)}\\n`));
+    const emit=(event:import('@/lib/assistant/contracts').ChatEvent)=>controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
     try{
       const {runGemini}=await import('@/lib/assistant/gemini.server');
       await runGemini(context,input.threadId,input.contents,{encryption},emit,request.signal);
