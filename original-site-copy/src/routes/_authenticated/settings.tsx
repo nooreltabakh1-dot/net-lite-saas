@@ -779,10 +779,20 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
     retry: false,
   });
   const history = useQuery({
-    queryKey: ["user-notifications", userId],
+    queryKey: ["user-notifications", userId, isPlatformOwner ? "owner" : "merchant"],
     queryFn: async () => {
-      const { data, error } = await (supabase as any).from("user_notifications")
+      let query = (supabase as any).from("user_notifications")
         .select("id,title,body,category,created_at")
+        .eq("audience", isPlatformOwner ? "owner" : "merchant");
+      if (isPlatformOwner) {
+        query = query.is("tenant_id", null);
+      } else {
+        const { data: tenantId, error: tenantError } = await (supabase as any).rpc("current_tenant_id");
+        if (tenantError) throw tenantError;
+        if (typeof tenantId !== "string" || !tenantId) throw new Error("لا يوجد نشاط نشط مرتبط بهذا الحساب");
+        query = query.eq("tenant_id", tenantId);
+      }
+      const { data, error } = await query
         .order("created_at", { ascending: false })
         .limit(10);
       if (error) throw error;
@@ -972,13 +982,32 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
           <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">لا توجد إشعارات حتى الآن.</p>
         ) : (
           <div className="space-y-2">
-            {(history.data ?? []).map((item: { id: string; title: string; body: string; created_at: string }) => (
-              <div key={item.id} className="rounded-lg border p-3">
-                <p className="text-sm font-semibold">{item.title}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{item.body}</p>
-                <p className="mt-2 text-[11px] text-muted-foreground">{formatDateTime(item.created_at)}</p>
-              </div>
-            ))}
+            {(history.data ?? []).map((item: { id: string; title: string; body: string; category: string; created_at: string }) => {
+              const categoryLabels: Record<string, string> = {
+                invoice_created: "الفواتير",
+                subscription_status: "حالة الاشتراك",
+                subscription_reminder: "تذكير الاشتراك",
+                customer_activity: "نشاط العملاء",
+                line_activity: "نشاط الخطوط",
+                whatsapp_status: "حالة واتساب",
+                merchant_application: "طلب الانضمام",
+                subscription_request: "طلب اشتراك أو تجديد",
+                capacity_request: "طلب زيادة السعة",
+                problem_report: "بلاغ دعم",
+                payment_proof: "إثبات دفع",
+                platform_announcement: "إعلان المنصة",
+              };
+              return (
+                <div key={item.id} className="rounded-lg border p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold">{item.title}</p>
+                    <span className="rounded-full bg-muted px-2 py-1 text-[10px] text-muted-foreground">{categoryLabels[item.category] ?? "إشعار"}</span>
+                  </div>
+                  <p className="mt-1 text-sm text-muted-foreground">{item.body}</p>
+                  <p className="mt-2 text-[11px] text-muted-foreground">{formatDateTime(item.created_at)}</p>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
