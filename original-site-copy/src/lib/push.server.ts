@@ -372,8 +372,19 @@ export async function notifyMerchantTenantOwner(tenantId: string, category: Noti
   const { data: members, error } = await db.from("tenant_memberships").select("user_id")
     .eq("tenant_id", tenantId).eq("role", "owner").eq("status", "active");
   if (error) throw new Error(`تعذر تحديد مدير النشاط: ${error.message}`);
+
+  // The platform owner may retain a legacy tenant membership. Global owner
+  // identity always wins: never create merchant-audience notifications for it.
+  const memberIds = [...new Set((members ?? []).map((member: { user_id: string }) => member.user_id))];
+  if (!memberIds.length) return [];
+  const { data: platformOwners, error: ownerLookupError } = await db.from("user_roles")
+    .select("user_id").eq("role", "owner").in("user_id", memberIds);
+  if (ownerLookupError) throw new Error(`تعذر استبعاد مالك المنصة من إشعارات التجار: ${ownerLookupError.message}`);
+  const platformOwnerIds = new Set((platformOwners ?? []).map((owner: { user_id: string }) => owner.user_id));
+
   const results = [];
   for (const member of members ?? []) {
+    if (platformOwnerIds.has(member.user_id)) continue;
     results.push(await createAndSendUserNotification({
       recipientUserId: member.user_id, tenantId, audience: "merchant", category, title, body, url, ...(eventId ? { eventId } : {}),
     }));
