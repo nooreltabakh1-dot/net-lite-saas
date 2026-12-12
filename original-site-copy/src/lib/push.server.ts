@@ -15,7 +15,8 @@ export type NotificationCategory =
   | "invoice_created" | "subscription_status" | "subscription_reminder"
   | "customer_activity" | "line_activity" | "whatsapp_status"
   | "merchant_application" | "subscription_request" | "capacity_request"
-  | "problem_report" | "payment_proof" | "platform_announcement";
+  | "problem_report" | "payment_proof" | "platform_announcement"
+  | "scheduled_invoice_batch";
 
 
 type NotificationInput = {
@@ -462,6 +463,17 @@ export async function cleanupExpiredPendingApplicationPushSubscriptions(now = ne
       return data?.length ?? 0;
     },
   });
+}
+
+/** Issues the scheduled renewal invoices on the 12th and 28th Cairo calendar days. */
+export async function issueScheduledRenewalInvoices() {
+  const { data, error } = await supabaseAdmin.rpc("issue_scheduled_renewal_invoices");
+  if (error) throw new Error("تعذر إصدار فواتير التجديد المجدولة: " + error.message);
+  const created = typeof data === "number" ? data : Number(data ?? 0);
+  if (!Number.isInteger(created) || created < 0) {
+    throw new Error("أرجعت عملية إصدار الفواتير نتيجة غير صالحة.");
+  }
+  return { created };
 }
 
 /** Runs from the Cloudflare daily cron; no browser or merchant session is required. */
