@@ -69,7 +69,7 @@ export async function getPlatformOwnerTenantId(): Promise<string> {
 export async function getPlatformExcludedTenantIds(): Promise<string[]> {
   const [owner, settings] = await Promise.all([
     supabase.rpc("platform_owner_tenant_id"),
-    supabase.from("platform_release_settings")
+    (supabase as any).from("platform_release_settings")
       .select("test_tenant_id")
       .eq("id", true)
       .maybeSingle(),
