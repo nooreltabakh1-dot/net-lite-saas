@@ -69,7 +69,8 @@ export default {
       ack: () => void;
       retry: (options?: { delaySeconds?: number }) => void;
     }>;
-  }) {
+  }, env?: unknown) {
+    setPushWorkerEnvironment(env);
     const { dispatchPlatformAnnouncementPush } = await import("./lib/push.server");
     await Promise.all(batch.messages.map(async (message) => {
       const body = message.body && typeof message.body === "object"
