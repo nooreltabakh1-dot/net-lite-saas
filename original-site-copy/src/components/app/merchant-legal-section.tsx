@@ -1,4 +1,4 @@
-import { BookOpen, Copyright, MessageCircle, ShieldCheck } from "lucide-react";
+import { BookOpen, Copyright, ShieldCheck } from "lucide-react";
 import { Card } from "@/components/app/common";
 
 type MerchantLegalSectionProps = { version: string };
