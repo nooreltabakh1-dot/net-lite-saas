@@ -1,10 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const allowedOrigins = new Set([
-  "https://net-lite-saas.nbebo1151.workers.dev",
-  "http://localhost:3000",
-]);
-
 function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string | null {
   const jsonValue = Deno.env.get(jsonEnvName);
   if (jsonValue !== undefined) {
@@ -20,19 +15,21 @@ function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string |
   return Deno.env.get(legacyEnvName) ?? null;
 }
 
-function corsHeaders(origin: string | null) {
+function corsHeaders() {
+  // This endpoint authenticates both accounts explicitly with Supabase Auth.
+  // CORS is only a browser transport policy, not an authorization boundary.
   return {
-    ...(origin && allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
+    "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Vary": "Origin",
+    "Access-Control-Max-Age": "86400",
   };
 }
 
-function json(body: unknown, status = 200, origin: string | null = null) {
+function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
+    headers: { ...corsHeaders(), "Content-Type": "application/json" },
   });
 }
 
