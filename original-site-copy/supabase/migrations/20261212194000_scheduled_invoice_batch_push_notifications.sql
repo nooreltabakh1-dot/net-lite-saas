@@ -47,7 +47,7 @@ CREATE OR REPLACE FUNCTION public.issue_scheduled_renewal_invoices()
 RETURNS integer
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = pg_catalog, public
 AS $$
 DECLARE
   t date := public.cairo_today();
