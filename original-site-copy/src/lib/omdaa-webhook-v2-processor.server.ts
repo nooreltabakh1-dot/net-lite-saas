@@ -2,7 +2,6 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { decryptApiKey } from "@/lib/assistant/crypto.server";
 import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 import { normalizeEgyptPhone } from "@/lib/rules";
-import type { OmdaaWebhookV2Payload } from "./omdaa-webhook-v2.server";
 
 type IncomingDetails = { messageId: string; from: string; text: string; fromMe: boolean };
 
