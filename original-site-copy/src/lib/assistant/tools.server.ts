@@ -23,7 +23,7 @@ export async function matchingCustomers(context:OwnerContext, input:unknown) {
   return customers;
 }
 const labels:Record<string,string>={create_customer:'إضافة عميل',update_customer:'تعديل بيانات عميل',archive_customer:'أرشفة عميل',restore_customer:'استعادة عميل',delete_customer:'حذف عميل نهائيًا وفواتيره واشتراكاته',change_package:'تغيير باقة اشتراك',create_invoice:'إنشاء فاتورة',mark_paid:'تأكيد سداد فاتورة',delete_invoice:'حذف فاتورة نهائيًا',update_package:'تعديل باقة وتحديث الاشتراكات المرتبطة',generate_invoices:'إصدار فواتير دورة',send_whatsapp:'إرسال رسائل واتساب'};
-const fieldLabels:Record<string,string>={name:'الاسم',whatsapp_number:'رقم واتساب',renewal_number:'رقم التجديد',notes:'الملاحظات',status:'الحالة',package_id:'معرّف الباقة',renewal_day:'يوم التجديد',activation_number:'رقم التفعيل',family_number:'رقم المجموعة العائلية / Emerald',amount:'المبلغ',price:'السعر',size_gb:'الجيجابايت',due_date:'موعد الفاتورة',billing_period:'دورة التجديد',payment_notes:'ملاحظات الدفع',transfer_from:'رقم التحويل'};
+const fieldLabels:Record<string,string>={name:'الاسم',whatsapp_number:'رقم واتساب',renewal_number:'رقم التجديد',notes:'الملاحظات',status:'الحالة',package_id:'معرّف الباقة',renewal_day:'موعد التجديد',activation_number:'رقم التفعيل',family_number:'رقم المجموعة العائلية / Emerald',amount:'المبلغ',price:'السعر',size_gb:'الجيجابايت',due_date:'موعد الفاتورة',billing_period:'دورة التجديد',payment_notes:'ملاحظات الدفع',transfer_from:'رقم التحويل'};
 export async function prepareOperation(context:OwnerContext, threadId:string, input:unknown):Promise<ActionPreview> {
   const p=operationSchema.parse(input);let detail='';const payload:Record<string,unknown>={...p};
   if(p.kind==='create_customer'){
