@@ -276,6 +276,7 @@ function useOwnerCheck() {
 
 function TenantAppShell() {
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const isAssistantScreen = isActive(path, "/assistant");
   const [more, setMore] = useState(false);
   const [dark, setDark] = useState(false);
   const navigate = useNavigate();
@@ -489,8 +490,8 @@ function TenantAppShell() {
         </div>
       </header>
 
-      <main className="pb-28 lg:ms-64 lg:pb-10">
-        <div className="mx-auto max-w-5xl px-4 py-5 md:px-6 md:py-8">
+      <main className={cn("pb-28 lg:ms-64 lg:pb-10", isAssistantScreen && "pb-0 lg:pb-0")}>
+        <div className={cn("mx-auto max-w-5xl px-4 py-5 md:px-6 md:py-8", isAssistantScreen && "h-[calc(100svh-3.5rem)] max-w-none overflow-hidden px-0 py-0 md:px-0 md:py-0 lg:h-dvh")}>
           {owner.isLoading || (owner.data === false && (tenantStatus.isLoading || deletionStatus.isLoading)) ? (
             <Loading />
           ) : owner.data === false && deletionStatus.isError ? (
@@ -537,7 +538,7 @@ function TenantAppShell() {
             </div>
           ) : (
             <>
-              {!platformSubscription.isLoading && !platformSubscription.error && (
+              {!isAssistantScreen && !platformSubscription.isLoading && !platformSubscription.error && (
                 <Link
                   to="/subscription"
                   aria-label="فتح تفاصيل اشتراك المنصة وتجديده أو زيادة عدد العملاء"
@@ -570,8 +571,8 @@ function TenantAppShell() {
                   )}
                 </Link>
               )}
-              <OfflineNotice />
-              <OfflineConflictReview />
+              {!isAssistantScreen && <OfflineNotice />}
+              {!isAssistantScreen && <OfflineConflictReview />}
               <Outlet />
             </>
           )}
@@ -579,7 +580,7 @@ function TenantAppShell() {
       </main>
 
       {/* Mobile bottom navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden no-print">
+      {!isAssistantScreen && <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden no-print">
         {BOTTOM.map((n) => (
           <Link
             key={n.to}
@@ -603,7 +604,7 @@ function TenantAppShell() {
           <Menu className="size-5" />
           المزيد
         </button>
-      </nav>
+      </nav>}
 
       <Sheet open={more} onOpenChange={setMore}>
         <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1rem)]">
