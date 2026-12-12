@@ -26,7 +26,8 @@ export function linkedAccountSessionKey(userId: string) {
 }
 
 export function hasLinkedAccountSession(userId: string): boolean {
-  return !!readStoredSession(userId)?.access_token && !!readStoredSession(userId)?.refresh_token;
+  const stored = readStoredSession(userId);
+  return !!stored?.access_token && !!stored.refresh_token;
 }
 
 function readStoredSession(userId: string): StoredSession | null {
