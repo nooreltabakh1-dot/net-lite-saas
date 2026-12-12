@@ -89,7 +89,11 @@ export default {
         const name = jobs[index].name;
         if (result.status === "rejected") {
           console.error(`[Scheduled ${name}] failed`, result.reason);
-        } else {
+        } else if (name !== "Push delivery retries" || (
+          !!result.value && typeof result.value === "object" &&
+          ("scanned" in result.value) &&
+          Number((result.value as { scanned: number }).scanned) > 0
+        )) {
           console.info(`[Scheduled ${name}]`, result.value);
         }
       });
