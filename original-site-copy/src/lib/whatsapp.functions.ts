@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { registerOmdaaWebhook } from "@/lib/omdaa-webhook.server";
+import { registerOmdaaWebhookV2 } from "@/lib/omdaa-webhook-v2.server";
 import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 
 const OMDAA = "https://omdaa.com/api/v1";
@@ -127,7 +127,7 @@ export const whatsappConnect = createServerFn({ method: "POST" })
     await supabaseAdmin.from("tenant_whatsapp_sessions").update({ connection_status: "qr_pending", updated_at: new Date().toISOString() }).eq("tenant_id", tenantId);
     if (process.env["OMDAA_WEBHOOK_URL"]) {
       try {
-        await registerOmdaaWebhook(sessionId);
+        await registerOmdaaWebhookV2();
       } catch (error) {
         console.warn("Omdaa webhook configuration failed; QR connection remains available", error);
       }

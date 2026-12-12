@@ -64,6 +64,7 @@ export default {
     }
   },
   async queue(batch: {
+    queue: string;
     messages: Array<{
       body: unknown;
       ack: () => void;
@@ -71,6 +72,27 @@ export default {
     }>;
   }, env?: unknown) {
     setPushWorkerEnvironment(env);
+    if (batch.queue === "net-lite-omdaa-webhook-events") {
+      const { processOmdaaWebhookV2Event } = await import("./lib/omdaa-webhook-v2-processor.server");
+      await Promise.all(batch.messages.map(async (message) => {
+        const body = message.body && typeof message.body === "object"
+          ? message.body as { eventId?: unknown } : {};
+        if (typeof body.eventId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.eventId)) {
+          message.ack();
+          return;
+        }
+        try {
+          await processOmdaaWebhookV2Event(body.eventId);
+          message.ack();
+        } catch (error) {
+          const errorName = error instanceof Error ? error.name : "UnknownError";
+          console.error("[Omdaa webhook v2 queue] processing failed", { errorName });
+          message.retry({ delaySeconds: 30 });
+        }
+      }));
+      return;
+    }
+
     const { dispatchPlatformAnnouncementPush } = await import("./lib/push.server");
     await Promise.all(batch.messages.map(async (message) => {
       const body = message.body && typeof message.body === "object"

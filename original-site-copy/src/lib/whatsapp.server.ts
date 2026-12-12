@@ -102,7 +102,7 @@ export async function sendOmdaa(data: z.infer<typeof sendSchema>, context: Owner
         const res = await fetch(`${OMDAA}/messages/send-text`, {
           method: "POST",
           headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ sessionId: session, to, text: data.text, message: data.text }),
+          body: JSON.stringify({ sessionId: session, to, message: data.text }),
         });
         const body = (await res.json().catch(() => null)) as { success?: boolean; message?: string; data?: Record<string, unknown> } | null;
         if (!res.ok || body?.success === false) {
