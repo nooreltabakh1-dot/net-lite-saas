@@ -133,12 +133,12 @@ export function LinkedAccountSwitcher() {
         <UsersRound className="size-[18px] stroke-[2.25]" />
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="flex w-[min(82vw,18rem)] flex-col gap-0 overflow-hidden border-s bg-background p-0 shadow-xl sm:max-w-[18rem]">
+        <SheetContent side="right" className="!bottom-auto !top-3 !h-auto !max-h-[calc(100dvh-1.5rem)] flex w-[min(82vw,18rem)] flex-col gap-0 overflow-hidden rounded-2xl border bg-background p-0 shadow-xl sm:max-w-[18rem]">
           <SheetHeader className="shrink-0 border-b bg-muted/20 px-3.5 py-3 text-right">
             <SheetTitle className="flex items-center gap-2 text-sm font-semibold"><span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary"><ArrowLeftRight className="size-4" /></span> الحسابات المرتبطة</SheetTitle>
             <SheetDescription className="text-[11px] leading-4">اربط حساباتك وبدّل بينها بسهولة.</SheetDescription>
           </SheetHeader>
-          <div className="min-h-0 space-y-2 overflow-y-auto px-3 py-3">
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-3">
             {loading ? <div className="flex justify-center py-5"><Loader2 className="size-5 animate-spin" /></div> :
               accounts.map((account) => (
                 <div key={account.user_id} className="group rounded-xl border border-border/70 bg-card p-2 shadow-sm transition-colors hover:border-primary/25 hover:bg-accent/20">
