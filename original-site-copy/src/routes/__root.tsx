@@ -235,9 +235,39 @@ function RootComponent() {
 
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
-    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((error) => {
+
+    let disposed = false;
+    let registration: ServiceWorkerRegistration | null = null;
+
+    const checkForUpdate = () => {
+      if (document.visibilityState !== "visible" || !registration) return;
+      void registration.update().catch((error) => {
+        console.warn("Net Lite service worker update check failed", error);
+      });
+    };
+
+    void navigator.serviceWorker.register("/sw.js", {
+      scope: "/",
+      updateViaCache: "none",
+    }).then((nextRegistration) => {
+      if (disposed) return;
+      registration = nextRegistration;
+
+      // Registration alone may not check a long-lived installed PWA for a
+      // changed worker script. Check on startup and whenever the app returns
+      // to the foreground so critical fixes are picked up promptly.
+      void registration.update().catch((error) => {
+        console.warn("Net Lite service worker update check failed", error);
+      });
+      document.addEventListener("visibilitychange", checkForUpdate);
+    }).catch((error) => {
       console.warn("Net Lite service worker registration failed", error);
     });
+
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", checkForUpdate);
+    };
   }, []);
 
   return (
