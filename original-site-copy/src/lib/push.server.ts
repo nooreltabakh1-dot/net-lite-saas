@@ -476,6 +476,14 @@ export async function issueScheduledRenewalInvoices() {
   return { created };
 }
 
+/** Issues scheduled invoices and immediately starts delivery of their queued merchant notifications. */
+export async function issueScheduledRenewalInvoicesAndDispatchPush() {
+  const invoices = await issueScheduledRenewalInvoices();
+  if (invoices.created === 0) return invoices;
+  const push = await retryPendingPushNotifications();
+  return { ...invoices, push };
+}
+
 /** Runs from the Cloudflare daily cron; no browser or merchant session is required. */
 export async function sendDailySubscriptionReminders() {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
