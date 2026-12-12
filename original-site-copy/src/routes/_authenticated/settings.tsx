@@ -831,7 +831,7 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
   const enabled = device.data?.enabled === true;
   const registered = device.data?.registered === true;
   type PreferenceCategory =
-    | "subscription_status" | "subscription_reminder" | "whatsapp_status"
+    | "subscription_status" | "subscription_reminder" | "whatsapp_status" | "scheduled_invoice_batch"
     | "merchant_application" | "subscription_request" | "capacity_request"
     | "problem_report" | "payment_proof";
   const preferenceOptions: Array<[PreferenceCategory, string]> = isPlatformOwner ? [
@@ -844,6 +844,7 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
     ["subscription_status", "حالة الاشتراك"],
     ["subscription_reminder", "تذكير بموعد انتهاء الاشتراك"],
     ["whatsapp_status", "حالة رسائل واتساب"],
+    ["scheduled_invoice_batch", "نزول فواتير العملاء يوم 12 و28"],
   ];
 
   async function testPush() {
@@ -997,6 +998,7 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
                 problem_report: "بلاغ دعم",
                 payment_proof: "إثبات دفع",
                 platform_announcement: "إعلان المنصة",
+                scheduled_invoice_batch: "نزول فواتير العملاء",
               };
               return (
                 <div key={item.id} className="rounded-lg border p-3">

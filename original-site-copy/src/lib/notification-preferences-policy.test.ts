@@ -16,6 +16,7 @@ describe("notification preference scope", () => {
     "subscription_status",
     "subscription_reminder",
     "whatsapp_status",
+    "scheduled_invoice_batch",
   ])("allows a merchant to configure %s", (category) => {
     expect(canSetNotificationPreference("tenant-1", category)).toBe(true);
   });
