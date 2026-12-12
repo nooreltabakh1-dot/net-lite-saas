@@ -4,10 +4,30 @@ export type TenantPremiumAccess = {
   isTrial: boolean;
 };
 
+async function isPlatformTestTenant(tenantId: string): Promise<boolean> {
+  // Read the owner-controlled test tenant setting server-side so this also
+  // works for trusted webhook processing, which has no authenticated user JWT.
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await (supabaseAdmin as any)
+    .from("platform_release_settings")
+    .select("test_tenant_id")
+    .eq("id", true)
+    .maybeSingle();
+
+  if (error) throw new Error("تعذر التحقق من صلاحيات حساب الاختبار");
+  return data?.test_tenant_id === tenantId;
+}
+
 export async function getTenantPremiumAccess(
   supabase: { from: (table: string) => any },
   tenantId: string,
 ): Promise<TenantPremiumAccess> {
+  // The single owner-selected test tenant receives premium features
+  // independently of merchant billing and trial expiry.
+  if (await isPlatformTestTenant(tenantId)) {
+    return { allowed: true, trialEndsAt: null, isTrial: false };
+  }
+
   const { data, error } = await supabase
     .from("platform_subscriptions")
     .select("status,ends_at,trial_ends_at")
