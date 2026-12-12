@@ -291,7 +291,30 @@ export async function deleteGroup(id: string) {
 
 // ---------- Settings ----------
 export async function saveSettings(patch: TablesUpdate<"tenant_settings">) {
-  ok(await supabase.from("tenant_settings").update(patch));
+  // Resolve the signed-in merchant's tenant explicitly. RLS remains the
+  // authorization boundary, while the filter prevents an unscoped UPDATE.
+  const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
+  if (tenantError) throw new Error(arabicError(tenantError));
+  if (!tenantId) throw new Error("تعذر تحديد نشاطك. سجّل الدخول مرة أخرى ثم حاول حفظ الإعدادات.");
+
+  const { data, error } = await supabase
+    .from("tenant_settings")
+    .update(patch)
+    .eq("tenant_id", tenantId)
+    .select("tenant_id")
+    .maybeSingle();
+
+  if (error) {
+    // Keep technical diagnostics out of the UI, but retain the database
+    // error code/message for safe troubleshooting without logging form data.
+    console.error("Failed to save tenant settings", {
+      code: error.code,
+      message: error.message,
+      hint: error.hint,
+    });
+    throw new Error(arabicError(error));
+  }
+  if (!data) throw new Error("لم يتم العثور على إعدادات هذا النشاط. حدّث الصفحة وحاول مرة أخرى.");
 }
 
 export async function importBackup(payload: unknown) {
