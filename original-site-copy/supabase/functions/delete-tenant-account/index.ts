@@ -7,11 +7,11 @@ import {
 } from "./resumable-deletion.ts";
 
 const allowedOrigins = new Set([
-  "https://net-lite-saas.nbebo1151.workers.dev",
+  "https://net.lite1.workers.dev",
   "http://localhost:3000",
 ]);
 
-function response(body: unknown, status = 200, origin = "https://net-lite-saas.nbebo1151.workers.dev") {
+function response(body: unknown, status = 200, origin = "https://net.lite1.workers.dev") {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -45,7 +45,7 @@ function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string |
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin") ?? "";
-  const corsOrigin = allowedOrigins.has(origin) ? origin : "https://net-lite-saas.nbebo1151.workers.dev";
+  const corsOrigin = allowedOrigins.has(origin) ? origin : "https://net.lite1.workers.dev";
   if (req.method === "OPTIONS") return new Response("ok", {
     headers: {
       "Access-Control-Allow-Origin": corsOrigin,
