@@ -119,15 +119,34 @@ export async function createAndSendUserNotification(input: NotificationInput) {
 
   if (!shouldSendPush(input.category)) return { notificationId, sent: 0, skipped: "in_app_only" };
 
+  const deferRetry = async (nextAttemptAt: string | null) => {
+    const staleClaimAt = new Date(Date.now() - 5 * 60_000).toISOString();
+    const { error } = await db.from("user_notifications").update({
+      push_next_attempt_at: nextAttemptAt,
+      push_claimed_at: null,
+    })
+      .eq("id", notificationId)
+      .is("push_sent_at", null)
+      .or(`push_claimed_at.is.null,push_claimed_at.lt.${staleClaimAt}`);
+    if (error) throw new Error("تعذر تحديث موعد إعادة محاولة الإشعار: " + error.message);
+  };
+
   const vapid = vapidConfig();
-  if (!vapid) return { notificationId, sent: 0, skipped: "vapid_not_configured" };
+  if (!vapid) {
+    // Keep a transient configuration issue retryable, but avoid polling every 15 minutes.
+    await deferRetry(new Date(Date.now() + 60 * 60_000).toISOString());
+    return { notificationId, sent: 0, skipped: "vapid_not_configured" };
+  }
 
   let preferenceQuery = db.from("notification_preferences").select("enabled")
     .eq("user_id", input.recipientUserId).eq("category", input.category);
   preferenceQuery = input.tenantId ? preferenceQuery.eq("tenant_id", input.tenantId) : preferenceQuery.is("tenant_id", null);
   const { data: preference, error: preferenceError } = await preferenceQuery.maybeSingle();
   if (preferenceError) throw new Error(`تعذر قراءة تفضيلات الإشعارات: ${preferenceError.message}`);
-  if (preference?.enabled === false) return { notificationId, sent: 0, skipped: "category_disabled" };
+  if (preference?.enabled === false) {
+    await deferRetry(null);
+    return { notificationId, sent: 0, skipped: "category_disabled" };
+  }
 
   let query = db.from("push_subscriptions").select("id,endpoint,p256dh,auth_secret,expiration_time")
     .eq("user_id", input.recipientUserId).eq("enabled", true);
@@ -135,7 +154,10 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   const { data: subscriptions, error: subscriptionError } = await query;
   if (subscriptionError) throw new Error(`تعذر تحميل أجهزة الإشعارات: ${subscriptionError.message}`);
 
-  if (!subscriptions?.length) return { notificationId, sent: 0, skipped: "no_subscriptions" };
+  if (!subscriptions?.length) {
+    await deferRetry(null);
+    return { notificationId, sent: 0, skipped: "no_subscriptions" };
+  }
 
   // Claim this notification atomically so concurrent retries cannot send the same
   // event twice. A short lease lets another invocation retry after a crashed worker.
