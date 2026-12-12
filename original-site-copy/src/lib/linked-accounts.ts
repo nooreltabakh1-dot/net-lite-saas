@@ -115,11 +115,22 @@ const SWITCH_STAGE_LABELS: Record<SwitchStage, string> = {
 };
 
 function safeAuthErrorDetails(error: unknown) {
-  const candidate = error as { name?: unknown; code?: unknown; status?: unknown } | null;
+  const candidate = error as { name?: unknown; code?: unknown; status?: unknown; message?: unknown } | null;
+  const rawMessage = typeof candidate?.message === "string" ? candidate.message : "";
+  const safeMessage = rawMessage
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[email]")
+    .replace(/https?:\\/\\/[^\\s"'<>]+/gi, "[url]")
+    .replace(/\\bBearer\\s+[^\\s]+/gi, "Bearer [redacted]")
+    .replace(/\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\b/g, "[token]")
+    .replace(/\\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\b/gi, "[id]")
+    .replace(/\\b[A-Za-z0-9_-]{48,}\\b/g, "[redacted]")
+    .replace(/[\\r\\n]+/g, " ")
+    .slice(0, 180);
   return {
     name: typeof candidate?.name === "string" ? candidate.name.slice(0, 80) : "UnknownError",
     code: typeof candidate?.code === "string" ? candidate.code.slice(0, 80) : "none",
     status: typeof candidate?.status === "number" ? candidate.status : 0,
+    reason: safeMessage || "تفاصيل إضافية غير متاحة",
   };
 }
 
@@ -269,15 +280,6 @@ export async function switchLinkedAccount(userId: string) {
     const details = safeAuthErrorDetails(error);
     // Deliberately exclude messages, URLs, tokens, user IDs and response bodies.
     console.error("[linked-account-switch] failed", { stage, ...details });
-    if (error instanceof Error && (
-      error.message.startsWith("انتهت جلسة الحساب الحالي") ||
-      error.message.startsWith("جلسة الحساب الآخر غير محفوظة") ||
-      error.message.startsWith("بيانات الجلسة المحفوظة") ||
-      error.message.startsWith("تعذر تفعيل الحساب الجديد") ||
-      error.message.startsWith("تعذر تأكيد الحساب الجديد")
-    )) {
-      throw error;
-    }
     throw new LinkedAccountSwitchError(
       switchStageMessage(stage, error),
       buildSwitchDiagnosticReport(stage, error),
