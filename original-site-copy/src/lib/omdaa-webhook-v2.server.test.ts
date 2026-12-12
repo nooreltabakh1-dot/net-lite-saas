@@ -27,12 +27,29 @@ describe("Omdaa webhook v2 contract", () => {
 
   it("accepts all documented event names", () => {
     for (const event of [
-      "message.incoming", "message.sent", "message.delivered", "message.read",
+      "message.received", "message.incoming", "message.sent", "message.delivered", "message.read",
       "session.connected", "session.disconnected", "group.created", "group.updated",
     ]) {
       expect(parseOmdaaWebhookV2Payload({ event, data: { timestamp: "2025-01-15T12:00:00Z" } })?.event).toBe(event);
     }
     expect(parseOmdaaWebhookV2Payload({ event: "not.real", data: {} })).toBeNull();
+  });
+
+  it("parses documented message.received envelope with the merchant session", () => {
+    const parsed = parseOmdaaWebhookV2Payload({
+      event: "message.received",
+      sessionId: "sess_a1b2c3d4e5",
+      timestamp: "2026-12-12T22:00:00.000Z",
+      data: {
+        id: "3EB0C767D26A8B45", from: "201012345678@s.whatsapp.net",
+        senderNumber: "201012345678", pushName: "أحمد محمد", type: "text",
+        message: "السلام عليكم", fromMe: false,
+      },
+    });
+    expect(parsed?.event).toBe("message.received");
+    expect(parsed?.sessionId).toBe("sess_a1b2c3d4e5");
+    expect(parsed?.data["senderNumber"]).toBe("201012345678");
+    expect(parsed?.data["fromMe"]).toBe(false);
   });
 
   it("parses documented incoming message envelope", () => {
