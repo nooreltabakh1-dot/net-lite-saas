@@ -140,11 +140,11 @@ export function LinkedAccountSwitcher() {
   }
 
   async function unlinkAccount(account: LinkedAccount) {
-    if (!window.confirm("هل تريد فك ربط هذا الحساب؟ لن يتم حذف الحساب أو أي بيانات منه.")) return;
+    if (!window.confirm("هل تريد إزالة هذا الحساب من مجموعة الربط؟ سيبقى الحساب وبياناته كما هي، وستظل بقية الحسابات مرتبطة ببعضها.")) return;
     const { data, error } = await (supabase as any).rpc("unlink_linked_account", { p_other_user_id: account.user_id });
     if (error || data !== true) return toast.error("تعذر فك ربط الحساب.");
     removeLinkedAccountSession(account.user_id);
-    toast.success("تم فك ربط الحساب.");
+    toast.success("تمت إزالة الحساب من المجموعة.");
     await loadAccounts();
   }
 
@@ -165,7 +165,7 @@ export function LinkedAccountSwitcher() {
         <SheetContent side="right" className="!bottom-auto !top-3 !h-auto !max-h-[calc(100dvh-1.5rem)] flex w-[min(82vw,18rem)] flex-col gap-0 overflow-hidden rounded-2xl border bg-background p-0 shadow-xl sm:max-w-[18rem]">
           <SheetHeader className="shrink-0 border-b bg-muted/20 px-3.5 py-3 text-right">
             <SheetTitle className="flex items-center gap-2 text-sm font-semibold"><span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary"><ArrowLeftRight className="size-4" /></span> الحسابات المرتبطة</SheetTitle>
-            <SheetDescription className="text-[11px] leading-4">اربط حساباتك وبدّل بينها بسهولة.</SheetDescription>
+            <SheetDescription className="text-[11px] leading-4">كل الحسابات المرتبطة تظهر عند جميع أعضاء المجموعة، ويمكنك التبديل بينها.</SheetDescription>
           </SheetHeader>
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-3">
             {canUseFeature === false && (
@@ -193,7 +193,7 @@ export function LinkedAccountSwitcher() {
                       {switching === account.user_id ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-3.5" />}
                       {account.can_switch ? "تبديل" : "الاشتراك مطلوب"}
                     </Button>
-                    <Button className="size-8 rounded-lg" size="icon" variant="outline" aria-label="فك ربط الحساب" title="فك الربط" onClick={() => void unlinkAccount(account)}>
+                    <Button className="size-8 rounded-lg" size="icon" variant="outline" aria-label="إزالة الحساب من المجموعة" title="إزالة من المجموعة" onClick={() => void unlinkAccount(account)}>
                       <Unlink className="size-4" />
                     </Button>
                   </div>

@@ -1,8 +1,8 @@
-import type { Session } from "@supabase/supabase-js";
+import { createClient, type Session } from "@supabase/supabase-js";
 
 const SESSION_PREFIX = "nl-linked-account-session-v1:";
 
-type StoredSession = { access_token?: string; refresh_token?: string };
+type StoredSession = { access_token?: string; refresh_token?: string; expires_at?: number; updated_at?: number };
 
 function getAvailableStorages(): Storage[] {
   if (typeof window === "undefined") return [];
@@ -27,17 +27,23 @@ export function linkedAccountSessionKey(userId: string) {
 
 function readStoredSession(userId: string): StoredSession | null {
   const key = linkedAccountSessionKey(userId);
+  const candidates: StoredSession[] = [];
   for (const storage of getAvailableStorages()) {
     try {
       const raw = storage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as StoredSession;
-      if (parsed.access_token && parsed.refresh_token) return parsed;
+      if (parsed.access_token && parsed.refresh_token) candidates.push(parsed);
     } catch {
-      // Try the other browser storage before reporting that the session is missing.
+      // Ignore a malformed copy and inspect the other browser storage.
     }
   }
-  return null;
+  // localStorage and sessionStorage can briefly diverge across tabs. Prefer
+  // the copy with the newest token expiry, then the most recently saved copy.
+  return candidates.sort((a, b) =>
+    (b.expires_at ?? 0) - (a.expires_at ?? 0) ||
+    (b.updated_at ?? 0) - (a.updated_at ?? 0)
+  )[0] ?? null;
 }
 
 export function saveLinkedAccountSession(session: Session | null) {
@@ -46,6 +52,8 @@ export function saveLinkedAccountSession(session: Session | null) {
   const value = JSON.stringify({
     access_token: session.access_token,
     refresh_token: session.refresh_token,
+    expires_at: session.expires_at ?? 0,
+    updated_at: Date.now(),
   });
   let saved = false;
   for (const storage of getAvailableStorages()) {
@@ -66,6 +74,28 @@ export function removeLinkedAccountSession(userId: string) {
   }
 }
 
+function authErrorDetails(error: unknown) {
+  const candidate = error as { code?: unknown; message?: unknown; status?: unknown } | null;
+  return {
+    code: typeof candidate?.code === "string" ? candidate.code.toLowerCase() : "",
+    message: typeof candidate?.message === "string" ? candidate.message.toLowerCase() : "",
+    status: typeof candidate?.status === "number" ? candidate.status : 0,
+  };
+}
+
+function isExpiredLinkedSession(error: unknown) {
+  const { code, message } = authErrorDetails(error);
+  return /session_not_found|refresh_token_not_found|refresh_token_already_used|refresh_token_reuse_detected|invalid_refresh_token|invalid_grant/.test(code) ||
+    /session not found|refresh token.*(invalid|not found|revoked|already used|reuse)|invalid refresh token/.test(message);
+}
+
+function linkedSessionFailure(error: unknown) {
+  if (isExpiredLinkedSession(error)) {
+    return "جلسة هذا الحساب انتهت أو أُلغيت. اضغط «إضافة حساب» مرة أخرى وأدخل كلمة مروره لتحديث الجلسة؛ الربط نفسه محفوظ.";
+  }
+  return "تعذر الاتصال بخدمة تسجيل الدخول أثناء استعادة الحساب. لم نحذف جلسة الحساب أو الربط؛ تحقق من الاتصال وحاول مرة أخرى.";
+}
+
 export async function switchLinkedAccount(userId: string) {
   if (!userId) throw new Error("الحساب المطلوب غير محدد.");
 
@@ -78,44 +108,97 @@ export async function switchLinkedAccount(userId: string) {
   const currentSession = currentData.session;
   if (currentSession.user.id === userId) return;
 
-  // Preserve the account being left before attempting any account transition.
+  // Save the account being left before touching the active Supabase session.
   saveLinkedAccountSession(currentSession);
 
   const stored = readStoredSession(userId);
   if (!stored?.access_token || !stored.refresh_token) {
-    throw new Error("جلسة الحساب الآخر غير محفوظة على هذا الجهاز. أضف الحساب مرة أخرى.");
+    throw new Error("جلسة الحساب الآخر غير محفوظة على هذا الجهاز. اضغط «إضافة حساب» وأدخل بياناته مرة أخرى؛ لن يتم فك الربط.");
   }
 
-  const { data, error } = await supabase.auth.setSession({
-    access_token: stored.access_token,
-    refresh_token: stored.refresh_token,
+  // Restore/refresh the target in an isolated client first. This prevents an
+  // invalid target token from clearing or overwriting the currently signed-in account.
+  const isolatedClient = createClient(supabase.supabaseUrl, supabase.supabaseKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
   });
 
-  if (error || !data.session) {
-    // Do not delete the stored credentials on a transient network/auth failure.
-    throw new Error("تعذر استعادة جلسة الحساب الآخر. تحقق من الاتصال وحاول مرة أخرى؛ وإذا انتهت صلاحية الجلسة فأعد ربط الحساب.");
-  }
-
-  if (data.session.user.id !== userId) {
-    await supabase.auth.setSession({
-      access_token: currentSession.access_token,
-      refresh_token: currentSession.refresh_token,
-    }).catch(() => undefined);
-    throw new Error("تعذر التحقق من هوية الحساب المطلوب. أعد المحاولة.");
-  }
-
-  const { data: verified, error: verifyError } = await supabase.auth.getUser();
-  if (verifyError || verified.user?.id !== userId) {
-    // Roll back to the previous account if the newly restored session cannot be verified.
-    const rollback = await supabase.auth.setSession({
-      access_token: currentSession.access_token,
-      refresh_token: currentSession.refresh_token,
+  try {
+    let targetSession: Session | null = null;
+    const isolatedRestore = await isolatedClient.auth.setSession({
+      access_token: stored.access_token,
+      refresh_token: stored.refresh_token,
     });
-    if (rollback.error) {
-      throw new Error("تعذر التحقق من الحساب الجديد أو الرجوع للحساب السابق. حدّث الصفحة وسجّل الدخول مرة أخرى.");
-    }
-    throw new Error("لم نتمكن من تأكيد الحساب الجديد. تم الاحتفاظ بالحساب السابق؛ حاول مرة أخرى.");
-  }
 
-  window.location.reload();
+    if (isolatedRestore.error || !isolatedRestore.data.session) {
+      if (!isExpiredLinkedSession(isolatedRestore.error)) {
+        throw new Error(linkedSessionFailure(isolatedRestore.error));
+      }
+
+      // A stored access token may refer to a session that has already rotated.
+      // Try the refresh token separately before asking the user to re-authenticate.
+      const refreshed = await isolatedClient.auth.refreshSession({
+        refresh_token: stored.refresh_token,
+      });
+      if (refreshed.error || !refreshed.data.session) {
+        throw new Error(linkedSessionFailure(refreshed.error ?? isolatedRestore.error));
+      }
+      targetSession = refreshed.data.session;
+    } else {
+      targetSession = isolatedRestore.data.session;
+    }
+
+    if (targetSession.user.id !== userId) {
+      throw new Error("بيانات الجلسة المحفوظة لا تخص الحساب المطلوب. أعد إضافة الحساب للتحقق منه.");
+    }
+
+    const { data: targetUser, error: targetUserError } = await isolatedClient.auth.getUser(
+      targetSession.access_token,
+    );
+    if (targetUserError || targetUser.user?.id !== userId) {
+      throw new Error(linkedSessionFailure(targetUserError));
+    }
+
+    // Persist any rotated refresh token before activating the account in the main client.
+    saveLinkedAccountSession(targetSession);
+
+    const activated = await supabase.auth.setSession({
+      access_token: targetSession.access_token,
+      refresh_token: targetSession.refresh_token,
+    });
+
+    if (activated.error || !activated.data.session || activated.data.session.user.id !== userId) {
+      const rollback = await supabase.auth.setSession({
+        access_token: currentSession.access_token,
+        refresh_token: currentSession.refresh_token,
+      });
+      if (rollback.error) {
+        throw new Error("تعذر تفعيل الحساب الجديد أو الرجوع للحساب الحالي. حدّث الصفحة وسجّل الدخول للحساب الحالي مرة أخرى.");
+      }
+      throw new Error(linkedSessionFailure(activated.error));
+    }
+
+    const { data: verified, error: verifyError } = await supabase.auth.getUser(
+      activated.data.session.access_token,
+    );
+    if (verifyError || verified.user?.id !== userId) {
+      const rollback = await supabase.auth.setSession({
+        access_token: currentSession.access_token,
+        refresh_token: currentSession.refresh_token,
+      });
+      if (rollback.error) {
+        throw new Error("تعذر تأكيد الحساب الجديد أو استعادة الحساب السابق. حدّث الصفحة وسجّل الدخول مرة أخرى.");
+      }
+      throw new Error("لم نتمكن من تأكيد الحساب الجديد. رجعنا للحساب السابق واحتفظنا بجلسة الحساب الآخر.");
+    }
+
+    saveLinkedAccountSession(activated.data.session);
+    window.location.reload();
+  } finally {
+    // Local-only cleanup; never revoke the account's server-side session.
+    await isolatedClient.auth.signOut({ scope: "local" }).catch(() => undefined);
+  }
 }
