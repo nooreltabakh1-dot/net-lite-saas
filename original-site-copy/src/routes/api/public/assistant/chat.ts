@@ -8,7 +8,7 @@ export const Route=createFileRoute('/api/public/assistant/chat')({server:{handle
 
   // Keep authentication/authorization failures separate from malformed chat payloads.
   const {authenticateAssistant}=await import('@/lib/assistant/auth.server');
-  let context;
+  let context:import('@/lib/assistant/auth.server').OwnerContext;
   try{
     context=await authenticateAssistant(request,url,key);
   }catch(error){
@@ -21,7 +21,7 @@ export const Route=createFileRoute('/api/public/assistant/chat')({server:{handle
   const length=Number(request.headers.get('content-length')||0);
   if(length>4*1024*1024)return Response.json({error:'هذه المحادثة طويلة جدًا؛ ابدأ محادثة جديدة مع بقاء السابقة محفوظة'},{status:413});
 
-  let input;
+  let input:ReturnType<typeof chatInputSchema.parse>;
   try{
     const raw=await request.text();
     if(new TextEncoder().encode(raw).byteLength>4*1024*1024)return Response.json({error:'هذه المحادثة طويلة جدًا؛ ابدأ محادثة جديدة'},{status:413});
