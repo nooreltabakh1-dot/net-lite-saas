@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Users, CalendarClock, CalendarPlus, AlertCircle, Clock, Wallet, CheckCircle2, BookmarkPlus, Plus, ArrowLeft } from "lucide-react";
+import { Users, CalendarPlus, AlertCircle, Wallet, CheckCircle2, BookmarkPlus, Plus, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, ErrorBox, Loading, Num, PageHeader } from "@/components/app/common";
 import { CustomerDialog } from "@/components/app/customer-dialog";
@@ -89,11 +89,9 @@ function Dashboard() {
       )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat icon={Users} label="العملاء النشطون" value={<Num>{s.active_customers}</Num>} to="/customers" />
-        <Stat icon={CalendarClock} label="تجديدات اليوم" value={<Num>{dueToday}</Num>} tone="text-info" to="/renewals" />
         <Stat icon={CalendarPlus} label={`الدورة القادمة (${next.day})`} value={<Num>{nextCount}</Num>} to="/renewals" />
         <Stat icon={BookmarkPlus} label="محجوزون" value={<Num>{s.reserved_customers}</Num>} tone="text-info" to="/bookings" />
         <Stat icon={AlertCircle} label="عملاء غير مسددين" value={<Num>{s.debtors}</Num>} tone="text-warning" to="/debts" />
-        <Stat icon={Clock} label="فواتير متأخرة" value={<Num>{(open.data ?? []).filter((i) => isOverdue(i, now) && i.customer?.status !== "archived").length}</Num>} tone="text-destructive" to="/debts" />
         <Stat icon={CheckCircle2} label="فواتير مدفوعة هذا الشهر" value={<Num>{s.paid_count_month}</Num>} tone="text-success" to="/invoices" />
         <Stat icon={Users} label="الخطوط النشطة" value={<Num>{s.active_lines}</Num>} to="/subscriptions" />
       </div>
