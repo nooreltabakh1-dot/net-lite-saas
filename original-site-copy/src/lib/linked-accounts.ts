@@ -25,6 +25,11 @@ export function linkedAccountSessionKey(userId: string) {
   return SESSION_PREFIX + userId;
 }
 
+export function hasLinkedAccountSession(userId: string): boolean {
+  const stored = readStoredSession(userId);
+  return !!stored?.access_token && !!stored.refresh_token;
+}
+
 function readStoredSession(userId: string): StoredSession | null {
   const key = linkedAccountSessionKey(userId);
   const candidates: StoredSession[] = [];
