@@ -118,13 +118,13 @@ function safeAuthErrorDetails(error: unknown) {
   const candidate = error as { name?: unknown; code?: unknown; status?: unknown; message?: unknown } | null;
   const rawMessage = typeof candidate?.message === "string" ? candidate.message : "";
   const safeMessage = rawMessage
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[email]")
-    .replace(/https?:\\/\\/[^\\s"'<>]+/gi, "[url]")
-    .replace(/\\bBearer\\s+[^\\s]+/gi, "Bearer [redacted]")
-    .replace(/\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\b/g, "[token]")
-    .replace(/\\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\b/gi, "[id]")
-    .replace(/\\b[A-Za-z0-9_-]{48,}\\b/g, "[redacted]")
-    .replace(/[\\r\\n]+/g, " ")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "[url]")
+    .replace(/\bBearer\s+[^\s]+/gi, "Bearer [redacted]")
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[token]")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi, "[id]")
+    .replace(/\b[A-Za-z0-9_-]{48,}\b/g, "[redacted]")
+    .replace(/[\r\n]+/g, " ")
     .slice(0, 180);
   return {
     name: typeof candidate?.name === "string" ? candidate.name.slice(0, 80) : "UnknownError",
@@ -161,7 +161,7 @@ function buildSwitchDiagnosticReport(stage: SwitchStage, error: unknown) {
     `نوع الخطأ: ${details.name}`,
     `رمز الخطأ: ${details.code}`,
     `HTTP status: ${details.status || "غير متاح"}`,
-  ].join("\\n");
+  ].join("\n");
 }
 
 export async function switchLinkedAccount(userId: string) {
