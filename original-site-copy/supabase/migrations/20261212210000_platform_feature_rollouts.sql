@@ -67,7 +67,7 @@ RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = pg_catalog, public, auth
+SET search_path = ''
 AS $function$
   SELECT
     auth.uid() IS NOT NULL
