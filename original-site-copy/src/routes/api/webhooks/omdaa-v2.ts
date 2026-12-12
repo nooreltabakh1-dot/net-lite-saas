@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  isOmdaaWebhookV2Timestamp,
-  isSupportedOmdaaWebhookV2Event,
   omdaaWebhookV2PayloadFingerprint,
+  parseOmdaaWebhookV2Payload,
   verifyOmdaaWebhookV2Signature,
 } from "@/lib/omdaa-webhook-v2.server";
 
@@ -35,7 +34,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
         const secret = process.env["OMDAA_WEBHOOK_SECRET"];
         if (!secret) return json({ error: "Webhook is not configured" }, 503);
 
-        // Read exactly once and verify the signature against the untouched request body.
+        // Read once; signature verification must use the exact raw request body.
         const rawBody = await request.text();
         if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
           return json({ error: "Payload too large" }, 413);
@@ -46,33 +45,17 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           return json({ error: "Invalid signature" }, 401);
         }
 
-        let envelope: unknown;
+        let parsedJson: unknown;
         try {
-          envelope = JSON.parse(rawBody);
+          parsedJson = JSON.parse(rawBody);
         } catch {
           return json({ error: "Invalid JSON" }, 400);
         }
 
-        if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) {
-          return json({ error: "Invalid event envelope" }, 400);
-        }
+        const payload = parseOmdaaWebhookV2Payload(parsedJson);
+        if (!payload) return json({ error: "Invalid or unsupported Omdaa payload" }, 400);
 
-        const payload = envelope as Record<string, unknown>;
-        const event = payload["event"];
-        const timestamp = payload["timestamp"];
-        const userId = payload["userId"];
-        const data = payload["data"];
-
-        if (
-          typeof event !== "string" || !isSupportedOmdaaWebhookV2Event(event) ||
-          typeof timestamp !== "string" || !isOmdaaWebhookV2Timestamp(timestamp) ||
-          typeof userId !== "string" || !userId.trim() || userId.length > 256 ||
-          !data || typeof data !== "object" || Array.isArray(data)
-        ) {
-          return json({ error: "Invalid or unsupported event envelope" }, 400);
-        }
-
-        // The guide does not define an event ID. Fingerprint the exact signed raw body.
+        // No provider event ID is present in the supplied samples; fingerprint exact bytes.
         const idempotencyKey = await omdaaWebhookV2PayloadFingerprint(rawBody);
 
         try {
@@ -81,10 +64,11 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
             .from("omdaa_webhook_events_v2")
             .insert({
               idempotency_key: idempotencyKey,
-              event,
-              event_timestamp: timestamp,
-              user_id: userId,
-              event_data: data,
+              event: payload.event,
+              event_timestamp: payload.timestamp,
+              user_id: payload.userId,
+              session_id: payload.sessionId,
+              event_data: payload.body,
               raw_body: rawBody,
             });
 
@@ -93,13 +77,13 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           }
           if (error) {
             console.error("[Omdaa webhook v2] event persistence failed", {
-              event,
+              event: payload.event,
               code: error.code || "unknown",
             });
             return json({ error: "Could not record event" }, 500);
           }
 
-          // AI work is deliberately not run until Omdaa's nested message schema is documented.
+          // AI processing remains separate until the tenant/session mapping and send API are verified.
           return json({ received: true });
         } catch (error) {
           console.error("[Omdaa webhook v2] receiver failed", {
