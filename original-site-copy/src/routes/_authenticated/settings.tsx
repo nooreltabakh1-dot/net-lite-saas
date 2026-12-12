@@ -54,7 +54,7 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 
 function SettingsPage() {
   const navigate = useNavigate();
-  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | null>(null);
+  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "notifications" | null>(null);
   const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getUser()).data.user });
   const platformOwner = useQuery({
     queryKey: ["platform-owner"],
@@ -308,6 +308,7 @@ function SettingsPage() {
           {!platformOwner.data && <button type="button" onClick={() => setActiveSection("whatsapp")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><MessageCircle className="size-5" /><span><b className="block">إعدادات واتساب</b><small className="text-muted-foreground">الاتصال والإرسال التلقائي والاختبار وسجل الرسائل</small></span></button>}
           {!platformOwner.data && <button type="button" onClick={() => setActiveSection("templates")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><MessageSquare className="size-5" /><span><b className="block">قوالب الرسائل</b><small className="text-muted-foreground">رسائل الدفع والحجز وتأكيد استلام المبلغ</small></span></button>}
           <button type="button" onClick={() => setActiveSection("install")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><Smartphone className="size-5" /><span><b className="block">تثبيت التطبيق</b><small className="text-muted-foreground">تثبيت Net Lite على الهاتف</small></span></button>
+          <button type="button" onClick={() => setActiveSection("notifications")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><Bell className="size-5" /><span><b className="block">إشعارات الموبايل</b><small className="text-muted-foreground">تفعيل الإشعارات والتحكم في أنواعها وسجل آخر 5 إشعارات</small></span></button>
           <button type="button" onClick={() => setActiveSection("backup")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><FileText className="size-5" /><span><b className="block">النسخ الاحتياطي</b><small className="text-muted-foreground">{platformOwner.data ? "استيراد نسخة بيانات قديمة إلى حساب المنصة" : "تنزيل تقرير PDF لبيانات نشاطك"}</small></span></button>
         </div>
       ) : <Button type="button" variant="outline" onClick={() => setActiveSection(activeSection === "password" ? "account" : null)}>
@@ -346,9 +347,10 @@ function SettingsPage() {
             </Button>
           </div>
         )}
-        {platformOwner.isSuccess && user.data?.id && <PushNotificationsPanel userId={user.data.id} isPlatformOwner={platformOwner.data === true} />}
         {platformOwner.isSuccess && !platformOwner.data && <OfflineSecuritySettingsPanel />}
       </Section>}
+
+      {activeSection === "notifications" && platformOwner.isSuccess && user.data?.id && <Section icon={Bell} title="إشعارات الموبايل"><PushNotificationsPanel userId={user.data.id} isPlatformOwner={platformOwner.data === true} /></Section>}
 
       {activeSection === "password" && <Section icon={KeyRound} title="تغيير كلمة المرور">
         <form
@@ -794,7 +796,7 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
       }
       const { data, error } = await query
         .order("created_at", { ascending: false })
-        .limit(10);
+        .limit(5);
       if (error) throw error;
       return data ?? [];
     },
@@ -910,8 +912,7 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
   }
 
   return (
-    <div className="space-y-3 border-t pt-4">
-      <div className="flex items-center gap-2 font-semibold"><Bell className="size-5" /> إشعارات الموبايل</div>
+    <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
         استقبل تنبيهات Net Lite حتى بعد إغلاق الموقع أو تسجيل الخروج، طالما الجهاز متصل بالإنترنت وإذن الإشعارات مسموح.
       </p>
