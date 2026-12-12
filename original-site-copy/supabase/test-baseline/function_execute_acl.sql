@@ -5,6 +5,8 @@ grant execute on function public."apply_platform_subscription_request"() to "ser
 revoke all on function public."assistant_execute_action"(uuid, boolean) from public, anon, authenticated, service_role;
 grant execute on function public."assistant_execute_action"(uuid, boolean) to "authenticated";
 grant execute on function public."assistant_execute_action"(uuid, boolean) to "service_role";
+revoke all on function public."create_customer_with_subscription"(text, text, text, text, text, boolean, uuid, text, text, smallint) from public, anon, authenticated, service_role;
+grant execute on function public."create_customer_with_subscription"(text, text, text, text, text, boolean, uuid, text, text, smallint) to "authenticated";
 revoke all on function public."cairo_today"() from public, anon, authenticated, service_role;
 grant execute on function public."cairo_today"() to public;
 grant execute on function public."cairo_today"() to "anon";

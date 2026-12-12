@@ -34,7 +34,6 @@ export function CustomerDialog({
   const editing = !!customer;
   const [form, setForm] = useState<CustomerInput>(blank(defaultStatus));
   const [line, setLine] = useState<LineInput>(emptyLine());
-  const [withLine, setWithLine] = useState(true);
   const { run, busy } = useRun();
   const wa = useWhatsApp();
   const navigate = useNavigate();
@@ -54,7 +53,6 @@ export function CustomerDialog({
     } else {
       setForm(blank(defaultStatus));
       setLine(emptyLine());
-      setWithLine(true);
     }
   }, [open, customer, defaultStatus]);
 
@@ -64,12 +62,17 @@ export function CustomerDialog({
     e.preventDefault();
     if (!form.name.trim()) return void toast.error("اكتب اسم العميل");
     if (form.whatsapp_number && form.whatsapp_number.replace(/\D/g, "").length < 10) return void toast.error("رقم واتساب غير صحيح");
-    if (!editing && withLine && !line.package_id && !line.price) return void toast.error("اختر باقة للخط أو ألغِ إضافة الخط");
+    if (!editing) {
+      if (!line.package_id) return void toast.error("اختر الباقة قبل حفظ العميل");
+      if (!line.activation_number.trim()) return void toast.error("رقم التفعيل مطلوب قبل حفظ العميل");
+      if (!line.family_number.trim()) return void toast.error("رقم المجموعة العائلية / Emerald مطلوب قبل حفظ العميل");
+      if (![1, 15].includes(line.renewal_day)) return void toast.error("حدد موعد التجديد يوم 1 أو 15");
+    }
     if (editing && customer) {
       const okRes = await run(() => updateCustomer(customer.id, form), "تم حفظ بيانات العميل");
       if (okRes !== undefined) onOpenChange(false);
     } else {
-      const created = await run(() => createCustomer(form, withLine ? line : null), form.status === "reserved" ? "تم تسجيل الحجز" : "تمت إضافة العميل");
+      const created = await run(() => createCustomer(form, line), form.status === "reserved" ? "تم تسجيل الحجز" : "تمت إضافة العميل");
       if (created) {
         onOpenChange(false);
         const phone = created.whatsapp_number.trim();
@@ -129,26 +132,10 @@ export function CustomerDialog({
             </label>
           </div>
 
-          {!editing && defaultStatus === "reserved" && (
-            <Field label="موعد التجديد للحجز">
-              <Segmented
-                value={line.renewal_day}
-                onChange={(v) => setLine((current) => ({ ...current, renewal_day: v }))}
-                options={[
-                  { value: 1, label: "تجديد يوم 1" },
-                  { value: 15, label: "تجديد يوم 15" },
-                ]}
-              />
-            </Field>
-          )}
-
           {!editing && (
             <div className="space-y-3 rounded-2xl border bg-muted/40 p-3">
-              <label className="flex items-center justify-between gap-3">
-                <span className="font-semibold">بيانات الخط والباقة</span>
-                <Switch checked={withLine} onCheckedChange={setWithLine} />
-              </label>
-              {withLine && <LineFields value={line} onChange={setLine} showLabel={form.is_vip} showRenewalDay={defaultStatus !== "reserved"} />}
+              <p className="font-semibold">بيانات الخط والباقة — جميع الحقول التالية مطلوبة</p>
+              <LineFields value={line} onChange={setLine} showLabel={form.is_vip} showRenewalDay />
             </div>
           )}
 

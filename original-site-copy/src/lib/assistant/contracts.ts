@@ -6,12 +6,23 @@ export const operationSchema = z.object({
   kind: z.enum(operationKinds), id: z.string().uuid().optional(), name: z.string().trim().min(1).max(200).optional(),
   whatsapp_number: z.string().max(30).optional(), renewal_number: z.string().max(30).optional(), notes: z.string().max(4000).optional(),
   status: z.enum(['active','reserved']).optional(), package_id: z.string().uuid().optional(), renewal_day: z.union([z.literal(1),z.literal(15)]).optional(),
-  line_number: z.string().max(30).optional(), activation_number: z.string().max(30).optional(), customer_id: z.string().uuid().optional(),
+  activation_number: z.string().max(30).optional(), family_number: z.string().max(30).optional(), customer_id: z.string().uuid().optional(),
   subscription_id: z.string().uuid().optional(), amount: z.number().finite().nonnegative().optional(), price: z.number().finite().nonnegative().optional(),
   size_gb: z.number().finite().nonnegative().optional(), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   billing_period: z.string().regex(/^\d{4}-\d{2}-(01|15)$/).optional(), payment_notes: z.string().max(4000).optional(), transfer_from: z.string().max(50).optional(),
 }).strict();
 export type Operation = z.infer<typeof operationSchema>;
+
+export function missingCustomerCreationFields(value: Operation): string[] {
+  if (value.kind !== 'create_customer') return [];
+  const required: [keyof Operation, boolean][] = [
+    ['package_id', !value.package_id],
+    ['activation_number', !value.activation_number?.trim()],
+    ['family_number', !value.family_number?.trim()],
+    ['renewal_day', value.renewal_day !== 1 && value.renewal_day !== 15],
+  ];
+  return required.filter(([, missing]) => missing).map(([key]) => String(key));
+}
 export const customerFilterSchema = z.object({ search: z.string().max(100).optional(), status: z.enum(['active','reserved','archived','all']).optional(), audience: z.enum(['all','unpaid','overdue','renewals']).optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).strict();
 export const whatsappSchema = z.object({ customer_ids: z.array(z.string().uuid()).max(5000).optional(), filter: customerFilterSchema.optional(), kind: z.enum(['payment_request','booking','custom']), text: z.string().min(1).max(4000).optional() }).strict();
 export const recordSchema = z.object({ entity: z.enum(['customers','subscriptions','invoices','packages','family_groups','package_history','tenant_settings','whatsapp_messages','invoice_skips','assistant_actions']), id: z.string().uuid().optional(), customer_id: z.string().uuid().optional(), status: z.string().max(20).optional(), month: z.string().regex(/^\d{4}-\d{2}$/).optional(), search: z.string().max(100).optional(), page: z.number().int().nonnegative().default(0) }).strict();

@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import type { TablesInsert, TablesUpdate, Json } from "@/integrations/supabase/types";
+import type { TablesUpdate, Json } from "@/integrations/supabase/types";
 import { arabicError, type CustomerWithLines } from "./data";
 import { todayCairo } from "./rules";
 import { notifyMerchantOfInvoiceCreated } from "./push.functions";
@@ -78,28 +78,29 @@ function lineRow(l: LineInput) {
   };
 }
 
-export async function createCustomer(c: CustomerInput, firstLine: LineInput | null) {
-  const row: TablesInsert<"customers"> = {
-    name: clean(c.name),
-    whatsapp_number: clean(c.whatsapp_number),
-    renewal_number: clean(c.renewal_number),
-    notes: clean(c.notes),
-    status: c.status,
-    is_vip: c.is_vip,
-    auto_invoice: true,
-    activated_at: c.status === "active" ? new Date().toISOString() : null,
-  };
-  const created = ok(await supabase.from("customers").insert(row).select("id").single())!;
-  if (firstLine) {
-    const res = await supabase.from("subscriptions")
-      .insert({ ...lineRow(firstLine), activation_date: c.status === "active" ? todayCairo() : null, customer_id: created.id })
-      .select("id").single();
-    if (res.error) {
-      await supabase.from("customers").delete().eq("id", created.id);
-      throw new Error(arabicError(res.error));
-    }
-  }
-  return ok(await supabase.from("customers").select("*, subscriptions!subscriptions_tenant_customer_fkey(*)").eq("id", created.id).single()) as unknown as CustomerWithLines;
+function assertRequiredLineDetails(l: LineInput) {
+  if (!l.package_id) throw new Error("اختر الباقة قبل الحفظ");
+  if (!clean(l.activation_number)) throw new Error("رقم التفعيل مطلوب قبل الحفظ");
+  if (!clean(l.family_number)) throw new Error("رقم المجموعة العائلية / Emerald مطلوب قبل الحفظ");
+  if (l.renewal_day !== 1 && l.renewal_day !== 15) throw new Error("حدد موعد التجديد يوم 1 أو 15");
+}
+
+export async function createCustomer(c: CustomerInput, firstLine: LineInput) {
+  assertRequiredLineDetails(firstLine);
+  const createdId = ok(await supabase.rpc("create_customer_with_subscription", {
+    p_name: clean(c.name),
+    p_whatsapp_number: clean(c.whatsapp_number),
+    p_renewal_number: clean(c.renewal_number),
+    p_notes: clean(c.notes),
+    p_status: c.status,
+    p_is_vip: c.is_vip,
+    p_package_id: firstLine.package_id!,
+    p_activation_number: clean(firstLine.activation_number),
+    p_family_number: clean(firstLine.family_number),
+    p_renewal_day: firstLine.renewal_day,
+  }));
+  if (!createdId) throw new Error("تعذر حفظ العميل والاشتراك");
+  return ok(await supabase.from("customers").select("*, subscriptions!subscriptions_tenant_customer_fkey(*)").eq("id", createdId).single()) as unknown as CustomerWithLines;
 }
 
 export async function updateCustomer(id: string, c: Partial<CustomerInput>) {
@@ -168,12 +169,14 @@ export async function activateCustomer(id: string, activation: { activation_date
 
 // ---------- Lines ----------
 export async function createLine(customerId: string, l: LineInput) {
+  assertRequiredLineDetails(l);
   const customer = ok(await supabase.from("customers").select("status").eq("id", customerId).single())!;
   const created = ok(await supabase.from("subscriptions")
     .insert({ ...lineRow(l), activation_date: customer.status === "active" ? todayCairo() : null, customer_id: customerId })
     .select("id").single())!;
 }
 export async function updateLine(id: string, l: LineInput) {
+  assertRequiredLineDetails(l);
   ok(await supabase.from("subscriptions").update(lineRow(l)).eq("id", id));
 }
 export async function setLineStatus(id: string, status: "active" | "archived") {
