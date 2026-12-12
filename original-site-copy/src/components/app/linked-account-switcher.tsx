@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { saveLinkedAccountSession, removeLinkedAccountSession, switchLinkedAccount, LinkedAccountSwitchError } from "@/lib/linked-accounts";
+import { saveLinkedAccountSession, removeLinkedAccountSession, switchLinkedAccount, LinkedAccountSwitchError, linkedAccountRpcDiagnostic } from "@/lib/linked-accounts";
 
 type LinkedAccount = {
   user_id: string;
@@ -126,7 +126,8 @@ export function LinkedAccountSwitcher() {
       });
 
       if (accessError) {
-        throw new Error("تعذر التحقق من أهلية الحساب بسبب مشكلة اتصال. لم يتم تغيير الحساب؛ حاول مرة أخرى.");
+        setDiagnosticReport(linkedAccountRpcDiagnostic("التحقق من أهلية الحساب قبل التبديل", accessError));
+        throw new Error("تعذر التحقق من أهلية الحساب. انسخ تقرير الخطأ وأرسله للدعم؛ لم يتم تغيير الحساب.");
       }
       if (canSwitch !== true) {
         toast.error("الحساب الآخر غير مؤهل حاليًا لاستخدام التبديل. تحقق من الاشتراك أو التجربة المجانية.");
