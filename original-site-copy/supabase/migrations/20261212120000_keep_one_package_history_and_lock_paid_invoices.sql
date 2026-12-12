@@ -1,7 +1,7 @@
 -- Keep one package-change history entry per customer and make confirmed invoices immutable.
 -- The existing invoice retention policy remains unchanged.
 
-CREATE OR REPLACE FUNCTION public.keep_latest_two_customer_package_history()
+CREATE OR REPLACE FUNCTION public.keep_latest_one_customer_package_history()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -26,6 +26,14 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+
+DROP TRIGGER IF EXISTS package_history_keep_latest_two ON public.package_history;
+CREATE TRIGGER package_history_keep_latest_one
+AFTER INSERT OR UPDATE OF created_at ON public.package_history
+FOR EACH ROW
+EXECUTE FUNCTION public.keep_latest_one_customer_package_history();
+
+DROP FUNCTION IF EXISTS public.keep_latest_two_customer_package_history();
 
 -- Apply the new one-entry limit to existing history without touching current rows.
 WITH ranked AS (
