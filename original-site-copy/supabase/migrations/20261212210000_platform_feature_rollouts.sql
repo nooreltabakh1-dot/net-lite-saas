@@ -1,5 +1,5 @@
 -- Owner-controlled staged feature rollouts for merchant accounts.
--- This migration only adds schema and policies; it does not touch production data.
+-- This migration adds rollout schema and initializes the owner-selected test tenant setting.
 
 CREATE TABLE public.platform_release_settings (
   id boolean PRIMARY KEY DEFAULT true CHECK (id = true),
@@ -11,6 +11,19 @@ CREATE TABLE public.platform_release_settings (
 INSERT INTO public.platform_release_settings (id)
 VALUES (true)
 ON CONFLICT (id) DO NOTHING;
+
+-- Preselect the merchant explicitly chosen by the platform owner.
+-- Keep this as configuration only; no merchant/customer records are modified.
+UPDATE public.platform_release_settings
+SET test_tenant_id = '2a72a75a-1205-465a-a4f1-c2cdc5011449'::uuid
+WHERE id = true
+  AND test_tenant_id IS NULL
+  AND EXISTS (
+    SELECT 1
+    FROM public.tenants t
+    WHERE t.id = '2a72a75a-1205-465a-a4f1-c2cdc5011449'::uuid
+      AND t.status IN ('active', 'trial')
+  );
 
 CREATE TABLE public.platform_feature_rollouts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
