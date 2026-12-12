@@ -102,7 +102,9 @@ export function LinkedAccountSwitcher() {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "تعذر ربط الحساب.");
     } finally {
-      await temporaryClient.auth.signOut({ scope: "local" }).catch(() => undefined);
+      // This client is intentionally non-persistent. Do not sign it out:
+      // the session returned above is saved for later switching, and a local
+      // signOut would revoke that very session on the Auth server.
       setAdding(false);
     }
   }
