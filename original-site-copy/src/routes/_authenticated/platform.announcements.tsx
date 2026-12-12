@@ -91,13 +91,10 @@ function PlatformAnnouncements() {
   const sendCampaign = useMutation({
     mutationFn: async () => sendAnnouncement({ data: { title: announcementTitle.trim(), body: announcementBody.trim() } }),
     onSuccess: async (result) => {
-      const deliveryDetails = [
-        `قبلت خدمة الإشعارات الإرسال إلى ${result.pushAcceptedDevices.toLocaleString("ar-EG")} جهاز`,
-        result.pushPendingRecipients ? `إعادة المحاولة معلقة لـ ${result.pushPendingRecipients.toLocaleString("ar-EG")} نشاط` : "",
-        result.pushSkippedRecipients ? `لم يُقبل الإرسال على أي جهاز لدى ${result.pushSkippedRecipients.toLocaleString("ar-EG")} نشاط` : "",
-        result.pushFailedRecipients ? `تعذر تجهيز الإرسال لـ ${result.pushFailedRecipients.toLocaleString("ar-EG")} نشاط` : "",
-      ].filter(Boolean).join("، ");
-      toast.success(`تم حفظ الإعلان لـ ${result.recipientCount.toLocaleString("ar-EG")} نشاط نشط. ${deliveryDetails}.`);
+      const deliveryDetails = result.pushPendingRecipients
+        ? `تمت جدولة إشعارات الموبايل لـ ${result.pushPendingRecipients.toLocaleString("ar-EG")} نشاط، وسيتم إرسالها تلقائيًا في الخلفية.`
+        : "لا توجد أنشطة نشطة لإرسال إشعارات الموبايل إليها.";
+      toast.success(`تم حفظ الإعلان لـ ${result.recipientCount.toLocaleString("ar-EG")} نشاط نشط. ${deliveryDetails}`);
       setAnnouncementTitle("");
       setAnnouncementBody("");
       await qc.invalidateQueries({ queryKey: ["platform-owner-announcement-campaigns"] });
