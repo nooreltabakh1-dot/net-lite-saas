@@ -327,6 +327,10 @@ export async function importBackup(payload: unknown) {
   return ok(await supabase.rpc("import_backup", { payload: payload as Json })) as Record<string, Record<string, number>>;
 }
 
+export async function importMerchantBackup(payload: unknown) {
+  return ok(await supabase.rpc("import_backup_merchant", { payload: payload as Json })) as Record<string, Record<string, number>>;
+}
+
 export async function addAllowedEmail(email: string) {
   ok(await supabase.from("allowed_emails").insert({ email: clean(email).toLowerCase() }));
 }
