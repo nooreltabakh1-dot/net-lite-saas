@@ -76,6 +76,9 @@ BEGIN
   IF payload IS NULL OR jsonb_typeof(payload) <> 'object' THEN
     RAISE EXCEPTION 'ملف النسخة الاحتياطية غير صالح';
   END IF;
+  IF payload->>'format' = 'net-lite-backup' AND payload->>'tenant_id' IS DISTINCT FROM tenant::text THEN
+    RAISE EXCEPTION 'هذه النسخة الاحتياطية لا تخص نشاطك الحالي';
+  END IF;
   IF pg_column_size(payload) > 8388608 THEN
     RAISE EXCEPTION 'حجم ملف النسخة الاحتياطية أكبر من الحد المسموح (8 ميجابايت)';
   END IF;
