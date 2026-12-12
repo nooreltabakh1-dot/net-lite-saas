@@ -50,8 +50,8 @@ function PlatformOverview() {
     const totalQuery = supabase.from("tenant_applications").select("id", { count: "exact", head: true });
     const pendingQuery = supabase.from("tenant_applications").select("id", { count: "exact", head: true }).eq("status", "pending");
     if (excludedApplicationIds.length) {
-      totalQuery.not("id", "in", `(${excludedApplicationIds.join(",")})`);
-      pendingQuery.not("id", "in", `(${excludedApplicationIds.join(",")})`);
+      totalQuery = totalQuery.not("id", "in", `(${excludedApplicationIds.join(",")})`);
+      pendingQuery = pendingQuery.not("id", "in", `(${excludedApplicationIds.join(",")})`);
     }
     const [total, pending] = await Promise.all([totalQuery, pendingQuery]);
     if (total.error) throw total.error;
