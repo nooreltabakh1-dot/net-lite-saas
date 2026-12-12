@@ -57,7 +57,7 @@ async function updateEvent(eventId: string, values: Record<string, unknown>) {
 export async function processOmdaaWebhookV2Event(eventId: string): Promise<{ status: string }> {
   const db = supabaseAdmin as any;
   const { data: event, error: eventError } = await db.from("omdaa_webhook_events_v2")
-    .select("id,event,session_id,event_data,processing_status,processing_started_at,provider_message_id")
+    .select("id,event,session_id,event_data,processing_status,processing_started_at,processing_attempts,provider_message_id")
     .eq("id", eventId).maybeSingle();
   if (eventError) throw new Error("تعذر تحميل رسالة Omdaa من طابور المعالجة");
   if (!event) return { status: "missing" };
@@ -90,7 +90,7 @@ export async function processOmdaaWebhookV2Event(eventId: string): Promise<{ sta
     processing_attempts: Number(event.processing_attempts ?? 0) + 1,
     last_error: null,
   }).eq("id", eventId)
-    .in("processing_status", ["received", "queued", "failed", "processing"])
+    .eq("processing_status", event.processing_status)
     .select("id").maybeSingle();
   if (claim.error) throw new Error("تعذر حجز رسالة واتساب للمعالجة");
   if (!claim.data) return { status: "already_claimed" };
