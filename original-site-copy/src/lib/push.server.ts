@@ -1,6 +1,7 @@
 import { buildPushPayload, type PushSubscription, type VapidKeys } from "@block65/webcrypto-web-push";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { PUSH_RETRY_CATEGORIES, shouldSendPush } from "./push-policy";
+import { isNotificationAudienceScopeValid } from "./notification-audience-policy";
 import { MAX_PUSH_DELIVERY_ATTEMPTS, nextPushRetryAt } from "./push-retry-policy";
 import { deleteExpiredRowsInBatches } from "./expired-row-cleanup";
 import {
@@ -46,6 +47,39 @@ function safeUrl(value?: string): string {
 
 export async function createAndSendUserNotification(input: NotificationInput) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any; rpc: (name: string, args: Record<string, unknown>) => Promise<any> };
+
+  // Re-check the recipient's current global role and tenant ownership on both
+  // first delivery and scheduled retries. This also quarantines legacy rows
+  // whose audience no longer matches the recipient's account scope.
+  const { data: platformOwner, error: ownerError } = await db.from("user_roles")
+    .select("user_id").eq("user_id", input.recipientUserId).eq("role", "owner").maybeSingle();
+  if (ownerError) throw new Error("تعذر التحقق من صلاحية مستلم الإشعار: " + ownerError.message);
+
+  let activeTenantOwner = false;
+  if (input.tenantId !== null) {
+    const { data: membership, error: membershipError } = await db.from("tenant_memberships")
+      .select("user_id").eq("user_id", input.recipientUserId).eq("tenant_id", input.tenantId)
+      .eq("role", "owner").eq("status", "active").maybeSingle();
+    if (membershipError) throw new Error("تعذر التحقق من عضوية مستلم الإشعار: " + membershipError.message);
+    activeTenantOwner = !!membership;
+  }
+
+  if (!isNotificationAudienceScopeValid(input.audience, input.tenantId, !!platformOwner, activeTenantOwner)) {
+    if (input.notificationId) {
+      const { error: quarantineError } = await db.from("user_notifications").update({
+        push_next_attempt_at: null,
+        push_claimed_at: null,
+      }).eq("id", input.notificationId).is("push_sent_at", null);
+      if (quarantineError) throw new Error("تعذر إيقاف إعادة محاولة إشعار خارج نطاق المستلم: " + quarantineError.message);
+    }
+    console.warn("[Push notification] skipped recipient outside audience scope", {
+      audience: input.audience,
+      hasTenant: input.tenantId !== null,
+      notificationId: input.notificationId ?? null,
+    });
+    return { notificationId: input.notificationId ?? null, sent: 0, skipped: "audience_scope_mismatch" };
+  }
+
   let notificationId: string | null = null;
   let notificationPayload: Record<string, unknown> = {};
   let deliveredSubscriptionIds: string[] = [];
