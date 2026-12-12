@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowRight, Beaker, Check, CirclePause, Flag, FlaskConical, Plus, Rocket, ShieldCheck } from "lucide-react";
+import { ArrowRight, Beaker, Check, CirclePause, Flag, FlaskConical, Plus, Rocket, ShieldCheck, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
 import { Card, ErrorBox, Loading, EmptyState, Pill } from "@/components/app/common";
@@ -123,6 +123,19 @@ function PlatformReleases() {
     onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر تحديث الميزة."),
   });
 
+
+  const deleteFeature = useMutation({
+    mutationFn: async ({ id }: { id: string }) => {
+      const { error } = await db.from("platform_feature_rollouts").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: async () => {
+      toast.success("تم حذف التحديث من سجل الإطلاق وإيقافه.");
+      await qc.invalidateQueries({ queryKey: ["platform-feature-rollouts"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر حذف التحديث."),
+  });
+
   if (tenants.isLoading || settings.isLoading || rollouts.isLoading) return <Loading label="جارٍ تحميل إعدادات التحديثات..." />;
   if (tenants.error) return <ErrorBox error={tenants.error} onRetry={() => void tenants.refetch()} />;
   if (settings.error) return <ErrorBox error={settings.error} onRetry={() => void settings.refetch()} />;
@@ -177,6 +190,7 @@ function PlatformReleases() {
             <Button size="sm" variant={feature.status === "testing" ? "default" : "outline"} disabled={updateFeature.isPending || !settings.data?.test_tenant_id || feature.status === "testing"} onClick={() => updateFeature.mutate({id: feature.id, status: "testing"})}><Beaker className="ms-1 size-4"/> اختبار على حسابك</Button>
             <Button size="sm" disabled={updateFeature.isPending || feature.status === "released"} onClick={() => { if (window.confirm("تأكيد تعميم هذه الميزة على جميع حسابات التجار؟ تأكد من اختبارها وربط المفتاح البرمجي بها أولًا.")) updateFeature.mutate({id: feature.id, status: "released"}); }}><Rocket className="ms-1 size-4"/> تعميم على التجار</Button>
             <Button size="sm" variant="outline" disabled={updateFeature.isPending || feature.status === "disabled"} onClick={() => updateFeature.mutate({id: feature.id, status: "disabled"})}><CirclePause className="ms-1 size-4"/> إيقاف الميزة</Button>
+            <Button size="sm" variant="destructive" disabled={deleteFeature.isPending || updateFeature.isPending} onClick={() => { if (window.confirm("تأكيد حذف التحديث نهائيًا من سجل الإطلاق؟ إذا كان قيد الاختبار أو معمّمًا فسيتم إيقافه لجميع التجار. كود الميزة البرمجي لن يُحذف من الموقع.")) deleteFeature.mutate({id: feature.id}); }}><Trash2 className="ms-1 size-4"/> حذف التحديث</Button>
             {feature.status === "released" && <span className="flex items-center gap-1 text-xs text-success"><Check className="size-4"/> مفعّلة لجميع التجار</span>}
           </div>
           <p className="text-[11px] text-muted-foreground">آخر تعديل: {new Date(feature.updated_at).toLocaleString("ar-EG")}</p>
