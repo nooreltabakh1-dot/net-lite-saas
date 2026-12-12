@@ -198,7 +198,8 @@ export async function switchLinkedAccount(userId: string) {
     saveLinkedAccountSession(activated.data.session);
     window.location.reload();
   } finally {
-    // Local-only cleanup; never revoke the account's server-side session.
-    await isolatedClient.auth.signOut({ scope: "local" }).catch(() => undefined);
+    // Do not call signOut here, even with scope:"local": this isolated client
+    // holds the exact same target refresh token now active in the main client.
+    // Signing it out would revoke the session that we just restored.
   }
 }
