@@ -22,6 +22,8 @@ BEGIN
         AND (
           n.push_sent_at IS NOT NULL
           OR n.category IN ('invoice_created', 'customer_activity', 'line_activity')
+          -- The Push retry worker never retries notifications older than 24 hours.
+          OR n.created_at < now() - interval '24 hours'
         )
     ) AS ranked
     WHERE ranked.position > 5
@@ -56,6 +58,7 @@ WHERE old.id IN (
     FROM public.user_notifications AS n
     WHERE n.push_sent_at IS NOT NULL
        OR n.category IN ('invoice_created', 'customer_activity', 'line_activity')
+       OR n.created_at < now() - interval '24 hours'
   ) AS ranked
   WHERE ranked.position > 5
 );
