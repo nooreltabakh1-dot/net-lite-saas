@@ -91,7 +91,7 @@ function PlatformAnnouncements() {
   const sendCampaign = useMutation({
     mutationFn: async () => sendAnnouncement({ data: { title: announcementTitle.trim(), body: announcementBody.trim() } }),
     onSuccess: async (result) => {
-      toast.success(`تم إرسال الإعلان إلى ${result.recipientCount.toLocaleString("ar-EG")} نشاط نشط داخل المنصة. لم يتم إرسال Push أو واتساب.`);
+      toast.success(`تم حفظ الإعلان لـ ${result.recipientCount.toLocaleString("ar-EG")} نشاط نشط، وقبلت خدمة الإشعارات الإرسال إلى ${result.pushAcceptedDevices.toLocaleString("ar-EG")} جهاز.`);
       setAnnouncementTitle("");
       setAnnouncementBody("");
       await qc.invalidateQueries({ queryKey: ["platform-owner-announcement-campaigns"] });
@@ -130,7 +130,7 @@ function PlatformAnnouncements() {
       <div className="flex items-center justify-between rounded-xl border p-3 text-sm"><Button size="sm" variant="outline" disabled={page===0} onClick={()=>setPage(v=>Math.max(0,v-1))}><ChevronRight className="ms-1 size-4"/> السابق</Button><span className="text-muted-foreground">صفحة {page+1} من {pages}</span><Button size="sm" variant="outline" disabled={page+1>=pages} onClick={()=>setPage(v=>Math.min(pages-1,v+1))}>التالي <ChevronLeft className="me-1 size-4"/></Button></div>
     </div>}
     <Card className="space-y-4 p-4">
-      <div className="flex items-center gap-2"><Megaphone className="size-5 text-primary" /><div><h2 className="font-bold">إرسال إعلان للتجار النشطين</h2><p className="text-xs text-muted-foreground">رسالة داخل سجل إشعارات حساب مالك كل نشاط نشط.</p></div></div>
+      <div className="flex items-center gap-2"><Megaphone className="size-5 text-primary" /><div><h2 className="font-bold">إرسال إعلان للتجار النشطين</h2><p className="text-xs text-muted-foreground">رسالة داخل سجل الإشعارات، مع إرسال Push إلى أجهزة مالكي الأنشطة النشطة التي فعّلت الإشعارات.</p></div></div>
       <div className="space-y-2">
         <label className="text-sm font-medium" htmlFor="platform-announcement-title">عنوان الإعلان</label>
         <Input id="platform-announcement-title" value={announcementTitle} maxLength={160} disabled={sendCampaign.isPending} onChange={event => setAnnouncementTitle(event.target.value)} placeholder="مثال: تحديث جديد في NET LITE" />
@@ -141,7 +141,7 @@ function PlatformAnnouncements() {
         <Textarea id="platform-announcement-body" value={announcementBody} maxLength={3000} rows={5} disabled={sendCampaign.isPending} onChange={event => setAnnouncementBody(event.target.value)} placeholder="اكتب الرسالة التي تريد إظهارها للتجار..." />
         <p className="text-end text-[11px] text-muted-foreground">{announcementBody.length}/3000</p>
       </div>
-      <div className="rounded-lg bg-muted/60 p-3 text-xs leading-5 text-muted-foreground">سيصل الإعلان إلى حسابات مالكي الأنشطة النشطة فقط. يتم حفظ سجل الإرسال وعدد المستلمين. لا يتم إرسال Push أو واتساب أو بريد إلكتروني، ولا يتم استهداف الأنشطة الموقوفة.</div>
+      <div className="rounded-lg bg-muted/60 p-3 text-xs leading-5 text-muted-foreground">يصل الإعلان إلى مالكي الأنشطة النشطة فقط: يُحفظ في سجل الإشعارات ويُرسل كإشعار منبثق للأجهزة المسجلة والمفعّلة. الأجهزة التي لا تملك اشتراك Push نشطًا لن تستقبل إشعارًا منبثقًا. لا يتم إرسال واتساب أو بريد إلكتروني، ولا يتم استهداف حساب مالك المنصة أو الأنشطة الموقوفة.</div>
       <div className="flex justify-end">
         <Button disabled={sendCampaign.isPending || announcementTitle.trim().length < 3 || announcementBody.trim().length < 5} onClick={() => {
           if (window.confirm("تأكيد إرسال الإعلان إلى جميع مالكي الأنشطة النشطة؟ لا يمكن التراجع عن الإرسال.")) sendCampaign.mutate();
