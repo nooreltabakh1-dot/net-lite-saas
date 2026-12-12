@@ -22,6 +22,27 @@ export function AssistantChat({initial,ownerId,scope='tenant'}:{initial:Thread;o
   const textarea=useRef<HTMLTextAreaElement>(null);const abort=useRef<AbortController|null>(null);const busy=useRef(false);
   const confirm=useServerFn(confirmAssistantAction);const sendBatch=useServerFn(sendAssistantBatch);const qc=useQueryClient();
   useEffect(()=>{textarea.current?.focus();},[]);
+  // Keep the chat canvas at the stable screen height while the mobile keyboard overlays it.
+  useEffect(()=>{
+    const viewport=window.visualViewport;
+    if(!viewport)return;
+    const update=()=>{
+      const keyboardInset=Math.max(0,Math.round(window.innerHeight-viewport.height-viewport.offsetTop));
+      document.documentElement.style.setProperty('--assistant-keyboard-inset',`${keyboardInset}px`);
+      document.documentElement.style.setProperty('--assistant-composer-bottom',keyboardInset>80?`${keyboardInset}px`:'calc(5rem + env(safe-area-inset-bottom))');
+    };
+    update();
+    viewport.addEventListener('resize',update);
+    viewport.addEventListener('scroll',update);
+    window.addEventListener('orientationchange',update);
+    return()=>{
+      viewport.removeEventListener('resize',update);
+      viewport.removeEventListener('scroll',update);
+      window.removeEventListener('orientationchange',update);
+      document.documentElement.style.removeProperty('--assistant-keyboard-inset');
+      document.documentElement.style.removeProperty('--assistant-composer-bottom');
+    };
+  },[]);
   function change(fn:(t:Thread)=>Thread,persist=false){const next=fn(current.current);current.current=next;setThread(next);if(persist){if(scope==='platform'){try{const threads=loadThreads(ownerId);const found=threads.some(t=>t.id===next.id);if(!found)return;saveThreads(ownerId,threads.map(t=>t.id===next.id?next:t).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)));}catch{setError('تعذر حفظ محادثة إدارة المنصة في هذا المتصفح.');}}else{void saveTenantThread(next).catch(e=>setError(e instanceof Error?e.message:'تعذر حفظ المحادثة على الخادم'));}}}
   function appendText(id:string,text:string){change(t=>({...t,messages:t.messages.map(m=>m.id===id?{...m,parts:m.parts.some(p=>p.type==='text')?m.parts.map(p=>p.type==='text'?{...p,text:p.text+text}:p):[{type:'text',text},...m.parts]}:m)}));}
   function actionState(id:string,state:string){change(t=>({...t,messages:t.messages.map(m=>({...m,parts:m.parts.map(p=>p.type==='data-approval'&&p.data.id===id?{...p,data:{...p.data,state}}:p)}))}),true);}
@@ -78,7 +99,7 @@ export function AssistantChat({initial,ownerId,scope='tenant'}:{initial:Thread;o
     </MessageContent>{message.role==='assistant'&&message.parts.some(p=>p.type==='text')&&<MessageActions><MessageAction tooltip="نسخ الرد" label="نسخ الرد" onClick={()=>{void navigator.clipboard.writeText(message.parts.filter(p=>p.type==='text').map(p=>p.text).join('\n')).then(()=>toast.success('تم نسخ الرد'));}}><Copy className="size-3"/></MessageAction></MessageActions>}</Message>)}
     {status==='submitted'&&<div className="py-2 text-sm"><Shimmer>جارٍ مراجعة NET LITE…</Shimmer></div>}
   </ConversationContent><ConversationScrollButton aria-label="آخر الرسائل"/></Conversation>
-    <div className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 bg-background pb-1 lg:static lg:inset-auto lg:z-auto lg:shrink-0 lg:bg-transparent lg:pb-0">
+    <div className="fixed inset-x-4 bottom-[var(--assistant-composer-bottom,calc(5rem+env(safe-area-inset-bottom)))] z-20 flex flex-col gap-2 bg-background pb-1 lg:static lg:inset-auto lg:z-auto lg:shrink-0 lg:bg-transparent lg:pb-0">
       {error&&<div role="alert" className="flex flex-wrap items-center justify-between gap-2 border-s-2 border-destructive ps-3 text-sm text-destructive"><span>{error}</span></div>}
       <PromptInput accept="text/plain" onSubmit={({text})=>submit(text)} className="shrink-0 rounded-lg"><PromptInputTextarea ref={textarea} value={input} onChange={e=>setInput(e.target.value)} placeholder="اكتب طلبك…" aria-label="رسالتك للمساعد" className="min-h-16 max-h-32 text-base md:text-sm"/><PromptInputFooter className="justify-end"><PromptInputSubmit status={status} onStop={()=>abort.current?.abort()} disabled={!input.trim()&&status!=='submitted'&&status!=='streaming'} aria-label={status==='submitted'||status==='streaming'?'إيقاف الرد':'إرسال الرسالة'} className="size-9 rounded-md">{status==='ready'||status==='error'?<Send className="size-4"/>:undefined}</PromptInputSubmit></PromptInputFooter></PromptInput>
     </div>
