@@ -21,6 +21,7 @@ import { syncOfflineCustomerMutations } from "@/lib/offline-customer-sync";
 import { todayCairo } from "@/lib/rules";
 import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from "@/lib/offline-app-state";
 import { isPlatformOwner } from "@/lib/platform-access";
+import { LinkedAccountSwitcher } from "@/components/app/linked-account-switcher";
 
 const items = [
   { to: "/platform", label: "الرئيسية", icon: LayoutDashboard, ready: true },
@@ -86,7 +87,7 @@ export function PlatformShell() {
   return (
     <div className="min-h-dvh bg-background">
       <aside className="fixed inset-y-0 start-0 z-30 hidden w-72 flex-col border-e bg-sidebar lg:flex">
-        <div className="flex h-16 items-center border-b px-5"><Logo /></div>
+        <div className="flex h-16 items-center justify-between gap-2 border-b px-4"><LinkedAccountSwitcher /><Logo /></div>
         <div className="border-b px-5 py-4">
           <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="size-4 text-primary" /> لوحة الإدارة المركزية</div>
           <p className="mt-1 text-xs text-muted-foreground">مساحة مالك المنصة</p>
@@ -104,7 +105,7 @@ export function PlatformShell() {
         </div>
       </aside>
       <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-background/90 px-4 backdrop-blur lg:hidden">
-        <div className="flex items-center gap-2"><Button variant="ghost" size="icon" onClick={() => setMobileMenu(true)} aria-label="فتح قائمة الإدارة"><Menu /></Button><Logo /></div>
+        <div className="flex items-center gap-2"><LinkedAccountSwitcher /><Button variant="ghost" size="icon" onClick={() => setMobileMenu(true)} aria-label="فتح قائمة الإدارة"><Menu /></Button><Logo /></div>
         <div className="flex items-center gap-2"><span className="max-w-32 truncate text-xs font-semibold">{current?.label ?? "لوحة الإدارة"}</span><Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="تغيير المظهر">{dark ? <Sun /> : <Moon />}</Button></div>
       </header>
       <Sheet open={mobileMenu} onOpenChange={setMobileMenu}>
@@ -441,7 +442,8 @@ function TenantAppShell() {
     <div className="min-h-dvh bg-background">
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex no-print">
-        <div className="flex h-16 items-center border-b px-5">
+        <div className="flex h-16 items-center justify-between gap-2 border-b px-4">
+          <LinkedAccountSwitcher />
           <Logo />
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
