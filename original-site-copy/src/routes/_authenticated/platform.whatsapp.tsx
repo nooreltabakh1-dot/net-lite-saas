@@ -3,7 +3,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ChevronLeft, ChevronRight, MessageCircle, RefreshCw, Search, Smartphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { Card, EmptyState, ErrorBox, Loading } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,19 +32,21 @@ function PlatformWhatsApp() {
     queryKey: ["platform-whatsapp-sessions", page, filter, search],
     queryFn: async () => {
       // Fail closed if the platform owner tenant cannot be resolved; it must never be counted as a merchant.
-      const ownerTenantId = await getPlatformOwnerTenantId();
+      const excludedTenantIds = await getPlatformExcludedTenantIds();
       const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
       if (search.trim() && !term) return { rows: [], count: 0, total: 0, connected: 0 };
       let rowsQuery = db.from("tenant_whatsapp_sessions")
         .select("tenant_id,connection_status,connected_phone,connected_name,last_connected_at,updated_at,tenants!inner(id,name,slug)", { count: "exact" })
         .order("updated_at", { ascending: false });
       if (filter !== "all") rowsQuery = rowsQuery.eq("connection_status", filter);
-      rowsQuery = rowsQuery.neq("tenant_id", ownerTenantId);
+      for (const excludedId of excludedTenantIds) rowsQuery = rowsQuery.neq("tenant_id", excludedId);
       if (term) rowsQuery = rowsQuery.or(`name.ilike.%${term}%,slug.ilike.%${term}%`, { referencedTable: "tenants" });
       let totalQuery = db.from("tenant_whatsapp_sessions").select("tenant_id", { count: "exact", head: true });
       let connectedQuery = db.from("tenant_whatsapp_sessions").select("tenant_id", { count: "exact", head: true }).eq("connection_status", "connected");
-      totalQuery = totalQuery.neq("tenant_id", ownerTenantId);
-      connectedQuery = connectedQuery.neq("tenant_id", ownerTenantId);
+      for (const excludedId of excludedTenantIds) {
+        totalQuery = totalQuery.neq("tenant_id", excludedId);
+        connectedQuery = connectedQuery.neq("tenant_id", excludedId);
+      }
       const [rows, total, connected] = await Promise.all([rowsQuery.range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1), totalQuery, connectedQuery]);
       if (rows.error) throw rows.error;
       if (total.error) throw total.error;

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, Search, Store, Power, RefreshCw, ShieldCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { isMerchantOnline } from "@/lib/tenant-presence";
 import { Card, ErrorBox, Loading, EmptyState, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
@@ -23,9 +23,9 @@ function PlatformTenants() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const tenants = useQuery({ queryKey: ["platform-tenants", page, search], refetchInterval: 15_000, queryFn: async () => {
-    const ownerTenantId = await getPlatformOwnerTenantId();
+    const excludedTenantIds = await getPlatformExcludedTenantIds();
     let query = supabase.from("tenants").select("id,name,slug,status,created_at,updated_at", { count: "exact" }).order("created_at", { ascending: false });
-    if (ownerTenantId) query = query.neq("id", ownerTenantId);
+    for (const excludedId of excludedTenantIds) query = query.neq("id", excludedId);
     const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
     if (term) query = query.or(`name.ilike.%${term}%,slug.ilike.%${term}%`);
     const { data, error, count } = await query.range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
@@ -40,9 +40,9 @@ function PlatformTenants() {
     return { rows: (data ?? []).map((tenant) => ({ ...tenant, last_seen_at: presenceByTenant.get(tenant.id) ?? null })), count: count ?? 0 };
   }});
   const suspended = useQuery({ queryKey: ["platform-tenants-suspended-count"], queryFn: async () => {
-    const ownerTenantId = await getPlatformOwnerTenantId();
+    const excludedTenantIds = await getPlatformExcludedTenantIds();
     let query = supabase.from("tenants").select("id", { count: "exact", head: true }).eq("status", "suspended");
-    if (ownerTenantId) query = query.neq("id", ownerTenantId);
+    for (const excludedId of excludedTenantIds) query = query.neq("id", excludedId);
     const { count, error } = await query;
     if (error) throw error;
     return count ?? 0;
@@ -51,9 +51,9 @@ function PlatformTenants() {
     mutationFn: async ({ id, next }: { id: string; next: "active" | "suspended" }) => {
       // Defense in depth: the platform owner's legacy tenant is not a merchant
       // and must never be changed through the merchant administration workflow.
-      const ownerTenantId = await getPlatformOwnerTenantId();
-      if (ownerTenantId && ownerTenantId === id) {
-        throw new Error("لا يمكن تغيير حالة حساب مالك المنصة من إدارة التجار.");
+      const excludedTenantIds = await getPlatformExcludedTenantIds();
+      if (excludedTenantIds.includes(id)) {
+        throw new Error("لا يمكن تغيير حالة حساب المالك أو حساب الاختبار من إدارة التجار.");
       }
       const { data, error } = await supabase.from("tenants").update({ status: next }).eq("id", id).select("id,status").single();
       if (error) throw error;

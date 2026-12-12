@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, CheckCircle2, CreditCard, RefreshCw, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { Card, EmptyState, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,10 +32,10 @@ function PlatformSubscriptions() {
   const [requestPage,setRequestPage]=useState(0);
   const [subscriptionPage,setSubscriptionPage]=useState(0);
   const requests=useQuery({queryKey:["platform-subscription-requests",requestPage],queryFn:async()=>{
-    const ownerTenantId = await getPlatformOwnerTenantId();
+    const excludedTenantIds = await getPlatformExcludedTenantIds();
     let requestQuery=db.from("platform_subscription_requests").select("*",{count:"exact"}).order("created_at",{ascending:false});
     let pendingQuery=db.from("platform_subscription_requests").select("id",{count:"exact",head:true}).eq("status","pending");
-    if(ownerTenantId){requestQuery=requestQuery.neq("tenant_id",ownerTenantId);pendingQuery=pendingQuery.neq("tenant_id",ownerTenantId);}
+    for (const excludedId of excludedTenantIds) { requestQuery=requestQuery.neq("tenant_id",excludedId); pendingQuery=pendingQuery.neq("tenant_id",excludedId); }
     const [{data,error,count},{count:pendingCount,error:pendingError}]=await Promise.all([
       requestQuery.range(requestPage*20,(requestPage+1)*20-1),
       pendingQuery,
@@ -49,18 +49,18 @@ function PlatformSubscriptions() {
     return {rows:(data??[]).map((r:any)=>({...r,tenant:map.get(r.tenant_id)})),count:count??0,pendingCount:pendingCount??0};
   }});
   const subscriptions=useQuery({queryKey:["platform-subscriptions",subscriptionPage],queryFn:async()=>{
-    const ownerTenantId = await getPlatformOwnerTenantId();
+    const excludedTenantIds = await getPlatformExcludedTenantIds();
     let tenantQuery=db.from("tenants").select("id,name,slug,status,created_at",{count:"exact"}).order("created_at",{ascending:false});
-    if(ownerTenantId)tenantQuery=tenantQuery.neq("id",ownerTenantId);
+    for (const excludedId of excludedTenantIds) tenantQuery=tenantQuery.neq("id",excludedId);
     const {data:tenantRows,error:tenantError,count}=await tenantQuery.range(subscriptionPage*20,(subscriptionPage+1)*20-1);
     if(tenantError)throw tenantError;
     const ids=(tenantRows??[]).map((t:any)=>t.id);
     const now=new Date().toISOString();
     let activeCountQuery=db.from("platform_subscriptions").select("id",{count:"exact",head:true}).eq("status","active").gt("ends_at",now);
     let expiredCountQuery=db.from("platform_subscriptions").select("id",{count:"exact",head:true}).not("ends_at","is",null).lte("ends_at",now).neq("status","free");
-    if(ownerTenantId){
-      activeCountQuery=activeCountQuery.neq("tenant_id",ownerTenantId);
-      expiredCountQuery=expiredCountQuery.neq("tenant_id",ownerTenantId);
+    for (const excludedId of excludedTenantIds) {
+      activeCountQuery=activeCountQuery.neq("tenant_id",excludedId);
+      expiredCountQuery=expiredCountQuery.neq("tenant_id",excludedId);
     }
     const [subsResult,activeResult,expiredResult]=await Promise.all([
       ids.length?db.from("platform_subscriptions").select("*").in("tenant_id",ids):Promise.resolve({data:[],error:null}),

@@ -2,7 +2,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, ArrowRight, Building2, CheckCircle2, Clock3, Database, RefreshCw, ShieldAlert, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { Card, ErrorBox, Loading } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 
@@ -14,10 +14,10 @@ export const Route = createFileRoute("/_authenticated/platform/monitoring")({
   component: PlatformMonitoring,
 });
 
-async function countRows(table: string, filters: Array<[string, string]> = [], excludeTenantId?: string) {
+async function countRows(table: string, filters: Array<[string, string]> = [], excludeTenantIds: string[] = []) {
   let query = (supabase as any).from(table).select("id", { count: "exact", head: true });
   for (const [column, value] of filters) query = query.eq(column, value);
-  if (excludeTenantId) query = query.neq(table === "tenants" ? "id" : "tenant_id", excludeTenantId);
+  for (const excludedId of excludeTenantIds) query = query.neq(table === "tenants" ? "id" : "tenant_id", excludedId);
   const { count, error } = await query;
   if (error) throw error;
   return count ?? 0;
@@ -47,8 +47,7 @@ function PlatformMonitoring() {
   const monitoring = useQuery({
     queryKey: ["platform-owner-system-monitoring"],
     queryFn: async () => {
-      const ownerTenantId = await getPlatformOwnerTenantId();
-      const excludeOwner = ownerTenantId ?? undefined;
+      const excludedTenantIds = await getPlatformExcludedTenantIds();
       const now = new Date().toISOString();
       const [
         tenants,
@@ -60,17 +59,17 @@ function PlatformMonitoring() {
         expiredSubscriptions,
         openReports,
       ] = await Promise.all([
-        countRows("tenants", [], excludeOwner),
-        countRows("tenants", [["status", "active"]], excludeOwner),
-        countRows("tenants", [["status", "trial"]], excludeOwner),
+        countRows("tenants", [], excludedTenantIds),
+        countRows("tenants", [["status", "active"]], excludedTenantIds),
+        countRows("tenants", [["status", "trial"]], excludedTenantIds),
         countRows("tenant_applications", [["status", "pending"]]),
-        countRows("platform_subscription_requests", [["status", "pending"]], excludeOwner),
+        countRows("platform_subscription_requests", [["status", "pending"]], excludedTenantIds),
         (async () => {
           let query = (supabase as any).from("platform_subscriptions")
             .select("id", { count: "exact", head: true })
             .eq("status", "active")
             .gt("ends_at", now);
-          if (excludeOwner) query = query.neq("tenant_id", excludeOwner);
+          for (const excludedId of excludedTenantIds) query = query.neq("tenant_id", excludedId);
           const { count, error } = await query;
           if (error) throw error;
           return count ?? 0;
@@ -81,12 +80,12 @@ function PlatformMonitoring() {
             .neq("status", "free")
             .not("ends_at", "is", null)
             .lte("ends_at", now);
-          if (excludeOwner) query = query.neq("tenant_id", excludeOwner);
+          for (const excludedId of excludedTenantIds) query = query.neq("tenant_id", excludedId);
           const { count, error } = await query;
           if (error) throw error;
           return count ?? 0;
         })(),
-        countRows("merchant_issue_reports", [["status", "open"]], excludeOwner),
+        countRows("merchant_issue_reports", [["status", "open"]], excludedTenantIds),
       ]);
       return {
         tenants,

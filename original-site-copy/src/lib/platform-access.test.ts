@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getSessionMock, rpcMock, readOfflineAppStateMock, isNetworkUnavailableMock } = vi.hoisted(() => ({
+const { getSessionMock, rpcMock, fromMock, readOfflineAppStateMock, isNetworkUnavailableMock } = vi.hoisted(() => ({
   getSessionMock: vi.fn(),
   rpcMock: vi.fn(),
+  fromMock: vi.fn(),
   readOfflineAppStateMock: vi.fn(),
   isNetworkUnavailableMock: vi.fn(),
 }));
@@ -11,6 +12,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: { getSession: getSessionMock },
     rpc: rpcMock,
+    from: fromMock,
   },
 }));
 
@@ -50,6 +52,35 @@ describe("platform access identity isolation", () => {
     expect(rpcMock).toHaveBeenCalledTimes(2);
     expect(rpcMock).toHaveBeenNthCalledWith(1, "is_owner");
     expect(rpcMock).toHaveBeenNthCalledWith(2, "is_owner");
+  });
+
+  it("excludes both the platform owner and the dedicated test tenant from merchant views", async () => {
+    rpcMock.mockResolvedValue({ data: "owner-tenant", error: null });
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { test_tenant_id: "test-tenant" }, error: null }),
+    };
+    fromMock.mockReturnValue(query);
+    const access = await loadPlatformAccess();
+
+    await expect(access.getPlatformExcludedTenantIds()).resolves.toEqual(["owner-tenant", "test-tenant"]);
+    expect(fromMock).toHaveBeenCalledWith("platform_release_settings");
+    expect(query.select).toHaveBeenCalledWith("test_tenant_id");
+    expect(query.eq).toHaveBeenCalledWith("id", true);
+  });
+
+  it("fails closed if the dedicated test tenant setting cannot be read", async () => {
+    rpcMock.mockResolvedValue({ data: "owner-tenant", error: null });
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: new Error("settings unavailable") }),
+    };
+    fromMock.mockReturnValue(query);
+    const access = await loadPlatformAccess();
+
+    await expect(access.getPlatformExcludedTenantIds()).rejects.toThrow("settings unavailable");
   });
 
   it("fails closed when the owner tenant mapping is missing", async () => {

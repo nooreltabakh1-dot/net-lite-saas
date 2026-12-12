@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, ChevronLeft, ChevronRight, CreditCard, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { Card, EmptyState, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,12 +28,12 @@ function PlatformPayments() {
   const payments = useQuery({
     queryKey: ["platform-payment-ledger", page, filter, search],
     queryFn: async () => {
-      const ownerTenantId = await getPlatformOwnerTenantId();
+      const excludedTenantIds = await getPlatformExcludedTenantIds();
       let query = db.from("platform_subscription_requests")
         .select("id,tenant_id,request_type,amount,payment_method_id,transfer_from,is_bank_transfer,proof_path,status,admin_note,created_at,reviewed_at,tenants!inner(id,name,slug)", { count: "exact" })
         .order("created_at", { ascending: false });
       if (filter !== "all") query = query.eq("status", filter);
-      if (ownerTenantId) query = query.neq("tenant_id", ownerTenantId);
+      for (const excludedId of excludedTenantIds) query = query.neq("tenant_id", excludedId);
       if (search.trim()) {
         const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
         if (!term) return { rows: [], count: 0, methods: [] };

@@ -59,3 +59,27 @@ export async function getPlatformOwnerTenantId(): Promise<string> {
   }
   return data;
 }
+
+
+/**
+ * IDs that must never be presented as ordinary merchants in platform
+ * administration: the platform owner's legacy tenant and the owner-selected
+ * dedicated test tenant. Fail closed if either authoritative lookup fails.
+ */
+export async function getPlatformExcludedTenantIds(): Promise<string[]> {
+  const [owner, settings] = await Promise.all([
+    supabase.rpc("platform_owner_tenant_id"),
+    (supabase as any).from("platform_release_settings")
+      .select("test_tenant_id")
+      .eq("id", true)
+      .maybeSingle(),
+  ]);
+  if (owner.error) throw owner.error;
+  if (settings.error) throw settings.error;
+  if (typeof owner.data !== "string" || !owner.data.trim()) {
+    throw new Error("تعذر تحديد مساحة مالك المنصة. أوقفنا تحميل بيانات التجار لحماية فصل الحسابات.");
+  }
+  const ids = [owner.data, settings.data?.test_tenant_id]
+    .filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+  return [...new Set(ids)];
+}
