@@ -9,6 +9,7 @@ import { customersQuery, openInvoicesQuery, statsQuery } from "@/lib/data";
 import { cycleLabel, currentCycle, money, nextCycle, todayCairo, isOverdue, parseISO, nextInvoiceIssue } from "@/lib/rules";
 import { useClock } from "@/components/app/use-clock";
 import { cn } from "@/lib/utils";
+import { isPlatformFeatureEnabled } from "@/lib/platform-feature-flags";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({ meta: [{ title: "لوحة التحكم | Net Lite" }, { name: "description", content: "لوحة التحكم وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "لوحة التحكم | Net Lite" }, { property: "og:description", content: "لوحة التحكم وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -38,6 +39,12 @@ function Dashboard() {
   const stats = useQuery(statsQuery());
   const customers = useQuery(customersQuery());
   const open = useQuery(openInvoicesQuery());
+  const renewalOverviewFlag = useQuery({
+    queryKey: ["platform-feature-enabled", "renewal_overview_card"],
+    queryFn: () => isPlatformFeatureEnabled("renewal_overview_card"),
+    staleTime: 30_000,
+    retry: false,
+  });
   const [add, setAdd] = useState(false);
   const today = todayCairo();
   const now = useClock();
@@ -55,7 +62,8 @@ function Dashboard() {
   );
   const dueToday = todayDay === 1 || todayDay === 15 ? activeLines.filter((l) => l.renewal_day === todayDay).length : 0;
   const nextCount = activeLines.filter((l) => l.renewal_day === next.day).length;
-  const overdueList = (open.data ?? []).filter((i) => isOverdue(i, now) && i.customer?.status !== "archived").slice(0, 6);
+  const overdueInvoices = (open.data ?? []).filter((i) => isOverdue(i, now) && i.customer?.status !== "archived");
+  const overdueList = overdueInvoices.slice(0, 6);
 
   return (
     <div>
@@ -102,6 +110,37 @@ function Dashboard() {
           <Link to="/debts">المديونيات</Link>
         </Button>
       </div>
+
+      {renewalOverviewFlag.data === true && !customers.isLoading && !open.isLoading && (
+        <Card className="mt-6 space-y-3 border-primary/30">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-primary">ميزة تجريبية</p>
+              <h2 className="text-lg font-bold">ملخص متابعة التجديدات</h2>
+            </div>
+            <span className="rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">نسخة اختبار</span>
+          </div>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-lg bg-muted/60 p-3">
+              <p className="text-xs text-muted-foreground">تجديدات اليوم</p>
+              <p className="mt-1 text-2xl font-bold">{dueToday}</p>
+            </div>
+            <div className="rounded-lg bg-muted/60 p-3">
+              <p className="text-xs text-muted-foreground">الدورة القادمة</p>
+              <p className="mt-1 text-2xl font-bold">{nextCount}</p>
+            </div>
+            <div className="rounded-lg bg-muted/60 p-3">
+              <p className="text-xs text-muted-foreground">فواتير متأخرة</p>
+              <p className="mt-1 text-2xl font-bold text-destructive">{overdueInvoices.length}</p>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">الأرقام محسوبة من بيانات نشاطك الحالية، ويمكنك فتح التفاصيل من قسم التجديدات أو المديونيات.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" asChild><Link to="/renewals">تفاصيل التجديدات</Link></Button>
+            <Button size="sm" variant="outline" asChild><Link to="/debts">متابعة المتأخرات</Link></Button>
+          </div>
+        </Card>
+      )}
 
       <section className="mt-6">
         <div className="mb-3 flex items-center justify-between">
