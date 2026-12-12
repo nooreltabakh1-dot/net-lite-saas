@@ -12,11 +12,46 @@ on:
     branches:
       - main
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Automatically determine and apply semantic app version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip ci]')
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const path = 'original-site-copy/package.json';
+          const pkg = JSON.parse(fs.readFileSync(path, 'utf8'));
+          const message = process.env.COMMIT_MESSAGE || '';
+          const subject = message.split('\n')[0].trim();
+          if (/^chore\(release\):\s*bump version/i.test(subject) || /^chore:\s*bump app version/i.test(subject)) {
+            console.log('Version-only commit detected; no additional version bump.');
+            process.exit(0);
+          }
+          const breaking = /BREAKING CHANGE:/i.test(message) || /^[a-z]+(?:\([^)]*\))?!:/i.test(subject);
+          const feature = /^feat(?:\([^)]*\))?:/i.test(subject);
+          const [major, minor, patch] = String(pkg.version || '0.0.0').split('.').map(Number);
+          if (![major, minor, patch].every(Number.isInteger)) throw new Error('Invalid semantic version: ' + pkg.version);
+          pkg.version = breaking ? `${major + 1}.0.0` : feature ? `${major}.${minor + 1}.0` : `${major}.${minor}.${patch + 1}`;
+          fs.writeFileSync(path, JSON.stringify(pkg, null, 2) + '\n');
+          console.log(`Semantic version: ${pkg.version} (${breaking ? 'MAJOR' : feature ? 'MINOR' : 'PATCH'})`);
+          NODE
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add original-site-copy/package.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): bump version to $(node -p 'JSON.parse(require("fs").readFileSync("original-site-copy/package.json","utf8")).version') [skip ci]"
+            git push origin HEAD:main
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
