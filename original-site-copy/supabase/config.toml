@@ -1,2 +1,6 @@
 [functions.register-application-push]
 verify_jwt = false
+
+[functions.link-accounts]
+# The function verifies the primary and secondary user tokens itself.
+verify_jwt = false
