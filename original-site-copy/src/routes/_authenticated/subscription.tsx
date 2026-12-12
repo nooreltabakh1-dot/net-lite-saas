@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, redirect, useLocation, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -29,7 +29,6 @@ const daysLeft = (v?: string | null) => v ? Math.max(0, Math.ceil((new Date(v).g
 export function MerchantPlatformSubscription() {
   const navigate = useNavigate();
   const openRequestPage = (mode: string) => window.location.assign(`/subscription/request?mode=${mode}`);
-  const openSubscriptionPage = () => window.location.assign("/subscription");
   const location = useLocation();
   const requestPage = location.pathname.endsWith("/request");
   const requestMode = (location.search as Record<string, string | undefined>)["mode"] ?? null;
@@ -58,7 +57,7 @@ export function MerchantPlatformSubscription() {
     return data;
   }});
   const methods = useQuery({ queryKey: ["platform-payment-methods"], enabled: testTenant.data !== true, queryFn: async () => {
-    const { data, error } = await db.from("platform_payment_methods").select("*").eq("is_active", true).order("sort_order");
+    const { data, error } = await db.from("platform_payment_methods").select("*").eq("is_active", true).order("sort_order").limit(1);
     if (error) throw error;
     return data ?? [];
   }});
@@ -82,6 +81,12 @@ export function MerchantPlatformSubscription() {
     if (error) throw error;
     return count ?? 0;
   }});
+  useEffect(() => {
+    const configuredMethod = methods.data?.[0];
+    setMethodId(configuredMethod?.id ?? "");
+    setBankTransfer(configuredMethod?.method_type === "bank");
+  }, [methods.data]);
+  const selectedMethod = methods.data?.[0] ?? null;
   const current = subscription.data;
   const expired = current?.status === "expired" || (!!current?.ends_at && new Date(current.ends_at).getTime() <= Date.now());
   const active = current?.status === "active" && current.ends_at && new Date(current.ends_at).getTime() > Date.now();
@@ -110,7 +115,7 @@ export function MerchantPlatformSubscription() {
       if (!tenant.data) throw new Error("تعذر تحديد حساب التاجر");
       if (!methodId) throw new Error("اختر طريقة الدفع");
       if (!proof) throw new Error("ارفع صورة أو ملف إثبات التحويل");
-      if (!bankTransfer && !transferFrom.trim()) throw new Error("اكتب رقم الهاتف الذي تم التحويل منه");
+      if (!transferFrom.trim()) throw new Error(bankTransfer ? "اكتب رقم الحساب البنكي الذي تم التحويل منه" : "اكتب رقم الهاتف الذي تم التحويل منه");
       const user = await supabase.auth.getUser();
       if (!user.data.user) throw new Error("انتهت الجلسة؛ سجّل الدخول مرة أخرى");
       const ext = proof.name.split(".").pop()?.toLowerCase() || "jpg";
@@ -192,14 +197,15 @@ export function MerchantPlatformSubscription() {
     </Card>}
 
     {step === 1 && <Card className="space-y-4 p-4 sm:p-5">
+      <div className="flex justify-start"><Button type="button" variant="outline" onClick={() => navigate({ to: "/dashboard" })}>رجوع</Button></div>
       <div><h2 className="font-bold">ماذا تريد أن تفعل؟</h2><p className="mt-1 text-sm text-muted-foreground">اختر الخطوة المناسبة، وستظهر لك التفاصيل المطلوبة فقط.</p></div>
       {!active && <Button className="w-full" disabled={pending} onClick={() => openRequestPage(expired ? "renew" : "subscribe")}>{expired ? "جدد اشتراكك" : "اشترك في الخطة المدفوعة"}</Button>}
       {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" disabled={pending} onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button><Button className="w-full" variant="outline" disabled={pending} onClick={() => openRequestPage("renew")}>تجديد الاشتراك</Button></div>}
       {pending && <p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
-      {!methods.data.length && <p className="text-center text-xs text-muted-foreground">طرق الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
+      {!methods.data.length && <p className="text-center text-xs text-muted-foreground">طريقة الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
     </Card>}
     {step === 2 && <Card className="space-y-4 p-4 sm:p-5">
-      {requestPage && <Button type="button" variant="outline" onClick={openSubscriptionPage}>رجوع لاشتراك المنصة</Button>}
+      <div className="flex justify-start"><Button type="button" variant="outline" onClick={() => requestPage ? navigate({ to: "/subscription" }) : setStep(1)}>رجوع</Button></div>
       <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? "تحديد تفاصيل التجديد أو الزيادة" : "تفاصيل الخطة المدفوعة"}</h2></div>
       <section className="space-y-3">
         <h3 className="text-base font-extrabold">مزايا الخطة المدفوعة</h3>
@@ -224,19 +230,30 @@ export function MerchantPlatformSubscription() {
       {active && <p className="text-xs text-muted-foreground">حدك الحالي {limit} عميل. اكتب عددًا أكبر لطلب الزيادة، أو اتركه كما هو للتجديد. لا يمكن تقليل الحد قبل انتهاء الاشتراك.</p>}
       {!active && (customers.data ?? 0) > 10 && <p className="text-xs text-muted-foreground">لديك {customers.data} عميلًا غير مؤرشف. عند التجديد يمكنك تقليل السعة، لكن لا يمكن أن تقل عن عدد عملائك الحاليين.</p>}
       <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>المبلغ المطلوب تحويله</span><strong className="text-xl text-primary">{capacityValid ? money(amount) : "—"}</strong></div><p className="mt-1 text-xs text-muted-foreground">{!capacityValid ? "أدخل عدد العملاء أولًا ليظهر مبلغ التحويل المطلوب." : kind === "upgrade" ? "قيمة الزيادة حتى موعد انتهاء اشتراكك الحالي." : active ? "قيمة تجديد شهر كامل، ويبدأ بعد انتهاء اشتراكك الحالي إذا جددت مبكرًا." : "قيمة اشتراك شهر واحد، بسعر جنيه واحد لكل عميل."}</p></div>
-      <div className="flex gap-2"><Button variant="outline" className="flex-1" onClick={() => requestPage ? navigate({ to: "/subscription" }) : setStep(1)}>رجوع</Button><Button className="flex-1" disabled={!capacityValid || !!pending || methods.data.length===0} onClick={() => setStep(3)}>متابعة للدفع</Button></div>
+      <Button className="w-full" disabled={!capacityValid || !!pending || methods.data.length===0} onClick={() => setStep(3)}>متابعة للدفع</Button>
     </Card>}
     {step === 3 && <Card className="space-y-4 p-4 sm:p-5">
-      <div><p className="text-xs text-muted-foreground">الخطوة ٣ من ٣</p><h2 className="font-bold">طريقة الدفع وإثبات التحويل</h2><p className="mt-1 text-xs text-muted-foreground">المبلغ المطلوب تحويله: {money(amount)} · {chosen} عميل · جنيه واحد لكل عميل شهريًا</p></div>
-      <div className="space-y-2"><Label htmlFor="payment-method">طريقة الدفع</Label><select id="payment-method" className="h-11 w-full rounded-xl border bg-background px-3 text-sm" value={methodId} onChange={e=>{const id=e.target.value;setMethodId(id);setBankTransfer(methods.data.find((m:any)=>m.id===id)?.method_type==="bank");}}><option value="">اختر طريقة الدفع</option>{methods.data.map((m:any)=><option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
-      {methodId && methods.data.filter((m:any)=>m.id===methodId).map((m:any)=><div key={m.id} className="rounded-xl bg-muted/60 p-3 text-sm"><div className="flex items-center justify-between gap-2"><strong>{m.name}</strong><Button size="sm" variant="outline" onClick={()=>{void navigator.clipboard.writeText(m.account_number);toast.success("تم نسخ رقم التحويل");}}>نسخ الرقم</Button></div><p className="mt-2 text-lg font-bold" dir="ltr">{m.account_number || "راجع تعليمات التحويل"}</p>{m.instructions&&<p className="mt-2 whitespace-pre-wrap text-xs text-muted-foreground">{m.instructions}</p>}</div>)}
-      {!bankTransfer && <div className="space-y-2"><Label htmlFor="transfer-from">رقم الهاتف الذي تم التحويل منه</Label><Input id="transfer-from" inputMode="tel" dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder="01xxxxxxxxx" /></div>}
-      <div className="space-y-2"><Label htmlFor="proof">إثبات التحويل (صورة أو PDF)</Label><Input id="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{const file=e.target.files?.[0]??null;if(file&&(file.size>5*1024*1024||!["image/jpeg","image/png","image/webp","application/pdf"].includes(file.type))){toast.error("الملف يجب أن يكون صورة JPG أو PNG أو WEBP أو PDF وبحد أقصى 5 ميجابايت");e.target.value="";setProof(null);return;}setProof(file);}} /></div>
-      <div className="space-y-2"><Label htmlFor="payment-notes">ملاحظات إضافية (اختياري)</Label><Textarea id="payment-notes" value={notes} onChange={e=>setNotes(e.target.value)} rows={2} /></div>
-      <div className="flex gap-2"><Button variant="outline" className="flex-1" onClick={() => setStep(2)}>رجوع</Button><Button className="flex-1" disabled={request.isPending || !!pending || methods.data.length===0} onClick={()=>request.mutate()}>{request.isPending?<RefreshCw className="ms-2 size-4 animate-spin"/>:<Upload className="ms-2 size-4"/>} إرسال طلب الاشتراك</Button></div>
+      <div className="flex justify-start"><Button type="button" variant="outline" onClick={() => setStep(2)}>رجوع</Button></div>
+      <div><p className="text-xs text-muted-foreground">الخطوة ٣ من ٣</p><h2 className="font-bold">استكمال طلب الاشتراك</h2><p className="mt-1 text-xs text-muted-foreground">المبلغ المطلوب تحويله: {money(amount)} · {chosen} عميل · جنيه واحد لكل عميل شهريًا</p></div>
+      <section className="space-y-3 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4">
+        <h3 className="font-extrabold text-sky-800 dark:text-sky-200">طريقة الدفع</h3>
+        {selectedMethod ? <div className="space-y-2 rounded-lg bg-background/80 p-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0"><p className="font-bold">{selectedMethod.name}</p><p className="mt-1 break-all text-lg font-extrabold" dir="ltr">{selectedMethod.account_number || "بيانات التحويل غير متاحة"}</p></div>
+            <Button type="button" size="sm" variant="outline" disabled={!selectedMethod.account_number} onClick={() => { void navigator.clipboard.writeText(selectedMethod.account_number); toast.success("تم نسخ رقم التحويل"); }}>نسخ</Button>
+          </div>
+          {selectedMethod.instructions && <p className="whitespace-pre-wrap border-t pt-2 text-sm text-muted-foreground">{selectedMethod.instructions}</p>}
+        </div> : <p className="rounded-lg bg-background/80 p-3 text-sm text-muted-foreground">طريقة الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
+      </section>
+      <section className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
+        <h3 className="font-extrabold text-emerald-800 dark:text-emerald-200">إثبات التحويل</h3>
+        <div className="space-y-2"><Label htmlFor="transfer-from">{bankTransfer ? "رقم الحساب البنكي الذي تم التحويل منه" : "رقم الهاتف الذي تم التحويل منه"}</Label><Input id="transfer-from" inputMode={bankTransfer ? "text" : "tel"} dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder={bankTransfer ? "اكتب رقم الحساب البنكي" : "01xxxxxxxxx"} /></div>
+        <div className="space-y-2"><Label htmlFor="proof">إرفاق صورة إثبات التحويل (أو ملف PDF)</Label><Input id="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{const file=e.target.files?.[0]??null;if(file&&(file.size>5*1024*1024||!["image/jpeg","image/png","image/webp","application/pdf"].includes(file.type))){toast.error("الملف يجب أن يكون صورة JPG أو PNG أو WEBP أو PDF وبحد أقصى 5 ميجابايت");e.target.value="";setProof(null);return;}setProof(file);}} /></div>
+        <div className="space-y-2"><Label htmlFor="payment-notes">ملاحظات إضافية (اختياري)</Label><Textarea id="payment-notes" value={notes} onChange={e=>setNotes(e.target.value)} rows={2} /></div>
+        <Button className="w-full" disabled={request.isPending || !!pending || methods.data.length===0 || !methodId} onClick={()=>request.mutate()}>{request.isPending?<RefreshCw className="ms-2 size-4 animate-spin"/>:<Upload className="ms-2 size-4"/>} إرسال طلب الاشتراك</Button>
+      </section>
       {pending&&<p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
     </Card>}
-
     {!requestPage && step === 1 && <Card className="space-y-3 p-4 sm:p-5"><h2 className="font-bold">طلبات الاشتراك السابقة</h2>{!requests.data?.length?<p className="text-sm text-muted-foreground">لا توجد طلبات سابقة.</p>:requests.data.slice(0, 2).map((r:any)=><div key={r.id} className="flex items-center justify-between gap-3 border-b pb-3 last:border-0"><div className="min-w-0"><p className="text-sm font-semibold">{r.request_type==="upgrade"?"زيادة عدد العملاء":r.request_type==="renew"?"تجديد اشتراك":"اشتراك جديد"} · {r.requested_customer_limit} عميل</p><p className="text-xs text-muted-foreground">{date(r.created_at)} · {money(Number(r.amount))}</p>{r.admin_note&&<p className="mt-1 text-xs text-muted-foreground">{r.admin_note}</p>}</div><Pill tone={r.status==="approved"?"success":r.status==="rejected"?"destructive":"warning"}>{r.status==="approved"?"مقبول":r.status==="rejected"?"مرفوض":"قيد المراجعة"}</Pill></div> )}</Card>}
   </div>;
 }
