@@ -123,11 +123,34 @@ function safeAuthErrorDetails(error: unknown) {
   };
 }
 
+export class LinkedAccountSwitchError extends Error {
+  readonly diagnosticReport: string;
+  constructor(message: string, diagnosticReport: string) {
+    super(message);
+    this.name = "LinkedAccountSwitchError";
+    this.diagnosticReport = diagnosticReport;
+  }
+}
+
 function switchStageMessage(stage: SwitchStage, error: unknown) {
   if (isExpiredLinkedSession(error)) {
     return `فشل تبديل الحساب في مرحلة «${SWITCH_STAGE_LABELS[stage]}»: جلسة الحساب الآخر منتهية أو أُلغيت. اضغط «إضافة حساب» وأدخل كلمة مروره لتحديث الجلسة؛ الربط محفوظ.`;
   }
-  return `فشل تبديل الحساب في مرحلة «${SWITCH_STAGE_LABELS[stage]}». لم نحذف جلسة الحساب أو الربط. جرّب مرة أخرى وأرسل هذه المرحلة للدعم.`;
+  return `فشل تبديل الحساب في مرحلة «${SWITCH_STAGE_LABELS[stage]}». لم نحذف جلسة الحساب أو الربط. انسخ تقرير الخطأ وأرسله للدعم.`;
+}
+
+function buildSwitchDiagnosticReport(stage: SwitchStage, error: unknown) {
+  const details = safeAuthErrorDetails(error);
+  const occurredAt = new Date().toISOString();
+  return [
+    "Net Lite - تقرير تشخيص تبديل الحسابات",
+    `وقت الخطأ: ${occurredAt}`,
+    `المرحلة: ${stage}`,
+    `وصف المرحلة: ${SWITCH_STAGE_LABELS[stage]}`,
+    `نوع الخطأ: ${details.name}`,
+    `رمز الخطأ: ${details.code}`,
+    `HTTP status: ${details.status || "غير متاح"}`,
+  ].join("\\n");
 }
 
 export async function switchLinkedAccount(userId: string) {
@@ -255,6 +278,9 @@ export async function switchLinkedAccount(userId: string) {
     )) {
       throw error;
     }
-    throw new Error(switchStageMessage(stage, error));
+    throw new LinkedAccountSwitchError(
+      switchStageMessage(stage, error),
+      buildSwitchDiagnosticReport(stage, error),
+    );
   }
 }
