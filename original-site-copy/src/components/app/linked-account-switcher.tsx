@@ -23,7 +23,8 @@ export function LinkedAccountSwitcher() {
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
   const [canUseFeature, setCanUseFeature] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
-  const [switching, setSwitching] = useState<string | null>(null);\n  const switchingRef = useRef(false);
+  const [switching, setSwitching] = useState<string | null>(null);
+  const switchingRef = useRef(false);
   const [adding, setAdding] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [email, setEmail] = useState("");
