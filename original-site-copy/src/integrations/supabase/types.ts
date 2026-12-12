@@ -931,6 +931,21 @@ export type Database = {
         Args: { p_approve: boolean; p_id: string }
         Returns: Json
       }
+      create_customer_with_subscription: {
+        Args: {
+          p_activation_number: string
+          p_family_number: string
+          p_is_vip: boolean
+          p_name: string
+          p_notes: string
+          p_package_id: string
+          p_renewal_day: number
+          p_renewal_number: string
+          p_status: string
+          p_whatsapp_number: string
+        }
+        Returns: string
+      }
       cairo_today: { Args: Record<PropertyKey, never>; Returns: string }
       current_tenant_id: { Args: Record<PropertyKey, never>; Returns: string }
       current_user_tenant_status: { Args: Record<PropertyKey, never>; Returns: string | null }
