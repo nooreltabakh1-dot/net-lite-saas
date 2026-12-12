@@ -403,7 +403,7 @@ function SettingsPage() {
       {activeSection === "backup" && <Section icon={FileText} title="النسخ الاحتياطي">
         {!platformOwner.data && (
         <div className="space-y-2">
-          <p className="text-sm text-muted-foreground">نزّل نسخة JSON من بيانات نشاطك: العملاء والخطوط والفواتير والباقات والمجموعات وإعدادات النشاط. يمكن استيرادها لاحقًا إلى نشاطك نفسه، ولا تُنقل البيانات إلى تاجر آخر.</p>
+          <p className="text-sm text-muted-foreground">نزّل نسخة JSON من بيانات نشاطك: العملاء والخطوط والفواتير والباقات والمجموعات وإعدادات النشاط. يمكن استيرادها لاحقًا إلى نشاطك نفسه. لا تتضمن النسخة ملفات صور إيصالات الفواتير المخزنة.</p>
           <Button variant="outline" onClick={doExport} disabled={exporting}>
             {exporting ? <Loader2 className="animate-spin" /> : <Download />} تنزيل نسخة احتياطية JSON
           </Button>
