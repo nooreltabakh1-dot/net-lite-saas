@@ -181,7 +181,7 @@ Deno.serve(async (req: Request) => {
           business_name: application.business_name,
           tenant_application_id: application.id,
         },
-        redirectTo: "https://net.lite1.workers.dev/reset-password",
+        redirectTo: "https://net.lite1.workers.dev/reset-password?flow=invite",
       },
     );
     if (inviteError || !inviteData.user) throw new Error(
