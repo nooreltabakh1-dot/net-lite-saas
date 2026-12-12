@@ -872,10 +872,10 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
       if (!supported) throw new Error("المتصفح الحالي لا يدعم إشعارات الويب");
       if (iosNeedsInstall) throw new Error("على الآيفون ثبّت التطبيق على الشاشة الرئيسية أولًا، ثم افتحه منها");
       if (permission === "denied") throw new Error("إذن الإشعارات مرفوض من إعدادات المتصفح؛ غيّره إلى سماح");
-      if (endpoint && registered) {
-        await setSubscriptionEnabled({ data: { endpoint, enabled: !enabled } });
+      if (endpoint && registered && enabled) {
+        await setSubscriptionEnabled({ data: { endpoint, enabled: false } });
         await qc.invalidateQueries({ queryKey: ["push-device-state", userId, isPlatformOwner ? "owner" : "merchant", endpoint] });
-        toast.success(enabled ? "تم إيقاف الإشعارات على هذا الجهاز" : "تم تشغيل الإشعارات على هذا الجهاز");
+        toast.success("تم إيقاف الإشعارات على هذا الجهاز");
         return;
       }
 
@@ -889,7 +889,18 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
 
       const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
       await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.getSubscription()
+      let existingSubscription = await registration.pushManager.getSubscription();
+
+      // A provider can permanently expire an endpoint (HTTP 404/410). The server
+      // disables that row, so simply flipping its database flag back on would
+      // keep retrying the same dead browser endpoint. Create a fresh endpoint
+      // whenever a previously registered device is being re-enabled.
+      if (endpoint && registered && !enabled && existingSubscription) {
+        await existingSubscription.unsubscribe();
+        existingSubscription = null;
+      }
+
+      const subscription = existingSubscription
         ?? await registration.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: decodeApplicationServerKey(publicKey.data) as BufferSource,

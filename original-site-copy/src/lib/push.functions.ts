@@ -92,6 +92,30 @@ export const savePushSubscription = createServerFn({ method: "POST" })
       throw new Error("هذا الجهاز مرتبط بحساب آخر. سجّل الدخول للحساب السابق وأوقف إشعاراته أولًا.");
     }
     if (error) throw new Error(error.message);
+
+    // Re-queue recent notifications for this exact account scope. This recovers
+    // announcements that were written to the in-app history while the device
+    // had no usable Push subscription. Existing delivered endpoint IDs remain
+    // in each payload, so other devices that already received the alert are
+    // not sent a duplicate.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const now = new Date();
+    const staleClaimAt = new Date(now.getTime() - 5 * 60_000).toISOString();
+    let pendingQuery = (supabaseAdmin as any).from("user_notifications")
+      .update({
+        push_next_attempt_at: now.toISOString(),
+        push_claimed_at: null,
+        push_attempt_count: 0,
+      })
+      .eq("recipient_user_id", context.userId)
+      .eq("audience", tenantId ? "merchant" : "owner")
+      .is("push_sent_at", null)
+      .gt("created_at", new Date(now.getTime() - 24 * 60 * 60_000).toISOString())
+      .or(`push_claimed_at.is.null,push_claimed_at.lt.${staleClaimAt}`);
+    pendingQuery = tenantId ? pendingQuery.eq("tenant_id", tenantId) : pendingQuery.is("tenant_id", null);
+    const { error: requeueError } = await pendingQuery;
+    if (requeueError) throw new Error("تم تسجيل الجهاز لكن تعذر إعادة جدولة الإشعارات المعلقة: " + requeueError.message);
+
     return { saved: true };
   });
 
