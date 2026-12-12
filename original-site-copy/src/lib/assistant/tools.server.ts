@@ -23,11 +23,15 @@ export async function matchingCustomers(context:OwnerContext, input:unknown) {
   return customers;
 }
 const labels:Record<string,string>={create_customer:'إضافة عميل',update_customer:'تعديل بيانات عميل',archive_customer:'أرشفة عميل',restore_customer:'استعادة عميل',delete_customer:'حذف عميل نهائيًا وفواتيره واشتراكاته',change_package:'تغيير باقة اشتراك',create_invoice:'إنشاء فاتورة',mark_paid:'تأكيد سداد فاتورة',delete_invoice:'حذف فاتورة نهائيًا',update_package:'تعديل باقة وتحديث الاشتراكات المرتبطة',generate_invoices:'إصدار فواتير دورة',send_whatsapp:'إرسال رسائل واتساب'};
-const fieldLabels:Record<string,string>={name:'الاسم',whatsapp_number:'رقم واتساب',renewal_number:'رقم التجديد',notes:'الملاحظات',status:'الحالة',package_id:'معرّف الباقة',renewal_day:'يوم التجديد',line_number:'الرقم المشترك',activation_number:'رقم التفعيل',amount:'المبلغ',price:'السعر',size_gb:'الجيجابايت',due_date:'موعد الفاتورة',billing_period:'دورة التجديد',payment_notes:'ملاحظات الدفع',transfer_from:'رقم التحويل'};
+const fieldLabels:Record<string,string>={name:'الاسم',whatsapp_number:'رقم واتساب',renewal_number:'رقم التجديد',notes:'الملاحظات',status:'الحالة',package_id:'معرّف الباقة',renewal_day:'يوم التجديد',activation_number:'رقم التفعيل',family_number:'رقم المجموعة العائلية / Emerald',amount:'المبلغ',price:'السعر',size_gb:'الجيجابايت',due_date:'موعد الفاتورة',billing_period:'دورة التجديد',payment_notes:'ملاحظات الدفع',transfer_from:'رقم التحويل'};
 export async function prepareOperation(context:OwnerContext, threadId:string, input:unknown):Promise<ActionPreview> {
   const p=operationSchema.parse(input);let detail='';const payload:Record<string,unknown>={...p};
   if(p.kind==='create_customer'){
-    if(!p.name)throw new Error('اسم العميل مطلوب');if(p.package_id&&!p.renewal_day)throw new Error('حدد يوم التجديد 1 أو 15');
+    if(!p.name)throw new Error('اسم العميل مطلوب');
+    if(!p.package_id)throw new Error('اختر الباقة قبل إضافة العميل');
+    if(!p.activation_number?.trim())throw new Error('رقم التفعيل مطلوب قبل إضافة العميل');
+    if(!p.family_number?.trim())throw new Error('رقم المجموعة العائلية / Emerald مطلوب قبل إضافة العميل');
+    if(p.renewal_day!==1&&p.renewal_day!==15)throw new Error('حدد موعد التجديد يوم 1 أو 15');
     if(p.package_id){const pkg=checked(await context.supabase.from('packages').select('*').eq('id',p.package_id).single());detail=`${pkg.name} · ${pkg.size_gb} جيجا · ${money(pkg.price)}\n`;}
   }else if(['update_customer','archive_customer','restore_customer','delete_customer'].includes(p.kind)){
     if(!p.id)throw new Error('حدد العميل أولًا');const c=checked(await context.supabase.from('customers').select('id,name,status,updated_at').eq('id',p.id).single());payload['expected_updated_at']=c.updated_at;detail=`العميل: ${c.name}\nالحالة الحالية: ${c.status}\n`;
@@ -43,7 +47,7 @@ export async function prepareOperation(context:OwnerContext, threadId:string, in
   }else if(p.kind==='update_package'){
     if(!p.id)throw new Error('حدد الباقة');if(p.price===undefined&&p.size_gb===undefined&&!p.name)throw new Error('حدد التعديل المطلوب');const pkg=checked(await context.supabase.from('packages').select('*').eq('id',p.id).single());payload['expected_updated_at']=pkg.updated_at;const count=await context.supabase.from('subscriptions').select('id',{count:'exact',head:true}).eq('package_id',p.id);if(count.error)throw new Error(count.error.message);detail=`الباقة: ${pkg.name}\nالسعر الحالي: ${money(pkg.price)}\nالتعديل يسري على ${count.count||0} اشتراك، والفواتير المعلقة المؤهلة وفق النظام الحالي.\n`;
   }else if(p.kind==='generate_invoices'&&!p.billing_period)throw new Error('حدد دورة يوم 1 أو 15');
-  const allowed:Record<Operation['kind'],string[]>={create_customer:['name','whatsapp_number','renewal_number','notes','status','package_id','renewal_day','line_number','activation_number'],update_customer:['id','name','whatsapp_number','renewal_number','notes'],archive_customer:['id'],restore_customer:['id'],delete_customer:['id'],change_package:['id','package_id'],create_invoice:['customer_id','subscription_id','amount','due_date','billing_period','payment_notes'],mark_paid:['id','payment_notes','transfer_from'],delete_invoice:['id'],update_package:['id','price','size_gb','name'],generate_invoices:['billing_period']};
+  const allowed:Record<Operation['kind'],string[]>={create_customer:['name','whatsapp_number','renewal_number','notes','status','package_id','renewal_day','activation_number','family_number'],update_customer:['id','name','whatsapp_number','renewal_number','notes'],archive_customer:['id'],restore_customer:['id'],delete_customer:['id'],change_package:['id','package_id'],create_invoice:['customer_id','subscription_id','amount','due_date','billing_period','payment_notes'],mark_paid:['id','payment_notes','transfer_from'],delete_invoice:['id'],update_package:['id','price','size_gb','name'],generate_invoices:['billing_period']};
   for(const key of Object.keys(p))if(key!=='kind'&&!allowed[p.kind].includes(key))throw new Error(`الحقل ${key} غير مسموح في هذه العملية`);
   detail+=Object.entries(p).filter(([k])=>fieldLabels[k]).map(([k,v])=>`${fieldLabels[k]}: ${v}`).join('\n');
   return persistAction(context,threadId,p.kind,payload,{title:labels[p.kind]||p.kind,detail});
