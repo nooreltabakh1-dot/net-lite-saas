@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { saveLinkedAccountSession, removeLinkedAccountSession, switchLinkedAccount, LinkedAccountSwitchError, linkedAccountRpcDiagnostic } from "@/lib/linked-accounts";
+import { saveLinkedAccountSession, removeLinkedAccountSession, switchLinkedAccount, LinkedAccountSwitchError, linkedAccountRpcDiagnostic, hasLinkedAccountSession } from "@/lib/linked-accounts";
 
 type LinkedAccount = {
   user_id: string;
@@ -28,6 +28,7 @@ export function LinkedAccountSwitcher() {
   const switchingRef = useRef(false);
   const [adding, setAdding] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
+  const [activatingAccount, setActivatingAccount] = useState<LinkedAccount | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
@@ -77,6 +78,21 @@ export function LinkedAccountSwitcher() {
       if (error || !data.session) throw new Error("بيانات الحساب الثاني غير صحيحة أو البريد غير مؤكد.");
       const { data: current } = await supabase.auth.getUser();
       if (current.user?.id === data.user.id) throw new Error("ده نفس الحساب المفتوح حاليًا.");
+
+      if (activatingAccount) {
+        if (data.user.id !== activatingAccount.user_id) {
+          throw new Error("البريد المدخل لا يخص الحساب المرتبط المحدد. راجع البريد وحاول مرة أخرى.");
+        }
+        saveLinkedAccountSession(data.session);
+        setEmail("");
+        setPassword("");
+        setShowAdd(false);
+        setActivatingAccount(null);
+        toast.success("تم تفعيل الحساب على هذا الجهاز. يمكنك التبديل إليه الآن.");
+        await loadAccounts();
+        return;
+      }
+
       const { error: linkError } = await supabase.functions.invoke("link-accounts", {
         body: { secondaryAccessToken: data.session.access_token },
       });
@@ -217,10 +233,27 @@ export function LinkedAccountSwitcher() {
                     </div>
                   </div>
                   <div className="mt-2 flex gap-1.5 border-t border-border/60 pt-2">
-                    <Button className="h-8 flex-1 rounded-lg px-2 text-[11px] shadow-none" size="sm" disabled={!!switching || canUseFeature !== true || !account.can_switch} onClick={() => void switchAccount(account)}>
-                      {switching === account.user_id ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-3.5" />}
-                      {account.can_switch ? "تبديل" : "الاشتراك مطلوب"}
-                    </Button>
+                    {hasLinkedAccountSession(account.user_id) ? (
+                      <Button className="h-8 flex-1 rounded-lg px-2 text-[11px] shadow-none" size="sm" disabled={!!switching || canUseFeature !== true || !account.can_switch} onClick={() => void switchAccount(account)}>
+                        {switching === account.user_id ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-3.5" />}
+                        {account.can_switch ? "تبديل" : "الاشتراك مطلوب"}
+                      </Button>
+                    ) : (
+                      <Button
+                        className="h-8 flex-1 rounded-lg px-2 text-[11px] shadow-none"
+                        size="sm"
+                        variant="outline"
+                        disabled={canUseFeature !== true || !account.can_switch}
+                        onClick={() => {
+                          setActivatingAccount(account);
+                          setEmail(account.email);
+                          setPassword("");
+                          setShowAdd(true);
+                        }}
+                      >
+                        <Plus className="size-3.5" /> تفعيل على هذا الجهاز
+                      </Button>
+                    )}
                     <Button className="size-8 rounded-lg" size="icon" variant="outline" aria-label="إزالة الحساب من المجموعة" title="إزالة من المجموعة" onClick={() => void unlinkAccount(account)}>
                       <Unlink className="size-4" />
                     </Button>
@@ -229,19 +262,19 @@ export function LinkedAccountSwitcher() {
               ))}
             {showAdd && canUseFeature === true ? (
               <div className="space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3">
-                <p className="text-xs font-semibold">إضافة حساب تملكه</p>
+                <p className="text-xs font-semibold">{activatingAccount ? "تفعيل الحساب المرتبط على هذا الجهاز" : "إضافة حساب تملكه"}</p>
                 <label className="block space-y-1 text-sm">البريد الإلكتروني للحساب الثاني
                   <Input type="email" dir="ltr" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
                 </label>
                 <label className="block space-y-1 text-sm">كلمة مرور الحساب الثاني
                   <Input type="password" dir="ltr" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
                 </label>
-                <p className="text-xs leading-5 text-muted-foreground">يتم التحقق من الحساب الثاني مباشرة عبر تسجيل الدخول الآمن. لا نحفظ كلمة المرور.</p>
+                <p className="text-xs leading-5 text-muted-foreground">{activatingAccount ? "أدخل كلمة مرور هذا الحساب لحفظ جلسة آمنة على هذا الجهاز فقط. لن يتكرر ربط الحساب ولن يتم فك أي ربط." : "يتم التحقق من الحساب الثاني مباشرة عبر تسجيل الدخول الآمن. لا نحفظ كلمة المرور."}</p>
                 <Button className="h-9 w-full rounded-lg text-xs" disabled={adding} onClick={() => void addAccount()}>
                   {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-                  تأكيد وربط الحساب
+                  {activatingAccount ? "تفعيل الحساب على هذا الجهاز" : "تأكيد وربط الحساب"}
                 </Button>
-                <Button variant="ghost" className="h-8 w-full rounded-lg text-xs" disabled={adding} onClick={() => { setShowAdd(false); setPassword(""); }}>إلغاء</Button>
+                <Button variant="ghost" className="h-8 w-full rounded-lg text-xs" disabled={adding} onClick={() => { setShowAdd(false); setPassword(""); setActivatingAccount(null); }}>إلغاء</Button>
               </div>
             ) : (
               <Button className="h-9 w-full rounded-lg border-dashed text-xs" variant="outline" disabled={loading || canUseFeature !== true} onClick={() => setShowAdd(true)}>
