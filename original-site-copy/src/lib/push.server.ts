@@ -131,13 +131,6 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     if (error) throw new Error("تعذر تحديث موعد إعادة محاولة الإشعار: " + error.message);
   };
 
-  const vapid = vapidConfig();
-  if (!vapid) {
-    // Keep a transient configuration issue retryable, but avoid polling every 15 minutes.
-    await deferRetry(new Date(Date.now() + 60 * 60_000).toISOString());
-    return { notificationId, sent: 0, skipped: "vapid_not_configured" };
-  }
-
   let preferenceQuery = db.from("notification_preferences").select("enabled")
     .eq("user_id", input.recipientUserId).eq("category", input.category);
   preferenceQuery = input.tenantId ? preferenceQuery.eq("tenant_id", input.tenantId) : preferenceQuery.is("tenant_id", null);
@@ -157,6 +150,13 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   if (!subscriptions?.length) {
     await deferRetry(null);
     return { notificationId, sent: 0, skipped: "no_subscriptions" };
+  }
+
+  const vapid = vapidConfig();
+  if (!vapid) {
+    // Keep a transient configuration issue retryable, but avoid polling every 15 minutes.
+    await deferRetry(new Date(Date.now() + 60 * 60_000).toISOString());
+    return { notificationId, sent: 0, skipped: "vapid_not_configured" };
   }
 
   // Claim this notification atomically so concurrent retries cannot send the same
