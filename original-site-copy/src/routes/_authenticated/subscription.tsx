@@ -80,6 +80,8 @@ export function MerchantPlatformSubscription() {
   const current = subscription.data;
   const expired = current?.status === "expired" || (!!current?.ends_at && new Date(current.ends_at).getTime() <= Date.now());
   const active = current?.status === "active" && current.ends_at && new Date(current.ends_at).getTime() > Date.now();
+  const trialActive = !!current?.trial_ends_at && new Date(current.trial_ends_at).getTime() > Date.now();
+  const trialHoursLeft = trialActive ? Math.max(1, Math.ceil((new Date(current!.trial_ends_at!).getTime() - Date.now()) / 3600000)) : 0;
   const limit = expired ? Number(current?.customer_limit ?? 10) : active ? Number(current.customer_limit) : 10;
   const currentMonthlyPrice = active || expired ? limit : 0;
   const left = active ? daysLeft(current.ends_at) : 0;
@@ -92,7 +94,7 @@ export function MerchantPlatformSubscription() {
     if (active && chosen > limit) return Math.round((chosen - limit) * exactDaysLeft / totalDays * 100) / 100;
     return chosen;
   }, [active, chosen, limit, exactDaysLeft, totalDays]);
-  const kind = requestMode === "subscribe" ? "subscribe" : requestMode === "renew" ? "renew" : active ? (chosen > limit ? "upgrade" : "renew") : current ? "renew" : "subscribe";
+  const kind = requestMode === "subscribe" ? "subscribe" : requestMode === "renew" ? "renew" : active ? (chosen > limit ? "upgrade" : "renew") : expired ? "renew" : "subscribe";
   const request = useMutation({
     mutationFn: async () => {
       if (!tenant.data) throw new Error("تعذر تحديد حساب التاجر");
@@ -152,9 +154,9 @@ export function MerchantPlatformSubscription() {
   return <div className="space-y-5" dir="rtl">
     <div><h1 className="text-2xl font-bold">اشتراك المنصة</h1><p className="mt-1 text-sm text-muted-foreground">تابع عدد العملاء المسموح به وموعد انتهاء اشتراكك وطلبات الدفع.</p></div>
     {!requestPage && <Card className="space-y-4 p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-2"><h2 className="font-bold">حالة اشتراكك</h2><Pill tone={active ? "success" : expired ? "destructive" : "warning"}>{active ? "اشتراك مدفوع نشط" : expired ? "اشتراك منتهي" : "الخطة المجانية"}</Pill></div>
+      <div className="flex items-center justify-between gap-2"><h2 className="font-bold">حالة اشتراكك</h2><Pill tone={active ? "success" : expired ? "destructive" : "warning"}>{active ? "اشتراك مدفوع نشط" : expired ? "اشتراك منتهي" : trialActive ? "تجربة مجانية نشطة" : "الخطة المجانية"}</Pill></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">نوع الباقة</p><p className="mt-1 text-lg font-bold">{active ? "مدفوعة" : expired ? "منتهية" : "مجانية"}</p></div>
+        <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">نوع الباقة</p><p className="mt-1 text-lg font-bold">{active ? "مدفوعة" : expired ? "منتهية" : trialActive ? "تجربة مجانية" : "مجانية"}</p></div>
         <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">الحد المسموح للعملاء</p><p className="mt-1 text-2xl font-bold">{limit}</p></div>
         <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">العملاء الذين أضفتهم</p><p className="mt-1 text-2xl font-bold">{customers.data ?? 0}</p></div>
         <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">سعر اشتراكك شهريًا</p><p className="mt-1 text-2xl font-bold">{money(currentMonthlyPrice)}</p><p className="mt-1 text-xs text-muted-foreground">{active || expired ? `${limit} عميل × 1 جنيه` : "الخطة المجانية"}</p></div>
@@ -163,7 +165,7 @@ export function MerchantPlatformSubscription() {
         <div className="flex items-center justify-between"><span className="text-sm font-semibold">الوقت المتبقي</span><strong className={left <= 5 ? "text-destructive" : "text-primary"}>{left} يوم</strong></div>
         <div className="h-3 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: pct + "%" }} /></div>
         <div className="flex justify-between text-xs text-muted-foreground"><span>البداية: {date(current.starts_at)}</span><span>الانتهاء: {date(current.ends_at)}</span></div>
-      </> : <p className="text-sm text-muted-foreground">الخطة المجانية تسمح بإضافة 10 عملاء، ولا تشمل مساعد الذكاء الاصطناعي أو ربط واتساب.</p>}
+      </> : trialActive ? <div className="rounded-xl bg-primary/10 p-3 text-sm"><p className="font-semibold">كل المزايا المتقدمة مفتوحة لك خلال التجربة المجانية.</p><p className="mt-1">متبقي تقريبًا {trialHoursLeft} ساعة. حد العملاء يظل 10 عملاء، ورصيدك المجاني 10 عملات محفوظ.</p></div> : <p className="text-sm text-muted-foreground">الخطة المجانية تسمح بإضافة 10 عملاء، وتشمل المزايا الأساسية. المزايا المتقدمة مثل المساعد الذكي وربط واتساب تحتاج تجربة سارية أو اشتراكًا مدفوعًا.</p>}
       {active && left <= 5 && <p className="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-700">اشتراكك على وشك الانتهاء. يمكنك التجديد الآن دون فقدان الأيام المتبقية.</p>}
       {expired && <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">اشتراكك منتهي. بياناتك متاحة للعرض فقط، وجميع التعديلات متوقفة حتى التجديد.</p>}
     </Card>}
