@@ -12,6 +12,7 @@ import {
   verifyOmdaaWebhookSignature,
 } from "@/lib/omdaa-webhook.server";
 import { normalizeEgyptPhone } from "@/lib/rules";
+import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 
 function methodNotAllowed(): Response {
   return Response.json(
@@ -129,17 +130,8 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         ) {
           return Response.json({ ok: true, ignored: true });
         }
-        const { data: plan } = await (supabaseAdmin as any)
-          .from("platform_subscriptions")
-          .select("status,ends_at")
-          .eq("tenant_id", tenantId)
-          .maybeSingle();
-        if (
-          !plan ||
-          plan.status !== "active" ||
-          !plan.ends_at ||
-          new Date(plan.ends_at).getTime() <= Date.now()
-        ) {
+        const premiumAccess = await getTenantPremiumAccess(supabaseAdmin as any, tenantId);
+        if (!premiumAccess.allowed) {
           return Response.json({ ok: true, ignored: true });
         }
 
