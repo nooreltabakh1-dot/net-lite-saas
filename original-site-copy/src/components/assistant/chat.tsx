@@ -75,11 +75,14 @@ export function AssistantChat({initial,ownerId,scope='tenant'}:{initial:Thread;o
     busy.current=true;setStatus('submitted');setError('');setInput('');setComposerExpanded(false);textarea.current?.focus();
     const user:ChatMessage={id:crypto.randomUUID(),role:'user',parts:[{type:'text',text:clean}]};const assistant:ChatMessage={id:crypto.randomUUID(),role:'assistant',parts:[]};
     change(t=>({...t,title:t.messages.length?t.title:clean.slice(0,45),updatedAt:new Date().toISOString(),messages:[...t.messages,user,assistant],contents:[...t.contents,{role:'user',parts:[{text:clean}]}]}),true);
-    abort.current=new AbortController();let failed=false;let done=false;
+    abort.current=new AbortController();let failed=false;let done=false;let timedOut=false;const streamTimeout=window.setTimeout(()=>{timedOut=true;abort.current?.abort();},90_000);
     try{
       const session=await supabase.auth.getSession();if(!session.data.session)throw new Error('انتهت جلسة الدخول');
       const response=await fetch('/api/public/assistant/chat',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.data.session.access_token}`},body:JSON.stringify({threadId:current.current.id,contents:current.current.contents}),signal:abort.current.signal});
       if(!response.ok){const r=z.object({error:z.string().optional()}).safeParse(await response.json());throw new Error(r.success?r.data.error||'تعذر الاتصال':'تعذر الاتصال');}if(!response.body)throw new Error('لم تصل بيانات الرد');
+      // Once the server accepts the request, switch into the active chat state even
+      // when Gemini starts with a tool call or takes time before its first text token.
+      setStatus('streaming');
       const reader=response.body.getReader();const decoder=new TextDecoder();let buffer='';
       const process=(line:string)=>{if(!line.trim())return;const event=chatEventSchema.parse(JSON.parse(line));
         if(event.type==='text'){setStatus('streaming');appendText(assistant.id,event.text);}
@@ -89,10 +92,10 @@ export function AssistantChat({initial,ownerId,scope='tenant'}:{initial:Thread;o
         if(event.type==='done')done=true;
         if(event.type==='error'){failed=true;setError(event.message);}
       };
-      try{for(;;){const chunk=await reader.read();if(chunk.done)break;buffer+=decoder.decode(chunk.value,{stream:true});let index=buffer.indexOf('\n');while(index>=0){process(buffer.slice(0,index));buffer=buffer.slice(index+1);index=buffer.indexOf('\n');}}if(buffer.trim())process(buffer);}finally{reader.releaseLock();}
+      try{for(;;){const chunk=await reader.read();if(chunk.done)break;buffer+=decoder.decode(chunk.value,{stream:true});let index=buffer.indexOf('\n');while(index>=0){process(buffer.slice(0,index).replace(/\r$/,''));buffer=buffer.slice(index+1);index=buffer.indexOf('\n');}}buffer+=decoder.decode();if(buffer.trim())process(buffer.replace(/\r$/,''));}finally{reader.releaseLock();}
       if(!done&&!failed){failed=true;setError('انقطع الرد قبل اكتماله؛ آخر الرسائل محفوظة.');}
-    }catch(e){failed=true;setError(e instanceof Error&&e.name==='AbortError'?'تم إيقاف الرد؛ لم يتم تأكيد أي عملية جديدة.':e instanceof Error?e.message:'تعذر إكمال الرد');}
-    finally{change(t=>({...t,updatedAt:new Date().toISOString()}),true);busy.current=false;setStatus(failed?'error':'ready');abort.current=null;textarea.current?.focus();}
+    }catch(e){failed=true;setError(timedOut?'تأخر رد المساعد أكثر من 90 ثانية؛ أوقفنا الاتصال بدل استمرار التحميل. جرّب إرسال رسالتك مرة أخرى.':e instanceof Error&&e.name==='AbortError'?'تم إيقاف الرد؛ لم يتم تأكيد أي عملية جديدة.':e instanceof Error?e.message:'تعذر إكمال الرد');}
+    finally{window.clearTimeout(streamTimeout);change(t=>({...t,updatedAt:new Date().toISOString()}),true);busy.current=false;setStatus(failed?'error':'ready');abort.current=null;textarea.current?.focus();}
   }
   return <div className="flex min-h-0 flex-1 flex-col"><Conversation className="min-h-0" aria-label="محادثة مساعد NET LITE"><ConversationContent className="gap-5 px-1 py-3 pb-28 lg:pb-3">
     {!thread.messages.length&&<div className="flex min-h-40 flex-col items-center justify-center gap-4 py-3 text-center"><p className="text-sm text-muted-foreground">اكتب طلبك أو اختر اختصارًا للبدء</p><div className="flex flex-wrap justify-center gap-2">{scope === "platform" ? <><Button variant="outline" onClick={()=>void submit("اعرض ملخص المنصة وأعداد التجار والطلبات")}>ملخص المنصة</Button><Button variant="outline" onClick={()=>void submit("اعرض حسابات التجار وحالاتها")}>حسابات التجار</Button><Button variant="outline" onClick={()=>void submit("اعرض طلبات الانضمام الجديدة")}>طلبات الانضمام</Button></> : <><Button variant="outline" onClick={()=>void submit("اعرض لي ملخص العملاء والمدفوعات هذا الشهر")}>ملخص النشاط</Button><Button variant="outline" onClick={()=>void submit("اعرض العملاء اللي عليهم فلوس")}>العملاء غير المسددين</Button><Button variant="outline" onClick={()=>void submit("اعرض الحجوزات الجديدة")}>الحجوزات</Button></>}</div></div>}
