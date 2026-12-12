@@ -255,7 +255,6 @@ export async function switchLinkedAccount(userId: string) {
       },
     });
 
-    let targetSession: Session | null = null;
     await withLinkedAccountRefreshLock(userId, async () => {
       stage = "read-stored-target";
       const stored = readStoredSession(userId);
@@ -275,20 +274,20 @@ export async function switchLinkedAccount(userId: string) {
         if (isExpiredLinkedSession(refreshed.error)) targetSessionInvalid = true;
         throw refreshed.error ?? new Error("No session returned while refreshing target");
       }
-      targetSession = refreshed.data.session;
+      const targetSession = refreshed.data.session;
 
       if (targetSession.user.id !== userId) {
         targetSessionInvalid = true;
         throw new Error("بيانات الجلسة المحفوظة لا تخص الحساب المطلوب. أعد تفعيل الحساب للتحقق منه.");
       }
 
+      // refreshSession returns the user attached to the server-validated refresh
+      // response. Avoid a second getUser(jwt) call here: it can clear client state
+      // for an unrelated session when a supplied JWT has been revoked.
       stage = "verify-target-user";
-      const { data: targetUser, error: targetUserError } = await isolatedClient.auth.getUser(
-        targetSession.access_token,
-      );
-      if (targetUserError || targetUser.user?.id !== userId) {
-        if (isExpiredLinkedSession(targetUserError)) targetSessionInvalid = true;
-        throw targetUserError ?? new Error("Target user identity did not match");
+      if (refreshed.data.user?.id !== userId) {
+        targetSessionInvalid = true;
+        throw new Error("Target user identity did not match");
       }
 
       // Persist the rotated token before activating it in the primary client.
@@ -342,7 +341,9 @@ export async function switchLinkedAccount(userId: string) {
     // Deliberately exclude messages, URLs, tokens, user IDs and response bodies.
     console.error("[linked-account-switch] failed", { stage, ...details });
     throw new LinkedAccountSwitchError(
-      switchStageMessage(stage, error),
+      targetSessionInvalid
+        ? "جلسة الحساب المرتبط على هذا الجهاز لم تعد صالحة. اضغط «تفعيل على هذا الجهاز» وأدخل كلمة المرور مرة واحدة؛ الربط وبيانات الحساب محفوظة."
+        : switchStageMessage(stage, error),
       buildSwitchDiagnosticReport(stage, error),
       targetSessionInvalid,
     );
