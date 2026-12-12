@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { OwnerContext } from './auth.server';
 import { assertAssistantOwner } from './auth.server';
-import { customerFilterSchema, recordSchema, operationSchema, whatsappSchema, deduplicateRecipients, type ActionPreview, type Operation } from './contracts';
+import { customerFilterSchema, recordSchema, operationSchema, whatsappSchema, deduplicateRecipients, missingCustomerCreationFields, type ActionPreview, type Operation } from './contracts';
 import { normalizeEgyptPhone, isOverdue, todayCairo, money } from '@/lib/rules';
 import { bookingMessage, paymentMessage } from '@/lib/messages';
 import type { CustomerWithLines, InvoiceWithRefs } from '@/lib/data';
@@ -28,10 +28,11 @@ export async function prepareOperation(context:OwnerContext, threadId:string, in
   const p=operationSchema.parse(input);let detail='';const payload:Record<string,unknown>={...p};
   if(p.kind==='create_customer'){
     if(!p.name)throw new Error('اسم العميل مطلوب');
-    if(!p.package_id)throw new Error('اختر الباقة قبل إضافة العميل');
-    if(!p.activation_number?.trim())throw new Error('رقم التفعيل مطلوب قبل إضافة العميل');
-    if(!p.family_number?.trim())throw new Error('رقم المجموعة العائلية / Emerald مطلوب قبل إضافة العميل');
-    if(p.renewal_day!==1&&p.renewal_day!==15)throw new Error('حدد موعد التجديد يوم 1 أو 15');
+    const missing=missingCustomerCreationFields(p);
+    if(missing.length){
+      const labels:Record<string,string>={package_id:'اختر الباقة قبل إضافة العميل',activation_number:'رقم التفعيل مطلوب قبل إضافة العميل',family_number:'رقم المجموعة العائلية / Emerald مطلوب قبل إضافة العميل',renewal_day:'حدد موعد التجديد يوم 1 أو 15'};
+      throw new Error(labels[missing[0]]||'بيانات الخط والباقة مطلوبة قبل إضافة العميل');
+    }
     if(p.package_id){const pkg=checked(await context.supabase.from('packages').select('*').eq('id',p.package_id).single());detail=`${pkg.name} · ${pkg.size_gb} جيجا · ${money(pkg.price)}\n`;}
   }else if(['update_customer','archive_customer','restore_customer','delete_customer'].includes(p.kind)){
     if(!p.id)throw new Error('حدد العميل أولًا');const c=checked(await context.supabase.from('customers').select('id,name,status,updated_at').eq('id',p.id).single());payload['expected_updated_at']=c.updated_at;detail=`العميل: ${c.name}\nالحالة الحالية: ${c.status}\n`;
@@ -94,7 +95,7 @@ export const toolDeclarations=[
   {name:'dashboard_summary',description:'الأعداد الدقيقة للعملاء والفواتير غير المسددة والمدفوعات هذا الشهر وتاريخ القاهرة.'},
   {name:'find_customers',description:'بحث العملاء بالأسماء وكل أرقامهم؛ audience unpaid للمديونين وoverdue للمتأخرين وrenewals للمستحقين في date. يعيد معرّفات المجموعة كاملة لدعم لهم.',parametersJsonSchema:{type:'object',properties:{search:{type:'string'},status:{type:'string',enum:['active','reserved','archived','all']},audience:{type:'string',enum:['all','unpaid','overdue','renewals']},date:{type:'string'}}}},
   {name:'read_records',description:'قراءة محددة آمنة لأقسام النظام مع إجمالي دقيق وصفحات حجم 50. ليست SQL. invoices.month يرشح تاريخ الفاتورة؛ summary يعطي المدفوعات.',parametersJsonSchema:{type:'object',required:['entity'],properties:{entity:{type:'string',enum:recordSchema.shape.entity.options},id:{type:'string'},customer_id:{type:'string'},status:{type:'string'},month:{type:'string'},search:{type:'string'},page:{type:'integer'}}}},
-  {name:'prepare_operation',description:'تجهيز عملية للمراجعة فقط، لا ينفذها. كل تغيير يحتاج زر تأكيد المستخدم. id معرّف العميل/الفاتورة/الاشتراك حسب kind. create_customer ينشئ محجوز افتراضيًا ويمكن package_id وrenewal_day. change_package يطبق السعر الفعلي للباقة.',parametersJsonSchema:{type:'object',required:['kind'],properties:Object.fromEntries(Object.entries(operationSchema.shape).map(([key])=>[key,key==='kind'?{type:'string',enum:[...operationSchema.shape.kind.options]}:key==='renewal_day'?{type:'integer',enum:[1,15]}:['amount','price','size_gb'].includes(key)?{type:'number'}:key==='status'?{type:'string',enum:['active','reserved']}:{type:'string'}]))}},
+  {name:'prepare_operation',description:'تجهيز عملية للمراجعة فقط، لا ينفذها. كل تغيير يحتاج زر تأكيد المستخدم. id معرّف العميل/الفاتورة/الاشتراك حسب kind. create_customer ينشئ محجوزًا افتراضيًا ويتطلب package_id وactivation_number وfamily_number وrenewal_day (1 أو 15). change_package يطبق السعر الفعلي للباقة.',parametersJsonSchema:{type:'object',required:['kind'],properties:Object.fromEntries(Object.entries(operationSchema.shape).map(([key])=>[key,key==='kind'?{type:'string',enum:[...operationSchema.shape.kind.options]}:key==='renewal_day'?{type:'integer',enum:[1,15]}:['amount','price','size_gb'].includes(key)?{type:'number'}:key==='status'?{type:'string',enum:['active','reserved']}:{type:'string'}]))}},
   {name:'prepare_whatsapp',description:'تجهيز قائمة ورسالة لكل عميل دون إرسال. customer_ids تأتي من نتيجة بحث فعلية؛ أو filter audience لجميع المديونين/التجديدات. payment_request يبني الفواتير الفعلية؛ booking رسالة الحجز؛ custom يحتاج text. تأكيد واحد يغطي القائمة كاملة.',parametersJsonSchema:{type:'object',required:['kind'],properties:{customer_ids:{type:'array',items:{type:'string'}},filter:{type:'object',properties:{search:{type:'string'},status:{type:'string',enum:['active','reserved','archived','all']},audience:{type:'string',enum:['all','unpaid','overdue','renewals']},date:{type:'string'}}},kind:{type:'string',enum:['payment_request','booking','custom']},text:{type:'string'}}}},
 ];
 export const platformToolDeclarations=[
