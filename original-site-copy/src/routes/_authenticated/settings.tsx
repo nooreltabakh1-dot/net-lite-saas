@@ -631,6 +631,18 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
           }} disabled={connectionBusy}><LogOut /> فصل واتساب</Button>}
         </div>
       </div>
+      {!!qrImage && !st?.connected && (
+        <div className="flex flex-col items-center gap-3 rounded-xl border p-4 text-center">
+          <p className="text-sm font-semibold">رمز QR — امسحه من واتساب على موبايلك</p>
+          <img src={qrImage} alt="رمز QR لربط واتساب" className="h-64 w-64 rounded-lg object-contain" />
+          <Button size="sm" variant="outline" onClick={async () => {
+            setConnectionBusy(true);
+            try { const result = await connectWhatsapp(); setQrImage(result.qr); }
+            catch (error) { toast.error(arabicError(error)); }
+            finally { setConnectionBusy(false); }
+          }} disabled={connectionBusy}><RefreshCw /> تحديث رمز QR</Button>
+        </div>
+      )}
       <p className="text-xs text-muted-foreground">
         كل تاجر يربط رقم واتساب الخاص بنشاطه من هنا. رمز QR يظهر داخل موقعك فقط، ومفتاح Omdaa محفوظ على الخادم ولا يظهر للتاجر.
         {st && !st.hasKey && " مفتاح Omdaa غير مضبوط على الخادم."}
@@ -660,18 +672,6 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
             </li>
           </ol>
           <p className="text-xs text-muted-foreground">لو الرمز انتهت صلاحيته أو لم تتم قراءته، اضغط «تحديث رمز QR» لعرض رمز جديد. خليك فاتح صفحة الإعدادات لحد ما الاتصال يكتمل.</p>
-        </div>
-      )}
-      {!!qrImage && !st?.connected && (
-        <div className="flex flex-col items-center gap-3 rounded-xl border p-4 text-center">
-          <p className="text-sm font-semibold">رمز QR — امسحه من واتساب على موبايلك</p>
-          <img src={qrImage} alt="رمز QR لربط واتساب" className="h-64 w-64 rounded-lg object-contain" />
-          <Button size="sm" variant="outline" onClick={async () => {
-            setConnectionBusy(true);
-            try { const result = await connectWhatsapp(); setQrImage(result.qr); }
-            catch (error) { toast.error(arabicError(error)); }
-            finally { setConnectionBusy(false); }
-          }} disabled={connectionBusy}><RefreshCw /> تحديث رمز QR</Button>
         </div>
       )}
       <WhatsAppAiAutoReplyControl connected={st?.connected === true} />
