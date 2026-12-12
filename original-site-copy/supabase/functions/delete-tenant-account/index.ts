@@ -4,7 +4,7 @@ import {
   DELETION_STORAGE_MAX_BATCHES_PER_REQUEST,
   groupDeletionStorageItems,
   type DeletionStorageItem,
-} from "../../../src/lib/resumable-deletion.ts";
+} from "./resumable-deletion.ts";
 
 const allowedOrigins = new Set([
   "https://net-lite-saas.nbebo1151.workers.dev",
