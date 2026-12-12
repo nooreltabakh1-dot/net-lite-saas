@@ -94,6 +94,17 @@ Deno.serve(async (req: Request) => {
     return respond({ error: "يمكن ربط حساب مالك المنصة أو حساب تاجر نشط فقط." }, 403);
   }
 
+  const [primaryFeature, secondaryFeature] = await Promise.all([
+    admin.rpc("user_can_use_linked_accounts", { p_user_id: primaryData.user.id }),
+    admin.rpc("user_can_use_linked_accounts", { p_user_id: secondaryData.user.id }),
+  ]);
+  if (primaryFeature.error || secondaryFeature.error) {
+    return respond({ error: "تعذر التحقق من أهلية ميزة ربط الحسابات." }, 500);
+  }
+  if (primaryFeature.data !== true || secondaryFeature.data !== true) {
+    return respond({ error: "ميزة ربط الحسابات متاحة خلال التجربة المجانية لأول 3 أيام أو مع الخطة المدفوعة لكل حساب." }, 403);
+  }
+
   const [a, b] = [primaryData.user.id, secondaryData.user.id].sort();
   const { error: linkError } = await admin.from("platform_account_links").upsert({
     user_a_id: a,

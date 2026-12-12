@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { ArrowLeftRight, Check, Loader2, Plus, ShieldCheck, Store, Unlink, UsersRound } from "lucide-react";
 import { toast } from "sonner";
@@ -14,11 +15,13 @@ type LinkedAccount = {
   display_name: string;
   account_type: "platform_owner" | "merchant";
   business_name: string | null;
+  can_switch: boolean;
 };
 
 export function LinkedAccountSwitcher() {
   const [open, setOpen] = useState(false);
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
+  const [canUseFeature, setCanUseFeature] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -29,6 +32,9 @@ export function LinkedAccountSwitcher() {
   async function loadAccounts() {
     setLoading(true);
     try {
+      const { data: access, error: accessError } = await (supabase as any).rpc("can_use_linked_accounts");
+      if (accessError) throw accessError;
+      setCanUseFeature(access === true);
       const { data, error } = await (supabase as any).rpc("list_linked_accounts");
       if (error) throw error;
       setAccounts((data ?? []) as LinkedAccount[]);
@@ -101,6 +107,18 @@ export function LinkedAccountSwitcher() {
   }
 
   async function switchAccount(account: LinkedAccount) {
+    if (!account.can_switch) {
+      toast.error("الحساب الآخر يحتاج إلى تجربة مجانية سارية أو اشتراك مدفوع لاستخدام التبديل.");
+      return;
+    }
+    const { data: canSwitch, error: accessError } = await (supabase as any).rpc("can_switch_linked_account", {
+      p_other_user_id: account.user_id,
+    });
+    if (accessError || canSwitch !== true) {
+      toast.error("انتهت أهلية الحساب الآخر لاستخدام التبديل. اشترك لتفعيل الميزة مرة أخرى.");
+      await loadAccounts();
+      return;
+    }
     setSwitching(account.user_id);
     try {
       await switchLinkedAccount(account.user_id);
@@ -139,6 +157,13 @@ export function LinkedAccountSwitcher() {
             <SheetDescription className="text-[11px] leading-4">اربط حساباتك وبدّل بينها بسهولة.</SheetDescription>
           </SheetHeader>
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-3">
+            {canUseFeature === false && (
+              <div className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-5">
+                <p className="font-semibold">ميزة ربط الحسابات متاحة في الخطة المدفوعة أو خلال التجربة المجانية لأول 3 أيام.</p>
+                <p className="text-muted-foreground">انتهت صلاحية الميزة لهذا الحساب. الحسابات المرتبطة وبياناتها محفوظة، ويمكنك الاشتراك لاستعادة الاستخدام.</p>
+                <Link to="/subscription" className="inline-flex font-semibold text-primary underline underline-offset-4">عرض الاشتراك</Link>
+              </div>
+            )}
             {loading ? <div className="flex justify-center py-5"><Loader2 className="size-5 animate-spin" /></div> :
               accounts.map((account) => (
                 <div key={account.user_id} className="group rounded-xl border border-border/70 bg-card p-2 shadow-sm transition-colors hover:border-primary/25 hover:bg-accent/20">
@@ -153,9 +178,9 @@ export function LinkedAccountSwitcher() {
                     </div>
                   </div>
                   <div className="mt-2 flex gap-1.5 border-t border-border/60 pt-2">
-                    <Button className="h-8 flex-1 rounded-lg px-2 text-[11px] shadow-none" size="sm" disabled={!!switching} onClick={() => void switchAccount(account)}>
+                    <Button className="h-8 flex-1 rounded-lg px-2 text-[11px] shadow-none" size="sm" disabled={!!switching || canUseFeature !== true || !account.can_switch} onClick={() => void switchAccount(account)}>
                       {switching === account.user_id ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-3.5" />}
-                      تبديل
+                      {account.can_switch ? "تبديل" : "الاشتراك مطلوب"}
                     </Button>
                     <Button className="size-8 rounded-lg" size="icon" variant="outline" aria-label="فك ربط الحساب" title="فك الربط" onClick={() => void unlinkAccount(account)}>
                       <Unlink className="size-4" />
@@ -163,7 +188,7 @@ export function LinkedAccountSwitcher() {
                   </div>
                 </div>
               ))}
-            {showAdd ? (
+            {showAdd && canUseFeature === true ? (
               <div className="space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3">
                 <p className="text-xs font-semibold">إضافة حساب تملكه</p>
                 <label className="block space-y-1 text-sm">البريد الإلكتروني للحساب الثاني
@@ -180,7 +205,7 @@ export function LinkedAccountSwitcher() {
                 <Button variant="ghost" className="h-8 w-full rounded-lg text-xs" disabled={adding} onClick={() => { setShowAdd(false); setPassword(""); }}>إلغاء</Button>
               </div>
             ) : (
-              <Button className="h-9 w-full rounded-lg border-dashed text-xs" variant="outline" disabled={loading} onClick={() => setShowAdd(true)}>
+              <Button className="h-9 w-full rounded-lg border-dashed text-xs" variant="outline" disabled={loading || canUseFeature !== true} onClick={() => setShowAdd(true)}>
                 <Plus className="size-4" /> {accounts.length === 0 ? "إضافة حساب" : "إضافة حساب آخر"}
               </Button>
             )}
