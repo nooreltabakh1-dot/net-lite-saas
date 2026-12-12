@@ -1,5 +1,5 @@
 import { describe,it,expect } from 'vitest';
-import { operationKinds,requiresConfirmation,canSendRecipient,deduplicateRecipients,operationSchema,recordSchema,explicitDecision,chatInputSchema } from './contracts';
+import { operationKinds,requiresConfirmation,canSendRecipient,deduplicateRecipients,operationSchema,recordSchema,explicitDecision,chatInputSchema,missingCustomerCreationFields } from './contracts';
 describe('assistant authorization rules',()=>{
   it.each(operationKinds)('requires confirmation for %s',kind=>expect(requiresConfirmation(kind)).toBe(true));
   it('requires one batch approval before WhatsApp sends',()=>{expect(requiresConfirmation('send_whatsapp')).toBe(true);expect(canSendRecipient('pending','pending')).toBe(false);expect(canSendRecipient('confirmed','pending')).toBe(true);});
@@ -9,9 +9,10 @@ describe('assistant authorization rules',()=>{
   it('does not expose arbitrary SQL, roles, or credential tables',()=>{for(const entity of ['user_roles','allowed_emails','assistant_settings','auth.users'])expect(recordSchema.safeParse({entity}).success).toBe(false);expect(operationSchema.safeParse({kind:'update_customer',sql:'DROP TABLE customers'}).success).toBe(false);});
   it('requires package, activation, family and renewal details for AI customer creation',()=>{
     const base={kind:'create_customer' as const,name:'اختبار',package_id:'c083c9da-13d3-4afd-962f-d6b7f8a52ee2',activation_number:'01012345678',family_number:'01234567890',renewal_day:1 as const};
-    expect(operationSchema.safeParse({kind:'create_customer',name:'اختبار'}).success).toBe(false);
+    expect(missingCustomerCreationFields(operationSchema.parse({kind:'create_customer',name:'اختبار'}))).toEqual(['package_id','activation_number','family_number','renewal_day']);
     expect(operationSchema.safeParse({...base,renewal_day:12}).success).toBe(false);
-    expect(operationSchema.safeParse(base).success).toBe(true);
+    expect(missingCustomerCreationFields(operationSchema.parse(base))).toEqual([]);
+    expect(operationSchema.safeParse({...base,line_number:'01111111111'}).success).toBe(false);
   });
   it('rejects negative financial values',()=>expect(operationSchema.safeParse({kind:'create_invoice',amount:-10}).success).toBe(false));
   it('does not offer or accept invoice payment reversal',()=>{expect(operationKinds).not.toContain('mark_unpaid');expect(operationSchema.safeParse({kind:'mark_unpaid',id:'c083c9da-13d3-4afd-962f-d6b7f8a52ee2'}).success).toBe(false);});
