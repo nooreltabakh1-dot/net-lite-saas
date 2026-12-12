@@ -12,4 +12,4 @@ SUPABASE_PUBLISHABLE_KEY = "sb_publishable_DX2Q1mwSfm1V6kVfZl3Lgg_i7GgOlyx"
 enabled = true
 
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["*/5 * * * *"]

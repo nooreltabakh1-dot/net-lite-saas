@@ -70,8 +70,7 @@ export default {
         cleanupExpiredPendingApplicationPushSubscriptions,
       } = await import("./lib/push.server");
 
-      // Keep the existing daily maintenance cadence at 06:00 UTC (08:00 Cairo)
-      // while running bounded Push retries every 15 minutes.
+      // Keep daily maintenance at 06:00 UTC (08:00 Cairo); drain the Push queue every 5 minutes.
       const scheduledAt = new Date(controller.scheduledTime);
       const isDailyMaintenance = scheduledAt.getUTCHours() === 6 && scheduledAt.getUTCMinutes() === 0;
       const jobs: Array<{ name: string; run: () => Promise<unknown> }> = [
@@ -90,12 +89,23 @@ export default {
       results.forEach((result, index) => {
         const name = jobs[index].name;
         if (result.status === "rejected") {
-          console.error(`[Scheduled ${name}] failed`, result.reason);
-        } else if (name !== "Push delivery retries" || (
-          !!result.value && typeof result.value === "object" &&
-          ("scanned" in result.value) &&
-          Number((result.value as { scanned: number }).scanned) > 0
-        )) {
+          const errorName = result.reason instanceof Error ? result.reason.name : "UnknownError";
+          console.error(`[Scheduled ${name}] failed`, { errorName });
+        } else if (name === "Push delivery retries") {
+          const value = result.value && typeof result.value === "object"
+            ? result.value as Record<string, unknown> : {};
+          console.info("[Scheduled Push delivery retries]", {
+            cron: controller.cron,
+            scheduledAt: scheduledAt.toISOString(),
+            scanned: Number(value.scanned ?? 0),
+            attempted: Number(value.attempted ?? 0),
+            sent: Number(value.sent ?? 0),
+            pending: Number(value.pending ?? 0),
+            failed: Number(value.failed ?? 0),
+            recovered: Number(value.recovered ?? 0),
+            hasMore: value.hasMore === true,
+          });
+        } else {
           console.info(`[Scheduled ${name}]`, result.value);
         }
       });

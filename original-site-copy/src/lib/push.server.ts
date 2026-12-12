@@ -432,8 +432,8 @@ export async function retryPendingPushNotifications(now = new Date()) {
     .lte("push_next_attempt_at", cutoff)
     .or(`push_claimed_at.is.null,push_claimed_at.lt.${leaseExpiredAt}`)
     .in("category", [...PUSH_RETRY_CATEGORIES])
-    .order("push_next_attempt_at", { ascending: true })
-    .limit(25);
+.order("push_next_attempt_at", { ascending: true })
+    .limit(50);
   if (error) throw new Error("تعذر تحميل إشعارات Push التي تحتاج إلى إعادة المحاولة: " + error.message);
 
   let attempted = 0;
@@ -481,7 +481,7 @@ export async function retryPendingPushNotifications(now = new Date()) {
     }
   }
 
-  return { scanned: rows.length, attempted, sent, pending: pendingCount, failed, recovered, hasMore: rows.length === 25 };
+  return { scanned: rows.length, attempted, sent, pending: pendingCount, failed, recovered, hasMore: rows.length === 50 };
 }
 
 export async function notifyPlatformOwner(category: NotificationCategory, title: string, body: string, url = "/", eventId?: string) {
