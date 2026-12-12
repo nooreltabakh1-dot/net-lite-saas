@@ -23,6 +23,7 @@ import { Route as AuthenticatedRenewalsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedSearchRouteImport } from './routes/_authenticated/search'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedSubscriptionsRouteImport } from './routes/_authenticated/subscriptions'
+import { Route as AuthenticatedPlatformReleasesRouteImport } from './routes/_authenticated/platform.releases'
 import { Route as AuthenticatedSubscriptionRouteImport } from './routes/_authenticated/subscription'
 import { Route as AuthenticatedSubscriptionRequestRouteImport } from './routes/_authenticated/subscription.request'
 import { Route as AuthenticatedReportIssueRouteImport } from './routes/_authenticated/report-issue'
@@ -101,6 +102,11 @@ const AuthenticatedSearchRoute = AuthenticatedSearchRouteImport.update({
 const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedPlatformReleasesRoute = AuthenticatedPlatformReleasesRouteImport.update({
+  id: '/platform/releases',
+  path: '/platform/releases',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedSubscriptionsRoute =
@@ -203,6 +209,8 @@ export interface FileRoutesByFullPath {
   '/search': typeof AuthenticatedSearchRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/subscriptions': typeof AuthenticatedSubscriptionsRoute
+  '/platform/releases': typeof AuthenticatedPlatformReleasesRoute
+  '/platform/releases': typeof AuthenticatedPlatformReleasesRoute
   '/subscription': typeof AuthenticatedSubscriptionRoute
   '/subscription/request': typeof AuthenticatedSubscriptionRequestRoute
   '/subscription': typeof AuthenticatedSubscriptionRoute
@@ -261,6 +269,7 @@ export interface FileRoutesById {
   '/_authenticated/search': typeof AuthenticatedSearchRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/subscriptions': typeof AuthenticatedSubscriptionsRoute
+  '/_authenticated/platform/releases': typeof AuthenticatedPlatformReleasesRoute
   '/_authenticated/subscription': typeof AuthenticatedSubscriptionRoute
   '/_authenticated/subscription/request': typeof AuthenticatedSubscriptionRequestRoute
   '/_authenticated/report-issue': typeof AuthenticatedReportIssueRoute
@@ -293,6 +302,8 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/subscriptions'
+    | '/platform/releases'
+    | '/platform/releases'
     | '/subscription'
     | '/subscription/request'
     | '/subscription'
@@ -350,6 +361,7 @@ export interface FileRouteTypes {
     | '/_authenticated/search'
     | '/_authenticated/settings'
     | '/_authenticated/subscriptions'
+    | '/_authenticated/platform/releases'
     | '/_authenticated/subscription'
     | '/_authenticated/subscription/request'
     | '/_authenticated/report-issue'
@@ -489,6 +501,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSubscriptionRequestRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/platform/releases': {
+      id: '/_authenticated/platform/releases'
+      path: '/platform/releases'
+      fullPath: '/platform/releases'
+      preLoaderRoute: typeof AuthenticatedPlatformReleasesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/subscriptions': {
       id: '/_authenticated/subscriptions'
       path: '/subscriptions'
@@ -605,6 +624,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSearchRoute: typeof AuthenticatedSearchRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedSubscriptionsRoute: typeof AuthenticatedSubscriptionsRoute
+  AuthenticatedPlatformReleasesRoute: typeof AuthenticatedPlatformReleasesRoute
   AuthenticatedSubscriptionRoute: typeof AuthenticatedSubscriptionRoute
   AuthenticatedSubscriptionRequestRoute: typeof AuthenticatedSubscriptionRequestRoute
   AuthenticatedReportIssueRoute: typeof AuthenticatedReportIssueRoute
@@ -628,6 +648,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSearchRoute: AuthenticatedSearchRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedSubscriptionsRoute: AuthenticatedSubscriptionsRoute,
+  AuthenticatedPlatformReleasesRoute: AuthenticatedPlatformReleasesRoute,
   AuthenticatedSubscriptionRoute: AuthenticatedSubscriptionRoute,
   AuthenticatedSubscriptionRequestRoute: AuthenticatedSubscriptionRequestRoute,
   AuthenticatedReportIssueRoute: AuthenticatedReportIssueRoute,
