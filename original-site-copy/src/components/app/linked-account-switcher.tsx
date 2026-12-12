@@ -133,32 +133,32 @@ export function LinkedAccountSwitcher() {
         <UsersRound className="size-[18px] stroke-[2.25]" />
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="flex w-[min(90vw,23rem)] flex-col gap-0 overflow-hidden border-s bg-background p-0 shadow-2xl sm:max-w-sm">
-          <SheetHeader className="shrink-0 border-b bg-muted/20 px-5 py-4 text-right">
-            <SheetTitle className="flex items-center gap-2 text-base font-semibold"><span className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary"><ArrowLeftRight className="size-[18px]" /></span> الحسابات المرتبطة</SheetTitle>
-            <SheetDescription className="text-xs leading-5">اربط حساباتك وبدّل بينها دون دمج بياناتها أو صلاحياتها.</SheetDescription>
+        <SheetContent side="right" className="flex w-[min(82vw,18rem)] flex-col gap-0 overflow-hidden border-s bg-background p-0 shadow-xl sm:max-w-[18rem]">
+          <SheetHeader className="shrink-0 border-b bg-muted/20 px-3.5 py-3 text-right">
+            <SheetTitle className="flex items-center gap-2 text-sm font-semibold"><span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary"><ArrowLeftRight className="size-4" /></span> الحسابات المرتبطة</SheetTitle>
+            <SheetDescription className="text-[11px] leading-4">اربط حساباتك وبدّل بينها بسهولة.</SheetDescription>
           </SheetHeader>
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-5 sm:px-5">
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3">
             {loading ? <div className="flex justify-center py-8"><Loader2 className="size-6 animate-spin" /></div> :
               accounts.length === 0 ? <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">لا توجد حسابات مرتبطة حتى الآن.</p> :
               accounts.map((account) => (
-                <div key={account.user_id} className="group rounded-2xl border border-border/70 bg-card p-3.5 shadow-sm transition-colors hover:border-primary/25 hover:bg-accent/20">
-                  <div className="flex items-start gap-3">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                      {account.account_type === "platform_owner" ? <ShieldCheck className="size-5" /> : <Store className="size-5" />}
+                <div key={account.user_id} className="group rounded-xl border border-border/70 bg-card p-2 shadow-sm transition-colors hover:border-primary/25 hover:bg-accent/20">
+                  <div className="flex items-center gap-2">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      {account.account_type === "platform_owner" ? <ShieldCheck className="size-4" /> : <Store className="size-4" />}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold leading-5">{account.business_name || account.display_name}</p>
-                      <p className="truncate text-xs text-muted-foreground" dir="ltr">{account.email}</p>
-                      <p className="mt-1.5 inline-flex rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{account.account_type === "platform_owner" ? "مالك المنصة" : "حساب تاجر"}</p>
+                      <p className="truncate text-xs font-semibold leading-4">{account.business_name || account.display_name}</p>
+                      <p className="truncate text-[10px] leading-4 text-muted-foreground" dir="ltr">{account.email}</p>
+                      <p className="mt-1 inline-flex rounded-full bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground">{account.account_type === "platform_owner" ? "مالك المنصة" : "حساب تاجر"}</p>
                     </div>
                   </div>
-                  <div className="mt-3 flex gap-2 border-t border-border/60 pt-3">
-                    <Button className="h-9 flex-1 rounded-lg text-xs shadow-none" size="sm" disabled={!!switching} onClick={() => void switchAccount(account)}>
-                      {switching === account.user_id ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-                      التبديل لهذا الحساب
+                  <div className="mt-2 flex gap-1.5 border-t border-border/60 pt-2">
+                    <Button className="h-8 flex-1 rounded-lg px-2 text-[11px] shadow-none" size="sm" disabled={!!switching} onClick={() => void switchAccount(account)}>
+                      {switching === account.user_id ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-3.5" />}
+                      تبديل
                     </Button>
-                    <Button className="size-9 rounded-lg" size="icon" variant="outline" aria-label="فك ربط الحساب" title="فك الربط" onClick={() => void unlinkAccount(account)}>
+                    <Button className="size-8 rounded-lg" size="icon" variant="outline" aria-label="فك ربط الحساب" title="فك الربط" onClick={() => void unlinkAccount(account)}>
                       <Unlink className="size-4" />
                     </Button>
                   </div>
@@ -166,8 +166,8 @@ export function LinkedAccountSwitcher() {
               ))}
           </div>
           {showAdd ? (
-            <div className="mt-1 space-y-3 rounded-2xl border border-border/70 bg-muted/20 p-4">
-              <p className="text-sm font-semibold">إضافة حساب تملكه</p>
+            <div className="mx-3 mb-3 mt-1 space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3">
+              <p className="text-xs font-semibold">إضافة حساب تملكه</p>
               <label className="block space-y-1 text-sm">البريد الإلكتروني للحساب الثاني
                 <Input type="email" dir="ltr" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
               </label>
@@ -175,14 +175,14 @@ export function LinkedAccountSwitcher() {
                 <Input type="password" dir="ltr" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
               </label>
               <p className="text-xs leading-5 text-muted-foreground">يتم التحقق من الحساب الثاني مباشرة عبر تسجيل الدخول الآمن. لا نحفظ كلمة المرور.</p>
-              <Button className="h-10 w-full rounded-xl" disabled={adding} onClick={() => void addAccount()}>
+              <Button className="h-9 w-full rounded-lg text-xs" disabled={adding} onClick={() => void addAccount()}>
                 {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
                 تأكيد وربط الحساب
               </Button>
-              <Button variant="ghost" className="h-9 w-full rounded-xl" disabled={adding} onClick={() => { setShowAdd(false); setPassword(""); }}>إلغاء</Button>
+              <Button variant="ghost" className="h-8 w-full rounded-lg text-xs" disabled={adding} onClick={() => { setShowAdd(false); setPassword(""); }}>إلغاء</Button>
             </div>
           ) : (
-            <Button className="mt-1 h-10 w-full rounded-xl border-dashed" variant="outline" onClick={() => setShowAdd(true)}>
+            <Button className="mx-3 mb-3 mt-1 h-9 w-[calc(100%-1.5rem)] rounded-lg border-dashed text-xs" variant="outline" onClick={() => setShowAdd(true)}>
               <Plus className="size-4" /> إضافة حساب آخر
             </Button>
           )}
