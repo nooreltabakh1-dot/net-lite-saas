@@ -34,7 +34,7 @@ export function MerchantPlatformSubscription() {
   const requestPage = location.pathname.endsWith("/request");
   const requestMode = (location.search as Record<string, string | undefined>)["mode"] ?? null;
   const qc = useQueryClient();
-  const [capacity, setCapacity] = useState("10");
+  const [capacity, setCapacity] = useState("");
   const [step, setStep] = useState<1 | 2 | 3>(requestPage ? 2 : 1);
   const [methodId, setMethodId] = useState("");
   const [transferFrom, setTransferFrom] = useState("");
@@ -93,7 +93,11 @@ export function MerchantPlatformSubscription() {
   const left = active ? daysLeft(current.ends_at) : 0;
   const pending = pendingRequest.data === true;
   const minimumCapacity = Math.max(10, customers.data ?? 0, active ? limit : 10);
-  const chosen = Math.max(minimumCapacity, Math.floor(Number(capacity) || minimumCapacity));
+  const renewalCapacityLocked = active && requestMode === "renew";
+  const capacityInputValue = renewalCapacityLocked ? String(limit) : capacity;
+  const parsedCapacity = capacityInputValue.trim() === "" ? null : Number(capacityInputValue);
+  const capacityValid = renewalCapacityLocked || (parsedCapacity !== null && Number.isInteger(parsedCapacity) && parsedCapacity >= minimumCapacity);
+  const chosen = capacityValid && parsedCapacity !== null ? parsedCapacity : minimumCapacity;
   const totalDays = active && current?.starts_at && current?.ends_at ? Math.max(1, (new Date(current.ends_at).getTime() - new Date(current.starts_at).getTime()) / 86400000) : 30;
   const exactDaysLeft = active && current?.ends_at ? Math.max(0, (new Date(current.ends_at).getTime() - Date.now()) / 86400000) : 0;
   const amount = useMemo(() => {
@@ -196,16 +200,34 @@ export function MerchantPlatformSubscription() {
     </Card>}
     {step === 2 && <Card className="space-y-4 p-4 sm:p-5">
       {requestPage && <Button type="button" variant="outline" onClick={openSubscriptionPage}>رجوع لاشتراك المنصة</Button>}
-      <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? "تحديد تفاصيل التجديد أو الزيادة" : "تفاصيل الخطة المدفوعة"}</h2><p className="mt-1 text-xs text-muted-foreground">جنيه واحد لكل عميل شهريًا. عند زيادة السعة أثناء الاشتراك تُحسب الزيادة على المدة المتبقية فقط.</p></div>
-      <ul className="grid gap-2 rounded-xl bg-muted/50 p-3 text-sm sm:grid-cols-2"><li>✓ مساعد الذكاء الاصطناعي</li><li>✓ ربط واتساب</li><li>✓ دعم فني</li><li>✓ حد عملاء حسب اختيارك</li></ul>
-      <div className="space-y-2"><Label htmlFor="customer-capacity">عدد العملاء المطلوب</Label><Input id="customer-capacity" type="number" min={minimumCapacity} step={1} disabled={requestMode === "renew" && !!active} value={String(Math.max(minimumCapacity, Math.floor(Number(capacity) || minimumCapacity)))} onChange={e=>setCapacity(e.target.value)} /></div>
+      <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? "تحديد تفاصيل التجديد أو الزيادة" : "تفاصيل الخطة المدفوعة"}</h2></div>
+      <section className="space-y-3">
+        <h3 className="text-base font-extrabold">مزايا الخطة المدفوعة</h3>
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-center">
+          <p className="text-lg font-extrabold text-emerald-700 dark:text-emerald-300">العميل الواحد بجنيه واحد فقط شهريًا</p>
+          <p className="mt-1 text-xs text-muted-foreground">ادفع على قد عدد العملاء اللي تختاره، بدون باقات إجبارية كبيرة.</p>
+        </div>
+        <ul className="grid gap-2 rounded-xl bg-muted/50 p-3 text-sm sm:grid-cols-2">
+          <li>✓ مساعد ذكاء اصطناعي</li>
+          <li>✓ ربط واتساب</li>
+          <li>✓ دعم فني</li>
+          <li>✓ تحديد عدد العملاء حسب اختيارك</li>
+          <li>✓ تعدد الحسابات</li>
+        </ul>
+      </section>
+      <div className="space-y-2">
+        <Label htmlFor="customer-capacity">حدد عدد العملاء المطلوبين</Label>
+        <Input id="customer-capacity" type="number" min={minimumCapacity} step={1} disabled={renewalCapacityLocked} value={capacityInputValue} placeholder={`اكتب عدد العملاء (الحد الأدنى ${minimumCapacity})`} onChange={e=>setCapacity(e.target.value)} />
+        {!capacityValid && capacityInputValue.trim() === "" && <p className="text-xs text-muted-foreground">اكتب عدد العملاء المطلوب. الحد الأدنى 10 عملاء.</p>}
+        {!capacityValid && capacityInputValue.trim() !== "" && <p className="text-xs text-destructive">لا يمكن اختيار أقل من {minimumCapacity} عميلًا، ويجب إدخال عدد صحيح.</p>}
+      </div>
       {active && <p className="text-xs text-muted-foreground">حدك الحالي {limit} عميل. اكتب عددًا أكبر لطلب الزيادة، أو اتركه كما هو للتجديد. لا يمكن تقليل الحد قبل انتهاء الاشتراك.</p>}
       {!active && (customers.data ?? 0) > 10 && <p className="text-xs text-muted-foreground">لديك {customers.data} عميلًا غير مؤرشف. عند التجديد يمكنك تقليل السعة، لكن لا يمكن أن تقل عن عدد عملائك الحاليين.</p>}
-      <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>المبلغ المطلوب</span><strong className="text-xl text-primary">{money(amount)}</strong></div><p className="mt-1 text-xs text-muted-foreground">{kind === "upgrade" ? "قيمة الزيادة حتى موعد انتهاء اشتراكك الحالي." : active ? "قيمة تجديد شهر كامل، ويبدأ بعد انتهاء اشتراكك الحالي إذا جددت مبكرًا." : "قيمة اشتراك شهر واحد."}</p></div>
-      <div className="flex gap-2"><Button variant="outline" className="flex-1" onClick={() => requestPage ? navigate({ to: "/subscription" }) : setStep(1)}>رجوع</Button><Button className="flex-1" disabled={!!pending || methods.data.length===0} onClick={() => setStep(3)}>متابعة للدفع</Button></div>
+      <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>المبلغ المطلوب تحويله</span><strong className="text-xl text-primary">{capacityValid ? money(amount) : "—"}</strong></div><p className="mt-1 text-xs text-muted-foreground">{!capacityValid ? "أدخل عدد العملاء أولًا ليظهر مبلغ التحويل المطلوب." : kind === "upgrade" ? "قيمة الزيادة حتى موعد انتهاء اشتراكك الحالي." : active ? "قيمة تجديد شهر كامل، ويبدأ بعد انتهاء اشتراكك الحالي إذا جددت مبكرًا." : "قيمة اشتراك شهر واحد، بسعر جنيه واحد لكل عميل."}</p></div>
+      <div className="flex gap-2"><Button variant="outline" className="flex-1" onClick={() => requestPage ? navigate({ to: "/subscription" }) : setStep(1)}>رجوع</Button><Button className="flex-1" disabled={!capacityValid || !!pending || methods.data.length===0} onClick={() => setStep(3)}>متابعة للدفع</Button></div>
     </Card>}
     {step === 3 && <Card className="space-y-4 p-4 sm:p-5">
-      <div><p className="text-xs text-muted-foreground">الخطوة ٣ من ٣</p><h2 className="font-bold">طريقة الدفع وإثبات التحويل</h2><p className="mt-1 text-xs text-muted-foreground">المبلغ المطلوب: {money(amount)} · {chosen} عميل</p></div>
+      <div><p className="text-xs text-muted-foreground">الخطوة ٣ من ٣</p><h2 className="font-bold">طريقة الدفع وإثبات التحويل</h2><p className="mt-1 text-xs text-muted-foreground">المبلغ المطلوب تحويله: {money(amount)} · {chosen} عميل · جنيه واحد لكل عميل شهريًا</p></div>
       <div className="space-y-2"><Label htmlFor="payment-method">طريقة الدفع</Label><select id="payment-method" className="h-11 w-full rounded-xl border bg-background px-3 text-sm" value={methodId} onChange={e=>{const id=e.target.value;setMethodId(id);setBankTransfer(methods.data.find((m:any)=>m.id===id)?.method_type==="bank");}}><option value="">اختر طريقة الدفع</option>{methods.data.map((m:any)=><option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
       {methodId && methods.data.filter((m:any)=>m.id===methodId).map((m:any)=><div key={m.id} className="rounded-xl bg-muted/60 p-3 text-sm"><div className="flex items-center justify-between gap-2"><strong>{m.name}</strong><Button size="sm" variant="outline" onClick={()=>{void navigator.clipboard.writeText(m.account_number);toast.success("تم نسخ رقم التحويل");}}>نسخ الرقم</Button></div><p className="mt-2 text-lg font-bold" dir="ltr">{m.account_number || "راجع تعليمات التحويل"}</p>{m.instructions&&<p className="mt-2 whitespace-pre-wrap text-xs text-muted-foreground">{m.instructions}</p>}</div>)}
       {!bankTransfer && <div className="space-y-2"><Label htmlFor="transfer-from">رقم الهاتف الذي تم التحويل منه</Label><Input id="transfer-from" inputMode="tel" dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder="01xxxxxxxxx" /></div>}
