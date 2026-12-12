@@ -10,6 +10,7 @@ const merchantPreferenceCategories = new Set([
   "subscription_status",
   "subscription_reminder",
   "whatsapp_status",
+  "scheduled_invoice_batch",
 ]);
 
 /** Owner scope is represented by a null tenant; merchant scope requires a tenant ID. */
