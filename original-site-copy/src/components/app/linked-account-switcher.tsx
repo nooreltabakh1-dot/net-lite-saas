@@ -72,7 +72,20 @@ export function LinkedAccountSwitcher() {
       const { error: linkError } = await supabase.functions.invoke("link-accounts", {
         body: { secondaryAccessToken: data.session.access_token },
       });
-      if (linkError) throw new Error("تعذر ربط الحسابين. تأكد من اتصال الإنترنت ثم حاول مرة أخرى.");
+      if (linkError) {
+        let serverMessage = "";
+        if ("context" in linkError && linkError.context instanceof Response) {
+          try {
+            const payload = await linkError.context.clone().json() as { error?: unknown };
+            if (typeof payload.error === "string") serverMessage = payload.error;
+          } catch { /* retain the actionable fallback below */ }
+        }
+        if (serverMessage) throw new Error(serverMessage);
+        if (linkError.name === "FunctionsFetchError") {
+          throw new Error("تعذر الوصول إلى خدمة ربط الحسابات. تحقق من تحديث الموقع وحاول مرة أخرى.");
+        }
+        throw new Error("فشل طلب ربط الحسابات من الخادم. حاول مرة أخرى، وإذا تكرر الخطأ أرسل رسالة الخطأ للدعم.");
+      }
       saveLinkedAccountSession(data.session);
       setEmail("");
       setPassword("");
