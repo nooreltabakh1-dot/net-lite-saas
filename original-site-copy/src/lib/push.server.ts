@@ -330,6 +330,63 @@ export async function retryPendingPushNotifications(now = new Date()) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
   const cutoff = now.toISOString();
   const leaseExpiredAt = new Date(now.getTime() - 5 * 60_000).toISOString();
+  // Recover recent rows that were parked with a NULL retry time after a
+  // device was unavailable. Only rows with a currently enabled device and an
+  // enabled (or unset) category preference are re-queued.
+  const recoveryCutoff = new Date(now.getTime() - 24 * 60 * 60_000).toISOString();
+  const { data: unscheduled, error: unscheduledError } = await db.from("user_notifications")
+    .select("id,recipient_user_id,tenant_id,category")
+    .is("push_sent_at", null)
+    .is("push_next_attempt_at", null)
+    .gt("created_at", recoveryCutoff)
+    .in("category", [...PUSH_RETRY_CATEGORIES])
+    .or(`push_claimed_at.is.null,push_claimed_at.lt.${leaseExpiredAt}`)
+    .order("created_at", { ascending: true })
+    .limit(100);
+  if (unscheduledError) throw new Error("تعذر فحص إشعارات Push غير المجدولة: " + unscheduledError.message);
+
+  let recovered = 0;
+  const unscheduledRows = unscheduled ?? [];
+  const recipientIds = [...new Set(unscheduledRows.map((row: { recipient_user_id: string }) => row.recipient_user_id))];
+  if (recipientIds.length) {
+    const [preferencesResult, subscriptionsResult] = await Promise.all([
+      db.from("notification_preferences")
+        .select("user_id,tenant_id,category,enabled")
+        .in("user_id", recipientIds)
+        .in("category", [...PUSH_RETRY_CATEGORIES]),
+      db.from("push_subscriptions")
+        .select("user_id,tenant_id")
+        .in("user_id", recipientIds)
+        .eq("enabled", true),
+    ]);
+    if (preferencesResult.error) throw new Error("تعذر فحص تفضيلات الإشعارات غير المجدولة: " + preferencesResult.error.message);
+    if (subscriptionsResult.error) throw new Error("تعذر فحص أجهزة الإشعارات غير المجدولة: " + subscriptionsResult.error.message);
+
+    const scopeKey = (userId: string, tenantId: string | null) => JSON.stringify([userId, tenantId]);
+    const categoryKey = (userId: string, tenantId: string | null, category: string) => JSON.stringify([userId, tenantId, category]);
+    const enabledDevices = new Set((subscriptionsResult.data ?? []).map((row: { user_id: string; tenant_id: string | null }) => scopeKey(row.user_id, row.tenant_id)));
+    const disabledPreferences = new Set((preferencesResult.data ?? [])
+      .filter((row: { enabled: boolean }) => row.enabled === false)
+      .map((row: { user_id: string; tenant_id: string | null; category: string }) => categoryKey(row.user_id, row.tenant_id, row.category)));
+    const recoverableIds = unscheduledRows.filter((row: {
+      id: string; recipient_user_id: string; tenant_id: string | null; category: string;
+    }) => enabledDevices.has(scopeKey(row.recipient_user_id, row.tenant_id))
+      && !disabledPreferences.has(categoryKey(row.recipient_user_id, row.tenant_id, row.category)))
+      .map((row: { id: string }) => row.id);
+
+    if (recoverableIds.length) {
+      const { data: requeued, error: requeueError } = await db.from("user_notifications")
+        .update({ push_next_attempt_at: cutoff, push_claimed_at: null })
+        .in("id", recoverableIds)
+        .is("push_sent_at", null)
+        .is("push_next_attempt_at", null)
+        .or(`push_claimed_at.is.null,push_claimed_at.lt.${leaseExpiredAt}`)
+        .select("id");
+      if (requeueError) throw new Error("تعذر إعادة جدولة إشعارات Push المتوقفة: " + requeueError.message);
+      recovered = requeued?.length ?? 0;
+    }
+  }
+
   const { data: pending, error } = await db.from("user_notifications")
     .select("id,recipient_user_id,tenant_id,audience,category,title,body,payload,push_attempt_count")
     .is("push_sent_at", null)
@@ -388,7 +445,7 @@ export async function retryPendingPushNotifications(now = new Date()) {
     }
   }
 
-  return { scanned: rows.length, attempted, sent, pending: pendingCount, failed, hasMore: rows.length === 25 };
+  return { scanned: rows.length, attempted, sent, pending: pendingCount, failed, recovered, hasMore: rows.length === 25 };
 }
 
 export async function notifyPlatformOwner(category: NotificationCategory, title: string, body: string, url = "/", eventId?: string) {
