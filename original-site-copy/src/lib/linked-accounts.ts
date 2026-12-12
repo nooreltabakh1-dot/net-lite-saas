@@ -2,27 +2,52 @@ import type { Session } from "@supabase/supabase-js";
 
 const SESSION_PREFIX = "nl-linked-account-session-v1:";
 
+type StoredSession = { access_token?: string; refresh_token?: string };
+
 export function linkedAccountSessionKey(userId: string) {
   return SESSION_PREFIX + userId;
 }
 
+function readStoredSession(userId: string): StoredSession | null {
+  const key = linkedAccountSessionKey(userId);
+  for (const storage of [window.localStorage, window.sessionStorage]) {
+    try {
+      const raw = storage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as StoredSession;
+      if (parsed.access_token && parsed.refresh_token) return parsed;
+    } catch {
+      // Try the other browser storage before reporting that the session is missing.
+    }
+  }
+  return null;
+}
+
 export function saveLinkedAccountSession(session: Session | null) {
   if (typeof window === "undefined" || !session?.user?.id) return;
-  try {
-    // Store only the same access/refresh-token pair already used by Supabase Auth.
-    // No password is ever persisted by this feature.
-    localStorage.setItem(linkedAccountSessionKey(session.user.id), JSON.stringify({
-      access_token: session.access_token,
-      refresh_token: session.refresh_token,
-    }));
-  } catch {
-    throw new Error("تعذر حفظ جلسة الحساب المرتبط على هذا الجهاز.");
+  const key = linkedAccountSessionKey(session.user.id);
+  const value = JSON.stringify({
+    access_token: session.access_token,
+    refresh_token: session.refresh_token,
+  });
+  let saved = false;
+  for (const storage of [window.localStorage, window.sessionStorage]) {
+    try {
+      storage.setItem(key, value);
+      saved = storage.getItem(key) === value || saved;
+    } catch {
+      // One storage may be unavailable; the other can still preserve the session.
+    }
   }
+  if (!saved) throw new Error("تعذر حفظ جلسة الحساب المرتبط على هذا الجهاز.");
 }
 
 export function removeLinkedAccountSession(userId: string) {
   if (typeof window === "undefined") return;
-  try { localStorage.removeItem(linkedAccountSessionKey(userId)); } catch { /* best effort */ }
+  const key = linkedAccountSessionKey(userId);
+  for (const storage of [window.localStorage, window.sessionStorage]) {
+    try { storage.removeItem(key); } catch { /* best effort */ }
+  }
 }
 
 export async function switchLinkedAccount(userId: string) {
@@ -32,13 +57,7 @@ export async function switchLinkedAccount(userId: string) {
 
   saveLinkedAccountSession(currentData.session);
 
-  let stored: { access_token?: string; refresh_token?: string } | null = null;
-  try {
-    const raw = localStorage.getItem(linkedAccountSessionKey(userId));
-    stored = raw ? JSON.parse(raw) as { access_token?: string; refresh_token?: string } : null;
-  } catch {
-    stored = null;
-  }
+  const stored = readStoredSession(userId);
   if (!stored?.access_token || !stored.refresh_token) {
     throw new Error("جلسة الحساب الآخر غير محفوظة على هذا الجهاز. أضف الحساب مرة أخرى.");
   }
