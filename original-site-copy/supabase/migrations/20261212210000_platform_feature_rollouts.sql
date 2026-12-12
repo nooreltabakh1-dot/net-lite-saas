@@ -22,7 +22,7 @@ WHERE id = true
     SELECT 1
     FROM public.tenants t
     WHERE t.id = '2a72a75a-1205-465a-a4f1-c2cdc5011449'::uuid
-      AND t.status IN ('active', 'trial')
+      AND t.status = 'active'
   );
 
 CREATE TABLE public.platform_feature_rollouts (
@@ -72,6 +72,7 @@ AS $function$
   SELECT
     auth.uid() IS NOT NULL
     AND NOT public.is_owner()
+    AND public.current_tenant_id() IS NOT NULL
     AND EXISTS (
       SELECT 1
       FROM public.platform_feature_rollouts r
