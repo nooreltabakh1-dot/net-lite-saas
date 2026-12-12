@@ -442,8 +442,9 @@ function TenantAppShell() {
     <div className="min-h-dvh bg-background">
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex no-print">
-        <div className="flex h-16 items-center border-b px-5">
+        <div className="flex h-16 items-center justify-between gap-2 border-b px-4">
           <Logo />
+          <LinkedAccountSwitcher />
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
           {NAV.map((n) => (
