@@ -62,24 +62,6 @@ export async function sendOmdaa(data: z.infer<typeof sendSchema>, context: Owner
     if (!key || !session) error = "بيانات Omdaa غير مضبوطة";
     else if (to.length < 10) error = "رقم واتساب غير صحيح";
 
-    let bookingFingerprint = "";
-    if (!error && isBooking) {
-      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data.text));
-      bookingFingerprint = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-
-      // Keep a single compact marker per customer so trimming the message log to
-      // five entries does not weaken long-term duplicate-booking protection.
-      const savedBooking = await (sb as any).from("whatsapp_booking_dedup")
-        .select("body_hash")
-        .eq("tenant_id", tenant.data)
-        .eq("customer_id", data.customerId)
-        .maybeSingle();
-      if (savedBooking.error) error = "تعذر التحقق من سجل الحجز السابق";
-      else if (savedBooking.data?.body_hash === bookingFingerprint) {
-        return { ok: true, error: "", duplicate: true };
-      }
-    }
-
     // Claim an unchanged booking before sending. A sent or fresh in-flight claim blocks
     // duplicates; failed and stale claims are deliberately eligible for manual retry.
     if (!error && isBooking) {
@@ -139,15 +121,6 @@ export async function sendOmdaa(data: z.infer<typeof sendSchema>, context: Owner
     }
 
     await saveLog(ok ? "sent" : "failed");
-    if (ok && isBooking && bookingFingerprint) {
-      const marker = await (sb as any).from("whatsapp_booking_dedup").upsert({
-        tenant_id: tenant.data,
-        customer_id: data.customerId,
-        body_hash: bookingFingerprint,
-        sent_at: now,
-      }, { onConflict: "tenant_id,customer_id" });
-      if (marker.error) console.error("WhatsApp booking duplicate marker failed", marker.error.message);
-    }
     if (!ok && /Omdaa|بيانات Omdaa|جلسة واتساب|الوصول إلى خدمة Omdaa/.test(error)) {
       try {
         const { notifyMerchantTenantOwner } = await import("./push.server");
