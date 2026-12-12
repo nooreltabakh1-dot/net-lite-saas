@@ -101,13 +101,17 @@ export const platformToolDeclarations=[
 async function runPlatformAssistantTool(context:OwnerContext,name:string):Promise<unknown>{
   const {assertPlatformOwner}=await import('./auth.server');await assertPlatformOwner(context);
   if(name==='platform_overview'){
-    const ownerTenantResult=await context.supabase.rpc('platform_owner_tenant_id');
-    if(ownerTenantResult.error)throw new Error('تعذر تحديد حساب مالك المنصة');
+    const [ownerTenantResult, releaseSettings]=await Promise.all([
+      context.supabase.rpc('platform_owner_tenant_id'),
+      context.supabase.from('platform_release_settings').select('test_tenant_id').eq('id',true).maybeSingle()
+    ]);
+    if(ownerTenantResult.error||releaseSettings.error)throw new Error('تعذر تحديد حسابات المنصة المستثناة');
     const ownerTenantId=ownerTenantResult.data;
     if(typeof ownerTenantId!=='string'||!ownerTenantId.trim())throw new Error('تعذر تحديد مساحة مالك المنصة؛ أوقفنا ملخص التجار لحماية فصل حساب المالك');
+    const excludedTenantIds=[...new Set([ownerTenantId,releaseSettings.data?.test_tenant_id].filter((id):id is string=>typeof id==='string'&&!!id.trim()))];
     const merchantCount=(status?:'active'|'suspended'|'trial'|'cancelled')=>{
       let query=context.supabase.from('tenants').select('id',{count:'exact',head:true});
-      query=query.neq('id',ownerTenantId);
+      for(const excludedId of excludedTenantIds)query=query.neq('id',excludedId);
       if(status)query=query.eq('status',status);
       return query;
     };
@@ -127,10 +131,14 @@ async function runPlatformAssistantTool(context:OwnerContext,name:string):Promis
     return {tenants:{total:total.count||0,active:active.count||0,suspended:suspended.count||0,trial:trial.count||0,cancelled:cancelled.count||0},applications:{total:apps.count||0,pending:pending.count||0,inviting:inviting.count||0,approved:approved.count||0,rejected:rejected.count||0}};
   }
   if(name==='platform_list_tenants'){
-    const ownerTenantResult=await context.supabase.rpc('platform_owner_tenant_id');
-    if(ownerTenantResult.error||typeof ownerTenantResult.data!=='string'||!ownerTenantResult.data.trim())throw new Error('تعذر تحديد مساحة مالك المنصة؛ أوقفنا قائمة التجار لحماية فصل حساب المالك');
+    const [ownerTenantResult, releaseSettings]=await Promise.all([
+      context.supabase.rpc('platform_owner_tenant_id'),
+      context.supabase.from('platform_release_settings').select('test_tenant_id').eq('id',true).maybeSingle()
+    ]);
+    if(ownerTenantResult.error||releaseSettings.error||typeof ownerTenantResult.data!=='string'||!ownerTenantResult.data.trim())throw new Error('تعذر تحديد حسابات المنصة المستثناة؛ أوقفنا قائمة التجار لحماية فصل الحسابات');
+    const excludedTenantIds=[...new Set([ownerTenantResult.data,releaseSettings.data?.test_tenant_id].filter((id):id is string=>typeof id==='string'&&!!id.trim()))];
     let query=context.supabase.from('tenants').select('name,slug,status,created_at').order('created_at',{ascending:false});
-    query=query.neq('id',ownerTenantResult.data);
+    for(const excludedId of excludedTenantIds)query=query.neq('id',excludedId);
     const r=await query.limit(100);
     if(r.error)throw new Error('تعذر قراءة حسابات التجار');return {total:r.data.length,tenants:r.data};
   }
