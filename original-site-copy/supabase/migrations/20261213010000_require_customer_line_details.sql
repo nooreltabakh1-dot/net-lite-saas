@@ -83,7 +83,7 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.create_customer_with_subscription(text, text, text, text, text, boolean, uuid, text, text, smallint) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.create_customer_with_subscription(text, text, text, text, text, boolean, uuid, text, text, smallint) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.create_customer_with_subscription(text, text, text, text, text, boolean, uuid, text, text, smallint) TO authenticated;
 
 -- The assistant RPC is privileged, so enforce the same required fields again
