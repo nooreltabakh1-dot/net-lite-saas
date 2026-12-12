@@ -1,11 +1,27 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect, useRouterState } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app/shell";
 import { TenantPresenceHeartbeat } from "@/components/app/tenant-presence-heartbeat";
 import { isNetworkUnavailable, readOfflineAppState } from "@/lib/offline-app-state";
 import { isPlatformOwner } from "@/lib/platform-access";
 
+const LAST_NON_ASSISTANT_PATH_KEY = "nl-last-non-assistant-path-v1";
+
 function AuthenticatedApp() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+
+  // Keep the last authenticated section outside the assistant. The assistant's
+  // own routes (including its key/settings page) must never replace this value.
+  useEffect(() => {
+    if (pathname === "/assistant" || pathname.startsWith("/assistant/")) return;
+    try {
+      window.sessionStorage.setItem(LAST_NON_ASSISTANT_PATH_KEY, pathname);
+    } catch {
+      // Navigation history is an enhancement; the role-aware fallback still works.
+    }
+  }, [pathname]);
+
   return <><TenantPresenceHeartbeat /><AppShell /></>;
 }
 
