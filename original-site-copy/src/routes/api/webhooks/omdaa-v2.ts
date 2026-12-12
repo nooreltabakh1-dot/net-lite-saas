@@ -19,7 +19,9 @@ function methodNotAllowed(): Response {
 function providerMessageId(data: Record<string, unknown>): string | null {
   const nested = data.message && typeof data.message === "object" && !Array.isArray(data.message)
     ? data.message as Record<string, unknown> : {};
-  const value = data.id ?? data.messageId ?? nested.messageId;
+  const nestedKey = nested.key && typeof nested.key === "object" && !Array.isArray(nested.key)
+    ? nested.key as Record<string, unknown> : {};
+  const value = data.id ?? data.messageId ?? nested.messageId ?? nestedKey.id;
   return typeof value === "string" && value.trim() ? value.trim().slice(0, 200) : null;
 }
 
