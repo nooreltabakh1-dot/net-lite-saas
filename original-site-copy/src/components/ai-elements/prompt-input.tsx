@@ -951,12 +951,16 @@ export const PromptInputBody = ({
 
 export type PromptInputTextareaProps = ComponentProps<
   typeof InputGroupTextarea
->;
+> & {
+  /** Disable Enter-to-submit when the caller requires the explicit send button. */
+  submitOnEnter?: boolean;
+};
 
 export const PromptInputTextarea = ({
   onChange,
   onKeyDown,
   className,
+  submitOnEnter = true,
   placeholder = "What would you like to know?",
   ...props
 }: PromptInputTextareaProps) => {
@@ -975,7 +979,7 @@ export const PromptInputTextarea = ({
       }
 
       if (e.key === "Enter") {
-        if (isComposing || e.nativeEvent.isComposing) {
+        if (!submitOnEnter || isComposing || e.nativeEvent.isComposing) {
           return;
         }
         if (e.shiftKey) {
@@ -1008,7 +1012,7 @@ export const PromptInputTextarea = ({
         }
       }
     },
-    [onKeyDown, isComposing, attachments]
+    [onKeyDown, isComposing, attachments, submitOnEnter]
   );
 
   const handlePaste: ClipboardEventHandler<HTMLTextAreaElement> = useCallback(
