@@ -89,6 +89,9 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       title: input.title.slice(0, 160),
       body: input.body.slice(0, 500),
       payload: { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}) },
+      // A short initial due time also recovers a worker that crashes after
+      // saving the in-app notification but before it can claim the first Push attempt.
+      push_next_attempt_at: new Date().toISOString(),
     }).select("id").single();
     if (insertError?.code === "23505" && input.eventId) {
       // The unique event index closes the concurrent-request race. Reuse the
