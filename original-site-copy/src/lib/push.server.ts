@@ -484,6 +484,32 @@ export async function retryPendingPushNotifications(now = new Date()) {
   return { scanned: rows.length, attempted, sent, pending: pendingCount, failed, recovered, hasMore: rows.length === 50 };
 }
 
+/** Deliver one queued platform announcement by its existing in-app notification row. */
+export async function dispatchPlatformAnnouncementPush(notificationId: string) {
+  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  const { data: row, error } = await db.from("user_notifications")
+    .select("id,recipient_user_id,tenant_id,audience,category,title,body,payload")
+    .eq("id", notificationId)
+    .eq("category", "platform_announcement")
+    .eq("audience", "merchant")
+    .maybeSingle();
+  if (error) throw new Error("تعذر تحميل إعلان المنصة من طابور الإرسال: " + error.message);
+  if (!row) return { sent: 0, skipped: "missing_or_out_of_scope" };
+  const payload = row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
+    ? row.payload as Record<string, unknown> : {};
+  return createAndSendUserNotification({
+    notificationId: row.id,
+    recipientUserId: row.recipient_user_id,
+    tenantId: row.tenant_id,
+    audience: "merchant",
+    category: "platform_announcement",
+    title: row.title,
+    body: row.body,
+    url: typeof payload.url === "string" ? payload.url : "/",
+    ...(typeof payload.eventId === "string" ? { eventId: payload.eventId } : {}),
+  });
+}
+
 export async function notifyPlatformOwner(category: NotificationCategory, title: string, body: string, url = "/", eventId?: string) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
   const { data: owners, error } = await db.from("user_roles").select("user_id").eq("role", "owner");
