@@ -458,7 +458,7 @@ export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
         continue;
       }
       pushAcceptedDevices += delivery.value.sent;
-      if (delivery.value.pending || delivery.value.skipped === "vapid_not_configured") {
+      if (("pending" in delivery.value && delivery.value.pending) || ("skipped" in delivery.value && delivery.value.skipped === "vapid_not_configured")) {
         pushPendingRecipients += 1;
       } else if (delivery.value.sent === 0) {
         pushSkippedRecipients += 1;
