@@ -1,11 +1,11 @@
--- Fresh Omdaa webhook receiver (v2). Stores verified full request bodies.
+-- Fresh Omdaa webhook receiver (v2). Stores verified complete request bodies.
 create table if not exists public.omdaa_webhook_events_v2 (
   id uuid primary key default gen_random_uuid(),
   idempotency_key text not null unique,
   event text not null,
-  event_timestamp timestamptz not null,
-  user_id text not null,
-  session_id text not null,
+  event_timestamp timestamptz,
+  user_id text,
+  session_id text,
   event_data jsonb not null,
   raw_body text not null,
   received_at timestamptz not null default now()
