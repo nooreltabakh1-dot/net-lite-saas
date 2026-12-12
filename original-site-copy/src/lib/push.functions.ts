@@ -442,15 +442,11 @@ export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
     // independently, while the scheduled retry worker remains the recovery path.
     let queuedRecipients = 0;
     try {
-      const [{ env }, { supabaseAdmin }] = await Promise.all([
-        import("cloudflare:workers"),
+      const [{ getPlatformAnnouncementPushQueue }, { supabaseAdmin }] = await Promise.all([
+        import("./push-queue-runtime.server"),
         import("@/integrations/supabase/client.server"),
       ]);
-      const queue = (env as unknown as {
-        PLATFORM_ANNOUNCEMENT_PUSH_QUEUE?: {
-          sendBatch: (messages: Array<{ body: { notificationId: string } }>) => Promise<void>;
-        };
-      }).PLATFORM_ANNOUNCEMENT_PUSH_QUEUE;
+      const queue = getPlatformAnnouncementPushQueue();
       if (queue) {
         const adminDb = supabaseAdmin as unknown as { from: (table: string) => any };
         const pageSize = 500;
