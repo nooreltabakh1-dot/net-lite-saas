@@ -1,10 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const allowedOrigins = new Set([
-  "https://net-lite-saas.nbebo1151.workers.dev",
-  "http://localhost:3000",
-]);
-
 function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string | null {
   const jsonValue = Deno.env.get(jsonEnvName);
   if (jsonValue !== undefined) {
@@ -22,14 +17,11 @@ function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string |
   return Deno.env.get(legacyEnvName) ?? null;
 }
 
-function corsHeaders(origin: string | null) {
-  return {
-    ...(origin && allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
-    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Vary": "Origin",
-  };
-}
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-retry-count, traceparent, tracestate, baggage",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+};
 
 function json(body: unknown, status = 200, origin: string | null = null) {
   return new Response(JSON.stringify(body), {
@@ -42,19 +34,9 @@ Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin");
   const respond = (body: unknown, status = 200) => json(body, status, origin);
 
-  if (req.method === "OPTIONS") {
-    const allowed = !!origin && allowedOrigins.has(origin);
-    return new Response(allowed ? "ok" : "forbidden", {
-      status: allowed ? 200 : 403,
-      headers: corsHeaders(origin),
-    });
-  }
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return respond({ error: "Method not allowed" }, 405);
-  if (!origin || !allowedOrigins.has(origin)) {
-    return respond({ error: "عنوان الموقع غير معتمد." }, 403);
-  }
-
-  const authHeader = req.headers.get("Authorization") ?? "";
+    const authHeader = req.headers.get("Authorization") ?? "";
   const token = authHeader.replace(/^Bearer\s+/i, "");
   if (!token) return respond({ error: "يجب تسجيل الدخول أولاً." }, 401);
 
@@ -199,7 +181,7 @@ Deno.serve(async (req: Request) => {
           business_name: application.business_name,
           tenant_application_id: application.id,
         },
-        redirectTo: `${origin}/reset-password`,
+        redirectTo: "https://net-lite-saas.nbebo1151.workers.dev/reset-password",
       },
     );
     if (inviteError || !inviteData.user) throw new Error(
