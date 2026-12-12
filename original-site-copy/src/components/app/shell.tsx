@@ -172,6 +172,12 @@ export function AppShell() {
     staleTime: 30_000,
     refetchOnReconnect: true,
   });
+  useEffect(() => {
+    if (authReady && !owner.isLoading) {
+      window.dispatchEvent(new Event("net-lite-app-ready"));
+    }
+  }, [authReady, owner.isLoading]);
+
   if (!authReady || owner.isLoading) return <Loading />;
   if (owner.error) return <div className="p-6 text-center text-sm text-destructive">تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.</div>;
   return owner.data ? <PlatformShell /> : <TenantAppShell />;

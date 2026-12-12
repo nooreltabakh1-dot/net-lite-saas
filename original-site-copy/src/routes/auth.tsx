@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -48,6 +48,10 @@ function safeRedirect(r?: string) {
 }
 
 function AuthPage() {
+  useEffect(() => {
+    window.dispatchEvent(new Event("net-lite-app-ready"));
+  }, []);
+
   const { redirect } = Route.useSearch();
   const navigate = useNavigate();
   const [mode, setMode] = useState<"login" | "request" | "forgot">("login");
