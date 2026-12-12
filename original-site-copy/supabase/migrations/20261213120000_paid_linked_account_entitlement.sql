@@ -140,7 +140,8 @@ begin
     return false;
   end if;
 
-  return public.user_can_use_linked_accounts(p_other_user_id);
+  return public.user_can_use_linked_accounts(auth.uid())
+     and public.user_can_use_linked_accounts(p_other_user_id);
 end;
 $function$;
 
