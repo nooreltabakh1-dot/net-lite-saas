@@ -480,7 +480,8 @@ export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
       announcementId: row.announcement_id,
       recipientCount: row.recipient_count,
       pushAcceptedDevices: 0,
-      pushPendingRecipients: row.recipient_count - queuedRecipients,
+      // Queue acceptance is not provider delivery; all recipients remain pending until the consumer records delivery.
+      pushPendingRecipients: row.recipient_count,
       pushSkippedRecipients: 0,
       pushFailedRecipients: 0,
     };
