@@ -281,8 +281,6 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   return { notificationId, sent, ...(completed ? {} : { pending: true }) };
 }
 
-}
-
 /**
  * Retries only incomplete important Push notifications. A retry reuses the
  * original notification row and per-endpoint success list; it never creates
