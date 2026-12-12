@@ -394,14 +394,16 @@ function SettingsPage() {
 
 
       {activeSection === "backup" && <Section icon={FileText} title="النسخ الاحتياطي">
+        {!platformOwner.data && (
         <div className="space-y-2">
           <p className="text-sm text-muted-foreground">نزّل نسخة JSON من بيانات نشاطك: العملاء والخطوط والفواتير والباقات والمجموعات وإعدادات النشاط. يمكن استيرادها لاحقًا إلى نشاطك نفسه، ولا تُنقل البيانات إلى تاجر آخر.</p>
           <Button variant="outline" onClick={doExport} disabled={exporting}>
             {exporting ? <Loader2 className="animate-spin" /> : <Download />} تنزيل نسخة احتياطية JSON
           </Button>
         </div>
+        )}
         <div className="space-y-2 border-t pt-4">
-          <p className="text-sm text-muted-foreground">يمكن استيراد نسخة JSON أو ملف باقات CSV. ستُضاف السجلات الجديدة فقط، وتُتخطى السجلات الموجودة دون حذفها أو استبدالها.</p>
+          <p className="text-sm text-muted-foreground">{platformOwner.data ? "استيراد بيانات قديمة إلى مساحة المنصة." : "يمكن استيراد نسخة JSON أو ملف باقات CSV. ستُضاف السجلات الجديدة فقط، وتُتخطى السجلات الموجودة دون حذفها أو استبدالها."}</p>
           <input ref={fileRef} type="file" accept=".json,.csv,application/json,text/csv" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void onFile(file); }} />
           <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={importing}>
             {importing ? <Loader2 className="animate-spin" /> : <Upload />} اختيار ملف للاستيراد
