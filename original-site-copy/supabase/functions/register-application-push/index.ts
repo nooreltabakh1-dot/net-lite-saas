@@ -1,9 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const allowedOrigins = new Set([
-  "https://net-lite-saas.nbebo1151.workers.dev",
-  "http://localhost:3000",
-]);
 const allowedPushHosts = new Set([
   "fcm.googleapis.com",
   "updates.push.services.mozilla.com",
@@ -15,9 +11,9 @@ function response(body: unknown, status = 200, origin = "") {
     status,
     headers: {
       "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": origin,
-      "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-retry-count, traceparent, tracestate, baggage",
+      "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
       "Vary": "Origin",
     },
   });
@@ -39,7 +35,6 @@ function validEndpoint(value: unknown): value is string {
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin") ?? "";
   if (req.method === "OPTIONS") {
-    if (!allowedOrigins.has(origin)) return new Response("Forbidden", { status: 403 });
     return new Response("ok", {
       headers: {
         "Access-Control-Allow-Origin": origin,
@@ -50,8 +45,6 @@ Deno.serve(async (req: Request) => {
     });
   }
   if (req.method !== "POST") return response({ error: "Method not allowed" }, 405, origin);
-  if (!allowedOrigins.has(origin)) return response({ error: "Origin not allowed" }, 403, origin);
-
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const secretKeys = Deno.env.get("SUPABASE_SECRET_KEYS");
   const legacyService = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");

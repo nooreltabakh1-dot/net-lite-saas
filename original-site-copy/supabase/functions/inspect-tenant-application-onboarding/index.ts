@@ -1,10 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const allowedOrigins = new Set([
-  "https://net-lite-saas.nbebo1151.workers.dev",
-  "http://localhost:3000",
-]);
-
 function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string | null {
   const jsonValue = Deno.env.get(jsonEnvName);
   if (jsonValue !== undefined) {
@@ -22,32 +17,24 @@ function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string |
   return Deno.env.get(legacyEnvName) ?? null;
 }
 
-function corsHeaders(origin: string | null) {
-  return {
-    ...(origin && allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
-    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Vary": "Origin",
-  };
-}
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-retry-count, traceparent, tracestate, baggage",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+};
 
 function respond(body: unknown, status = 200, origin: string | null = null) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders(origin), "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin");
   const send = (body: unknown, status = 200) => respond(body, status, origin);
-  if (req.method === "OPTIONS") {
-    const allowed = !!origin && allowedOrigins.has(origin);
-    return new Response(allowed ? "ok" : "forbidden", { status: allowed ? 200 : 403, headers: corsHeaders(origin) });
-  }
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return send({ error: "Method not allowed" }, 405);
-  if (!origin || !allowedOrigins.has(origin)) return send({ error: "عنوان الموقع غير معتمد." }, 403);
-
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) return send({ error: "يجب تسجيل الدخول أولاً." }, 401);
 
