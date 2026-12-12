@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import type { TablesInsert, TablesUpdate, Json } from "@/integrations/supabase/types";
+import type { TablesUpdate, Json } from "@/integrations/supabase/types";
 import { arabicError, type CustomerWithLines } from "./data";
 import { todayCairo } from "./rules";
 import { notifyMerchantOfInvoiceCreated } from "./push.functions";
@@ -87,23 +87,13 @@ function assertRequiredLineDetails(l: LineInput) {
 
 export async function createCustomer(c: CustomerInput, firstLine: LineInput) {
   assertRequiredLineDetails(firstLine);
-  const row: TablesInsert<"customers"> = {
-    name: clean(c.name),
-    whatsapp_number: clean(c.whatsapp_number),
-    renewal_number: clean(c.renewal_number),
-    notes: clean(c.notes),
-    status: c.status,
-    is_vip: c.is_vip,
-    auto_invoice: true,
-    activated_at: c.status === "active" ? new Date().toISOString() : null,
-  };
   const createdId = ok(await supabase.rpc("create_customer_with_subscription", {
-    p_name: row.name,
-    p_whatsapp_number: row.whatsapp_number,
-    p_renewal_number: row.renewal_number,
-    p_notes: row.notes,
-    p_status: row.status,
-    p_is_vip: row.is_vip,
+    p_name: clean(c.name),
+    p_whatsapp_number: clean(c.whatsapp_number),
+    p_renewal_number: clean(c.renewal_number),
+    p_notes: clean(c.notes),
+    p_status: c.status,
+    p_is_vip: c.is_vip,
     p_package_id: firstLine.package_id!,
     p_activation_number: clean(firstLine.activation_number),
     p_family_number: clean(firstLine.family_number),
