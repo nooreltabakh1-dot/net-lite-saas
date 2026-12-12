@@ -194,7 +194,7 @@ function SettingsPage() {
         packages, family_lines: family_groups, customers, subscriptions, invoices,
       };
       const json = JSON.stringify(backup, null, 2);
-      if (new TextEncoder().encode(json).byteLength > 8 * 1024 * 1024) throw new Error("حجم النسخة أكبر من حد الاستعادة الحالي (8 ميجابايت). قلّل البيانات أو نزّل أقسامًا منفصلة.");
+      if (new TextEncoder().encode(json).byteLength > 8 * 1024 * 1024) throw new Error("حجم بيانات النشاط تجاوز الحد الحالي (8 ميجابايت). يلزم دعم النسخ المجزأة لهذا الحجم.");
       const blob = new Blob([json], { type: "application/json;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
