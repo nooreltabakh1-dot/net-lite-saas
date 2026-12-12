@@ -45,7 +45,7 @@ function safeUrl(value?: string): string {
 }
 
 export async function createAndSendUserNotification(input: NotificationInput) {
-  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  const db = supabaseAdmin as unknown as { from: (table: string) => any; rpc: (name: string, args: Record<string, unknown>) => Promise<any> };
   let notificationId: string | null = null;
   let notificationPayload: Record<string, unknown> = {};
   let deliveredSubscriptionIds: string[] = [];
@@ -342,7 +342,7 @@ export async function retryPendingPushNotifications(now = new Date()) {
         console.error("[Scheduled Push retry] failed", result.reason);
       } else {
         sent += result.value.sent;
-        if (result.value.pending) pendingCount += 1;
+        if ("pending" in result.value && result.value.pending) pendingCount += 1;
       }
     }
   }
