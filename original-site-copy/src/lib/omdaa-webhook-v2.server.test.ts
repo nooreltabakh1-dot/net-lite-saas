@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { extractOmdaaV2IncomingDetails } from "./omdaa-webhook-v2-processor.server";
 import {
   normalizeOmdaaWebhookV2Timestamp,
   omdaaWebhookV2HmacHex,
@@ -77,6 +78,43 @@ describe("Omdaa webhook v2 contract", () => {
     expect(parseOmdaaWebhookV2Payload(chats)?.event).toBe("chats.sync");
     expect(parseOmdaaWebhookV2Payload(contacts)?.event).toBe("contacts.sync");
     expect(parseOmdaaWebhookV2Payload(message)?.event).toBe("message.received");
+  });
+
+  it("extracts a documented incoming text message using the outer session payload", () => {
+    expect(extractOmdaaV2IncomingDetails({
+      id: "3EB0C767D26A8B45",
+      from: "201012345678@s.whatsapp.net",
+      senderNumber: "201012345678",
+      message: "السلام عليكم",
+      fromMe: false,
+    })).toEqual({
+      messageId: "3EB0C767D26A8B45",
+      from: "201012345678",
+      text: "السلام عليكم",
+      fromMe: false,
+    });
+  });
+
+  it("supports the supplied full-body Baileys-style sample without using its nested session id", () => {
+    expect(extractOmdaaV2IncomingDetails({
+      message: {
+        sessionId: "nested-session-must-not-route-tenant",
+        messageId: "message-1",
+        fromMe: false,
+        content: { text: "مرحبا" },
+      },
+      from: "201000000000@s.whatsapp.net",
+      type: "received",
+    })).toMatchObject({ messageId: "message-1", from: "201000000000", text: "مرحبا" });
+  });
+
+  it("rejects outgoing and ambiguous messages to prevent reply loops", () => {
+    expect(extractOmdaaV2IncomingDetails({
+      id: "outgoing-1", from: "201012345678", message: "hello", fromMe: true,
+    })).toBeNull();
+    expect(extractOmdaaV2IncomingDetails({
+      id: "unknown-direction", from: "201012345678", message: "hello",
+    })).toBeNull();
   });
 
   it("fingerprints exact raw bytes for duplicate detection", async () => {
