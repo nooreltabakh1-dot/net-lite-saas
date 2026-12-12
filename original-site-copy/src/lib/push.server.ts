@@ -1,6 +1,7 @@
 import { buildPushPayload, type PushSubscription, type VapidKeys } from "@block65/webcrypto-web-push";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { shouldSendPush } from "./push-policy";
+import { PUSH_RETRY_CATEGORIES, shouldSendPush } from "./push-policy";
+import { MAX_PUSH_DELIVERY_ATTEMPTS, nextPushRetryAt } from "./push-retry-policy";
 import { deleteExpiredRowsInBatches } from "./expired-row-cleanup";
 import {
   haveAllPushSubscriptionsBeenHandled,
@@ -25,6 +26,8 @@ type NotificationInput = {
   body: string;
   url?: string;
   eventId?: string;
+  /** Existing notification row to resume from the scheduled retry worker. */
+  notificationId?: string;
 };
 
 function vapidConfig(): VapidKeys | null {
@@ -46,7 +49,20 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   let notificationId: string | null = null;
   let notificationPayload: Record<string, unknown> = {};
   let deliveredSubscriptionIds: string[] = [];
-  if (input.eventId) {
+  if (input.notificationId) {
+    const { data: existing, error } = await db.from("user_notifications")
+      .select("id,payload,push_sent_at")
+      .eq("id", input.notificationId)
+      .maybeSingle();
+    if (error) throw new Error("تعذر تحميل الإشعار لاستكمال إرساله: " + error.message);
+    if (!existing || existing.push_sent_at || existing.payload?.pushSentAt) {
+      return { notificationId: input.notificationId, sent: 0, skipped: "already_completed_or_missing" };
+    }
+    notificationId = existing.id as string;
+    notificationPayload = existing.payload && typeof existing.payload === "object" && !Array.isArray(existing.payload)
+      ? existing.payload as Record<string, unknown> : {};
+    deliveredSubscriptionIds = readDeliveredPushSubscriptionIds(notificationPayload);
+  } else if (input.eventId) {
     const { data: existing, error: duplicateError } = await db.from("user_notifications")
       .select("id,payload")
       .eq("recipient_user_id", input.recipientUserId)
@@ -125,15 +141,16 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   // event twice. A short lease lets another invocation retry after a crashed worker.
   const claimedAt = new Date();
   const leaseExpiredAt = new Date(claimedAt.getTime() - 5 * 60_000).toISOString();
-  const { data: claim, error: claimError } = await db.from("user_notifications")
-    .update({ push_claimed_at: claimedAt.toISOString() })
-    .eq("id", notificationId)
-    .is("push_sent_at", null)
-    .or(`push_claimed_at.is.null,push_claimed_at.lt.${leaseExpiredAt}`)
-    .select("id")
-    .maybeSingle();
+  const { data: claim, error: claimError } = await db.rpc("claim_notification_push_delivery", {
+    p_notification_id: notificationId,
+    p_claimed_at: claimedAt.toISOString(),
+    p_lease_expired_at: leaseExpiredAt,
+  });
   if (claimError) throw new Error(`تعذر حجز إرسال الإشعار: ${claimError.message}`);
-  if (!claim) return { notificationId, sent: 0, skipped: "duplicate_or_in_progress" };
+  const attemptCount = typeof claim === "number" ? claim : Number(claim);
+  if (!Number.isInteger(attemptCount) || attemptCount < 1) {
+    return { notificationId, sent: 0, skipped: "duplicate_or_in_progress" };
+  }
 
   let sent = 0;
   let activeClaimAt = claimedAt;
@@ -219,12 +236,17 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   }
   const completed = haveAllPushSubscriptionsBeenHandled(subscriptionIds, deliveredSubscriptionIds);
   const completedAt = completed ? new Date().toISOString() : null;
+  const retryAt = completed ? null : nextPushRetryAt(attemptCount);
   const finalPayload = completedAt
     ? { ...notificationPayload, pushSentAt: completedAt }
     : notificationPayload;
+  if (!completed && attemptCount >= MAX_PUSH_DELIVERY_ATTEMPTS) {
+    console.error("[Web Push] automatic retry limit reached", { notificationId, attemptCount });
+  }
   const { data: completion, error: completionError } = await db.from("user_notifications").update({
     push_sent_at: completedAt,
     push_claimed_at: null,
+    push_next_attempt_at: retryAt,
     payload: finalPayload,
   })
     .eq("id", notificationId)
@@ -235,6 +257,77 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   if (completionError) throw new Error(`تعذر حفظ نتيجة إرسال الإشعار: ${completionError.message}`);
   if (!completion) return { notificationId, sent, skipped: "claim_lost" };
   return { notificationId, sent, ...(completed ? {} : { pending: true }) };
+}
+
+}
+
+/**
+ * Retries only incomplete important Push notifications. A retry reuses the
+ * original notification row and per-endpoint success list; it never creates
+ * another in-app notification or resends to endpoints already handled.
+ */
+export async function retryPendingPushNotifications(now = new Date()) {
+  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  const cutoff = now.toISOString();
+  const leaseExpiredAt = new Date(now.getTime() - 5 * 60_000).toISOString();
+  const { data: pending, error } = await db.from("user_notifications")
+    .select("id,recipient_user_id,tenant_id,audience,category,title,body,payload,push_attempt_count")
+    .is("push_sent_at", null)
+    .gt("push_attempt_count", 0)
+    .lt("push_attempt_count", MAX_PUSH_DELIVERY_ATTEMPTS)
+    .lte("push_next_attempt_at", cutoff)
+    .or(`push_claimed_at.is.null,push_claimed_at.lt.${leaseExpiredAt}`)
+    .in("category", [...PUSH_RETRY_CATEGORIES])
+    .order("push_next_attempt_at", { ascending: true })
+    .limit(25);
+  if (error) throw new Error("تعذر تحميل إشعارات Push التي تحتاج إلى إعادة المحاولة: " + error.message);
+
+  let attempted = 0;
+  let sent = 0;
+  let pendingCount = 0;
+  let failed = 0;
+  const rows = pending ?? [];
+  // Keep concurrent provider traffic bounded; each notification itself sends
+  // to its endpoints sequentially and persists each endpoint result.
+  for (let offset = 0; offset < rows.length; offset += 5) {
+    const batch = rows.slice(offset, offset + 5);
+    const results = await Promise.allSettled(batch.map(async (row: {
+      id: string;
+      recipient_user_id: string;
+      tenant_id: string | null;
+      audience: "merchant" | "owner";
+      category: NotificationCategory;
+      title: string;
+      body: string;
+      payload: unknown;
+    }) => {
+      const payload = row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
+        ? row.payload as Record<string, unknown> : {};
+      return createAndSendUserNotification({
+        notificationId: row.id,
+        recipientUserId: row.recipient_user_id,
+        tenantId: row.tenant_id,
+        audience: row.audience,
+        category: row.category,
+        title: row.title,
+        body: row.body,
+        url: typeof payload.url === "string" ? payload.url : "/",
+        ...(typeof payload.eventId === "string" ? { eventId: payload.eventId } : {}),
+      });
+    }));
+    for (const result of results) {
+      attempted += 1;
+      if (result.status === "rejected") {
+        failed += 1;
+        console.error("[Scheduled Push retry] failed", result.reason);
+      } else {
+        sent += result.value.sent;
+        if (result.value.pending) pendingCount += 1;
+      }
+    }
+  }
+
+  return { scanned: rows.length, attempted, sent, pending: pendingCount, failed, hasMore: rows.length === 25 };
 }
 
 export async function notifyPlatformOwner(category: NotificationCategory, title: string, body: string, url = "/", eventId?: string) {
