@@ -61,13 +61,20 @@ export default {
       });
     }
   },
-  scheduled(_controller: unknown, _env: unknown, context: { waitUntil: (promise: Promise<unknown>) => void }) {
+  scheduled(controller: { cron: string; scheduledTime: number }, _env: unknown, context: { waitUntil: (promise: Promise<unknown>) => void }) {
     context.waitUntil((async () => {
+      const { retryPendingPushNotifications } = await import("./lib/push.server");
+      const retryResult = await retryPendingPushNotifications();
+      console.info("[Scheduled Push delivery retries]", retryResult);
+
+      // Keep the existing daily maintenance cadence at 06:00 UTC (08:00 Cairo)
+      // while running bounded Push retries every 15 minutes.
+      const scheduledAt = new Date(controller.scheduledTime);
+      const isDailyMaintenance = scheduledAt.getUTCHours() === 6 && scheduledAt.getUTCMinutes() === 0;
+      if (!isDailyMaintenance) return;
+
       const { sendDailySubscriptionReminders, cleanupExpiredPendingApplicationPushSubscriptions } =
         await import("./lib/push.server");
-
-      // Run independent maintenance tasks even if one fails; report failures for
-      // observability without suppressing the other task.
       const results = await Promise.allSettled([
         sendDailySubscriptionReminders(),
         cleanupExpiredPendingApplicationPushSubscriptions(),
@@ -82,6 +89,8 @@ export default {
       } else {
         console.info("[Scheduled expired Push cleanup]", cleanup.value);
       }
-    })());
+    })().catch((error) => {
+      console.error("[Scheduled maintenance] failed", error);
+    }));
   },
 };
