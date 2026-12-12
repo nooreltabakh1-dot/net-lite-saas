@@ -972,13 +972,32 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
           <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">لا توجد إشعارات حتى الآن.</p>
         ) : (
           <div className="space-y-2">
-            {(history.data ?? []).map((item: { id: string; title: string; body: string; created_at: string }) => (
-              <div key={item.id} className="rounded-lg border p-3">
-                <p className="text-sm font-semibold">{item.title}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{item.body}</p>
-                <p className="mt-2 text-[11px] text-muted-foreground">{formatDateTime(item.created_at)}</p>
-              </div>
-            ))}
+            {(history.data ?? []).map((item: { id: string; title: string; body: string; category: string; created_at: string }) => {
+              const categoryLabels: Record<string, string> = {
+                invoice_created: "الفواتير",
+                subscription_status: "حالة الاشتراك",
+                subscription_reminder: "تذكير الاشتراك",
+                customer_activity: "نشاط العملاء",
+                line_activity: "نشاط الخطوط",
+                whatsapp_status: "حالة واتساب",
+                merchant_application: "طلب الانضمام",
+                subscription_request: "طلب اشتراك أو تجديد",
+                capacity_request: "طلب زيادة السعة",
+                problem_report: "بلاغ دعم",
+                payment_proof: "إثبات دفع",
+                platform_announcement: "إعلان المنصة",
+              };
+              return (
+                <div key={item.id} className="rounded-lg border p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold">{item.title}</p>
+                    <span className="rounded-full bg-muted px-2 py-1 text-[10px] text-muted-foreground">{categoryLabels[item.category] ?? "إشعار"}</span>
+                  </div>
+                  <p className="mt-1 text-sm text-muted-foreground">{item.body}</p>
+                  <p className="mt-2 text-[11px] text-muted-foreground">{formatDateTime(item.created_at)}</p>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
