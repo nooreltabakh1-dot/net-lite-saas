@@ -40,7 +40,7 @@ function PlatformTenants() {
     return { rows: (data ?? []).map((tenant) => ({ ...tenant, last_seen_at: presenceByTenant.get(tenant.id) ?? null })), count: count ?? 0 };
   }});
   const suspended = useQuery({ queryKey: ["platform-tenants-suspended-count"], queryFn: async () => {
-    const ownerTenantId = await getPlatformOwnerTenantId();
+    const excludedTenantIds = await getPlatformExcludedTenantIds();
     let query = supabase.from("tenants").select("id", { count: "exact", head: true }).eq("status", "suspended");
     for (const excludedId of excludedTenantIds) query = query.neq("id", excludedId);
     const { count, error } = await query;
@@ -51,9 +51,9 @@ function PlatformTenants() {
     mutationFn: async ({ id, next }: { id: string; next: "active" | "suspended" }) => {
       // Defense in depth: the platform owner's legacy tenant is not a merchant
       // and must never be changed through the merchant administration workflow.
-      const ownerTenantId = await getPlatformOwnerTenantId();
-      if (ownerTenantId && ownerTenantId === id) {
-        throw new Error("لا يمكن تغيير حالة حساب مالك المنصة من إدارة التجار.");
+      const excludedTenantIds = await getPlatformExcludedTenantIds();
+      if (excludedTenantIds.includes(id)) {
+        throw new Error("لا يمكن تغيير حالة حساب المالك أو حساب الاختبار من إدارة التجار.");
       }
       const { data, error } = await supabase.from("tenants").update({ status: next }).eq("id", id).select("id,status").single();
       if (error) throw error;
