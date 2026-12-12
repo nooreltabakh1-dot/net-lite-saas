@@ -10,10 +10,10 @@ import { Logo } from "@/components/app/logo";
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
-      { title: "تعيين كلمة مرور جديدة | Net Lite" },
-      { name: "description", content: "تعيين كلمة مرور جديدة لحساب Net Lite." },
-      { property: "og:title", content: "تعيين كلمة مرور جديدة | Net Lite" },
-      { property: "og:description", content: "تعيين كلمة مرور جديدة لحساب Net Lite." },
+      { title: "تفعيل الحساب | Net Lite" },
+      { name: "description", content: "تفعيل حساب Net Lite وتعيين كلمة المرور." },
+      { property: "og:title", content: "تفعيل الحساب | Net Lite" },
+      { property: "og:description", content: "تفعيل حساب Net Lite وتعيين كلمة المرور." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -23,7 +23,10 @@ export const Route = createFileRoute("/reset-password")({
 
 function ResetPassword() {
   const navigate = useNavigate();
+  const flow = new URLSearchParams(window.location.search).get("flow");
+  const isInvite = flow === "invite";
   const [pw, setPw] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -34,33 +37,43 @@ function ResetPassword() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (pw.length < 8) return void toast.error("كلمة المرور يجب ألا تقل عن 8 أحرف");
+    if (isInvite && pw !== confirmPw) {
+      return void toast.error("كلمتا المرور غير متطابقتين. راجع التأكيد وحاول مرة أخرى.");
+    }
 
     setBusy(true);
     try {
-      // Do not rely on PASSWORD_RECOVERY / SIGNED_IN timing to enable the form.
-      // Supabase may finish the PKCE exchange before this route subscribes.
-      // The authenticated session is the actual authorization required by updateUser.
+      // Both invite and recovery links must first establish a verified Auth session.
+      // The URL flow only selects the screen; it never grants permission by itself.
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       if (sessionError) throw sessionError;
       if (!sessionData.session) {
-        toast.error("رابط الاستعادة غير صالح أو انتهت صلاحيته. ارجع لتسجيل الدخول واطلب رابطًا جديدًا.");
+        toast.error(
+          isInvite
+            ? "رابط تفعيل الحساب غير صالح أو انتهت صلاحيته. تواصل مع الإدارة لإرسال دعوة جديدة."
+            : "رابط الاستعادة غير صالح أو انتهت صلاحيته. ارجع لتسجيل الدخول واطلب رابطًا جديدًا.",
+        );
         return;
       }
 
       const { error } = await supabase.auth.updateUser({ password: pw });
       if (error) throw error;
 
-      toast.success("تم تحديث كلمة المرور بنجاح");
+      toast.success(isInvite ? "تم تفعيل حسابك وتعيين كلمة المرور بنجاح" : "تم تحديث كلمة المرور بنجاح");
       await navigate({ to: "/dashboard", replace: true });
     } catch (error) {
-      console.error("Password recovery update failed", error);
+      console.error("Password setup/update failed", { flow: isInvite ? "invite" : "recovery", error });
       const message = error instanceof Error ? error.message : String(error ?? "");
       if (/password.*(weak|short|characters)|should be at least/i.test(message)) {
         toast.error("كلمة المرور ضعيفة، استخدم 8 أحرف على الأقل.");
       } else if (/fetch|network|offline|timeout/i.test(message)) {
         toast.error("تعذر الاتصال بالخادم. افحص الإنترنت وحاول مرة أخرى.");
       } else {
-        toast.error("تعذر تحديث كلمة المرور. قد يكون رابط الاستعادة انتهت صلاحيته؛ اطلب رابطًا جديدًا.");
+        toast.error(
+          isInvite
+            ? "تعذر تفعيل الحساب. قد يكون رابط الدعوة انتهت صلاحيته؛ تواصل مع الإدارة لإرسال دعوة جديدة."
+            : "تعذر تحديث كلمة المرور. قد يكون رابط الاستعادة انتهت صلاحيته؛ اطلب رابطًا جديدًا.",
+        );
       }
     } finally {
       setBusy(false);
@@ -74,11 +87,15 @@ function ResetPassword() {
           <Logo size="lg" />
         </div>
         <form onSubmit={submit} className="space-y-4 rounded-3xl border bg-card p-6">
-          <h1 className="text-xl font-bold">كلمة مرور جديدة</h1>
+          <h1 className="text-xl font-bold">
+            {isInvite ? "تفعيل حسابك لأول مرة" : "إعادة تعيين كلمة المرور"}
+          </h1>
           <p className="text-sm text-muted-foreground">
-            اكتب كلمة مرور جديدة لا تقل عن 8 أحرف. سيتم التحقق من صلاحية رابطك عند الحفظ.
+            {isInvite
+              ? "أهلاً بك في Net Lite. أنشئ كلمة مرور لحسابك ثم أكدها لإكمال تفعيل الدخول."
+              : "اكتب كلمة مرور جديدة لا تقل عن 8 أحرف لحسابك."}
           </p>
-          <Field label="كلمة المرور الجديدة">
+          <Field label={isInvite ? "إنشاء كلمة المرور" : "كلمة المرور الجديدة"}>
             <Input
               type="password"
               dir="ltr"
@@ -91,8 +108,25 @@ function ResetPassword() {
               disabled={busy}
             />
           </Field>
+          {isInvite && (
+            <Field label="تأكيد كلمة المرور">
+              <Input
+                type="password"
+                dir="ltr"
+                className="text-start"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={confirmPw}
+                onChange={(e) => setConfirmPw(e.target.value)}
+                disabled={busy}
+              />
+            </Field>
+          )}
           <Button type="submit" className="w-full" size="lg" disabled={busy}>
-            {busy ? "جارٍ حفظ كلمة المرور..." : "حفظ كلمة المرور"}
+            {busy
+              ? isInvite ? "جارٍ تفعيل الحساب..." : "جارٍ حفظ كلمة المرور..."
+              : isInvite ? "تفعيل الحساب والدخول" : "حفظ كلمة المرور"}
           </Button>
         </form>
       </div>
