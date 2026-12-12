@@ -779,12 +779,19 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
     retry: false,
   });
   const history = useQuery({
-    queryKey: ["user-notifications", userId],
+    queryKey: ["user-notifications", userId, isPlatformOwner ? "owner" : "merchant"],
     queryFn: async () => {
       let query = (supabase as any).from("user_notifications")
         .select("id,title,body,category,created_at")
         .eq("audience", isPlatformOwner ? "owner" : "merchant");
-      if (isPlatformOwner) query = query.is("tenant_id", null);
+      if (isPlatformOwner) {
+        query = query.is("tenant_id", null);
+      } else {
+        const { data: tenantId, error: tenantError } = await (supabase as any).rpc("current_tenant_id");
+        if (tenantError) throw tenantError;
+        if (typeof tenantId !== "string" || !tenantId) throw new Error("لا يوجد نشاط نشط مرتبط بهذا الحساب");
+        query = query.eq("tenant_id", tenantId);
+      }
       const { data, error } = await query
         .order("created_at", { ascending: false })
         .limit(10);
