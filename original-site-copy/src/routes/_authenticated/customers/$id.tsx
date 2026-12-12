@@ -207,7 +207,7 @@ function CustomerPage() {
 
       <Card>
         <h2 className="mb-3 flex items-center gap-2 text-lg font-bold">
-          <History className="size-5" /> سجل تغييرات الباقة
+          <History className="size-5" /> آخر تغيير في الباقة
         </h2>
         {(hq.data ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground">لا يوجد سجل بعد.</p>
