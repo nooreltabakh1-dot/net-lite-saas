@@ -26,7 +26,7 @@ export function extractOmdaaV2IncomingDetails(dataValue: unknown): IncomingDetai
   const fromMeValue = data.fromMe ?? nestedMessage.fromMe;
   if (
     typeof messageIdValue !== "string" || !messageIdValue.trim() ||
-    !normalizedFrom || normalizedFrom.length < 10 ||
+    !normalizedFrom || normalizedFrom.length < 10 || normalizedFrom.length > 15 ||
     typeof textValue !== "string" || !textValue.trim() ||
     fromMeValue !== false
   ) return null;
@@ -207,7 +207,7 @@ export async function processOmdaaWebhookV2Event(eventId: string): Promise<{ sta
 
     const apiKey = process.env["OMDAA_API_KEY"];
     if (!apiKey) throw new Error("OMDAA_API_KEY is not configured");
-    await updateEvent(eventId, { processing_status: "sending", last_error: null });
+    await updateEvent(eventId, { processing_status: "sending", processing_started_at: new Date().toISOString(), last_error: null });
     let sendResponse: Response;
     try {
       sendResponse = await fetch("https://omdaa.com/api/v1/messages/send-text", {
