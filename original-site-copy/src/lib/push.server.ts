@@ -267,6 +267,8 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       expirationTime: typeof row.expiration_time === "number" ? row.expiration_time : null,
       keys: { p256dh: row.p256dh, auth: row.auth_secret },
     };
+    const providerStartedAt = Date.now();
+    const isPlatformAnnouncement = input.category === "platform_announcement";
     try {
       const request = await buildPushPayload({
         data: JSON.stringify({
@@ -286,14 +288,38 @@ export async function createAndSendUserNotification(input: NotificationInput) {
         if (disableError) throw new Error(`تعذر تعطيل جهاز Push المنتهي: ${disableError.message}`);
         // A provider-confirmed gone endpoint is terminal and must not block completion.
         await persistDeliveredSubscription(row.id);
+        if (isPlatformAnnouncement) console.info("[Platform announcement Push]", {
+          result: "expired_subscription",
+          status: response.status,
+          elapsedMs: Date.now() - providerStartedAt,
+        });
       } else if (response.ok) {
         sent += 1;
         await persistDeliveredSubscription(row.id);
+        if (isPlatformAnnouncement) console.info("[Platform announcement Push]", {
+          result: "provider_accepted",
+          status: response.status,
+          elapsedMs: Date.now() - providerStartedAt,
+        });
       } else {
-        console.warn("Web Push provider returned a non-success status", response.status);
+        if (isPlatformAnnouncement) console.warn("[Platform announcement Push]", {
+          result: response.status === 429 ? "provider_throttled" : response.status >= 500 ? "provider_error" : "provider_rejected",
+          status: response.status,
+          elapsedMs: Date.now() - providerStartedAt,
+        });
+        else console.warn("Web Push provider returned a non-success status", response.status);
       }
     } catch (error) {
-      console.error("Web Push delivery failed", error);
+      if (isPlatformAnnouncement) {
+        const errorName = error instanceof Error ? error.name : "UnknownError";
+        console.warn("[Platform announcement Push]", {
+          result: errorName === "TimeoutError" || errorName === "AbortError" ? "timeout" : "request_error",
+          errorName: ["TimeoutError", "AbortError", "TypeError", "Error"].includes(errorName) ? errorName : "OtherError",
+          elapsedMs: Date.now() - providerStartedAt,
+        });
+      } else {
+        console.error("Web Push delivery failed", error);
+      }
     }
   }
   const completed = haveAllPushSubscriptionsBeenHandled(subscriptionIds, deliveredSubscriptionIds);
@@ -318,6 +344,16 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     .maybeSingle();
   if (completionError) throw new Error(`تعذر حفظ نتيجة إرسال الإشعار: ${completionError.message}`);
   if (!completion) return { notificationId, sent, skipped: "claim_lost" };
+  if (input.category === "platform_announcement") {
+    console.info("[Platform announcement Push]", {
+      result: completed ? "delivery_attempts_completed" : "retry_scheduled",
+      audience: input.audience,
+      attempt: attemptCount,
+      subscriptionCount: subscriptionIds.length,
+      providerAcceptedCount: sent,
+      retryScheduled: !completed && retryAt !== null,
+    });
+  }
   return { notificationId, sent, ...(completed ? {} : { pending: true }) };
 }
 
