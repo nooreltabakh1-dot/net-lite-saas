@@ -90,3 +90,46 @@ export function parseOmdaaWebhookV2Payload(value: unknown): OmdaaWebhookV2Payloa
 
   return { event, timestamp, userId, sessionId, data, body };
 }
+
+
+/** Registers only the documented account-level Omdaa webhook endpoint. */
+export async function registerOmdaaWebhookV2(): Promise<void> {
+  const apiKey = process.env["OMDAA_API_KEY"];
+  const webhookUrl = process.env["OMDAA_WEBHOOK_URL"];
+  if (!apiKey) throw new Error("OMDAA_API_KEY is not configured");
+  if (!webhookUrl) throw new Error("OMDAA_WEBHOOK_URL is not configured");
+
+  let parsedUrl: URL;
+  try { parsedUrl = new URL(webhookUrl); }
+  catch { throw new Error("OMDAA_WEBHOOK_URL is invalid"); }
+  if (parsedUrl.protocol !== "https:") throw new Error("OMDAA_WEBHOOK_URL must use HTTPS");
+  if (!parsedUrl.pathname.endsWith("/api/webhooks/omdaa-v2")) {
+    throw new Error("OMDAA_WEBHOOK_URL must point to /api/webhooks/omdaa-v2");
+  }
+
+  const response = await fetch("https://omdaa.com/api/v1/webhooks/set", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      webhookUrl,
+      events: [
+        "message.incoming",
+        "message.sent",
+        "message.delivered",
+        "message.read",
+        "session.connected",
+        "session.disconnected",
+        "group.created",
+        "group.updated",
+      ],
+    }),
+  });
+  const result = await response.json().catch(() => null) as { success?: boolean; message?: string } | null;
+  if (!response.ok || result?.success === false) {
+    throw new Error(`Omdaa webhook registration failed (HTTP ${response.status})`);
+  }
+}
