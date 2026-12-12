@@ -16,6 +16,7 @@ export const PUSH_RETRY_CATEGORIES = [
   "capacity_request",
   "problem_report",
   "payment_proof",
+  "platform_announcement",
 ] as const satisfies readonly NotificationCategory[];
 
 export function shouldSendPush(category: NotificationCategory): boolean {

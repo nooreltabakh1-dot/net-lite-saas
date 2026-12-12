@@ -10,7 +10,7 @@ describe("Push notification policy", () => {
   it.each([
     "subscription_status", "subscription_reminder", "whatsapp_status",
     "merchant_application", "subscription_request", "capacity_request",
-    "problem_report", "payment_proof",
+    "problem_report", "payment_proof", "platform_announcement",
   ] as const)("allows important %s notifications to use Push", category => {
     expect(shouldSendPush(category)).toBe(true);
   });
@@ -28,6 +28,7 @@ describe("scheduled Push retry categories", () => {
       "capacity_request",
       "problem_report",
       "payment_proof",
+      "platform_announcement",
     ]);
     expect(PUSH_RETRY_CATEGORIES).not.toContain("invoice_created");
     expect(PUSH_RETRY_CATEGORIES).not.toContain("customer_activity");
