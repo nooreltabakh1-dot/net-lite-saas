@@ -150,6 +150,19 @@ function switchStageMessage(stage: SwitchStage, error: unknown) {
   return `فشل تبديل الحساب في مرحلة «${SWITCH_STAGE_LABELS[stage]}». لم نحذف جلسة الحساب أو الربط. انسخ تقرير الخطأ وأرسله للدعم.`;
 }
 
+export function linkedAccountRpcDiagnostic(stage: string, error: unknown) {
+  const details = safeAuthErrorDetails(error);
+  return [
+    "Net Lite - تقرير تشخيص تبديل الحسابات",
+    "وقت الخطأ: " + new Date().toISOString(),
+    "المرحلة: " + stage,
+    "نوع الخطأ: " + details.name,
+    "رمز الخطأ: " + details.code,
+    "HTTP status: " + (details.status || "غير متاح"),
+    "تفاصيل آمنة: " + details.reason,
+  ].join("\n");
+}
+
 function buildSwitchDiagnosticReport(stage: SwitchStage, error: unknown) {
   const details = safeAuthErrorDetails(error);
   const occurredAt = new Date().toISOString();
@@ -161,6 +174,7 @@ function buildSwitchDiagnosticReport(stage: SwitchStage, error: unknown) {
     `نوع الخطأ: ${details.name}`,
     `رمز الخطأ: ${details.code}`,
     `HTTP status: ${details.status || "غير متاح"}`,
+    `تفاصيل آمنة: ${details.reason}`,
   ].join("\n");
 }
 
