@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -24,6 +24,7 @@ const left = (v?:string|null) => v ? Math.max(0,Math.ceil((new Date(v).getTime()
 
 function PlatformSubscriptions() {
   const qc=useQueryClient();
+  const [editingMethodId,setEditingMethodId]=useState<string|null>(null);
   const [name,setName]=useState("");
   const [type,setType]=useState<"instapay"|"wallet"|"bank">("wallet");
   const [number,setNumber]=useState("");
@@ -82,6 +83,16 @@ function PlatformSubscriptions() {
     const {data,error}=await db.from("platform_payment_methods").select("*").order("sort_order");
     if(error)throw error;return data??[];
   }});
+  useEffect(()=>{
+    const configured=methods.data?.find((method:any)=>method.is_active)??methods.data?.[0];
+    if(configured){
+      setEditingMethodId(configured.id);
+      setName(configured.name??"");
+      setType(configured.method_type??"wallet");
+      setNumber(configured.account_number??"");
+      setInstructions(configured.instructions??"");
+    }
+  },[methods.data]);
   const review=useMutation({
     mutationFn:async({id,status}: {id:string;status:"approved"|"rejected"})=>{
       if(status==="approved"){
@@ -105,19 +116,25 @@ function PlatformSubscriptions() {
     onSuccess:(_,v)=>{toast.success(v.status==="approved"?"تم قبول الطلب وتفعيل/تحديث الاشتراك.":"تم رفض الطلب.");void qc.invalidateQueries({queryKey:["platform-subscription-requests"]});void qc.invalidateQueries({queryKey:["platform-subscriptions"]});void qc.invalidateQueries({queryKey:["merchant-platform-subscription"]});},
     onError:e=>toast.error(e instanceof Error?e.message:"تعذر مراجعة الطلب"),
   });
-  const addMethod=useMutation({
+  const saveMethod=useMutation({
     mutationFn:async()=>{
       if(!name.trim()||!number.trim())throw new Error("اكتب اسم طريقة الدفع ورقم التحويل");
-      const {error}=await db.from("platform_payment_methods").insert({name:name.trim(),method_type:type,account_number:number.trim(),instructions:instructions.trim(),is_active:true,sort_order:(methods.data?.length??0)+1});
+      const values={name:name.trim(),method_type:type,account_number:number.trim(),instructions:instructions.trim(),is_active:true,sort_order:1};
+      if(editingMethodId){
+        const {error:disableError}=await db.from("platform_payment_methods").update({is_active:false}).neq("id",editingMethodId).eq("is_active",true);
+        if(disableError)throw disableError;
+        const {data,error}=await db.from("platform_payment_methods").update(values).eq("id",editingMethodId).select("id").maybeSingle();
+        if(error)throw error;
+        if(!data)throw new Error("تعذر العثور على طريقة الدفع الحالية. حدّث الصفحة وحاول مرة أخرى.");
+        return data.id;
+      }
+      const {data,error}=await db.from("platform_payment_methods").insert(values).select("id").single();
       if(error)throw error;
+      setEditingMethodId(data.id);
+      return data.id;
     },
-    onSuccess:()=>{toast.success("تمت إضافة طريقة الدفع");setName("");setNumber("");setInstructions("");void qc.invalidateQueries({queryKey:["platform-payment-methods-admin"]});void qc.invalidateQueries({queryKey:["platform-payment-methods"]});},
-    onError:e=>toast.error(e instanceof Error?e.message:"تعذر إضافة طريقة الدفع"),
-  });
-  const toggleMethod=useMutation({
-    mutationFn:async({id,is_active}:{id:string;is_active:boolean})=>{const {data,error}=await db.from("platform_payment_methods").update({is_active}).eq("id",id).select("id,is_active").maybeSingle();if(error)throw error;if(!data||data.is_active!==is_active)throw new Error("طريقة الدفع لم تعد متاحة أو لم يتم تأكيد تحديث حالتها. حدّث القائمة وحاول مرة أخرى.");return data;},
-    onSuccess:()=>{void qc.invalidateQueries({queryKey:["platform-payment-methods-admin"]});void qc.invalidateQueries({queryKey:["platform-payment-methods"]});},
-    onError:e=>toast.error(e instanceof Error?e.message:"تعذر تحديث طريقة الدفع"),
+    onSuccess:()=>{toast.success("تم حفظ طريقة الدفع الوحيدة للتجار");void qc.invalidateQueries({queryKey:["platform-payment-methods-admin"]});void qc.invalidateQueries({queryKey:["platform-payment-methods"]});},
+    onError:e=>toast.error(e instanceof Error?e.message:"تعذر حفظ طريقة الدفع"),
   });
   async function openProof(path:string) {
     // Open synchronously from the click handler so popup blockers do not reject
@@ -163,8 +180,18 @@ function PlatformSubscriptions() {
 
       {subscriptions.data.count>20&&<div className="flex items-center justify-between rounded-xl border p-3 text-sm"><Button size="sm" variant="outline" disabled={subscriptionPage===0} onClick={()=>setSubscriptionPage(v=>Math.max(0,v-1))}>السابق</Button><span className="text-muted-foreground">صفحة {subscriptionPage+1} من {Math.ceil(subscriptions.data.count/20)}</span><Button size="sm" variant="outline" disabled={(subscriptionPage+1)*20>=subscriptions.data.count} onClick={()=>setSubscriptionPage(v=>v+1)}>التالي</Button></div>}</section>
 
-    <section className="space-y-3"><h2 className="text-lg font-bold">طرق الدفع الظاهرة للتجار</h2><Card className="space-y-3 p-4"><div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1"><Label>اسم طريقة الدفع</Label><Input value={name} onChange={e=>setName(e.target.value)} placeholder="مثال: إنستا باي"/></div><div className="space-y-1"><Label>نوع التحويل</Label><select className="h-10 rounded-lg border bg-background px-3 text-sm" value={type} onChange={e=>setType(e.target.value as typeof type)}><option value="instapay">إنستا باي</option><option value="wallet">محفظة إلكترونية</option><option value="bank">تحويل بنكي</option></select></div><div className="space-y-1 sm:col-span-2"><Label>رقم الحساب أو المحفظة</Label><Input dir="ltr" value={number} onChange={e=>setNumber(e.target.value)} placeholder="رقم التحويل"/></div><div className="space-y-1 sm:col-span-2"><Label>تعليمات التحويل</Label><Textarea rows={2} value={instructions} onChange={e=>setInstructions(e.target.value)} placeholder="اكتب أي تعليمات تظهر للتاجر"/></div></div><Button className="w-full" disabled={addMethod.isPending} onClick={()=>addMethod.mutate()}>إضافة طريقة دفع</Button></Card>
-      {methods.data.map((m:any)=><Card key={m.id} className="flex items-center justify-between gap-3 p-3"><div className="min-w-0"><p className="font-semibold">{m.name}</p><p className="text-xs text-muted-foreground" dir="ltr">{m.account_number}</p></div><div className="flex items-center gap-2"><Pill tone={m.is_active?"success":"muted"}>{m.is_active?"مفعلة":"مخفية"}</Pill><Button size="sm" variant="outline" disabled={toggleMethod.isPending} onClick={()=>toggleMethod.mutate({id:m.id,is_active:!m.is_active})}>{m.is_active?"إخفاء":"تفعيل"}</Button></div></Card>)}
+    <section className="space-y-3">
+      <div><h2 className="text-lg font-bold">طريقة الدفع</h2><p className="mt-1 text-xs text-muted-foreground">تظهر للتجار طريقة تحويل واحدة فقط. يمكنك تعديل رقم التحويل والتعليمات من هنا، ولن تظهر أي طرق إضافية للتاجر.</p></div>
+      <Card className="space-y-3 border border-sky-500/30 bg-sky-500/[0.04] p-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1"><Label>اسم طريقة الدفع</Label><Input value={name} onChange={e=>setName(e.target.value)} placeholder="مثال: إنستا باي"/></div>
+          <div className="space-y-1"><Label>نوع التحويل</Label><select className="h-10 rounded-lg border bg-background px-3 text-sm" value={type} onChange={e=>setType(e.target.value as typeof type)}><option value="instapay">إنستا باي</option><option value="wallet">محفظة إلكترونية</option><option value="bank">تحويل بنكي</option></select></div>
+          <div className="space-y-1 sm:col-span-2"><Label>رقم الحساب أو المحفظة</Label><Input dir="ltr" value={number} onChange={e=>setNumber(e.target.value)} placeholder="رقم التحويل"/></div>
+          <div className="space-y-1 sm:col-span-2"><Label>ملاحظات وتعليمات تظهر للتاجر (اختياري)</Label><Textarea rows={3} value={instructions} onChange={e=>setInstructions(e.target.value)} placeholder="اكتب أي تعليمات أو ملاحظات مهمة قبل التحويل"/></div>
+        </div>
+        <Button className="w-full" disabled={saveMethod.isPending} onClick={()=>saveMethod.mutate()}>{saveMethod.isPending?"جارٍ الحفظ...":editingMethodId?"حفظ بيانات طريقة الدفع":"إضافة طريقة الدفع الوحيدة"}</Button>
+      </Card>
     </section>
+ion>
   </div>;
 }
