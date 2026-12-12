@@ -412,5 +412,65 @@ export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
     if (!row?.announcement_id || typeof row.recipient_count !== "number") {
       throw new Error("لم يرجع الخادم نتيجة إرسال صالحة. حدّث الصفحة وتحقق من سجل الإعلانات.");
     }
-    return { announcementId: row.announcement_id, recipientCount: row.recipient_count };
+    // The SQL RPC has already created the in-app notification rows atomically.
+    // Reuse those exact rows for Push so the inbox is not duplicated and retries
+    // can resume delivery per device.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const adminDb = supabaseAdmin as unknown as { from: (table: string) => any };
+    const { data: notifications, error: notificationsError } = await adminDb
+      .from("user_notifications")
+      .select("id,recipient_user_id,tenant_id,audience,category,title,body")
+      .eq("audience", "merchant")
+      .eq("category", "platform_announcement")
+      .contains("payload", { announcementId: row.announcement_id });
+    if (notificationsError) {
+      throw new Error("تم حفظ الإعلان داخل سجل التجار، لكن تعذر تجهيز إشعارات الموبايل: " + notificationsError.message);
+    }
+
+    const { createAndSendUserNotification } = await import("./push.server");
+    const deliveries = await Promise.allSettled((notifications ?? []).map((notification: {
+      id: string;
+      recipient_user_id: string;
+      tenant_id: string;
+      audience: "merchant";
+      category: "platform_announcement";
+      title: string;
+      body: string;
+    }) => createAndSendUserNotification({
+      notificationId: notification.id,
+      recipientUserId: notification.recipient_user_id,
+      tenantId: notification.tenant_id,
+      audience: notification.audience,
+      category: notification.category,
+      title: notification.title,
+      body: notification.body,
+      url: "/",
+    })));
+
+    let pushAcceptedDevices = 0;
+    let pushPendingRecipients = 0;
+    let pushSkippedRecipients = 0;
+    let pushFailedRecipients = 0;
+    for (const delivery of deliveries) {
+      if (delivery.status === "rejected") {
+        pushFailedRecipients += 1;
+        console.error("[Platform announcement Push] delivery failed", delivery.reason);
+        continue;
+      }
+      pushAcceptedDevices += delivery.value.sent;
+      if (delivery.value.pending || delivery.value.skipped === "vapid_not_configured") {
+        pushPendingRecipients += 1;
+      } else if (delivery.value.sent === 0) {
+        pushSkippedRecipients += 1;
+      }
+    }
+
+    return {
+      announcementId: row.announcement_id,
+      recipientCount: row.recipient_count,
+      pushAcceptedDevices,
+      pushPendingRecipients,
+      pushSkippedRecipients,
+      pushFailedRecipients,
+    };
   });
