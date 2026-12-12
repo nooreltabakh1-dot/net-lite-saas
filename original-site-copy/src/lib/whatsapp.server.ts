@@ -3,6 +3,7 @@ import type { sendSchema } from "./whatsapp.functions";
 import { bookingSendBlocked, normalizeEgyptPhone } from "./rules";
 import { assertAssistantOwner, type OwnerContext } from "./assistant/auth.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 const OMDAA = "https://omdaa.com/api/v1";
 export async function getTenantWhatsappCredentials(context: OwnerContext): Promise<{ key: string | undefined; session: string | undefined }> {
   await assertAssistantOwner(context);
@@ -32,9 +33,8 @@ export async function sendOmdaa(data: z.infer<typeof sendSchema>, context: Owner
     const sb = context.supabase;
     const tenant = await sb.rpc("current_tenant_id");
     if (tenant.error || !tenant.data) throw new Error("تعذر تحديد اشتراك النشاط");
-    const { data: plan, error: planError } = await (sb as any).from("platform_subscriptions").select("status,ends_at").eq("tenant_id", tenant.data).maybeSingle();
-    if (planError) throw new Error("تعذر التحقق من اشتراك المنصة");
-    if (!plan || plan.status !== "active" || !plan.ends_at || new Date(plan.ends_at).getTime() <= Date.now()) throw new Error("ربط واتساب متاح في الاشتراك المدفوع فقط. يرجى الاشتراك أو التجديد.");
+    const access = await getTenantPremiumAccess(sb as any, tenant.data);
+    if (!access.allowed) throw new Error("انتهت التجربة المجانية. إرسال واتساب والمزايا المتقدمة متاحة بالاشتراك المدفوع.");
     const { key, session } = credentials;
     const to = normalizeEgyptPhone(data.to);
     const now = new Date().toISOString();
