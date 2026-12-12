@@ -89,45 +89,130 @@ function isExpiredLinkedSession(error: unknown) {
     /session not found|refresh token.*(invalid|not found|revoked|already used|reuse)|invalid refresh token/.test(message);
 }
 
-function linkedSessionFailure(error: unknown) {
-  if (isExpiredLinkedSession(error)) {
-    return "جلسة هذا الحساب انتهت أو أُلغيت. اضغط «إضافة حساب» مرة أخرى وأدخل كلمة مروره لتحديث الجلسة؛ الربط نفسه محفوظ.";
+type SwitchStage =
+  | "read-current-session"
+  | "read-stored-target"
+  | "restore-target-session"
+  | "refresh-target-session"
+  | "verify-target-user"
+  | "persist-target-session"
+  | "activate-main-session"
+  | "verify-main-session"
+  | "rollback"
+  | "persist-active-session";
+
+const SWITCH_STAGE_LABELS: Record<SwitchStage, string> = {
+  "read-current-session": "قراءة جلسة الحساب الحالي",
+  "read-stored-target": "قراءة جلسة الحساب المرتبط المحفوظة",
+  "restore-target-session": "استعادة جلسة الحساب المرتبط",
+  "refresh-target-session": "تجديد جلسة الحساب المرتبط",
+  "verify-target-user": "التحقق من هوية الحساب المرتبط",
+  "persist-target-session": "حفظ الجلسة المجددة",
+  "activate-main-session": "تفعيل الحساب داخل التطبيق",
+  "verify-main-session": "التحقق من الحساب بعد التفعيل",
+  "rollback": "الرجوع الآمن للحساب السابق",
+  "persist-active-session": "حفظ جلسة الحساب بعد التبديل",
+};
+
+function safeAuthErrorDetails(error: unknown) {
+  const candidate = error as { name?: unknown; code?: unknown; status?: unknown; message?: unknown } | null;
+  const rawMessage = typeof candidate?.message === "string" ? candidate.message : "";
+  const safeMessage = rawMessage
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "[url]")
+    .replace(/\bBearer\s+[^\s]+/gi, "Bearer [redacted]")
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[token]")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi, "[id]")
+    .replace(/\b[A-Za-z0-9_-]{48,}\b/g, "[redacted]")
+    .replace(/[\r\n]+/g, " ")
+    .slice(0, 180);
+  return {
+    name: typeof candidate?.name === "string" ? candidate.name.slice(0, 80) : "UnknownError",
+    code: typeof candidate?.code === "string" ? candidate.code.slice(0, 80) : "none",
+    status: typeof candidate?.status === "number" ? candidate.status : 0,
+    reason: safeMessage || "تفاصيل إضافية غير متاحة",
+  };
+}
+
+export class LinkedAccountSwitchError extends Error {
+  readonly diagnosticReport: string;
+  constructor(message: string, diagnosticReport: string) {
+    super(message);
+    this.name = "LinkedAccountSwitchError";
+    this.diagnosticReport = diagnosticReport;
   }
-  return "تعذر الاتصال بخدمة تسجيل الدخول أثناء استعادة الحساب. لم نحذف جلسة الحساب أو الربط؛ تحقق من الاتصال وحاول مرة أخرى.";
+}
+
+function switchStageMessage(stage: SwitchStage, error: unknown) {
+  if (isExpiredLinkedSession(error)) {
+    return `فشل تبديل الحساب في مرحلة «${SWITCH_STAGE_LABELS[stage]}»: جلسة الحساب الآخر منتهية أو أُلغيت. اضغط «إضافة حساب» وأدخل كلمة مروره لتحديث الجلسة؛ الربط محفوظ.`;
+  }
+  return `فشل تبديل الحساب في مرحلة «${SWITCH_STAGE_LABELS[stage]}». لم نحذف جلسة الحساب أو الربط. انسخ تقرير الخطأ وأرسله للدعم.`;
+}
+
+export function linkedAccountRpcDiagnostic(stage: string, error: unknown) {
+  const details = safeAuthErrorDetails(error);
+  return [
+    "Net Lite - تقرير تشخيص تبديل الحسابات",
+    "وقت الخطأ: " + new Date().toISOString(),
+    "المرحلة: " + stage,
+    "نوع الخطأ: " + details.name,
+    "رمز الخطأ: " + details.code,
+    "HTTP status: " + (details.status || "غير متاح"),
+    "تفاصيل آمنة: " + details.reason,
+  ].join("\n");
+}
+
+function buildSwitchDiagnosticReport(stage: SwitchStage, error: unknown) {
+  const details = safeAuthErrorDetails(error);
+  const occurredAt = new Date().toISOString();
+  return [
+    "Net Lite - تقرير تشخيص تبديل الحسابات",
+    `وقت الخطأ: ${occurredAt}`,
+    `المرحلة: ${stage}`,
+    `وصف المرحلة: ${SWITCH_STAGE_LABELS[stage]}`,
+    `نوع الخطأ: ${details.name}`,
+    `رمز الخطأ: ${details.code}`,
+    `HTTP status: ${details.status || "غير متاح"}`,
+    `تفاصيل آمنة: ${details.reason}`,
+  ].join("\n");
 }
 
 export async function switchLinkedAccount(userId: string) {
   if (!userId) throw new Error("الحساب المطلوب غير محدد.");
 
-  const { supabase } = await import("@/integrations/supabase/client");
-  const { data: currentData, error: currentError } = await supabase.auth.getSession();
-  if (currentError || !currentData.session) {
-    throw new Error("انتهت جلسة الحساب الحالي. سجّل الدخول مرة أخرى.");
-  }
-
-  const currentSession = currentData.session;
-  if (currentSession.user.id === userId) return;
-
-  // Save the account being left before touching the active Supabase session.
-  saveLinkedAccountSession(currentSession);
-
-  const stored = readStoredSession(userId);
-  if (!stored?.access_token || !stored.refresh_token) {
-    throw new Error("جلسة الحساب الآخر غير محفوظة على هذا الجهاز. اضغط «إضافة حساب» وأدخل بياناته مرة أخرى؛ لن يتم فك الربط.");
-  }
-
-  // Restore/refresh the target in an isolated client first. This prevents an
-  // invalid target token from clearing or overwriting the currently signed-in account.
-  const isolatedClient = createClient(supabase.supabaseUrl, supabase.supabaseKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-    },
-  });
-
+  let stage: SwitchStage = "read-current-session";
   try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data: currentData, error: currentError } = await supabase.auth.getSession();
+    if (currentError || !currentData.session) {
+      throw new Error("انتهت جلسة الحساب الحالي. سجّل الدخول مرة أخرى.");
+    }
+
+    const currentSession = currentData.session;
+    if (currentSession.user.id === userId) return;
+
+    // Save the account being left before touching the active Supabase session.
+    saveLinkedAccountSession(currentSession);
+
+    stage = "read-stored-target";
+    const stored = readStoredSession(userId);
+    if (!stored?.access_token || !stored.refresh_token) {
+      throw new Error("جلسة الحساب الآخر غير محفوظة على هذا الجهاز. اضغط «إضافة حساب» وأدخل بياناته مرة أخرى؛ لن يتم فك الربط.");
+    }
+
+    // Restore/refresh the target in an isolated client first. This prevents an
+    // invalid target token from clearing or overwriting the currently signed-in account.
+    const isolatedClient = createClient(supabase.supabaseUrl, supabase.supabaseKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    });
+
     let targetSession: Session | null = null;
+    stage = "restore-target-session";
     const isolatedRestore = await isolatedClient.auth.setSession({
       access_token: stored.access_token,
       refresh_token: stored.refresh_token,
@@ -135,16 +220,15 @@ export async function switchLinkedAccount(userId: string) {
 
     if (isolatedRestore.error || !isolatedRestore.data.session) {
       if (!isExpiredLinkedSession(isolatedRestore.error)) {
-        throw new Error(linkedSessionFailure(isolatedRestore.error));
+        throw isolatedRestore.error ?? new Error("No session returned while restoring target");
       }
 
-      // A stored access token may refer to a session that has already rotated.
-      // Try the refresh token separately before asking the user to re-authenticate.
+      stage = "refresh-target-session";
       const refreshed = await isolatedClient.auth.refreshSession({
         refresh_token: stored.refresh_token,
       });
       if (refreshed.error || !refreshed.data.session) {
-        throw new Error(linkedSessionFailure(refreshed.error ?? isolatedRestore.error));
+        throw refreshed.error ?? isolatedRestore.error ?? new Error("No session returned while refreshing target");
       }
       targetSession = refreshed.data.session;
     } else {
@@ -155,22 +239,26 @@ export async function switchLinkedAccount(userId: string) {
       throw new Error("بيانات الجلسة المحفوظة لا تخص الحساب المطلوب. أعد إضافة الحساب للتحقق منه.");
     }
 
+    stage = "verify-target-user";
     const { data: targetUser, error: targetUserError } = await isolatedClient.auth.getUser(
       targetSession.access_token,
     );
     if (targetUserError || targetUser.user?.id !== userId) {
-      throw new Error(linkedSessionFailure(targetUserError));
+      throw targetUserError ?? new Error("Target user identity did not match");
     }
 
     // Persist any rotated refresh token before activating the account in the main client.
+    stage = "persist-target-session";
     saveLinkedAccountSession(targetSession);
 
+    stage = "activate-main-session";
     const activated = await supabase.auth.setSession({
       access_token: targetSession.access_token,
       refresh_token: targetSession.refresh_token,
     });
 
     if (activated.error || !activated.data.session || activated.data.session.user.id !== userId) {
+      stage = "rollback";
       const rollback = await supabase.auth.setSession({
         access_token: currentSession.access_token,
         refresh_token: currentSession.refresh_token,
@@ -178,13 +266,16 @@ export async function switchLinkedAccount(userId: string) {
       if (rollback.error) {
         throw new Error("تعذر تفعيل الحساب الجديد أو الرجوع للحساب الحالي. حدّث الصفحة وسجّل الدخول للحساب الحالي مرة أخرى.");
       }
-      throw new Error(linkedSessionFailure(activated.error));
+      stage = "activate-main-session";
+      throw activated.error ?? new Error("Activated session did not match the requested account");
     }
 
+    stage = "verify-main-session";
     const { data: verified, error: verifyError } = await supabase.auth.getUser(
       activated.data.session.access_token,
     );
     if (verifyError || verified.user?.id !== userId) {
+      stage = "rollback";
       const rollback = await supabase.auth.setSession({
         access_token: currentSession.access_token,
         refresh_token: currentSession.refresh_token,
@@ -192,14 +283,20 @@ export async function switchLinkedAccount(userId: string) {
       if (rollback.error) {
         throw new Error("تعذر تأكيد الحساب الجديد أو استعادة الحساب السابق. حدّث الصفحة وسجّل الدخول مرة أخرى.");
       }
-      throw new Error("لم نتمكن من تأكيد الحساب الجديد. رجعنا للحساب السابق واحتفظنا بجلسة الحساب الآخر.");
+      stage = "verify-main-session";
+      throw verifyError ?? new Error("Verified user did not match the requested account");
     }
 
+    stage = "persist-active-session";
     saveLinkedAccountSession(activated.data.session);
     window.location.reload();
-  } finally {
-    // Do not call signOut here, even with scope:"local": this isolated client
-    // holds the exact same target refresh token now active in the main client.
-    // Signing it out would revoke the session that we just restored.
+  } catch (error) {
+    const details = safeAuthErrorDetails(error);
+    // Deliberately exclude messages, URLs, tokens, user IDs and response bodies.
+    console.error("[linked-account-switch] failed", { stage, ...details });
+    throw new LinkedAccountSwitchError(
+      switchStageMessage(stage, error),
+      buildSwitchDiagnosticReport(stage, error),
+    );
   }
 }
