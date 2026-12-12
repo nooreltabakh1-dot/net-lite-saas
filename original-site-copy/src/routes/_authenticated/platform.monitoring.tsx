@@ -60,10 +60,10 @@ function PlatformMonitoring() {
         openReports,
       ] = await Promise.all([
         countRows("tenants", [], excludedTenantIds),
-        countRows("tenants", [["status", "active"]], excludeOwner),
-        countRows("tenants", [["status", "trial"]], excludeOwner),
+        countRows("tenants", [["status", "active"]], excludedTenantIds),
+        countRows("tenants", [["status", "trial"]], excludedTenantIds),
         countRows("tenant_applications", [["status", "pending"]]),
-        countRows("platform_subscription_requests", [["status", "pending"]], excludeOwner),
+        countRows("platform_subscription_requests", [["status", "pending"]], excludedTenantIds),
         (async () => {
           let query = (supabase as any).from("platform_subscriptions")
             .select("id", { count: "exact", head: true })
@@ -80,12 +80,12 @@ function PlatformMonitoring() {
             .neq("status", "free")
             .not("ends_at", "is", null)
             .lte("ends_at", now);
-          if (excludeOwner) query = query.neq("tenant_id", excludeOwner);
+          if (excludedTenantIds) query = query.neq("tenant_id", excludedTenantIds);
           const { count, error } = await query;
           if (error) throw error;
           return count ?? 0;
         })(),
-        countRows("merchant_issue_reports", [["status", "open"]], excludeOwner),
+        countRows("merchant_issue_reports", [["status", "open"]], excludedTenantIds),
       ]);
       return {
         tenants,
