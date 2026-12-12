@@ -2,7 +2,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Users, ClipboardList, CheckCircle2, Clock3, Bot, ShieldCheck, Store, ArrowLeft, Activity, CreditCard, Bug } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformExcludedApplicationIds, getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { Card, ErrorBox, Loading, Num, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 
@@ -46,10 +46,14 @@ function PlatformOverview() {
     };
   }});
   const applications = useQuery({ queryKey: ["platform-dashboard-application-counts"], queryFn: async () => {
-    const [total, pending] = await Promise.all([
-      supabase.from("tenant_applications").select("id", { count: "exact", head: true }),
-      supabase.from("tenant_applications").select("id", { count: "exact", head: true }).eq("status", "pending"),
-    ]);
+    const excludedApplicationIds = await getPlatformExcludedApplicationIds();
+    let totalQuery = supabase.from("tenant_applications").select("id", { count: "exact", head: true });
+    let pendingQuery = supabase.from("tenant_applications").select("id", { count: "exact", head: true }).eq("status", "pending");
+    if (excludedApplicationIds.length) {
+      totalQuery = totalQuery.not("id", "in", `(${excludedApplicationIds.join(",")})`);
+      pendingQuery = pendingQuery.not("id", "in", `(${excludedApplicationIds.join(",")})`);
+    }
+    const [total, pending] = await Promise.all([totalQuery, pendingQuery]);
     if (total.error) throw total.error;
     if (pending.error) throw pending.error;
     return { total: total.count ?? 0, pending: pending.count ?? 0 };

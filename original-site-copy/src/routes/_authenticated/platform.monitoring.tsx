@@ -2,7 +2,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, ArrowRight, Building2, CheckCircle2, Clock3, Database, RefreshCw, ShieldAlert, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformExcludedApplicationIds, getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { Card, ErrorBox, Loading } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 
@@ -49,6 +49,7 @@ function PlatformMonitoring() {
     queryFn: async () => {
       const excludedTenantIds = await getPlatformExcludedTenantIds();
       const now = new Date().toISOString();
+      const excludedApplicationIds = await getPlatformExcludedApplicationIds();
       const [
         tenants,
         activeTenants,
@@ -62,7 +63,13 @@ function PlatformMonitoring() {
         countRows("tenants", [], excludedTenantIds),
         countRows("tenants", [["status", "active"]], excludedTenantIds),
         countRows("tenants", [["status", "trial"]], excludedTenantIds),
-        countRows("tenant_applications", [["status", "pending"]]),
+        (async () => {
+          let query = (supabase as any).from("tenant_applications").select("id", { count: "exact", head: true }).eq("status", "pending");
+          if (excludedApplicationIds.length) query = query.not("id", "in", `(${excludedApplicationIds.join(",")})`);
+          const { count, error } = await query;
+          if (error) throw error;
+          return count ?? 0;
+        })(),
         countRows("platform_subscription_requests", [["status", "pending"]], excludedTenantIds),
         (async () => {
           let query = (supabase as any).from("platform_subscriptions")

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, Search, Mail, Phone, CircleCheck, CircleX, RefreshCw, ChevronLeft, ChevronRight, ScanSearch } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformExcludedApplicationIds, isPlatformOwner } from "@/lib/platform-access";
 import { Card, ErrorBox, Loading, EmptyState, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,13 +27,19 @@ function PlatformApplications() {
   const assessmentLabels:Record<string,string>={consistent_completed:"العملية مكتملة ومتسقة",rolled_back_cleanly:"تم التراجع بالكامل",missing_operation_record:"لا يوجد سجل دائم للعملية",reconciliation_required:"تحتاج مطابقة يدوية",state_mismatch:"يوجد اختلاف بين الحالات",manual_review_required:"تحتاج مراجعة يدوية"};
   const inspect=useMutation({mutationFn:async(id:string)=>{const {data,error}=await supabase.functions.invoke("inspect-tenant-application-onboarding",{body:{applicationId:id}});if(error)throw error;if(data?.error)throw new Error(data.error);return data;},onSuccess:(data,id)=>setInspected({id,data}),onError:e=>toast.error(e instanceof Error?e.message:"تعذر فحص حالة التجهيز.")});
   const applications=useQuery({queryKey:["platform-applications",filter,search,page],queryFn:async()=>{
+    const excludedApplicationIds = await getPlatformExcludedApplicationIds();
     let query=supabase.from("tenant_applications").select("id,business_name,contact_name,email,phone,notes,status,created_at,reviewed_at",{count:"exact"}).order("created_at",{ascending:false});
+    if (excludedApplicationIds.length) query = query.not("id", "in", `(${excludedApplicationIds.join(",")})`);
     if(filter!=="all")query=query.eq("status",filter);
     const term=search.trim().replace(/[^\p{L}\p{N}\s@.+-]/gu," ").replace(/\s+/g," ").trim();
     if(term)query=query.or(`business_name.ilike.%${term}%,contact_name.ilike.%${term}%,email.ilike.%${term}%,phone.ilike.%${term}%`);
     const [{data,error,count},{count:pendingCount,error:pendingError}]=await Promise.all([
       query.range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1),
-      supabase.from("tenant_applications").select("id",{count:"exact",head:true}).eq("status","pending"),
+      (() => {
+        let pendingQuery = supabase.from("tenant_applications").select("id",{count:"exact",head:true}).eq("status","pending");
+        if (excludedApplicationIds.length) pendingQuery = pendingQuery.not("id", "in", `(${excludedApplicationIds.join(",")})`);
+        return pendingQuery;
+      })(),
     ]);
     if(error)throw error;if(pendingError)throw pendingError;
     return {rows:data??[],count:count??0,pendingCount:pendingCount??0};

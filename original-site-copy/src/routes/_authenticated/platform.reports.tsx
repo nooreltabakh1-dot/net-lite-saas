@@ -2,7 +2,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, RefreshCw, BarChart3, Building2, CreditCard, ClipboardList, LifeBuoy, CheckCircle2, Clock3, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformExcludedApplicationIds, getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { Card, ErrorBox, Loading } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 
@@ -29,9 +29,16 @@ function PlatformReports() {
   const report = useQuery({ queryKey:["platform-owner-reports"],queryFn:async()=>{
     const now=new Date().toISOString();
     const excludedTenantIds = await getPlatformExcludedTenantIds();
+    const excludedApplicationIds = await getPlatformExcludedApplicationIds();
+    const applicationCount = (status?: string) => {
+      let query = (supabase as any).from("tenant_applications").select("id", { count: "exact", head: true });
+      if (status) query = query.eq("status", status);
+      if (excludedApplicationIds.length) query = query.not("id", "in", `(${excludedApplicationIds.join(",")})`);
+      return query;
+    };
     const [tenants,activeTenants,suspendedTenants,applications,pendingApplications,approvedApplications,rejectedApplications,subscriptions,activeSubscriptions,expiredSubscriptions,pendingPayments,approvedPayments,rejectedPayments,openReports,progressReports,resolvedReports]=await Promise.all([
       exactCount("tenants", [], excludedTenantIds),exactCount("tenants",[["status","active"]], excludedTenantIds),exactCount("tenants",[["status","suspended"]], excludedTenantIds),
-      exactCount("tenant_applications"),exactCount("tenant_applications",[["status","pending"]]),exactCount("tenant_applications",[["status","approved"]]),exactCount("tenant_applications",[["status","rejected"]]),
+      applicationCount(),applicationCount("pending"),applicationCount("approved"),applicationCount("rejected"),
       exactCount("platform_subscriptions", [], excludedTenantIds),exactCount("platform_subscriptions",[["status","active"]], excludedTenantIds),
       exactCount("platform_subscriptions",[["status","expired"]], excludedTenantIds),
       exactCount("platform_subscription_requests",[["status","pending"]], excludedTenantIds),exactCount("platform_subscription_requests",[["status","approved"]], excludedTenantIds),exactCount("platform_subscription_requests",[["status","rejected"]], excludedTenantIds),

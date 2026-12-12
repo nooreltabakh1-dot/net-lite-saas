@@ -103,7 +103,7 @@ async function runPlatformAssistantTool(context:OwnerContext,name:string):Promis
   if(name==='platform_overview'){
     const [ownerTenantResult, releaseSettings]=await Promise.all([
       context.supabase.rpc('platform_owner_tenant_id'),
-      (context.supabase as any).from('platform_release_settings').select('test_tenant_id').eq('id',true).maybeSingle()
+      (context.supabase as any).from('platform_release_settings').select('test_tenant_id,test_application_id').eq('id',true).maybeSingle()
     ]);
     if(ownerTenantResult.error||releaseSettings.error)throw new Error('تعذر تحديد حسابات المنصة المستثناة');
     const ownerTenantId=ownerTenantResult.data;
@@ -115,17 +115,24 @@ async function runPlatformAssistantTool(context:OwnerContext,name:string):Promis
       if(status)query=query.eq('status',status);
       return query;
     };
+    const excludedApplicationIds = [releaseSettings.data?.test_application_id].filter((id):id is string=>typeof id==='string'&&!!id.trim());
+    const applicationCount = (status?:string) => {
+      let query=context.supabase.from('tenant_applications').select('id',{count:'exact',head:true});
+      if(status)query=query.eq('status',status);
+      for(const id of excludedApplicationIds)query=query.neq('id',id);
+      return query;
+    };
     const [total,active,suspended,trial,cancelled,apps,pending,inviting,approved,rejected]=await Promise.all([
       merchantCount(),
       merchantCount('active'),
       merchantCount('suspended'),
       merchantCount('trial'),
       merchantCount('cancelled'),
-      context.supabase.from('tenant_applications').select('id',{count:'exact',head:true}),
-      context.supabase.from('tenant_applications').select('id',{count:'exact',head:true}).eq('status','pending'),
-      context.supabase.from('tenant_applications').select('id',{count:'exact',head:true}).eq('status','inviting'),
-      context.supabase.from('tenant_applications').select('id',{count:'exact',head:true}).eq('status','approved'),
-      context.supabase.from('tenant_applications').select('id',{count:'exact',head:true}).eq('status','rejected')
+      applicationCount(),
+      applicationCount('pending'),
+      applicationCount('inviting'),
+      applicationCount('approved'),
+      applicationCount('rejected')
     ]);
     for(const result of [total,active,suspended,trial,cancelled,apps,pending,inviting,approved,rejected])if(result.error)throw new Error('تعذر قراءة ملخص المنصة');
     return {tenants:{total:total.count||0,active:active.count||0,suspended:suspended.count||0,trial:trial.count||0,cancelled:cancelled.count||0},applications:{total:apps.count||0,pending:pending.count||0,inviting:inviting.count||0,approved:approved.count||0,rejected:rejected.count||0}};
@@ -143,7 +150,11 @@ async function runPlatformAssistantTool(context:OwnerContext,name:string):Promis
     if(r.error)throw new Error('تعذر قراءة حسابات التجار');return {total:r.data.length,tenants:r.data};
   }
   if(name==='platform_list_applications'){
-    const r=await context.supabase.from('tenant_applications').select('business_name,contact_name,email,phone,status,created_at,reviewed_at').order('created_at',{ascending:false}).limit(100);
+    const settings=await (context.supabase as any).from('platform_release_settings').select('test_application_id').eq('id',true).maybeSingle();
+    if(settings.error)throw new Error('تعذر تحديد طلب حساب الاختبار المستثنى');
+    let query=context.supabase.from('tenant_applications').select('business_name,contact_name,email,phone,status,created_at,reviewed_at').order('created_at',{ascending:false});
+    if(typeof settings.data?.test_application_id==='string')query=query.neq('id',settings.data.test_application_id);
+    const r=await query.limit(100);
     if(r.error)throw new Error('تعذر قراءة طلبات الانضمام');return {total:r.data.length,applications:r.data};
   }
   throw new Error('الأداة غير متاحة لمساعد المنصة');
