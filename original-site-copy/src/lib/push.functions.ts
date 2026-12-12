@@ -427,6 +427,19 @@ export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
       throw new Error("تم حفظ الإعلان داخل سجل التجار، لكن تعذر تجهيز إشعارات الموبايل: " + notificationsError.message);
     }
 
+    // Make every campaign row eligible for the existing retry worker before
+    // attempting immediate delivery. A transient server error must not strand
+    // an in-app announcement without a later Push attempt.
+    if (notifications?.length) {
+      const { error: scheduleError } = await adminDb.from("user_notifications")
+        .update({ push_next_attempt_at: new Date().toISOString() })
+        .in("id", notifications.map((notification: { id: string }) => notification.id))
+        .is("push_sent_at", null);
+      if (scheduleError) {
+        throw new Error("تم حفظ الإعلان داخل سجل التجار، لكن تعذر جدولة إشعارات الموبايل: " + scheduleError.message);
+      }
+    }
+
     const { createAndSendUserNotification } = await import("./push.server");
     const deliveries = await Promise.allSettled((notifications ?? []).map((notification: {
       id: string;
