@@ -61,9 +61,44 @@ export default {
       });
     }
   },
-  scheduled(_controller: unknown, _env: unknown, context: { waitUntil: (promise: Promise<unknown>) => void }) {
-    context.waitUntil(
-      import("./lib/push.server").then(({ sendDailySubscriptionReminders }) => sendDailySubscriptionReminders()),
-    );
+  scheduled(controller: { cron: string; scheduledTime: number }, _env: unknown, context: { waitUntil: (promise: Promise<unknown>) => void }) {
+    context.waitUntil((async () => {
+      const {
+        retryPendingPushNotifications,
+        sendDailySubscriptionReminders,
+        cleanupExpiredPendingApplicationPushSubscriptions,
+      } = await import("./lib/push.server");
+
+      // Keep the existing daily maintenance cadence at 06:00 UTC (08:00 Cairo)
+      // while running bounded Push retries every 15 minutes.
+      const scheduledAt = new Date(controller.scheduledTime);
+      const isDailyMaintenance = scheduledAt.getUTCHours() === 6 && scheduledAt.getUTCMinutes() === 0;
+      const jobs: Array<{ name: string; run: () => Promise<unknown> }> = [
+        { name: "Push delivery retries", run: retryPendingPushNotifications },
+      ];
+      if (isDailyMaintenance) {
+        jobs.push(
+          { name: "subscription reminders", run: sendDailySubscriptionReminders },
+          { name: "expired Push cleanup", run: cleanupExpiredPendingApplicationPushSubscriptions },
+        );
+      }
+
+      // A failed retry sweep must never suppress the independent daily jobs.
+      const results = await Promise.allSettled(jobs.map((job) => job.run()));
+      results.forEach((result, index) => {
+        const name = jobs[index].name;
+        if (result.status === "rejected") {
+          console.error(`[Scheduled ${name}] failed`, result.reason);
+        } else if (name !== "Push delivery retries" || (
+          !!result.value && typeof result.value === "object" &&
+          ("scanned" in result.value) &&
+          Number((result.value as { scanned: number }).scanned) > 0
+        )) {
+          console.info(`[Scheduled ${name}]`, result.value);
+        }
+      });
+    })().catch((error) => {
+      console.error("[Scheduled maintenance] failed", error);
+    }));
   },
 };

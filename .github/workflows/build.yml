@@ -7,6 +7,7 @@ on:
       - same-worker-integration
       - feat/web-push-notifications
       - fix/merchant-subscription-navigation
+      - feature/central-platform-admin
   pull_request:
     branches:
       - main
@@ -24,6 +25,22 @@ jobs:
       - run: npm install --no-audit --no-fund
       - name: Run application tests
         run: npm --workspace original-site-copy run test
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check every Supabase Edge Function
+        shell: bash
+        run: |
+          shopt -s nullglob
+          function_files=(original-site-copy/supabase/functions/*/index.ts)
+          if [ ${#function_files[@]} -eq 0 ]; then
+            echo "No Supabase Edge Functions found to type-check."
+            exit 1
+          fi
+          for function_file in "${function_files[@]}"; do
+            echo "Type-checking ${function_file}"
+            deno check "${function_file}"
+          done
       - run: npm run build
       - name: Validate generated Worker deployment package
         run: |

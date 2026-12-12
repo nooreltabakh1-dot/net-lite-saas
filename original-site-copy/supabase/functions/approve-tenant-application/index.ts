@@ -1,35 +1,68 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://net-lite-saas.nbebo1151.workers.dev",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const allowedOrigins = new Set([
+  "https://net-lite-saas.nbebo1151.workers.dev",
+  "http://localhost:3000",
+]);
 
-function json(body: unknown, status = 200) {
+function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string | null {
+  const jsonValue = Deno.env.get(jsonEnvName);
+  if (jsonValue !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(jsonValue);
+      if (parsed && typeof parsed === "object" && "default" in parsed &&
+        typeof (parsed as { default?: unknown }).default === "string") {
+        return (parsed as { default: string }).default;
+      }
+    } catch {
+      // Treat malformed server configuration as missing; never crash the handler.
+    }
+    return null;
+  }
+  return Deno.env.get(legacyEnvName) ?? null;
+}
+
+function corsHeaders(origin: string | null) {
+  return {
+    ...(origin && allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
+
+function json(body: unknown, status = 200, origin: string | null = null) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
   });
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  const origin = req.headers.get("Origin");
+  const respond = (body: unknown, status = 200) => json(body, status, origin);
+
+  if (req.method === "OPTIONS") {
+    const allowed = !!origin && allowedOrigins.has(origin);
+    return new Response(allowed ? "ok" : "forbidden", {
+      status: allowed ? 200 : 403,
+      headers: corsHeaders(origin),
+    });
+  }
+  if (req.method !== "POST") return respond({ error: "Method not allowed" }, 405);
+  if (!origin || !allowedOrigins.has(origin)) {
+    return respond({ error: "عنوان الموقع غير معتمد." }, 403);
+  }
 
   const authHeader = req.headers.get("Authorization") ?? "";
   const token = authHeader.replace(/^Bearer\s+/i, "");
-  if (!token) return json({ error: "يجب تسجيل الدخول أولاً." }, 401);
+  if (!token) return respond({ error: "يجب تسجيل الدخول أولاً." }, 401);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const publishableKeys = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
-  const secretKeys = Deno.env.get("SUPABASE_SECRET_KEYS");
-  const legacyAnon = Deno.env.get("SUPABASE_ANON_KEY");
-  const legacyService = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const publishableKey = publishableKeys ? JSON.parse(publishableKeys).default : legacyAnon;
-  const secretKey = secretKeys ? JSON.parse(secretKeys).default : legacyService;
+  const publishableKey = readConfiguredKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY");
+  const secretKey = readConfiguredKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !publishableKey || !secretKey) {
-    return json({ error: "إعدادات الخادم غير مكتملة." }, 500);
+    return respond({ error: "إعدادات الخادم غير مكتملة." }, 500);
   }
 
   const userClient = createClient(supabaseUrl, publishableKey, {
@@ -41,7 +74,7 @@ Deno.serve(async (req: Request) => {
   });
 
   const { data: userData, error: userError } = await userClient.auth.getUser(token);
-  if (userError || !userData.user) return json({ error: "جلسة الدخول غير صالحة." }, 401);
+  if (userError || !userData.user) return respond({ error: "جلسة الدخول غير صالحة." }, 401);
 
   const { data: role, error: roleError } = await admin
     .from("user_roles")
@@ -49,12 +82,56 @@ Deno.serve(async (req: Request) => {
     .eq("user_id", userData.user.id)
     .eq("role", "owner")
     .maybeSingle();
-  if (roleError || !role) return json({ error: "هذه العملية متاحة لمالك المنصة فقط." }, 403);
+  if (roleError || !role) return respond({ error: "هذه العملية متاحة لمالك المنصة فقط." }, 403);
 
   let body: { applicationId?: string };
-  try { body = await req.json(); } catch { return json({ error: "الطلب غير صحيح." }, 400); }
+  try { body = await req.json(); } catch { return respond({ error: "الطلب غير صحيح." }, 400); }
   if (!body.applicationId || !/^[0-9a-f-]{36}$/i.test(body.applicationId)) {
-    return json({ error: "رقم الطلب غير صحيح." }, 400);
+    return respond({ error: "رقم الطلب غير صحيح." }, 400);
+  }
+
+  const { data: priorOperation, error: priorOperationError } = await admin
+    .from("tenant_application_onboarding")
+    .select("state")
+    .eq("application_id", body.applicationId)
+    .maybeSingle();
+  if (priorOperationError) return respond({ error: "تعذر التحقق من سجل تجهيز التاجر." }, 500);
+  if (priorOperation && priorOperation.state !== "rolled_back") {
+    return respond({ error: "يوجد سجل تجهيز سابق يحتاج إلى مراجعة آمنة قبل إعادة المحاولة." }, 409);
+  }
+  const { data: preexistingTenant, error: preexistingTenantError } = await admin.from("tenants")
+    .select("id").eq("slug", `application-${body.applicationId}`).maybeSingle();
+  if (preexistingTenantError) return respond({ error: "تعذر التحقق من مساحة النشاط السابقة." }, 500);
+  if (preexistingTenant) return respond({ error: "توجد مساحة نشاط مرتبطة بهذا الطلب بالفعل؛ استخدم فحص حالة التجهيز قبل أي محاولة جديدة." }, 409);
+
+  // A previous invite may have reached Auth even if its response/checkpoint was
+  // lost. Never retry a rolled-back operation while the application email
+  // already belongs to an Auth user, or while the bounded scan is inconclusive.
+  if (priorOperation?.state === "rolled_back") {
+    let existingInviteUser = false;
+    let inviteScanComplete = false;
+    const applicationEmail = (await admin.from("tenant_applications")
+      .select("email").eq("id", body.applicationId).maybeSingle()).data?.email;
+    if (!applicationEmail) return respond({ error: "تعذر التحقق من بريد طلب الانضمام قبل إعادة المحاولة." }, 500);
+    for (let page = 1; page <= 5; page++) {
+      const { data: usersPage, error: usersError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (usersError) return respond({ error: "تعذر التحقق من حسابات البريد المرتبطة بالطلب؛ يلزم الفحص اليدوي." }, 500);
+      existingInviteUser = (usersPage.users ?? []).some(user =>
+        (user.email ?? "").trim().toLowerCase() === applicationEmail.trim().toLowerCase()
+      );
+      if (existingInviteUser) break;
+      if ((usersPage.users ?? []).length < 1000) {
+        inviteScanComplete = true;
+        break;
+      }
+    }
+    if (existingInviteUser || !inviteScanComplete) {
+      return respond({
+        error: existingInviteUser
+          ? "يوجد حساب بهذا البريد بالفعل بعد محاولة تجهيز سابقة؛ يلزم فحص الحالة يدويًا قبل أي إعادة محاولة."
+          : "تعذر استكمال فحص حسابات البريد؛ أوقفنا إعادة المحاولة حفاظًا على سلامة الحسابات.",
+      }, 409);
+    }
   }
 
   const { data: application, error: claimError } = await admin
@@ -65,38 +142,63 @@ Deno.serve(async (req: Request) => {
     .select("id, contact_name, business_name, email")
     .maybeSingle();
 
-  if (claimError) return json({ error: "تعذر تحديث الطلب." }, 500);
-  if (!application) return json({ error: "تمت مراجعة هذا الطلب بالفعل أو لم يعد متاحًا." }, 409);
+  if (claimError) return respond({ error: "تعذر تحديث الطلب." }, 500);
+  if (!application) return respond({ error: "تمت مراجعة هذا الطلب بالفعل أو لم يعد متاحًا." }, 409);
 
   let tenantId: string | null = null;
+  let tenantCreatedByAttempt = false;
   let invitedUserId: string | null = null;
   try {
-    const slugBase = application.business_name.toLowerCase()
-      .normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "merchant";
-    const slug = `${slugBase}-${crypto.randomUUID().slice(0, 8)}`;
 
+    const operationWrite = priorOperation
+      ? await admin.from("tenant_application_onboarding").update({
+          tenant_id: null, invited_user_id: null, membership_id: null,
+          step: "claimed", state: "processing", last_error: null,
+          started_by: userData.user.id, updated_at: new Date().toISOString(),
+          completed_at: null,
+        }).eq("application_id", application.id)
+      : await admin.from("tenant_application_onboarding").insert({
+          application_id: application.id,
+          started_by: userData.user.id,
+          step: "claimed",
+          state: "processing",
+        });
+    if (operationWrite.error) throw new Error("تعذر إنشاء سجل آمن لعملية تجهيز التاجر.");
+
+    // The application-derived slug makes a tenant created just before a
+    // process interruption discoverable without guessing by business name.
+    const slug = `application-${application.id}`;
     const { data: tenant, error: tenantError } = await admin
       .from("tenants")
       .insert({ name: application.business_name, slug, status: "active" })
-      .select("id")
+      .select("id,name")
       .single();
     if (tenantError || !tenant) throw new Error("تعذر إنشاء مساحة النشاط.");
     tenantId = tenant.id;
+    tenantCreatedByAttempt = true;
+    const { error: tenantCheckpointError } = await admin.from("tenant_application_onboarding")
+      .update({ tenant_id: tenantId, step: "tenant_created", updated_at: new Date().toISOString() })
+      .eq("application_id", application.id);
+    if (tenantCheckpointError) throw new Error("تم إنشاء مساحة النشاط لكن تعذر حفظ سجل الاستعادة.");
 
     const { error: settingsError } = await admin.from("tenant_settings").insert({
       tenant_id: tenantId,
       business_name: application.business_name,
     });
     if (settingsError) throw new Error("تعذر تجهيز إعدادات النشاط.");
-
-    const origin = req.headers.get("Origin");
-    const allowedOrigins = new Set(["https://net-lite-saas.nbebo1151.workers.dev", "http://localhost:3000"]);
-    if (!origin || !allowedOrigins.has(origin)) throw new Error("عنوان الموقع غير معتمد لإرسال الدعوة.");
+    const { error: settingsCheckpointError } = await admin.from("tenant_application_onboarding")
+      .update({ step: "settings_created", updated_at: new Date().toISOString() })
+      .eq("application_id", application.id);
+    if (settingsCheckpointError) throw new Error("تعذر حفظ تقدم تجهيز إعدادات النشاط.");
 
     const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(
       application.email,
       {
-        data: { contact_name: application.contact_name, business_name: application.business_name },
+        data: {
+          contact_name: application.contact_name,
+          business_name: application.business_name,
+          tenant_application_id: application.id,
+        },
         redirectTo: `${origin}/reset-password`,
       },
     );
@@ -104,19 +206,71 @@ Deno.serve(async (req: Request) => {
       inviteError?.message?.includes("already") ? "هذا البريد لديه حساب بالفعل. اطلب من صاحبه تسجيل الدخول أو استخدم بريدًا آخر." : "تعذر إرسال دعوة البريد الإلكتروني. تحقق من إعدادات البريد ثم حاول مرة أخرى.",
     );
     invitedUserId = inviteData.user.id;
+    const { error: inviteCheckpointError } = await admin.from("tenant_application_onboarding")
+      .update({ invited_user_id: invitedUserId, step: "user_invited", updated_at: new Date().toISOString() })
+      .eq("application_id", application.id);
+    if (inviteCheckpointError) throw new Error("تم إرسال الدعوة لكن تعذر حفظ سجل الاستعادة.");
 
-    const { error: membershipError } = await admin.from("tenant_memberships").insert({
+    const { data: membership, error: membershipError } = await admin.from("tenant_memberships").insert({
       tenant_id: tenantId,
       user_id: invitedUserId,
       role: "owner",
       status: "active",
-    });
-    if (membershipError) throw new Error("تم إنشاء الدعوة لكن تعذر ربط الحساب بمساحة النشاط.");
+    }).select("id").single();
+    if (membershipError || !membership) throw new Error("تم إنشاء الدعوة لكن تعذر ربط الحساب بمساحة النشاط.");
+    const { error: membershipCheckpointError } = await admin.from("tenant_application_onboarding")
+      .update({ membership_id: membership.id, step: "membership_created", updated_at: new Date().toISOString() })
+      .eq("application_id", application.id);
+    if (membershipCheckpointError) throw new Error("تم ربط الحساب لكن تعذر حفظ سجل الاستعادة.");
 
-    const { error: finishError } = await admin.from("tenant_applications")
+    const { data: finishedApplication, error: finishError } = await admin.from("tenant_applications")
       .update({ status: "approved", reviewed_at: new Date().toISOString(), reviewed_by: userData.user.id })
-      .eq("id", application.id);
-    if (finishError) throw new Error("تعذر حفظ حالة الطلب بعد إرسال الدعوة.");
+      .eq("id", application.id)
+      .eq("status", "inviting")
+      .select("id")
+      .maybeSingle();
+    if (finishError || !finishedApplication) {
+      throw new Error("تعذر تأكيد حالة الطلب بعد إرسال الدعوة؛ سيتم التراجع عن خطوات إنشاء الحساب.");
+    }
+
+    const { error: completedOperationError } = await admin.from("tenant_application_onboarding")
+      .update({ state: "completed", step: "completed", completed_at: new Date().toISOString(), updated_at: new Date().toISOString(), last_error: null })
+      .eq("application_id", application.id);
+    if (completedOperationError) throw new Error("تم تجهيز الحساب لكن تعذر إغلاق سجل العملية.");
+
+
+    // Service-role writes bypass auth.uid()-based table triggers. Append the
+    // verified owner and related onboarding rows from this trusted server function.
+    const { error: auditError } = await admin.from("platform_audit_log").insert([
+      {
+        actor_user_id: userData.user.id,
+        action: "UPDATE",
+        entity_table: "tenant_applications",
+        entity_id: application.id,
+        old_status: "inviting",
+        new_status: "approved",
+      },
+      {
+        actor_user_id: userData.user.id,
+        action: "INSERT",
+        entity_table: "tenants",
+        entity_id: tenantId,
+        old_status: null,
+        new_status: "active",
+      },
+      {
+        actor_user_id: userData.user.id,
+        action: "INSERT",
+        entity_table: "tenant_memberships",
+        entity_id: membership.id,
+        old_status: null,
+        new_status: "active",
+      },
+    ]);
+    if (auditError) {
+      console.error("Could not record platform application approval audit event", auditError.message);
+      throw new Error("تعذر توثيق عملية القبول؛ تم إلغاء إجراءات إنشاء النشاط والدعوة ويمكنك المحاولة مرة أخرى.");
+    }
 
     // Move the browser subscription saved before sign-in into the merchant's account.
     // Push delivery itself is performed by the Cloudflare app server, where VAPID keys live.
@@ -149,7 +303,7 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    return json({
+    return respond({
       success: true,
       message: "تم قبول التاجر وإرسال رابط التفعيل إلى بريده الإلكتروني.",
       tenantId,
@@ -157,11 +311,67 @@ Deno.serve(async (req: Request) => {
       pushSubscriptionTransferred,
     });
   } catch (error) {
-    if (invitedUserId) await admin.auth.admin.deleteUser(invitedUserId);
-    if (tenantId) await admin.from("tenants").delete().eq("id", tenantId);
-    await admin.from("tenant_applications")
-      .update({ status: "pending", reviewed_at: null, reviewed_by: null })
-      .eq("id", application.id);
-    return json({ error: error instanceof Error ? error.message : "تعذر إرسال الدعوة." }, 400);
+    // Keep the request visibly in progress while compensating for the
+    // non-transactional Auth + database onboarding sequence.
+    const recoveryState = await admin.from("tenant_applications")
+      .update({ status: "inviting", reviewed_at: new Date().toISOString(), reviewed_by: userData.user.id })
+      .eq("id", application.id)
+      .select("id")
+      .maybeSingle();
+
+    const rollbackErrors: string[] = [];
+    if (recoveryState.error) {
+      console.error("Could not mark tenant application as recovering", recoveryState.error.message);
+    }
+
+    if (invitedUserId) {
+      const { error: deleteUserError } = await admin.auth.admin.deleteUser(invitedUserId);
+      if (deleteUserError) rollbackErrors.push("تعذر حذف حساب الدعوة الذي تم إنشاؤه");
+    }
+
+    if (tenantId && tenantCreatedByAttempt) {
+      const { error: deleteTenantError } = await admin.from("tenants").delete().eq("id", tenantId);
+      if (deleteTenantError) rollbackErrors.push("تعذر حذف مساحة النشاط التي تم إنشاؤها");
+    }
+
+    if (rollbackErrors.length === 0) {
+      const { error: ledgerRollbackError } = await admin.from("tenant_application_onboarding")
+        .update({ state: "rolled_back", last_error: error instanceof Error ? error.message.slice(0, 500) : "تعذر إكمال العملية", updated_at: new Date().toISOString() })
+        .eq("application_id", application.id);
+      if (ledgerRollbackError) rollbackErrors.push("تعذر تحديث سجل الاستعادة");
+    }
+
+    if (rollbackErrors.length === 0) {
+      const { data: resetApplication, error: resetError } = await admin.from("tenant_applications")
+        .update({ status: "pending", reviewed_at: null, reviewed_by: null })
+        .eq("id", application.id)
+        .select("id")
+        .maybeSingle();
+      if (resetError || !resetApplication) {
+        rollbackErrors.push("تعذر إعادة الطلب إلى قائمة المراجعة");
+      }
+    }
+
+    if (rollbackErrors.length > 0) {
+      const { error: ledgerRecoveryError } = await admin.from("tenant_application_onboarding")
+        .update({ state: "recovery_required", last_error: rollbackErrors.join("; ").slice(0, 1000), updated_at: new Date().toISOString() })
+        .eq("application_id", application.id);
+      if (ledgerRecoveryError) rollbackErrors.push("تعذر تحديث سجل الاستعادة الدائم");
+      const { error: retryRecoveryStateError } = await admin.from("tenant_applications")
+        .update({ status: "inviting", reviewed_at: new Date().toISOString(), reviewed_by: userData.user.id })
+        .eq("id", application.id);
+      if (retryRecoveryStateError) {
+        rollbackErrors.push("تعذر إبقاء الطلب في حالة المعالجة اليدوية");
+      }
+      console.error("Tenant application rollback incomplete", {
+        applicationId: application.id,
+        rollbackErrors,
+      });
+      return respond({
+        error: "حدث خطأ أثناء تجهيز الحساب ولم يكتمل التراجع تلقائيًا. تم الاحتفاظ بالطلب للمراجعة اليدوية. رقم الطلب: " + application.id,
+      }, 500);
+    }
+
+    return respond({ error: error instanceof Error ? error.message : "تعذر إرسال الدعوة." }, 400);
   }
 });

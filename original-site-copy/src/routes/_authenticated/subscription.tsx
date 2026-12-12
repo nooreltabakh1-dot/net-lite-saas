@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useLocation, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Upload, RefreshCw } from "lucide-react";
@@ -10,8 +10,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
+import { isPlatformOwner } from "@/lib/platform-access";
 
 export const Route = createFileRoute("/_authenticated/subscription")({
+  beforeLoad: async () => {
+    // The platform owner is not a merchant and must never enter merchant billing.
+    if (await isPlatformOwner()) throw redirect({ to: "/platform" });
+  },
   head: () => ({ meta: [{ title: "اشتراك المنصة | Net Lite" }] }),
   component: MerchantPlatformSubscription,
 });
@@ -52,12 +57,22 @@ export function MerchantPlatformSubscription() {
     if (error) throw error;
     return data ?? [];
   }});
-  const requests = useQuery({ queryKey: ["merchant-subscription-requests"], enabled: !!tenant.data, queryFn: async () => {
+  const requests = useQuery({ queryKey: ["merchant-subscription-requests", tenant.data], enabled: !!tenant.data, queryFn: async () => {
     const { data, error } = await db.from("platform_subscription_requests").select("*").eq("tenant_id", tenant.data).order("created_at", { ascending: false }).limit(2);
     if (error) throw error;
     return data ?? [];
   }});
-  const customers = useQuery({ queryKey: ["merchant-customer-count"], queryFn: async () => {
+  // The history list is intentionally limited to two rows; check pending state
+  // independently so an older pending request cannot be hidden by newer rows.
+  const pendingRequest = useQuery({ queryKey: ["merchant-pending-subscription-request", tenant.data], enabled: !!tenant.data, queryFn: async () => {
+    const { count, error } = await db.from("platform_subscription_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenant.data)
+      .eq("status", "pending");
+    if (error) throw error;
+    return (count ?? 0) > 0;
+  }});
+  const customers = useQuery({ queryKey: ["merchant-customer-count", tenant.data], enabled: !!tenant.data, queryFn: async () => {
     const { count, error } = await supabase.from("customers").select("id", { count: "exact", head: true }).neq("status", "archived");
     if (error) throw error;
     return count ?? 0;
@@ -68,8 +83,9 @@ export function MerchantPlatformSubscription() {
   const limit = expired ? Number(current?.customer_limit ?? 10) : active ? Number(current.customer_limit) : 10;
   const currentMonthlyPrice = active || expired ? limit : 0;
   const left = active ? daysLeft(current.ends_at) : 0;
-  const pending = requests.data?.some((r: any) => r.status === "pending");
-  const chosen = Math.max(active ? limit : 10, Math.floor(Number(capacity) || (active ? limit : 10)));
+  const pending = pendingRequest.data === true;
+  const minimumCapacity = Math.max(10, customers.data ?? 0, active ? limit : 10);
+  const chosen = Math.max(minimumCapacity, Math.floor(Number(capacity) || minimumCapacity));
   const totalDays = active && current?.starts_at && current?.ends_at ? Math.max(1, (new Date(current.ends_at).getTime() - new Date(current.starts_at).getTime()) / 86400000) : 30;
   const exactDaysLeft = active && current?.ends_at ? Math.max(0, (new Date(current.ends_at).getTime() - Date.now()) / 86400000) : 0;
   const amount = useMemo(() => {
@@ -101,7 +117,14 @@ export function MerchantPlatformSubscription() {
         merchant_note: notes.trim(),
       }).select("id").single();
       if (inserted.error) {
-        await supabase.storage.from("platform-subscription-proofs").remove([path]);
+        // A lost/ambiguous network response does not prove the insert rolled
+        // back. Only clean up when PostgreSQL explicitly confirms the unique
+        // constraint rejected this insert; otherwise retain the proof so a
+        // committed request can never be left pointing at a deleted object.
+        if (inserted.error.code === "23505") {
+          await supabase.storage.from("platform-subscription-proofs").remove([path]);
+          throw new Error("لديك بالفعل طلب اشتراك أو تجديد قيد المراجعة. انتظر قرار الإدارة قبل إرسال طلب جديد.");
+        }
         throw inserted.error;
       }
       try { await notifyOwnerOfSubscriptionRequest({ data: { requestId: inserted.data.id } }); }
@@ -111,17 +134,20 @@ export function MerchantPlatformSubscription() {
     onSuccess: () => {
       toast.success("تم إرسال طلب الاشتراك. ستراجعه إدارة المنصة قبل التفعيل.");
       setProof(null); setNotes(""); setTransferFrom("");
-      void qc.invalidateQueries({ queryKey: ["merchant-subscription-requests"] });
+      void qc.invalidateQueries({ queryKey: ["merchant-subscription-requests", tenant.data] });
+      void qc.invalidateQueries({ queryKey: ["merchant-pending-subscription-request", tenant.data] });
       if (requestPage) navigate({ to: "/subscription" });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر إرسال طلب الاشتراك"),
   });
 
-  if (tenant.isLoading || subscription.isLoading || requests.isLoading || methods.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
+  if (tenant.isLoading || subscription.isLoading || requests.isLoading || pendingRequest.isLoading || methods.isLoading || customers.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
   if (tenant.error) return <ErrorBox error={tenant.error} onRetry={() => void tenant.refetch()} />;
   if (subscription.error) return <ErrorBox error={subscription.error} onRetry={() => void subscription.refetch()} />;
   if (requests.error) return <ErrorBox error={requests.error} onRetry={() => void requests.refetch()} />;
+  if (pendingRequest.error) return <ErrorBox error={pendingRequest.error} onRetry={() => void pendingRequest.refetch()} />;
   if (methods.error) return <ErrorBox error={methods.error} onRetry={() => void methods.refetch()} />;
+  if (customers.error) return <ErrorBox error={customers.error} onRetry={() => void customers.refetch()} />;
   const pct = active ? Math.min(100, Math.max(0, Math.round((1 - left / totalDays) * 100))) : 0;
   return <div className="space-y-5" dir="rtl">
     <div><h1 className="text-2xl font-bold">اشتراك المنصة</h1><p className="mt-1 text-sm text-muted-foreground">تابع عدد العملاء المسموح به وموعد انتهاء اشتراكك وطلبات الدفع.</p></div>
@@ -144,8 +170,8 @@ export function MerchantPlatformSubscription() {
 
     {step === 1 && <Card className="space-y-4 p-4 sm:p-5">
       <div><h2 className="font-bold">ماذا تريد أن تفعل؟</h2><p className="mt-1 text-sm text-muted-foreground">اختر الخطوة المناسبة، وستظهر لك التفاصيل المطلوبة فقط.</p></div>
-      {!active && <Button className="w-full" onClick={() => openRequestPage(expired ? "renew" : "subscribe")}>{expired ? "جدد اشتراكك" : "اشترك في الخطة المدفوعة"}</Button>}
-      {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button><Button className="w-full" variant="outline" onClick={() => openRequestPage("renew")}>تجديد الاشتراك</Button></div>}
+      {!active && <Button className="w-full" disabled={pending} onClick={() => openRequestPage(expired ? "renew" : "subscribe")}>{expired ? "جدد اشتراكك" : "اشترك في الخطة المدفوعة"}</Button>}
+      {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" disabled={pending} onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button><Button className="w-full" variant="outline" disabled={pending} onClick={() => openRequestPage("renew")}>تجديد الاشتراك</Button></div>}
       {pending && <p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
       {!methods.data.length && <p className="text-center text-xs text-muted-foreground">طرق الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
     </Card>}
@@ -153,8 +179,9 @@ export function MerchantPlatformSubscription() {
       {requestPage && <Button type="button" variant="outline" onClick={openSubscriptionPage}>رجوع لاشتراك المنصة</Button>}
       <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? "تحديد تفاصيل التجديد أو الزيادة" : "تفاصيل الخطة المدفوعة"}</h2><p className="mt-1 text-xs text-muted-foreground">جنيه واحد لكل عميل شهريًا. عند زيادة السعة أثناء الاشتراك تُحسب الزيادة على المدة المتبقية فقط.</p></div>
       <ul className="grid gap-2 rounded-xl bg-muted/50 p-3 text-sm sm:grid-cols-2"><li>✓ مساعد الذكاء الاصطناعي</li><li>✓ ربط واتساب</li><li>✓ دعم فني</li><li>✓ حد عملاء حسب اختيارك</li></ul>
-      <div className="space-y-2"><Label htmlFor="customer-capacity">عدد العملاء المطلوب</Label><Input id="customer-capacity" type="number" min={active ? limit : 10} step={1} disabled={requestMode === "renew"} value={active ? String(Math.max(limit, Number(capacity) || limit)) : capacity} onChange={e=>setCapacity(e.target.value)} /></div>
+      <div className="space-y-2"><Label htmlFor="customer-capacity">عدد العملاء المطلوب</Label><Input id="customer-capacity" type="number" min={minimumCapacity} step={1} disabled={requestMode === "renew" && !!active} value={String(Math.max(minimumCapacity, Math.floor(Number(capacity) || minimumCapacity)))} onChange={e=>setCapacity(e.target.value)} /></div>
       {active && <p className="text-xs text-muted-foreground">حدك الحالي {limit} عميل. اكتب عددًا أكبر لطلب الزيادة، أو اتركه كما هو للتجديد. لا يمكن تقليل الحد قبل انتهاء الاشتراك.</p>}
+      {!active && (customers.data ?? 0) > 10 && <p className="text-xs text-muted-foreground">لديك {customers.data} عميلًا غير مؤرشف. عند التجديد يمكنك تقليل السعة، لكن لا يمكن أن تقل عن عدد عملائك الحاليين.</p>}
       <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>المبلغ المطلوب</span><strong className="text-xl text-primary">{money(amount)}</strong></div><p className="mt-1 text-xs text-muted-foreground">{kind === "upgrade" ? "قيمة الزيادة حتى موعد انتهاء اشتراكك الحالي." : active ? "قيمة تجديد شهر كامل، ويبدأ بعد انتهاء اشتراكك الحالي إذا جددت مبكرًا." : "قيمة اشتراك شهر واحد."}</p></div>
       <div className="flex gap-2"><Button variant="outline" className="flex-1" onClick={() => requestPage ? navigate({ to: "/subscription" }) : setStep(1)}>رجوع</Button><Button className="flex-1" disabled={!!pending || methods.data.length===0} onClick={() => setStep(3)}>متابعة للدفع</Button></div>
     </Card>}
@@ -163,7 +190,7 @@ export function MerchantPlatformSubscription() {
       <div className="space-y-2"><Label htmlFor="payment-method">طريقة الدفع</Label><select id="payment-method" className="h-11 w-full rounded-xl border bg-background px-3 text-sm" value={methodId} onChange={e=>{const id=e.target.value;setMethodId(id);setBankTransfer(methods.data.find((m:any)=>m.id===id)?.method_type==="bank");}}><option value="">اختر طريقة الدفع</option>{methods.data.map((m:any)=><option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
       {methodId && methods.data.filter((m:any)=>m.id===methodId).map((m:any)=><div key={m.id} className="rounded-xl bg-muted/60 p-3 text-sm"><div className="flex items-center justify-between gap-2"><strong>{m.name}</strong><Button size="sm" variant="outline" onClick={()=>{void navigator.clipboard.writeText(m.account_number);toast.success("تم نسخ رقم التحويل");}}>نسخ الرقم</Button></div><p className="mt-2 text-lg font-bold" dir="ltr">{m.account_number || "راجع تعليمات التحويل"}</p>{m.instructions&&<p className="mt-2 whitespace-pre-wrap text-xs text-muted-foreground">{m.instructions}</p>}</div>)}
       {!bankTransfer && <div className="space-y-2"><Label htmlFor="transfer-from">رقم الهاتف الذي تم التحويل منه</Label><Input id="transfer-from" inputMode="tel" dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder="01xxxxxxxxx" /></div>}
-      <div className="space-y-2"><Label htmlFor="proof">إثبات التحويل (صورة أو PDF)</Label><Input id="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>setProof(e.target.files?.[0]??null)} /></div>
+      <div className="space-y-2"><Label htmlFor="proof">إثبات التحويل (صورة أو PDF)</Label><Input id="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{const file=e.target.files?.[0]??null;if(file&&(file.size>5*1024*1024||!["image/jpeg","image/png","image/webp","application/pdf"].includes(file.type))){toast.error("الملف يجب أن يكون صورة JPG أو PNG أو WEBP أو PDF وبحد أقصى 5 ميجابايت");e.target.value="";setProof(null);return;}setProof(file);}} /></div>
       <div className="space-y-2"><Label htmlFor="payment-notes">ملاحظات إضافية (اختياري)</Label><Textarea id="payment-notes" value={notes} onChange={e=>setNotes(e.target.value)} rows={2} /></div>
       <div className="flex gap-2"><Button variant="outline" className="flex-1" onClick={() => setStep(2)}>رجوع</Button><Button className="flex-1" disabled={request.isPending || !!pending || methods.data.length===0} onClick={()=>request.mutate()}>{request.isPending?<RefreshCw className="ms-2 size-4 animate-spin"/>:<Upload className="ms-2 size-4"/>} إرسال طلب الاشتراك</Button></div>
       {pending&&<p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}

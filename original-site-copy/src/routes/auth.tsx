@@ -87,7 +87,7 @@ function AuthPage() {
           notes: notes.trim(),
         });
         if (error) {
-          if (error.code === "23505") return void toast.error("لديك طلب انضمام قيد المراجعة بالفعل.");
+          if (error.code === "23505") return void toast.error("البريد الإلكتروني ده سبق إرسال طلب انضمام به. مسموح بطلب واحد فقط لكل بريد، حتى لو الطلب السابق اتراجع أو اترفض.");
           return void toast.error("تعذر إرسال الطلب، حاول مرة أخرى.");
         }
         if (applicationId) {

@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { canSetNotificationPreference } from "./notification-preferences-policy";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
@@ -120,7 +121,7 @@ export const notifyOwnerOfNewApplication = createServerFn({ method: "POST" })
       .select("id,business_name,status,created_at").eq("id", data.applicationId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!application || application.status !== "pending") return { notified: false };
-    if (Date.now() - new Date(application.created_at).getTime() > 10 * 60_000) return { notified: false };
+    if (!isRecentNotificationEvent(application.created_at)) return { notified: false };
     const { notifyPlatformOwner } = await import("./push.server");
     await notifyPlatformOwner(
       "merchant_application",
@@ -141,7 +142,7 @@ export const notifyOwnerOfSubscriptionRequest = createServerFn({ method: "POST" 
     if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
     const db = context.supabase as unknown as { from: (table: string) => any };
     const { data: request, error } = await db.from("platform_subscription_requests")
-      .select("id,request_type,status,requested_customer_limit,created_at").eq("id", data.requestId)
+      .select("id,request_type,status,requested_customer_limit,proof_path,created_at").eq("id", data.requestId)
       .eq("tenant_id", tenantId).eq("requested_by", context.userId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!request || request.status !== "pending" || !isRecentNotificationEvent(request.created_at)) return { notified: false };
@@ -153,13 +154,15 @@ export const notifyOwnerOfSubscriptionRequest = createServerFn({ method: "POST" 
       "/platform/subscriptions",
       request.id,
     );
-    await notifyPlatformOwner(
-      "payment_proof",
-      "إثبات دفع جديد",
-      "تم إرفاق إثبات تحويل مع طلب اشتراك أو تجديد جديد.",
-      "/platform/subscriptions",
-      request.id + ":proof",
-    );
+    if (request.proof_path) {
+      await notifyPlatformOwner(
+        "payment_proof",
+        "إثبات دفع جديد",
+        "تم إرفاق إثبات تحويل مع طلب اشتراك أو تجديد جديد.",
+        "/platform/subscriptions",
+        request.id + ":proof",
+      );
+    }
     return { notified: true };
   });
 
@@ -200,11 +203,11 @@ export const notifyMerchantOfInvoiceCreated = createServerFn({ method: "POST" })
     if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
     const db = context.supabase as unknown as { from: (table: string) => any };
     const { data: invoice, error } = await db.from("invoices")
-      .select("id,amount,due_date,customer_id,created_at").eq("id", data.invoiceId).maybeSingle();
+      .select("id,amount,due_date,customer_id,created_at").eq("id", data.invoiceId).eq("tenant_id", tenantId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!invoice || !isRecentNotificationEvent(invoice.created_at)) return { notified: false };
     const { data: customer, error: customerError } = await db.from("customers")
-      .select("name").eq("id", invoice.customer_id).maybeSingle();
+      .select("name").eq("id", invoice.customer_id).eq("tenant_id", tenantId).maybeSingle();
     if (customerError) throw new Error(customerError.message);
     const { notifyMerchantTenantOwner } = await import("./push.server");
     await notifyMerchantTenantOwner(
@@ -226,7 +229,7 @@ export const notifyMerchantOfCustomerCreated = createServerFn({ method: "POST" }
     const tenantId = await resolvePushScope(context as unknown as PushContext);
     if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
     const db = context.supabase as unknown as { from: (table: string) => any };
-    const { data: customer, error } = await db.from("customers").select("id,name,created_at").eq("id", data.customerId).maybeSingle();
+    const { data: customer, error } = await db.from("customers").select("id,name,created_at").eq("id", data.customerId).eq("tenant_id", tenantId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!customer || !isRecentNotificationEvent(customer.created_at)) return { notified: false };
     const { notifyMerchantTenantOwner } = await import("./push.server");
@@ -242,10 +245,10 @@ export const notifyMerchantOfLineCreated = createServerFn({ method: "POST" })
     const tenantId = await resolvePushScope(context as unknown as PushContext);
     if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
     const db = context.supabase as unknown as { from: (table: string) => any };
-    const { data: line, error } = await db.from("subscriptions").select("id,package_name,customer_id,created_at").eq("id", data.lineId).maybeSingle();
+    const { data: line, error } = await db.from("subscriptions").select("id,package_name,customer_id,created_at").eq("id", data.lineId).eq("tenant_id", tenantId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!line || !isRecentNotificationEvent(line.created_at)) return { notified: false };
-    const { data: customer, error: customerError } = await db.from("customers").select("name").eq("id", line.customer_id).maybeSingle();
+    const { data: customer, error: customerError } = await db.from("customers").select("name").eq("id", line.customer_id).eq("tenant_id", tenantId).maybeSingle();
     if (customerError) throw new Error(customerError.message);
     const { notifyMerchantTenantOwner } = await import("./push.server");
     await notifyMerchantTenantOwner(tenantId, "line_activity", "تمت إضافة خط جديد", "تمت إضافة خط " + line.package_name + " للعميل " + (customer?.name ?? "") + ".", "/customers", line.id);
@@ -286,6 +289,8 @@ const notificationCategorySchema = z.enum([
   "problem_report", "payment_proof",
 ]);
 
+
+
 export const getNotificationPreferences = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -304,6 +309,9 @@ export const setNotificationPreference = createServerFn({ method: "POST" })
     z.object({ category: notificationCategorySchema, enabled: z.boolean() }).parse(input))
   .handler(async ({ data, context }) => {
     const tenantId = await resolvePushScope(context as unknown as PushContext);
+    if (!canSetNotificationPreference(tenantId, data.category)) {
+      throw new Error("نوع الإشعار غير متاح لهذا الحساب");
+    }
     const db = context.supabase as unknown as { from: (table: string) => any };
     let query = db.from("notification_preferences").select("id")
       .eq("user_id", context.userId).eq("category", data.category);
@@ -370,4 +378,39 @@ export const notifyMerchantOfApplicationApproval = createServerFn({ method: "POS
       "merchant-application-approved:" + data.applicationId,
     );
     return { notified: results.some((result: { sent?: number }) => (result.sent ?? 0) > 0) };
+  });
+
+
+/** Send an in-app announcement to active merchant owners; this intentionally does not send Push or WhatsApp. */
+export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { title: string; body: string }) =>
+    z.object({
+      title: z.string().trim().min(3).max(160),
+      body: z.string().trim().min(5).max(3000),
+    }).parse(input))
+  .handler(async ({ data, context }) => {
+    const owner = await context.supabase.rpc("is_owner");
+    if (owner.error) throw new Error(owner.error.message);
+    if (owner.data !== true) throw new Error("هذه العملية متاحة لمالك المنصة فقط.");
+
+    const db = context.supabase as unknown as {
+      rpc: (name: string, args: { p_title: string; p_body: string }) => PromiseLike<{
+        data: unknown;
+        error: { message: string } | null;
+      }>;
+    };
+    const { data: result, error } = await db.rpc("send_platform_announcement", {
+      p_title: data.title,
+      p_body: data.body,
+    });
+    if (error) throw new Error(error.message);
+    const row = (Array.isArray(result) ? result[0] : result) as {
+      announcement_id?: string;
+      recipient_count?: number;
+    } | null;
+    if (!row?.announcement_id || typeof row.recipient_count !== "number") {
+      throw new Error("لم يرجع الخادم نتيجة إرسال صالحة. حدّث الصفحة وتحقق من سجل الإعلانات.");
+    }
+    return { announcementId: row.announcement_id, recipientCount: row.recipient_count };
   });

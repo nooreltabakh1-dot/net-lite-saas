@@ -1,0 +1,3 @@
+-- Compatibility marker: removal of private.delete_tenant_account_data(uuid)
+-- and the obsolete private schema is already included in
+-- 20261210064150_delete_merchant_account_data.sql. Intentionally no-op.

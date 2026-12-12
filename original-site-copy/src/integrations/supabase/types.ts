@@ -934,6 +934,7 @@ export type Database = {
       cairo_today: { Args: Record<PropertyKey, never>; Returns: string }
       current_tenant_id: { Args: Record<PropertyKey, never>; Returns: string }
       current_user_tenant_status: { Args: Record<PropertyKey, never>; Returns: string | null }
+      current_user_tenant_deletion_status: { Args: Record<PropertyKey, never>; Returns: string | null }
       dashboard_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       generate_due_invoices: {
         Args: Record<PropertyKey, never>
@@ -951,6 +952,7 @@ export type Database = {
       import_backup_internal: { Args: { payload: Json }; Returns: Json }
       invoice_issue_date: { Args: { p_period: string }; Returns: string }
       is_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
+      platform_owner_tenant_id: { Args: Record<PropertyKey, never>; Returns: string | null }
       is_tenant_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       issue_scheduled_renewal_invoices: {
         Args: Record<PropertyKey, never>

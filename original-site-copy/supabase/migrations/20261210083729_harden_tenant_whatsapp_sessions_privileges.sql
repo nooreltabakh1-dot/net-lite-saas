@@ -1,0 +1,3 @@
+-- Compatibility marker: the tenant WhatsApp session table is created with
+-- RLS enabled and service_role-only privileges in 20261210083512_tenant_whatsapp_sessions.sql.
+-- Intentionally no-op; retain this historical migration version.

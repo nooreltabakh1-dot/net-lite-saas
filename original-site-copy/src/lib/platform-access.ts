@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { isNetworkUnavailable, readOfflineAppState } from "@/lib/offline-app-state";
 
 type OwnerCache = { value: boolean; expiresAt: number };
 
@@ -20,11 +21,21 @@ export async function isPlatformOwner(): Promise<boolean> {
   if (pending) return pending;
 
   const request = (async () => {
-    const { data, error } = await supabase.rpc("is_owner");
-    if (error) throw error;
-    const value = data === true;
-    ownerCache.set(userId, { value, expiresAt: Date.now() + 15_000 });
-    return value;
+    try {
+      const { data, error } = await supabase.rpc("is_owner");
+      if (error) throw error;
+      const value = data === true;
+      ownerCache.set(userId, { value, expiresAt: Date.now() + 15_000 });
+      return value;
+    } catch (error) {
+      const offline = typeof navigator !== "undefined" && !navigator.onLine;
+      const local = readOfflineAppState(userId);
+      if (local?.isPlatformOwner !== undefined && (offline || isNetworkUnavailable(error))) {
+        ownerCache.set(userId, { value: local.isPlatformOwner, expiresAt: Date.now() + 15_000 });
+        return local.isPlatformOwner;
+      }
+      throw error;
+    }
   })();
 
   ownerRequests.set(userId, request);
@@ -33,4 +44,18 @@ export async function isPlatformOwner(): Promise<boolean> {
   } finally {
     if (ownerRequests.get(userId) === request) ownerRequests.delete(userId);
   }
+}
+
+/**
+ * Resolve the owner's legacy tenant before running merchant-facing admin
+ * queries. A missing owner tenant is a configuration error: fail closed
+ * rather than accidentally counting or exposing the owner's tenant as a merchant.
+ */
+export async function getPlatformOwnerTenantId(): Promise<string> {
+  const { data, error } = await supabase.rpc("platform_owner_tenant_id");
+  if (error) throw error;
+  if (typeof data !== "string" || data.trim().length === 0) {
+    throw new Error("تعذر تحديد مساحة مالك المنصة. أوقفنا تحميل بيانات التجار لحماية فصل حساب المالك.");
+  }
+  return data;
 }

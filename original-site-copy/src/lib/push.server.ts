@@ -1,11 +1,21 @@
 import { buildPushPayload, type PushSubscription, type VapidKeys } from "@block65/webcrypto-web-push";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { PUSH_RETRY_CATEGORIES, shouldSendPush } from "./push-policy";
+import { MAX_PUSH_DELIVERY_ATTEMPTS, nextPushRetryAt } from "./push-retry-policy";
+import { deleteExpiredRowsInBatches } from "./expired-row-cleanup";
+import {
+  haveAllPushSubscriptionsBeenHandled,
+  markPushSubscriptionDelivered,
+  readDeliveredPushSubscriptionIds,
+  shouldAttemptPushSubscription,
+} from "./push-delivery";
 
 export type NotificationCategory =
   | "invoice_created" | "subscription_status" | "subscription_reminder"
   | "customer_activity" | "line_activity" | "whatsapp_status"
   | "merchant_application" | "subscription_request" | "capacity_request"
   | "problem_report" | "payment_proof";
+
 
 type NotificationInput = {
   recipientUserId: string;
@@ -16,6 +26,8 @@ type NotificationInput = {
   body: string;
   url?: string;
   eventId?: string;
+  /** Existing notification row to resume from the scheduled retry worker. */
+  notificationId?: string;
 };
 
 function vapidConfig(): VapidKeys | null {
@@ -33,9 +45,24 @@ function safeUrl(value?: string): string {
 }
 
 export async function createAndSendUserNotification(input: NotificationInput) {
-  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  const db = supabaseAdmin as unknown as { from: (table: string) => any; rpc: (name: string, args: Record<string, unknown>) => Promise<any> };
   let notificationId: string | null = null;
-  if (input.eventId) {
+  let notificationPayload: Record<string, unknown> = {};
+  let deliveredSubscriptionIds: string[] = [];
+  if (input.notificationId) {
+    const { data: existing, error } = await db.from("user_notifications")
+      .select("id,payload,push_sent_at")
+      .eq("id", input.notificationId)
+      .maybeSingle();
+    if (error) throw new Error("تعذر تحميل الإشعار لاستكمال إرساله: " + error.message);
+    if (!existing || existing.push_sent_at || existing.payload?.pushSentAt) {
+      return { notificationId: input.notificationId, sent: 0, skipped: "already_completed_or_missing" };
+    }
+    notificationId = existing.id as string;
+    notificationPayload = existing.payload && typeof existing.payload === "object" && !Array.isArray(existing.payload)
+      ? existing.payload as Record<string, unknown> : {};
+    deliveredSubscriptionIds = readDeliveredPushSubscriptionIds(notificationPayload);
+  } else if (input.eventId) {
     const { data: existing, error: duplicateError } = await db.from("user_notifications")
       .select("id,payload")
       .eq("recipient_user_id", input.recipientUserId)
@@ -46,7 +73,12 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     if (existing?.payload?.pushSentAt) {
       return { notificationId: existing.id as string, sent: 0, skipped: "duplicate" };
     }
-    if (existing) notificationId = existing.id as string;
+    if (existing) {
+      notificationId = existing.id as string;
+      notificationPayload = existing.payload && typeof existing.payload === "object" && !Array.isArray(existing.payload)
+        ? existing.payload as Record<string, unknown> : {};
+      deliveredSubscriptionIds = readDeliveredPushSubscriptionIds(notificationPayload);
+    }
   }
   if (!notificationId) {
     const { data: saved, error: insertError } = await db.from("user_notifications").insert({
@@ -57,20 +89,60 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       title: input.title.slice(0, 160),
       body: input.body.slice(0, 500),
       payload: { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}) },
+      // A short initial due time also recovers a worker that crashes after
+      // saving the in-app notification but before it can claim the first Push attempt.
+      ...(shouldSendPush(input.category) ? { push_next_attempt_at: new Date().toISOString() } : {}),
     }).select("id").single();
-    if (insertError) throw new Error(`تعذر حفظ الإشعار: ${insertError.message}`);
-    notificationId = saved.id as string;
+    if (insertError?.code === "23505" && input.eventId) {
+      // The unique event index closes the concurrent-request race. Reuse the
+      // committed notification rather than inserting or pushing a second copy.
+      const { data: existing, error: lookupError } = await db.from("user_notifications")
+        .select("id,payload")
+        .eq("recipient_user_id", input.recipientUserId)
+        .eq("category", input.category)
+        .contains("payload", { eventId: input.eventId })
+        .maybeSingle();
+      if (lookupError || !existing) {
+        throw new Error("تعذر التحقق من إشعار الحدث المكرر: " + (lookupError?.message ?? insertError.message));
+      }
+      if (existing.payload?.pushSentAt) {
+        return { notificationId: existing.id as string, sent: 0, skipped: "duplicate" };
+      }
+      notificationId = existing.id as string;
+      notificationPayload = existing.payload && typeof existing.payload === "object" && !Array.isArray(existing.payload)
+        ? existing.payload as Record<string, unknown> : {};
+      deliveredSubscriptionIds = readDeliveredPushSubscriptionIds(notificationPayload);
+    } else if (insertError) {
+      throw new Error(`تعذر حفظ الإشعار: ${insertError.message}`);
+    } else {
+      notificationId = saved.id as string;
+      notificationPayload = { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}) };
+    }
   }
 
-  const vapid = vapidConfig();
-  if (!vapid) return { notificationId, sent: 0, skipped: "vapid_not_configured" };
+  if (!shouldSendPush(input.category)) return { notificationId, sent: 0, skipped: "in_app_only" };
+
+  const deferRetry = async (nextAttemptAt: string | null) => {
+    const staleClaimAt = new Date(Date.now() - 5 * 60_000).toISOString();
+    const { error } = await db.from("user_notifications").update({
+      push_next_attempt_at: nextAttemptAt,
+      push_claimed_at: null,
+    })
+      .eq("id", notificationId)
+      .is("push_sent_at", null)
+      .or(`push_claimed_at.is.null,push_claimed_at.lt.${staleClaimAt}`);
+    if (error) throw new Error("تعذر تحديث موعد إعادة محاولة الإشعار: " + error.message);
+  };
 
   let preferenceQuery = db.from("notification_preferences").select("enabled")
     .eq("user_id", input.recipientUserId).eq("category", input.category);
   preferenceQuery = input.tenantId ? preferenceQuery.eq("tenant_id", input.tenantId) : preferenceQuery.is("tenant_id", null);
   const { data: preference, error: preferenceError } = await preferenceQuery.maybeSingle();
   if (preferenceError) throw new Error(`تعذر قراءة تفضيلات الإشعارات: ${preferenceError.message}`);
-  if (preference?.enabled === false) return { notificationId, sent: 0, skipped: "category_disabled" };
+  if (preference?.enabled === false) {
+    await deferRetry(null);
+    return { notificationId, sent: 0, skipped: "category_disabled" };
+  }
 
   let query = db.from("push_subscriptions").select("id,endpoint,p256dh,auth_secret,expiration_time")
     .eq("user_id", input.recipientUserId).eq("enabled", true);
@@ -78,8 +150,56 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   const { data: subscriptions, error: subscriptionError } = await query;
   if (subscriptionError) throw new Error(`تعذر تحميل أجهزة الإشعارات: ${subscriptionError.message}`);
 
+  if (!subscriptions?.length) {
+    await deferRetry(null);
+    return { notificationId, sent: 0, skipped: "no_subscriptions" };
+  }
+
+  const vapid = vapidConfig();
+  if (!vapid) {
+    // Keep a transient configuration issue retryable, but avoid polling every 15 minutes.
+    await deferRetry(new Date(Date.now() + 60 * 60_000).toISOString());
+    return { notificationId, sent: 0, skipped: "vapid_not_configured" };
+  }
+
+  // Claim this notification atomically so concurrent retries cannot send the same
+  // event twice. A short lease lets another invocation retry after a crashed worker.
+  const claimedAt = new Date();
+  const leaseExpiredAt = new Date(claimedAt.getTime() - 5 * 60_000).toISOString();
+  const { data: claim, error: claimError } = await db.rpc("claim_notification_push_delivery", {
+    p_notification_id: notificationId,
+    p_claimed_at: claimedAt.toISOString(),
+    p_lease_expired_at: leaseExpiredAt,
+  });
+  if (claimError) throw new Error(`تعذر حجز إرسال الإشعار: ${claimError.message}`);
+  const attemptCount = typeof claim === "number" ? claim : Number(claim);
+  if (!Number.isInteger(attemptCount) || attemptCount < 1) {
+    return { notificationId, sent: 0, skipped: "duplicate_or_in_progress" };
+  }
+
   let sent = 0;
+  let activeClaimAt = claimedAt;
+  const subscriptionIds = (subscriptions ?? []).map((row: { id: string }) => row.id);
+  const persistDeliveredSubscription = async (subscriptionId: string) => {
+    const nextDeliveredIds = markPushSubscriptionDelivered(deliveredSubscriptionIds, subscriptionId);
+    const nextPayload = { ...notificationPayload, pushDeliveredSubscriptionIds: nextDeliveredIds };
+    const { data: saved, error } = await db.from("user_notifications").update({
+      payload: nextPayload,
+    })
+      .eq("id", notificationId)
+      .eq("push_claimed_at", activeClaimAt.toISOString())
+      .is("push_sent_at", null)
+      .select("id")
+      .maybeSingle();
+    if (error) throw new Error(`تعذر حفظ تسليم جهاز الإشعارات: ${error.message}`);
+    if (!saved) throw new Error("فُقد حجز إرسال الإشعار قبل حفظ نتيجة الجهاز.");
+    // Update in-memory state only after the database confirms persistence.
+    deliveredSubscriptionIds = nextDeliveredIds;
+    notificationPayload = nextPayload;
+  };
+
   for (const row of subscriptions ?? []) {
+    if (!shouldAttemptPushSubscription(row.id, deliveredSubscriptionIds)) continue;
     if (typeof row.endpoint !== "string") continue;
     let endpointHost = "";
     try {
@@ -92,6 +212,21 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       "updates.push.services.mozilla.com",
       "web.push.apple.com",
     ].includes(endpointHost) && !endpointHost.endsWith(".notify.windows.com")) continue;
+
+    // Renew the lease before each provider request. A slow batch must not let
+    // another worker take over while this worker is still actively delivering.
+    const renewedAt = new Date();
+    const { data: renewed, error: renewalError } = await db.from("user_notifications")
+      .update({ push_claimed_at: renewedAt.toISOString() })
+      .eq("id", notificationId)
+      .eq("push_claimed_at", activeClaimAt.toISOString())
+      .is("push_sent_at", null)
+      .select("id")
+      .maybeSingle();
+    if (renewalError) throw new Error(`تعذر تجديد حجز إرسال الإشعار: ${renewalError.message}`);
+    if (!renewed) return { notificationId, sent, skipped: "claim_lost" };
+    activeClaimAt = renewedAt;
+
     const subscription: PushSubscription = {
       endpoint: row.endpoint,
       expirationTime: typeof row.expiration_time === "number" ? row.expiration_time : null,
@@ -107,11 +242,16 @@ export async function createAndSendUserNotification(input: NotificationInput) {
         }),
         options: { ttl: 3600 },
       }, subscription, vapid);
-      const response = await fetch(row.endpoint, { ...request, redirect: "manual" });
+      const response = await fetch(row.endpoint, { ...request, redirect: "manual", signal: AbortSignal.timeout(30_000) });
       if (response.status === 404 || response.status === 410) {
-        await db.from("push_subscriptions").update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", row.id);
+        const { error: disableError } = await db.from("push_subscriptions")
+          .update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", row.id);
+        if (disableError) throw new Error(`تعذر تعطيل جهاز Push المنتهي: ${disableError.message}`);
+        // A provider-confirmed gone endpoint is terminal and must not block completion.
+        await persistDeliveredSubscription(row.id);
       } else if (response.ok) {
         sent += 1;
+        await persistDeliveredSubscription(row.id);
       } else {
         console.warn("Web Push provider returned a non-success status", response.status);
       }
@@ -119,12 +259,99 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       console.error("Web Push delivery failed", error);
     }
   }
-  if (sent > 0) {
-    await db.from("user_notifications").update({
-      payload: { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}), pushSentAt: new Date().toISOString() },
-    }).eq("id", notificationId);
+  const completed = haveAllPushSubscriptionsBeenHandled(subscriptionIds, deliveredSubscriptionIds);
+  const completedAt = completed ? new Date().toISOString() : null;
+  const retryAt = completed ? null : nextPushRetryAt(attemptCount);
+  const finalPayload = completedAt
+    ? { ...notificationPayload, pushSentAt: completedAt }
+    : notificationPayload;
+  if (!completed && attemptCount >= MAX_PUSH_DELIVERY_ATTEMPTS) {
+    console.error("[Web Push] automatic retry limit reached", { notificationId, attemptCount });
   }
-  return { notificationId, sent };
+  const { data: completion, error: completionError } = await db.from("user_notifications").update({
+    push_sent_at: completedAt,
+    push_claimed_at: null,
+    push_next_attempt_at: retryAt,
+    payload: finalPayload,
+  })
+    .eq("id", notificationId)
+    // A worker whose lease expired must not clear or complete a newer worker's claim.
+    .eq("push_claimed_at", activeClaimAt.toISOString())
+    .select("id")
+    .maybeSingle();
+  if (completionError) throw new Error(`تعذر حفظ نتيجة إرسال الإشعار: ${completionError.message}`);
+  if (!completion) return { notificationId, sent, skipped: "claim_lost" };
+  return { notificationId, sent, ...(completed ? {} : { pending: true }) };
+}
+
+/**
+ * Retries only incomplete important Push notifications. A retry reuses the
+ * original notification row and per-endpoint success list; it never creates
+ * another in-app notification or resends to endpoints already handled.
+ */
+export async function retryPendingPushNotifications(now = new Date()) {
+  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  const cutoff = now.toISOString();
+  const leaseExpiredAt = new Date(now.getTime() - 5 * 60_000).toISOString();
+  const { data: pending, error } = await db.from("user_notifications")
+    .select("id,recipient_user_id,tenant_id,audience,category,title,body,payload,push_attempt_count")
+    .is("push_sent_at", null)
+    .gte("push_attempt_count", 0)
+    .lt("push_attempt_count", MAX_PUSH_DELIVERY_ATTEMPTS)
+    .gt("created_at", new Date(now.getTime() - 24 * 60 * 60_000).toISOString())
+    .lte("push_next_attempt_at", cutoff)
+    .or(`push_claimed_at.is.null,push_claimed_at.lt.${leaseExpiredAt}`)
+    .in("category", [...PUSH_RETRY_CATEGORIES])
+    .order("push_next_attempt_at", { ascending: true })
+    .limit(25);
+  if (error) throw new Error("تعذر تحميل إشعارات Push التي تحتاج إلى إعادة المحاولة: " + error.message);
+
+  let attempted = 0;
+  let sent = 0;
+  let pendingCount = 0;
+  let failed = 0;
+  const rows = pending ?? [];
+  // Keep concurrent provider traffic bounded; each notification itself sends
+  // to its endpoints sequentially and persists each endpoint result.
+  for (let offset = 0; offset < rows.length; offset += 5) {
+    const batch = rows.slice(offset, offset + 5);
+    const results = await Promise.allSettled(batch.map(async (row: {
+      id: string;
+      recipient_user_id: string;
+      tenant_id: string | null;
+      audience: "merchant" | "owner";
+      category: NotificationCategory;
+      title: string;
+      body: string;
+      payload: unknown;
+    }) => {
+      const payload = row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
+        ? row.payload as Record<string, unknown> : {};
+      return createAndSendUserNotification({
+        notificationId: row.id,
+        recipientUserId: row.recipient_user_id,
+        tenantId: row.tenant_id,
+        audience: row.audience,
+        category: row.category,
+        title: row.title,
+        body: row.body,
+        url: typeof payload.url === "string" ? payload.url : "/",
+        ...(typeof payload.eventId === "string" ? { eventId: payload.eventId } : {}),
+      });
+    }));
+    for (const result of results) {
+      attempted += 1;
+      if (result.status === "rejected") {
+        failed += 1;
+        console.error("[Scheduled Push retry] failed", result.reason);
+      } else {
+        sent += result.value.sent;
+        if ("pending" in result.value && result.value.pending) pendingCount += 1;
+      }
+    }
+  }
+
+  return { scanned: rows.length, attempted, sent, pending: pendingCount, failed, hasMore: rows.length === 25 };
 }
 
 export async function notifyPlatformOwner(category: NotificationCategory, title: string, body: string, url = "/", eventId?: string) {
@@ -155,31 +382,91 @@ export async function notifyMerchantTenantOwner(tenantId: string, category: Noti
 }
 
 
+/**
+ * Removes expired pre-approval browser Push subscriptions only.
+ * These rows are temporary, are ignored by the approval flow after expires_at,
+ * and have a dedicated expiry index. Approved merchant subscriptions are untouched.
+ */
+export async function cleanupExpiredPendingApplicationPushSubscriptions(now = new Date()) {
+  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  const cutoff = now.toISOString();
+
+  return deleteExpiredRowsInBatches({
+    cutoff,
+    batchSize: 500,
+    maxBatches: 10,
+    loadBatch: async (expiryCutoff, limit) => {
+      const { data, error } = await db.from("pending_application_push_subscriptions")
+        .select("id")
+        .lte("expires_at", expiryCutoff)
+        .order("expires_at", { ascending: true })
+        .limit(limit);
+      if (error) throw new Error("تعذر تحميل اشتراكات Push المؤقتة المنتهية: " + error.message);
+      return (data ?? []) as { id: string }[];
+    },
+    deleteBatch: async (ids, expiryCutoff) => {
+      const { data, error } = await db.from("pending_application_push_subscriptions")
+        .delete()
+        .in("id", ids)
+        // Re-check expiry at deletion time so a concurrently renewed row survives.
+        .lte("expires_at", expiryCutoff)
+        .select("id");
+      if (error) throw new Error("تعذر حذف اشتراكات Push المؤقتة المنتهية: " + error.message);
+      return data?.length ?? 0;
+    },
+  });
+}
+
 /** Runs from the Cloudflare daily cron; no browser or merchant session is required. */
 export async function sendDailySubscriptionReminders() {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
-  const { data: subscriptions, error } = await db.from("platform_subscriptions")
-    .select("tenant_id,ends_at,status").eq("status", "active").not("ends_at", "is", null);
-  if (error) throw new Error("تعذر تحميل الاشتراكات للتذكير: " + error.message);
+
+  // Resolve the single platform owner's legacy tenant and fail closed if the
+  // owner identity cannot be resolved. The owner must never receive merchant
+  // subscription reminders from the merchant-facing scheduled job.
+  const { data: ownerRole, error: ownerRoleError } = await db.from("user_roles")
+    .select("user_id").eq("role", "owner").limit(1).maybeSingle();
+  if (ownerRoleError) throw new Error("تعذر تحديد مالك المنصة لاستثناء حسابه من التذكيرات: " + ownerRoleError.message);
+  if (!ownerRole?.user_id) throw new Error("تعذر تحديد مالك المنصة؛ تم إيقاف تذكيرات التجار احترازيًا.");
+
+  const { data: ownerMembership, error: ownerMembershipError } = await db.from("tenant_memberships")
+    .select("tenant_id").eq("user_id", ownerRole.user_id).eq("role", "owner").limit(1).maybeSingle();
+  if (ownerMembershipError) throw new Error("تعذر تحديد نشاط مالك المنصة: " + ownerMembershipError.message);
+  if (!ownerMembership?.tenant_id) throw new Error("تعذر تحديد نشاط مالك المنصة؛ تم إيقاف تذكيرات التجار احترازيًا.");
 
   const now = Date.now();
   const reminders = [];
-  for (const subscription of subscriptions ?? []) {
-    const endTime = new Date(subscription.ends_at).getTime();
-    if (!Number.isFinite(endTime)) continue;
-    const daysLeft = Math.ceil((endTime - now) / 86_400_000);
-    if (![5, 1, 0].includes(daysLeft)) continue;
-    const body = daysLeft === 0
-      ? "اشتراك نشاطك ينتهي اليوم. جدّد الآن حتى لا تتوقف التعديلات."
-      : "متبقي " + daysLeft + " أيام على انتهاء اشتراك نشاطك. يمكنك التجديد من قسم الاشتراك.";
-    reminders.push(await notifyMerchantTenantOwner(
-      subscription.tenant_id,
-      "subscription_reminder",
-      daysLeft === 0 ? "اشتراكك ينتهي اليوم" : "تذكير بموعد انتهاء الاشتراك",
-      body,
-      "/subscription",
-      "subscription-reminder:" + subscription.tenant_id + ":" + subscription.ends_at + ":" + daysLeft,
-    ));
+  const pageSize = 500;
+  for (let from = 0; ; from += pageSize) {
+    let query = db.from("platform_subscriptions")
+      .select("tenant_id,ends_at,status")
+      .eq("status", "active")
+      .not("ends_at", "is", null)
+      .neq("tenant_id", ownerMembership.tenant_id)
+      .order("tenant_id", { ascending: true })
+      .range(from, from + pageSize - 1);
+    const { data: subscriptions, error } = await query;
+    if (error) throw new Error("تعذر تحميل الاشتراكات للتذكير: " + error.message);
+
+    for (const subscription of subscriptions ?? []) {
+      const endTime = new Date(subscription.ends_at).getTime();
+      if (!Number.isFinite(endTime)) continue;
+      const daysLeft = Math.ceil((endTime - now) / 86_400_000);
+      if (![5, 1, 0].includes(daysLeft)) continue;
+      const body = daysLeft === 0
+        ? "اشتراك نشاطك ينتهي اليوم. جدّد الآن حتى لا تتوقف التعديلات."
+        : "متبقي " + daysLeft + " أيام على انتهاء اشتراك نشاطك. يمكنك التجديد من قسم الاشتراك.";
+      reminders.push(await notifyMerchantTenantOwner(
+        subscription.tenant_id,
+        "subscription_reminder",
+        daysLeft === 0 ? "اشتراكك ينتهي اليوم" : "تذكير بموعد انتهاء الاشتراك",
+        body,
+        "/subscription",
+        "subscription-reminder:" + subscription.tenant_id + ":" + subscription.ends_at + ":" + daysLeft,
+      ));
+    }
+
+    if (!subscriptions || subscriptions.length < pageSize) break;
   }
   return { tenantsNotified: reminders.length };
 }
