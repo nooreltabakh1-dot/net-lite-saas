@@ -289,7 +289,7 @@ function SettingsPage() {
     setResetBusy(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: `${window.location.origin}/reset-password?flow=recovery`,
       });
       if (error) throw error;
       toast.success("لو البريد مسجل، هتوصلك رسالة فيها رابط إعادة تعيين كلمة المرور");
