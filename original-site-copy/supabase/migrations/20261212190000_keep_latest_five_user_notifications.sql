@@ -33,7 +33,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.trim_user_notification_history() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.trim_user_notification_history() FROM PUBLIC, anon, authenticated, service_role;
 
 DROP TRIGGER IF EXISTS trim_user_notification_history_after_write
   ON public.user_notifications;
