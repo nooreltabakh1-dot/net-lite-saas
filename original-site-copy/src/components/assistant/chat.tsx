@@ -68,9 +68,9 @@ export function AssistantChat({initial,ownerId,scope='tenant'}:{initial:Thread;o
     const clean=text.trim();if(!clean||busy.current)return;
     const pending=current.current.messages.flatMap(m=>m.parts.filter(p=>p.type==='data-approval').map(p=>p.data)).filter(a=>['pending','confirmed','running'].includes(a.state));
     const decision=explicitDecision(clean);const one=pending.length===1?pending[0]:undefined;
-    if(decision!==null&&one){setInput('');await decide(one,decision,clean);return;}
+    if(decision!==null&&one){setInput('');setComposerExpanded(false);await decide(one,decision,clean);return;}
     if(scope==='tenant'&&current.current.messages.length+2>20){setError('وصلت للحد الأقصى وهو 20 رسالة في هذه المحادثة. ابدأ محادثة جديدة للمتابعة.');return;}
-    busy.current=true;setStatus('submitted');setError('');setInput('');textarea.current?.focus();
+    busy.current=true;setStatus('submitted');setError('');setInput('');setComposerExpanded(false);textarea.current?.focus();
     const user:ChatMessage={id:crypto.randomUUID(),role:'user',parts:[{type:'text',text:clean}]};const assistant:ChatMessage={id:crypto.randomUUID(),role:'assistant',parts:[]};
     change(t=>({...t,title:t.messages.length?t.title:clean.slice(0,45),updatedAt:new Date().toISOString(),messages:[...t.messages,user,assistant],contents:[...t.contents,{role:'user',parts:[{text:clean}]}]}),true);
     abort.current=new AbortController();let failed=false;let done=false;
