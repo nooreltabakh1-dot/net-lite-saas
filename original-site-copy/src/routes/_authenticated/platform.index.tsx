@@ -47,8 +47,8 @@ function PlatformOverview() {
   }});
   const applications = useQuery({ queryKey: ["platform-dashboard-application-counts"], queryFn: async () => {
     const excludedApplicationIds = await getPlatformExcludedApplicationIds();
-    const totalQuery = supabase.from("tenant_applications").select("id", { count: "exact", head: true });
-    const pendingQuery = supabase.from("tenant_applications").select("id", { count: "exact", head: true }).eq("status", "pending");
+    let totalQuery = supabase.from("tenant_applications").select("id", { count: "exact", head: true });
+    let pendingQuery = supabase.from("tenant_applications").select("id", { count: "exact", head: true }).eq("status", "pending");
     if (excludedApplicationIds.length) {
       totalQuery = totalQuery.not("id", "in", `(${excludedApplicationIds.join(",")})`);
       pendingQuery = pendingQuery.not("id", "in", `(${excludedApplicationIds.join(",")})`);
