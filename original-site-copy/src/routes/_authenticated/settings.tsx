@@ -17,7 +17,7 @@ import { Card, Field, Loading, PageHeader, Pill } from "@/components/app/common"
 import { ConfirmDialog } from "@/components/app/confirm";
 import { useRun } from "@/components/app/use-run";
 import { arabicError, refreshData, settingsQuery } from "@/lib/data";
-import { importBackup, saveSettings } from "@/lib/actions";
+import { importBackup, importMerchantBackup, saveSettings } from "@/lib/actions";
 import { parseCSV } from "@/lib/csv";
 import { DEFAULT_BOOKING_TEMPLATE, DEFAULT_PAID_TEMPLATE, DEFAULT_PAYMENT_TEMPLATE } from "@/lib/messages";
 import { OfflineSecuritySettingsPanel } from "@/components/app/offline-security-gate";
@@ -38,7 +38,7 @@ function Section({ icon: Icon, title, children }: { icon: typeof User; title: st
   );
 }
 
-type Payload = Record<string, unknown[]>;
+type Payload = Record<string, any>;
 const LABELS: Record<string, string> = { packages: "الباقات", groups: "المجموعات", customers: "العملاء", subscriptions: "الاشتراكات", invoices: "الفواتير" };
 
 async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "packages" | "family_groups") {
@@ -145,6 +145,7 @@ function SettingsPage() {
           customers: j.customers ?? [],
           subscriptions: j.subscriptions ?? [],
           invoices: j.invoices ?? [],
+          settings: j.settings ?? null,
         };
         if (!Object.values(payload).some((a) => a.length)) throw new Error("الملف لا يحتوي على بيانات قابلة للاستيراد");
       }
@@ -159,7 +160,7 @@ function SettingsPage() {
     if (!pending) return;
     setImporting(true);
     try {
-      const r = await importBackup(pending.payload);
+      const r = platformOwner.data ? await importBackup(pending.payload) : await importMerchantBackup(pending.payload);
       setResult(r);
       setPending(null);
       toast.success("تم الاستيراد بنجاح");
@@ -172,82 +173,30 @@ function SettingsPage() {
   }
 
   async function doExport() {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) {
-      toast.error("اسمح بفتح النوافذ المنبثقة لتنزيل نسخة PDF");
-      return;
-    }
     setExporting(true);
     try {
       const [customers, subscriptions, invoices, packages, family_groups] = await Promise.all([
         fetchTable("customers"), fetchTable("subscriptions"), fetchTable("invoices"),
         fetchTable("packages"), fetchTable("family_groups"),
       ]);
-      const customerNames = new Map(customers.map((row: any) => [row.id, row.name]));
-      const escapeHtml = (value: unknown) => String(value ?? "—").replace(/[&<>"']/g, (ch) => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-      })[ch]!);
-      const format = (value: unknown, key: string) => {
-        if (value === null || value === undefined || value === "") return "—";
-        if (typeof value === "boolean") return value ? "نعم" : "لا";
-        if (key.endsWith("_at") || key.endsWith("_date") || ["due_date","billing_period"].includes(key)) {
-          return escapeHtml(new Date(String(value)).toLocaleDateString("ar-EG"));
-        }
-        return escapeHtml(value);
+      const backup = {
+        format: "net-lite-backup",
+        schema_version: 1,
+        exported_at: new Date().toISOString(),
+        business_name: sq.data?.business_name || "نشاطي",
+        settings: sq.data ?? null,
+        packages, family_lines: family_groups, customers, subscriptions, invoices,
       };
-      const renderSection = (title: string, rows: any[], columns: [string,string][]) => `
-        <section><h2>${escapeHtml(title)} <small>(${rows.length})</small></h2>
-        ${rows.length ? rows.map((row) => `<article><table><tbody>${columns
-          .filter(([key]) => row[key] !== null && row[key] !== undefined && row[key] !== "")
-          .map(([key,label]) => `<tr><th>${escapeHtml(label)}</th><td>${format(row[key],key)}</td></tr>`).join("")}
-        </tbody></table></article>`).join("") : '<p class="empty">لا توجد بيانات في هذا القسم.</p>'}</section>`;
-      const customerColumns: [string,string][] = [
-        ["name","اسم العميل"],["whatsapp_number","رقم واتساب"],["renewal_number","رقم التجديد"],
-        ["status","الحالة"],["is_vip","VIP"],["activated_at","تاريخ التفعيل"],["notes","ملاحظات"],
-      ];
-      const lineColumns: [string,string][] = [
-        ["name","اسم العميل"],["package_name","الباقة"],["package_type","نوع الباقة"],["size_gb","السعة (GB)"],
-        ["price","السعر"],["line_number","رقم الخط"],["activation_number","رقم التفعيل"],["imei","IMEI"],
-        ["family_number","رقم العائلة"],["activation_date","تاريخ التفعيل"],["renewal_day","يوم التجديد"],["status","الحالة"],["notes","ملاحظات"],
-      ];
-      const invoiceColumns: [string,string][] = [
-        ["invoice_number","رقم الفاتورة"],["customer_name","اسم العميل"],["amount","المبلغ"],
-        ["billing_period","فترة الفاتورة"],["invoice_date","تاريخ الفاتورة"],["due_date","تاريخ الاستحقاق"],
-        ["status","الحالة"],["paid_at","تاريخ السداد"],["payment_notes","ملاحظات الدفع"],["transfer_from","جهة التحويل"],
-      ];
-      const packageColumns: [string,string][] = [["name","اسم الباقة"],["type","النوع"],["size_gb","السعة (GB)"],["price","السعر"],["is_active","نشطة"],["notes","ملاحظات"]];
-      const groupColumns: [string,string][] = [["group_number","رقم الخط العائلي"],["name","الاسم"],["kind","النوع"],["expiry_date","تاريخ الانتهاء"],["notes","ملاحظات"]];
-      const invoiceRows = invoices.map((row: any) => ({...row, customer_name: customerNames.get(row.customer_id) ?? "—"}));
-      const lineRows = subscriptions.map((row: any) => ({...row, name: customerNames.get(row.customer_id) ?? "—"}));
-      const businessName = sq.data?.business_name || "نشاطي";
-      const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>النسخة الاحتياطية - ${escapeHtml(businessName)}</title>
-      <style>
-      @page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,Tahoma,sans-serif;color:#172033;margin:0;line-height:1.55}
-      header{text-align:center;border-bottom:2px solid #334155;padding-bottom:14px;margin-bottom:22px}h1{font-size:23px;margin:0 0 5px}header p{margin:3px;color:#475569;font-size:12px}
-      h2{font-size:17px;background:#eef2f7;padding:8px 10px;border-radius:6px;margin:20px 0 10px}h2 small{font-size:12px;color:#475569;font-weight:normal}
-      article{border:1px solid #dbe2ea;border-radius:6px;margin:8px 0;padding:5px 9px;break-inside:avoid}table{width:100%;border-collapse:collapse;font-size:11px}
-      th,td{text-align:right;padding:4px 7px;border-bottom:1px solid #edf0f4;vertical-align:top}th{width:32%;color:#475569;font-weight:600}tr:last-child th,tr:last-child td{border-bottom:0}
-      .empty{color:#64748b;font-size:12px}footer{margin-top:25px;border-top:1px solid #cbd5e1;padding-top:9px;color:#64748b;font-size:10px;text-align:center}
-      </style></head><body><header><h1>النسخة الاحتياطية لبيانات النشاط</h1><p>${escapeHtml(businessName)}</p><p>تاريخ إنشاء النسخة: ${escapeHtml(new Date().toLocaleString("ar-EG"))}</p></header>
-      ${renderSection("العملاء",customers,customerColumns)}
-      ${renderSection("الخطوط والاشتراكات",lineRows,lineColumns)}
-      ${renderSection("الفواتير",invoiceRows,invoiceColumns)}
-      ${renderSection("الباقات والأسعار",packages,packageColumns)}
-      ${renderSection("خطوط العائلة",family_groups,groupColumns)}
-      <footer>تم إنشاء هذا التقرير من حساب النشاط في Net Lite. احتفظ بالملف في مكان آمن لاحتوائه على بيانات العملاء.</footer>
-      <script>window.onload=()=>setTimeout(()=>window.print(),400);</script></body></html>`;
-      printWindow.document.open();
-      printWindow.document.write(html);
-      printWindow.document.close();
-      toast.success("تم تجهيز النسخة. اختر «حفظ كملف PDF» من نافذة الطباعة");
-    } catch (e) {
-      printWindow.close();
-      toast.error(arabicError(e));
-    } finally {
-      setExporting(false);
-    }
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "net-lite-backup-" + new Date().toISOString().replace(/[:.]/g, "-") + ".json";
+      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+      toast.success("تم تنزيل النسخة الاحتياطية بصيغة JSON");
+    } catch (e) { toast.error(arabicError(e)); }
+    finally { setExporting(false); }
   }
-
   async function sendPasswordReset() {
     const email = user.data?.email;
     if (!email) return void toast.error("تعذر تحديد البريد الإلكتروني للحساب");
@@ -309,7 +258,7 @@ function SettingsPage() {
           {!platformOwner.data && <button type="button" onClick={() => setActiveSection("templates")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><MessageSquare className="size-5" /><span><b className="block">قوالب الرسائل</b><small className="text-muted-foreground">رسائل الدفع والحجز وتأكيد استلام المبلغ</small></span></button>}
           <button type="button" onClick={() => setActiveSection("install")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><Smartphone className="size-5" /><span><b className="block">تثبيت التطبيق</b><small className="text-muted-foreground">تثبيت Net Lite على الهاتف</small></span></button>
           <button type="button" onClick={() => setActiveSection("notifications")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><Bell className="size-5" /><span><b className="block">إشعارات الموبايل</b><small className="text-muted-foreground">تفعيل الإشعارات والتحكم في أنواعها وسجل آخر 5 إشعارات</small></span></button>
-          <button type="button" onClick={() => setActiveSection("backup")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><FileText className="size-5" /><span><b className="block">النسخ الاحتياطي</b><small className="text-muted-foreground">{platformOwner.data ? "استيراد نسخة بيانات قديمة إلى حساب المنصة" : "تنزيل تقرير PDF لبيانات نشاطك"}</small></span></button>
+          <button type="button" onClick={() => setActiveSection("backup")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><FileText className="size-5" /><span><b className="block">النسخ الاحتياطي</b><small className="text-muted-foreground">"تنزيل واستعادة بيانات نشاطك بصيغة JSON أو استيراد الباقات من CSV"</small></span></button>
         </div>
       ) : <Button type="button" variant="outline" onClick={() => setActiveSection(activeSection === "password" ? "account" : null)}>
         {activeSection === "password" ? "← رجوع إلى الحساب والأمان" : "← رجوع إلى أقسام الإعدادات"}
@@ -444,35 +393,19 @@ function SettingsPage() {
 
 
       {activeSection === "backup" && <Section icon={FileText} title="النسخ الاحتياطي">
-        {platformOwner.data && (
-          <>
-            <p className="text-sm text-muted-foreground">
-              استيراد البيانات القديمة متاح لمالك المنصة فقط، حتى لا تنتقل بيانات بين أنشطة التجار.
-            </p>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".json,.csv,application/json,text/csv"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) void onFile(file);
-              }}
-            />
-            <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={importing}>
-              {importing ? <Loader2 className="animate-spin" /> : <Upload />} اختيار ملف للاستيراد
-            </Button>
-          </>
-        )}
-        {!platformOwner.data && (
-          <div className="space-y-2">
-            <p className="text-sm text-muted-foreground">نزّل ملف PDF واضحًا يحتوي على العملاء والخطوط والفواتير والباقات وخطوط العائلة، مع تاريخ إنشاء النسخة.</p>
-            <Button variant="outline" onClick={doExport} disabled={exporting}>
-              {exporting ? <Loader2 className="animate-spin" /> : <Download />} تنزيل نسخة احتياطية PDF
-            </Button>
-          </div>
-        )}
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">نزّل نسخة JSON من بيانات نشاطك: العملاء والخطوط والفواتير والباقات والمجموعات وإعدادات النشاط. يمكن استيرادها لاحقًا إلى نشاطك نفسه، ولا تُنقل البيانات إلى تاجر آخر.</p>
+          <Button variant="outline" onClick={doExport} disabled={exporting}>
+            {exporting ? <Loader2 className="animate-spin" /> : <Download />} تنزيل نسخة احتياطية JSON
+          </Button>
+        </div>
+        <div className="space-y-2 border-t pt-4">
+          <p className="text-sm text-muted-foreground">يمكن استيراد نسخة JSON أو ملف باقات CSV. ستُضاف السجلات الجديدة فقط، وتُتخطى السجلات الموجودة دون حذفها أو استبدالها.</p>
+          <input ref={fileRef} type="file" accept=".json,.csv,application/json,text/csv" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void onFile(file); }} />
+          <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={importing}>
+            {importing ? <Loader2 className="animate-spin" /> : <Upload />} اختيار ملف للاستيراد
+          </Button>
+        </div>
         {platformOwner.data && result && (
           <div className="rounded-xl bg-success-soft p-3 text-sm">
             <p className="mb-1 font-semibold text-success">نتيجة الاستيراد</p>
