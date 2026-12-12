@@ -70,6 +70,10 @@ export async function processOmdaaWebhookV2Event(eventId: string): Promise<{ sta
 
   const startedAt = event.processing_started_at ? new Date(event.processing_started_at).getTime() : 0;
   if (event.processing_status === "sending") {
+    // Give an active provider request time to finish before treating its outcome as uncertain.
+    if (startedAt > Date.now() - 2 * 60_000) {
+      throw new Error("نتيجة إرسال رد واتساب ما زالت قيد التأكيد");
+    }
     // A previous isolate may have sent the message and crashed before recording success.
     // Never send it again automatically: that could create a duplicate customer reply.
     await updateEvent(eventId, {
