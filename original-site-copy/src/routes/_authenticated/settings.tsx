@@ -409,7 +409,7 @@ function SettingsPage() {
             {importing ? <Loader2 className="animate-spin" /> : <Upload />} اختيار ملف للاستيراد
           </Button>
         </div>
-        {platformOwner.data && result && (
+        {result && (
           <div className="rounded-xl bg-success-soft p-3 text-sm">
             <p className="mb-1 font-semibold text-success">نتيجة الاستيراد</p>
             <ul className="space-y-0.5">
