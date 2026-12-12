@@ -44,7 +44,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return respond({ error: "Method not allowed" }, 405);
 
   const authorization = req.headers.get("Authorization") ?? "";
-  const primaryToken = authorization.replace(/^Bearer\\s+/i, "");
+  const primaryToken = authorization.replace(/^Bearer\s+/i, "");
   if (!primaryToken) return respond({ error: "يجب تسجيل الدخول بالحساب الحالي أولاً." }, 401);
 
   let body: { secondaryAccessToken?: string };
