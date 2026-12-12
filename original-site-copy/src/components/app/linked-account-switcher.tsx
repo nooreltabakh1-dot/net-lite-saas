@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { saveLinkedAccountSession, removeLinkedAccountSession, switchLinkedAccount } from "@/lib/linked-accounts";
+import { saveLinkedAccountSession, removeLinkedAccountSession, switchLinkedAccount, LinkedAccountSwitchError } from "@/lib/linked-accounts";
 
 type LinkedAccount = {
   user_id: string;
@@ -24,6 +24,7 @@ export function LinkedAccountSwitcher() {
   const [canUseFeature, setCanUseFeature] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
+  const [diagnosticReport, setDiagnosticReport] = useState<string | null>(null);
   const switchingRef = useRef(false);
   const [adding, setAdding] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
@@ -117,6 +118,7 @@ export function LinkedAccountSwitcher() {
     }
 
     switchingRef.current = true;
+    setDiagnosticReport(null);
     setSwitching(account.user_id);
     try {
       const { data: canSwitch, error: accessError } = await (supabase as any).rpc("can_switch_linked_account", {
@@ -134,6 +136,7 @@ export function LinkedAccountSwitcher() {
 
       await switchLinkedAccount(account.user_id);
     } catch (error) {
+      if (error instanceof LinkedAccountSwitchError) setDiagnosticReport(error.diagnosticReport);
       toast.error(error instanceof Error ? error.message : "تعذر تبديل الحساب. تحقق من الاتصال وحاول مرة أخرى.");
     } finally {
       switchingRef.current = false;
@@ -170,6 +173,28 @@ export function LinkedAccountSwitcher() {
             <SheetDescription className="text-[11px] leading-4">كل الحسابات المرتبطة تظهر عند جميع أعضاء المجموعة، ويمكنك التبديل بينها.</SheetDescription>
           </SheetHeader>
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-3">
+            {diagnosticReport && (
+              <div className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3" role="alert">
+                <p className="text-xs font-semibold">تقرير تشخيص فشل التبديل</p>
+                <p className="text-[11px] leading-5 text-muted-foreground">التقرير يحتوي على مرحلة الخطأ ورمزه فقط، ولا يحتوي على كلمة المرور أو رموز الجلسات أو البريد أو معرفات الحسابات.</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-9 w-full rounded-lg text-xs"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(diagnosticReport);
+                      toast.success("تم نسخ تقرير الخطأ. أرسله هنا في المحادثة.");
+                    } catch {
+                      toast.error("تعذر النسخ تلقائيًا. حاول مرة أخرى أو افتح الموقع في متصفح يسمح بالنسخ.");
+                    }
+                  }}
+                >
+                  نسخ تقرير الخطأ
+                </Button>
+              </div>
+            )}
             {canUseFeature === false && (
               <div className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-5">
                 <p className="font-semibold">ميزة ربط الحسابات متاحة في الخطة المدفوعة أو خلال التجربة المجانية لأول 3 أيام.</p>
