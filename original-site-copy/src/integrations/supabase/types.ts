@@ -964,6 +964,7 @@ export type Database = {
         Returns: boolean
       }
       import_backup: { Args: { payload: Json }; Returns: Json }
+      import_backup_merchant: { Args: { payload: Json }; Returns: Json }
       import_backup_internal: { Args: { payload: Json }; Returns: Json }
       invoice_issue_date: { Args: { p_period: string }; Returns: string }
       is_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
