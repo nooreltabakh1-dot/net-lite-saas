@@ -61,6 +61,31 @@ export default {
       });
     }
   },
+  async queue(batch: {
+    messages: Array<{
+      body: unknown;
+      ack: () => void;
+      retry: (options?: { delaySeconds?: number }) => void;
+    }>;
+  }) {
+    const { dispatchPlatformAnnouncementPush } = await import("./lib/push.server");
+    await Promise.all(batch.messages.map(async (message) => {
+      const body = message.body && typeof message.body === "object"
+        ? message.body as { notificationId?: unknown } : {};
+      if (typeof body.notificationId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.notificationId)) {
+        message.ack();
+        return;
+      }
+      try {
+        await dispatchPlatformAnnouncementPush(body.notificationId);
+        message.ack();
+      } catch (error) {
+        const errorName = error instanceof Error ? error.name : "UnknownError";
+        console.error("[Platform announcement Push queue] delivery failed", { errorName });
+        message.retry({ delaySeconds: 10 });
+      }
+    }));
+  },
   scheduled(controller: { cron: string; scheduledTime: number }, _env: unknown, context: { waitUntil: (promise: Promise<unknown>) => void }) {
     context.waitUntil((async () => {
       const {
