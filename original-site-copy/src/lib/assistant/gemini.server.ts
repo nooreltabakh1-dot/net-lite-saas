@@ -4,14 +4,14 @@ import { geminiPartSchema, type GeminiContent, type ChatEvent, type ActionPrevie
 import { assistantConfig } from './config.server';
 import { runAssistantTool, auditTool, toolDeclarations, platformToolDeclarations, toolTitles } from './tools.server';
 import { todayCairo } from '@/lib/rules';
+import { getTenantPremiumAccess } from '@/lib/platform-trial.server';
 const chunkSchema=z.object({candidates:z.array(z.object({content:z.object({parts:z.array(geminiPartSchema).default([])}).optional(),finishReason:z.string().optional()})).optional(),promptFeedback:z.object({blockReason:z.string().optional()}).optional()});
 export async function runGemini(context:OwnerContext,threadId:string,contents:GeminiContent[],secrets:{encryption:string|undefined},emit:(event:ChatEvent)=>void,signal?:AbortSignal){
   if(context.scope !== 'platform'){
     const tenant = await context.supabase.rpc('current_tenant_id');
     if(tenant.error || !tenant.data) throw new Error('تعذر تحديد اشتراك النشاط');
-    const { data: plan, error: planError } = await (context.supabase as any).from('platform_subscriptions').select('status,ends_at').eq('tenant_id',tenant.data).maybeSingle();
-    if(planError) throw new Error('تعذر التحقق من اشتراك المنصة');
-    if(!plan || plan.status !== 'active' || !plan.ends_at || new Date(plan.ends_at).getTime() <= Date.now()) throw new Error('مساعد الذكاء الاصطناعي متاح في الاشتراك المدفوع فقط. يرجى الاشتراك أو التجديد.');
+    const access = await getTenantPremiumAccess(context.supabase as any, tenant.data);
+    if(!access.allowed) throw new Error('انتهت التجربة المجانية. المساعد الذكي متاح بالاشتراك المدفوع.');
   }
   const config=await assistantConfig(context,secrets.encryption);if(!config.apiKey)throw new Error('أضف مفتاح Gemini من إعدادات المساعد');
   const history=[...contents];
