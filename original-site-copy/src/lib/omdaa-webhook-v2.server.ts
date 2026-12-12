@@ -1,9 +1,3 @@
-const SUPPORTED_EVENTS = new Set([
-  "message.received",
-  "session.connected",
-  "session.disconnected",
-]);
-
 function safeEqualHex(actual: string, expected: string): boolean {
   if (!/^[0-9a-f]{64}$/i.test(actual) || actual.length !== expected.length) return false;
   let difference = 0;
@@ -50,11 +44,57 @@ export async function omdaaWebhookV2PayloadFingerprint(rawBody: string): Promise
   ).join("");
 }
 
-export function isOmdaaWebhookV2Timestamp(value: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
-    && Number.isFinite(Date.parse(value));
+export function normalizeOmdaaWebhookV2Timestamp(value: unknown): string | null {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+  }
+  if (
+    typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+    Number.isFinite(Date.parse(value))
+  ) {
+    return new Date(value).toISOString();
+  }
+  return null;
 }
 
-export function isSupportedOmdaaWebhookV2Event(value: string): boolean {
-  return SUPPORTED_EVENTS.has(value);
+export type OmdaaWebhookV2Payload = {
+  event: "chats.sync" | "contacts.sync" | "message.received";
+  timestamp: string;
+  userId: string;
+  sessionId: string;
+  body: Record<string, unknown>;
+};
+
+export function parseOmdaaWebhookV2Payload(value: unknown): OmdaaWebhookV2Payload | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const body = value as Record<string, unknown>;
+  const userId = body["userId"];
+  const sessionId = body["sessionId"];
+  const timestamp = normalizeOmdaaWebhookV2Timestamp(body["timestamp"]);
+
+  if (
+    typeof userId !== "string" || !userId.trim() || userId.length > 256 ||
+    typeof sessionId !== "string" || !sessionId.trim() || sessionId.length > 256 ||
+    !timestamp
+  ) return null;
+
+  let event: OmdaaWebhookV2Payload["event"] | null = null;
+  if (Array.isArray(body["chats"])) {
+    event = "chats.sync";
+  } else if (Array.isArray(body["contacts"])) {
+    event = "contacts.sync";
+  } else if (
+    body["message"] && typeof body["message"] === "object" &&
+    !Array.isArray(body["message"]) &&
+    typeof body["from"] === "string" &&
+    typeof body["sender"] === "string" &&
+    body["type"] === "received"
+  ) {
+    event = "message.received";
+  }
+
+  if (!event) return null;
+  return { event, timestamp, userId, sessionId, body };
 }
