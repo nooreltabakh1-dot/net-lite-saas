@@ -138,9 +138,8 @@ export function LinkedAccountSwitcher() {
             <SheetTitle className="flex items-center gap-2 text-sm font-semibold"><span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary"><ArrowLeftRight className="size-4" /></span> الحسابات المرتبطة</SheetTitle>
             <SheetDescription className="text-[11px] leading-4">اربط حساباتك وبدّل بينها بسهولة.</SheetDescription>
           </SheetHeader>
-          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3">
-            {loading ? <div className="flex justify-center py-8"><Loader2 className="size-6 animate-spin" /></div> :
-              accounts.length === 0 ? <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">لا توجد حسابات مرتبطة حتى الآن.</p> :
+          <div className="min-h-0 space-y-2 overflow-y-auto px-3 py-3">
+            {loading ? <div className="flex justify-center py-5"><Loader2 className="size-5 animate-spin" /></div> :
               accounts.map((account) => (
                 <div key={account.user_id} className="group rounded-xl border border-border/70 bg-card p-2 shadow-sm transition-colors hover:border-primary/25 hover:bg-accent/20">
                   <div className="flex items-center gap-2">
@@ -164,28 +163,28 @@ export function LinkedAccountSwitcher() {
                   </div>
                 </div>
               ))}
-          </div>
-          {showAdd ? (
-            <div className="mx-3 mb-3 mt-1 space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3">
-              <p className="text-xs font-semibold">إضافة حساب تملكه</p>
-              <label className="block space-y-1 text-sm">البريد الإلكتروني للحساب الثاني
-                <Input type="email" dir="ltr" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
-              </label>
-              <label className="block space-y-1 text-sm">كلمة مرور الحساب الثاني
-                <Input type="password" dir="ltr" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-              </label>
-              <p className="text-xs leading-5 text-muted-foreground">يتم التحقق من الحساب الثاني مباشرة عبر تسجيل الدخول الآمن. لا نحفظ كلمة المرور.</p>
-              <Button className="h-9 w-full rounded-lg text-xs" disabled={adding} onClick={() => void addAccount()}>
-                {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-                تأكيد وربط الحساب
+            {showAdd ? (
+              <div className="space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3">
+                <p className="text-xs font-semibold">إضافة حساب تملكه</p>
+                <label className="block space-y-1 text-sm">البريد الإلكتروني للحساب الثاني
+                  <Input type="email" dir="ltr" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+                </label>
+                <label className="block space-y-1 text-sm">كلمة مرور الحساب الثاني
+                  <Input type="password" dir="ltr" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                </label>
+                <p className="text-xs leading-5 text-muted-foreground">يتم التحقق من الحساب الثاني مباشرة عبر تسجيل الدخول الآمن. لا نحفظ كلمة المرور.</p>
+                <Button className="h-9 w-full rounded-lg text-xs" disabled={adding} onClick={() => void addAccount()}>
+                  {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+                  تأكيد وربط الحساب
+                </Button>
+                <Button variant="ghost" className="h-8 w-full rounded-lg text-xs" disabled={adding} onClick={() => { setShowAdd(false); setPassword(""); }}>إلغاء</Button>
+              </div>
+            ) : (
+              <Button className="h-9 w-full rounded-lg border-dashed text-xs" variant="outline" disabled={loading} onClick={() => setShowAdd(true)}>
+                <Plus className="size-4" /> {accounts.length === 0 ? "إضافة حساب" : "إضافة حساب آخر"}
               </Button>
-              <Button variant="ghost" className="h-8 w-full rounded-lg text-xs" disabled={adding} onClick={() => { setShowAdd(false); setPassword(""); }}>إلغاء</Button>
-            </div>
-          ) : (
-            <Button className="mx-3 mb-3 mt-1 h-9 w-[calc(100%-1.5rem)] rounded-lg border-dashed text-xs" variant="outline" onClick={() => setShowAdd(true)}>
-              <Plus className="size-4" /> إضافة حساب آخر
-            </Button>
-          )}
+            )}
+          </div>
         </SheetContent>
       </Sheet>
     </>
