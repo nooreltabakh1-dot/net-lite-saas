@@ -22,7 +22,7 @@ export function RenewalInvoice({ invoice, overdue }: { invoice: InvoiceWithRefs;
         <div className="space-y-2 pt-1 text-sm text-invoice-muted">
           <p>تاريخ الإصدار: <bdi>{formatDate(invoice.invoice_date)}</bdi>{group && ` · مجموعة فواتير يوم ${group}`}</p>
           {invoice.billing_period && <p>موعد التجديد: {cycleLabel(invoice.billing_period)}</p>}
-          <p className="font-semibold text-invoice-ink">📅 آخر موعد للسداد: {deadlineLabel(invoice)}</p>
+          {!paid && <p className="font-semibold text-invoice-ink">📅 آخر موعد للسداد: {deadlineLabel(invoice)}</p>}
         </div>
       </section>
 

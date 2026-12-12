@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { UIMessage } from 'ai';
 
-export const operationKinds = ['create_customer','update_customer','archive_customer','restore_customer','delete_customer','change_package','create_invoice','mark_paid','mark_unpaid','delete_invoice','update_package','generate_invoices'] as const;
+export const operationKinds = ['create_customer','update_customer','archive_customer','restore_customer','delete_customer','change_package','create_invoice','mark_paid','delete_invoice','update_package','generate_invoices'] as const;
 export const operationSchema = z.object({
   kind: z.enum(operationKinds), id: z.string().uuid().optional(), name: z.string().trim().min(1).max(200).optional(),
   whatsapp_number: z.string().max(30).optional(), renewal_number: z.string().max(30).optional(), notes: z.string().max(4000).optional(),
