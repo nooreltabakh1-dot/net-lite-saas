@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { registerOmdaaWebhook } from "@/lib/omdaa-webhook.server";
+import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 
 const OMDAA = "https://omdaa.com/api/v1";
 
@@ -15,9 +16,8 @@ async function assertOwner(context: Ctx) {
 async function assertPaidSubscription(context: Ctx) {
   const tenant = await context.supabase.rpc("current_tenant_id");
   if (tenant.error || !tenant.data) throw new Error("تعذر تحديد اشتراك النشاط");
-  const { data, error } = await context.supabase.from("platform_subscriptions").select("status,ends_at").eq("tenant_id", tenant.data).maybeSingle();
-  if (error) throw new Error("تعذر التحقق من اشتراك المنصة");
-  if (!data || data.status !== "active" || !data.ends_at || new Date(data.ends_at).getTime() <= Date.now()) throw new Error("ربط واتساب متاح في الاشتراك المدفوع فقط. يرجى الاشتراك أو التجديد.");
+  const access = await getTenantPremiumAccess(context.supabase, tenant.data);
+  if (!access.allowed) throw new Error("انتهت التجربة المجانية. ربط واتساب والمزايا المتقدمة متاحة بالاشتراك المدفوع.");
   return tenant.data as string;
 }
 
