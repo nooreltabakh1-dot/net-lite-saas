@@ -1,14 +1,13 @@
 import type { AppSettings, InvoiceWithRefs } from "@/lib/data";
 import { cycleLabel, deadlineLabel, formatDate, formatDateTime, invoiceDayFor, money, PAYMENT_NUMBER, renewalPackageLabel, subscribedPhone } from "@/lib/rules";
 
-/** Customer-facing document: data comes only from this invoice and its linked customer/line. */
+/** Customer-facing paid invoice: only essential merchant identity fields plus invoice facts. */
 export function RenewalInvoice({ invoice, overdue, settings }: { invoice: InvoiceWithRefs; overdue: boolean; settings: AppSettings | null }) {
   const paid = invoice.status === "paid";
   const phone = subscribedPhone(invoice);
   const group = invoice.billing_period ? invoiceDayFor(Number(invoice.billing_period.slice(8, 10))) : invoice.subscription ? invoiceDayFor(invoice.subscription.renewal_day) : null;
   const businessName = settings?.business_name?.trim();
   const businessPhone = settings?.business_phone?.trim();
-  const paymentNumbers = settings?.payment_numbers?.trim();
   const invoiceFooter = settings?.invoice_footer?.trim();
   return (
     <article dir="rtl" data-invoice-document className="mx-auto w-full max-w-2xl break-words rounded-3xl border border-invoice-rule bg-invoice-paper px-5 py-7 font-sans text-invoice-ink sm:px-8 sm:py-9">
@@ -36,7 +35,6 @@ export function RenewalInvoice({ invoice, overdue, settings }: { invoice: Invoic
           <p className="text-xl font-bold text-invoice-money">✅ تم استلام المبلغ بنجاح</p>
           <p className="text-sm text-invoice-muted">تاريخ الدفع: <bdi>{formatDateTime(invoice.paid_at)}</bdi></p>
           {invoice.transfer_from && <p>رقم التحويل: <bdi>{invoice.transfer_from}</bdi></p>}
-          {paymentNumbers && <p className="text-sm">بيانات الدفع الخاصة بالنشاط: {paymentNumbers}</p>}
         </section>
       ) : (
         <>
