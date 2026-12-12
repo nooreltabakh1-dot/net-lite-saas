@@ -49,7 +49,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add original-site-copy/package.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(release): bump version to $(node -p \"require('./original-site-copy/package.json').version\") [skip ci]"
+            git commit -m "chore(release): bump version to $(node -p "JSON.parse(require('fs').readFileSync('original-site-copy/package.json','utf8')).version") [skip ci]"
             git push origin HEAD:main
           fi
       - uses: actions/setup-node@v4
