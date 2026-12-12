@@ -17,23 +17,26 @@ describe("notification preference scope", () => {
     "subscription_reminder",
     "whatsapp_status",
     "scheduled_invoice_batch",
+    "invoice_created",
+    "customer_activity",
+    "line_activity",
   ])("allows a merchant to configure %s", (category) => {
     expect(canSetNotificationPreference("tenant-1", category)).toBe(true);
   });
 
   it("does not allow merchant-only categories in owner scope", () => {
-    expect(canSetNotificationPreference(null, "subscription_status")).toBe(false);
+    for (const category of [
+      "subscription_status",
+      "invoice_created",
+      "customer_activity",
+      "line_activity",
+    ]) {
+      expect(canSetNotificationPreference(null, category)).toBe(false);
+    }
   });
 
   it("does not allow owner-only categories in merchant scope", () => {
     expect(canSetNotificationPreference("tenant-1", "payment_proof")).toBe(false);
-  });
-
-  it("rejects routine in-app-only categories in either scope", () => {
-    for (const category of ["invoice_created", "customer_activity", "line_activity"]) {
-      expect(canSetNotificationPreference(null, category)).toBe(false);
-      expect(canSetNotificationPreference("tenant-1", category)).toBe(false);
-    }
   });
 
   it("rejects unknown categories", () => {
