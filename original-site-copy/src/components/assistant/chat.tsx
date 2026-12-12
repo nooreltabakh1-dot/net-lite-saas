@@ -22,6 +22,8 @@ export function AssistantChat({initial,ownerId,scope='tenant'}:{initial:Thread;o
   const textarea=useRef<HTMLTextAreaElement>(null);const abort=useRef<AbortController|null>(null);const busy=useRef(false);
   const confirm=useServerFn(confirmAssistantAction);const sendBatch=useServerFn(sendAssistantBatch);const qc=useQueryClient();
   useEffect(()=>{textarea.current?.focus();},[]);
+  // Stop any in-flight assistant stream when leaving the chat to avoid background work.
+  useEffect(()=>()=>{abort.current?.abort();},[]);
   // Keep the chat canvas at the stable screen height while the mobile keyboard overlays it.
   useEffect(()=>{
     const viewport=window.visualViewport;
