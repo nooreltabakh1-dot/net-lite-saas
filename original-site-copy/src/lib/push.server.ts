@@ -621,6 +621,11 @@ export async function sendDailySubscriptionReminders() {
   if (!ownerMembership?.tenant_id) throw new Error("تعذر تحديد نشاط مالك المنصة؛ تم إيقاف تذكيرات التجار احترازيًا.");
 
   const now = Date.now();
+  const { data: releaseSettings, error: releaseSettingsError } = await db.from("platform_release_settings")
+    .select("test_tenant_id").eq("id", true).maybeSingle();
+  if (releaseSettingsError) throw new Error("تعذر تحديد حساب الاختبار قبل إرسال تذكيرات الاشتراك: " + releaseSettingsError.message);
+  const testTenantId = typeof releaseSettings?.test_tenant_id === "string" ? releaseSettings.test_tenant_id : null;
+
   const reminders = [];
   const pageSize = 500;
   for (let from = 0; ; from += pageSize) {
@@ -631,6 +636,7 @@ export async function sendDailySubscriptionReminders() {
       .neq("tenant_id", ownerMembership.tenant_id)
       .order("tenant_id", { ascending: true })
       .range(from, from + pageSize - 1);
+    if (testTenantId) query = query.neq("tenant_id", testTenantId);
     const { data: subscriptions, error } = await query;
     if (error) throw new Error("تعذر تحميل الاشتراكات للتذكير: " + error.message);
 
