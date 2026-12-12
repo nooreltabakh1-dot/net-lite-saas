@@ -114,7 +114,7 @@ INSERT INTO public.customers(tenant_id,name,whatsapp_number,renewal_number,notes
     RAISE EXCEPTION 'assistant create-subscription insert pattern not found';
   END IF;
 
-  v := replace(v, old, $new$INSERT INTO public.subscriptions(tenant_id,customer_id,package_id,package_type,package_name,size_gb,price,renewal_day,activation_number,family_number) VALUES(tenant,target,pkg.id,pkg.type,pkg.name,pkg.size_gb,pkg.price,(p->>'renewal_day')::smallint,btrim(p->>'activation_number'),btrim(p->>'family_number'));$new$);
+  v := replace(v, old, $new$INSERT INTO public.subscriptions(tenant_id,customer_id,package_id,package_type,package_name,size_gb,price,renewal_day,activation_number,family_number,activation_date) VALUES(tenant,target,pkg.id,pkg.type,pkg.name,pkg.size_gb,pkg.price,(p->>'renewal_day')::smallint,btrim(p->>'activation_number'),btrim(p->>'family_number'),CASE WHEN p->>'status'='active' THEN public.cairo_today() ELSE NULL END);$new$);
 
   EXECUTE v;
 END
