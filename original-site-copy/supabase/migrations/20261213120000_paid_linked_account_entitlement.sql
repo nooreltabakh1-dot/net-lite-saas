@@ -118,3 +118,32 @@ $$;
 
 revoke all on function public.list_linked_accounts() from public, anon;
 grant execute on function public.list_linked_accounts() to authenticated;
+
+
+create or replace function public.can_switch_linked_account(p_other_user_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, public, auth
+as $function$
+begin
+  if auth.uid() is null or p_other_user_id is null or p_other_user_id = auth.uid() then
+    return false;
+  end if;
+
+  if not exists (
+    select 1
+    from public.platform_account_links l
+    where (l.user_a_id = auth.uid() and l.user_b_id = p_other_user_id)
+       or (l.user_b_id = auth.uid() and l.user_a_id = p_other_user_id)
+  ) then
+    return false;
+  end if;
+
+  return public.user_can_use_linked_accounts(p_other_user_id);
+end;
+$function$;
+
+revoke all on function public.can_switch_linked_account(uuid) from public, anon;
+grant execute on function public.can_switch_linked_account(uuid) to authenticated;
