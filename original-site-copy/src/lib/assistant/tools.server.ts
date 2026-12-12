@@ -103,7 +103,7 @@ async function runPlatformAssistantTool(context:OwnerContext,name:string):Promis
   if(name==='platform_overview'){
     const [ownerTenantResult, releaseSettings]=await Promise.all([
       context.supabase.rpc('platform_owner_tenant_id'),
-      context.supabase.from('platform_release_settings').select('test_tenant_id').eq('id',true).maybeSingle()
+      (context.supabase as any).from('platform_release_settings').select('test_tenant_id').eq('id',true).maybeSingle()
     ]);
     if(ownerTenantResult.error||releaseSettings.error)throw new Error('تعذر تحديد حسابات المنصة المستثناة');
     const ownerTenantId=ownerTenantResult.data;
@@ -133,7 +133,7 @@ async function runPlatformAssistantTool(context:OwnerContext,name:string):Promis
   if(name==='platform_list_tenants'){
     const [ownerTenantResult, releaseSettings]=await Promise.all([
       context.supabase.rpc('platform_owner_tenant_id'),
-      context.supabase.from('platform_release_settings').select('test_tenant_id').eq('id',true).maybeSingle()
+      (context.supabase as any).from('platform_release_settings').select('test_tenant_id').eq('id',true).maybeSingle()
     ]);
     if(ownerTenantResult.error||releaseSettings.error||typeof ownerTenantResult.data!=='string'||!ownerTenantResult.data.trim())throw new Error('تعذر تحديد حسابات المنصة المستثناة؛ أوقفنا قائمة التجار لحماية فصل الحسابات');
     const excludedTenantIds=[...new Set([ownerTenantResult.data,releaseSettings.data?.test_tenant_id].filter((id):id is string=>typeof id==='string'&&!!id.trim()))];
