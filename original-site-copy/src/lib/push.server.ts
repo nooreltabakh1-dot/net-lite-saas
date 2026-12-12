@@ -272,7 +272,9 @@ export async function createAndSendUserNotification(input: NotificationInput) {
           title: input.title.slice(0, 160),
           body: input.body.slice(0, 500),
           url: safeUrl(input.url),
-          tag: input.eventId ?? input.category,
+          tag: input.eventId ?? (typeof notificationPayload.announcementId === "string"
+            ? "platform-announcement:" + notificationPayload.announcementId
+            : input.category),
         }),
         options: { ttl: 3600 },
       }, subscription, vapid);
