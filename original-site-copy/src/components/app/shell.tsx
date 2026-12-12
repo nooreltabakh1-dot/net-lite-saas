@@ -192,7 +192,7 @@ const NAV: NavItem[] = [
   { to: "/assistant", label: "المساعد الذكي", icon: MessageCircle },
 ];
 
-const BOTTOM: NavItem[] = [NAV[0]!, NAV[1]!, NAV[4]!, NAV[6]!];
+const BOTTOM: NavItem[] = [NAV[0]!, NAV[1]!, NAV[4]!, NAV[5]!];
 const MORE_NAV = NAV.filter((item) => item.to !== "/subscriptions" && item.to !== "/search" && item.to !== "/settings" && item.to !== "/subscription" && !BOTTOM.some((bottomItem) => bottomItem.to === item.to));
 const MORE_EXTRA = { to: "/report-issue", label: "الإبلاغ عن مشكلة", icon: Bug };
 

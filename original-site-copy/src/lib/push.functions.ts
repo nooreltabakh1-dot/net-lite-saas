@@ -405,7 +405,7 @@ export const notifyMerchantOfApplicationApproval = createServerFn({ method: "POS
   });
 
 
-/** Save an owner announcement and queue Push delivery for the scheduled retry worker. */
+/** Save an owner announcement and enqueue immediate Push delivery for active merchants. */
 export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { title: string; body: string }) =>
@@ -437,14 +437,46 @@ export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
       throw new Error("لم يرجع الخادم نتيجة إرسال صالحة. حدّث الصفحة وتحقق من سجل الإعلانات.");
     }
 
-    // The SQL RPC atomically saves the campaign and queues each merchant's
-    // notification. Push delivery is handled outside this request by the
-    // existing scheduled retry worker, so large campaigns cannot time out
-    // the owner's send action.
+    // The SQL RPC atomically saves the campaign and each merchant notification.
+    // Fan out only notification IDs to Cloudflare Queues; the consumer sends Push
+    // independently, while the scheduled retry worker remains the recovery path.
+    let queuedRecipients = 0;
+    try {
+      const [{ getPlatformAnnouncementPushQueue }, { supabaseAdmin }] = await Promise.all([
+        import("./push-queue-runtime.server"),
+        import("@/integrations/supabase/client.server"),
+      ]);
+      const queue = getPlatformAnnouncementPushQueue();
+      if (queue) {
+        const adminDb = supabaseAdmin as unknown as { from: (table: string) => any };
+        const pageSize = 500;
+        for (let offset = 0; ; offset += pageSize) {
+          const { data: notifications, error: notificationError } = await adminDb.from("user_notifications")
+            .select("id")
+            .eq("category", "platform_announcement")
+            .eq("audience", "merchant")
+            .contains("payload", { announcementId: row.announcement_id })
+            .order("created_at", { ascending: true })
+            .range(offset, offset + pageSize - 1);
+          if (notificationError) throw new Error("announcement notification lookup failed");
+          const ids = (notifications ?? []).map((notification: { id: string }) => notification.id);
+          for (let batchOffset = 0; batchOffset < ids.length; batchOffset += 100) {
+            const batch = ids.slice(batchOffset, batchOffset + 100);
+            await queue.sendBatch(batch.map((notificationId: string) => ({ body: { notificationId } })));
+            queuedRecipients += batch.length;
+          }
+          if (!notifications || notifications.length < pageSize) break;
+        }
+      }
+    } catch (queueError) {
+      const errorName = queueError instanceof Error ? queueError.name : "UnknownError";
+      console.warn("[Platform announcement Push queue] enqueue failed; scheduled recovery remains active", { errorName });
+    }
     return {
       announcementId: row.announcement_id,
       recipientCount: row.recipient_count,
       pushAcceptedDevices: 0,
+      // Queue acceptance is not provider delivery; all recipients remain pending until the consumer records delivery.
       pushPendingRecipients: row.recipient_count,
       pushSkippedRecipients: 0,
       pushFailedRecipients: 0,
