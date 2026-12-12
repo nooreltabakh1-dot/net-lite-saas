@@ -33,6 +33,8 @@ const authErr = (m: string) => {
   if (/Email not confirmed/i.test(m)) return "لم يتم تأكيد البريد بعد. افتح رسالة التأكيد في بريدك.";
   if (/Password should be/i.test(m)) return "كلمة المرور ضعيفة، استخدم 8 أحرف على الأقل.";
   if (/rate limit/i.test(m)) return "محاولات كثيرة، انتظر قليلًا ثم حاول.";
+  if (/fetch|network|offline|timeout/i.test(m)) return "تعذر الاتصال بخدمة تسجيل الدخول. افحص الإنترنت وحاول مرة أخرى.";
+  if (/email.*not.*found|user.*not.*found/i.test(m)) return "لا يوجد حساب مسجل بهذا البريد الإلكتروني.";
   return "تعذر إتمام العملية، حاول مرة أخرى";
 };
 
@@ -81,23 +83,17 @@ function AuthPage() {
       } else if (mode === "request") {
         if (contactName.trim().length < 2) return void toast.error("اكتب اسمك بشكل صحيح");
         if (businessName.trim().length < 2) return void toast.error("اكتب اسم النشاط");
-        const applicationId = crypto.randomUUID();
-        const { error } = await supabase.from("tenant_applications").insert({
-          id: applicationId,
-          contact_name: contactName.trim(),
-          business_name: businessName.trim(),
-          email: em,
-          phone: phone.trim(),
-          notes: notes.trim(),
+        const { data: applicationId, error } = await supabase.rpc("submit_tenant_application", {
+          p_contact_name: contactName.trim(),
+          p_business_name: businessName.trim(),
+          p_email: em,
+          p_phone: phone.trim(),
+          p_notes: notes.trim(),
         });
-        if (error) {
-          if (error.code === "23505") return void toast.error("البريد الإلكتروني ده سبق إرسال طلب انضمام به. مسموح بطلب واحد فقط لكل بريد، حتى لو الطلب السابق اتراجع أو اترفض.");
-          return void toast.error("تعذر إرسال الطلب، حاول مرة أخرى.");
-        }
-        if (applicationId) {
-          try { await notifyOwnerOfNewApplication({ data: { applicationId } }); }
-          catch (notificationError) { console.warn("Could not notify platform owner about application", notificationError); }
-        }
+        if (error) throw error;
+        if (!applicationId) throw new Error("لم يتم استلام رقم الطلب من الخادم.");
+        try { await notifyOwnerOfNewApplication({ data: { applicationId } }); }
+        catch (notificationError) { console.warn("Could not notify platform owner about application", notificationError); }
         setPendingApplicationId(applicationId);
         setPushEnabled(false);
         setSent("وصل طلبك بنجاح. هنراجع بياناتك، ولو تمت الموافقة هنتواصل معاك على البريد الإلكتروني.");
@@ -105,6 +101,27 @@ function AuthPage() {
         const { error } = await supabase.auth.resetPasswordForEmail(em, { redirectTo: `${window.location.origin}/reset-password` });
         if (error) return void toast.error(authErr(error.message));
         setSent("إذا كان البريد مسجلًا ستصلك رسالة لإعادة تعيين كلمة المرور.");
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error ?? "");
+      const code = typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code ?? "")
+        : "";
+      console.error("Authentication flow failed", { mode, code, message });
+      if (mode === "request") {
+        if (code === "23505") {
+          toast.error("البريد الإلكتروني ده سبق تقديم طلب انضمام به. مسموح بطلب واحد فقط لكل بريد.");
+        } else if (code === "22023") {
+          toast.error(message);
+        } else if (code === "PGRST202" || /submit_tenant_application/i.test(message)) {
+          toast.error("خدمة طلبات الانضمام بتتحدث. حاول مرة أخرى بعد قليل.");
+        } else if (/fetch|network|offline|timeout/i.test(message)) {
+          toast.error("تعذر الاتصال بالخادم. افحص الإنترنت وحاول مرة أخرى.");
+        } else {
+          toast.error("تعذر إرسال الطلب حاليًا. حاول مرة أخرى، ولو استمرت المشكلة تواصل مع الإدارة.");
+        }
+      } else {
+        toast.error(authErr(message));
       }
     } finally {
       setBusy(false);
