@@ -43,9 +43,14 @@ function ResetPassword() {
     // PKCE links are enabled only after Supabase emits PASSWORD_RECOVERY.
     if (hasRecoveryHash) setReady(true);
 
-    // Do not enable password changes merely because an unrelated old session
-    // exists in storage. The PKCE code is exchanged automatically by Supabase.
-    void hasPkceCode;
+    // For PKCE links, Supabase exchanges the code automatically. If that
+    // exchange already completed before this listener mounted, recover the
+    // resulting session without enabling the form for unrelated old sessions.
+    if (hasPkceCode) {
+      void supabase.auth.getSession().then(({ data: sessionData, error }) => {
+        if (!error && sessionData.session) setReady(true);
+      });
+    }
 
     return () => data.subscription.unsubscribe();
   }, []);
