@@ -4,6 +4,7 @@ import {
   parseOmdaaWebhookV2Payload,
   verifyOmdaaWebhookV2Signature,
 } from "@/lib/omdaa-webhook-v2.server";
+import { getOmdaaWebhookEventsQueue } from "@/lib/push-queue-runtime.server";
 
 const MAX_BODY_BYTES = 256_000;
 
@@ -13,6 +14,13 @@ function json(body: Record<string, unknown>, status = 200): Response {
 
 function methodNotAllowed(): Response {
   return Response.json({ error: "Method not allowed" }, { status: 405, headers: { Allow: "POST" } });
+}
+
+function providerMessageId(data: Record<string, unknown>): string | null {
+  const nested = data.message && typeof data.message === "object" && !Array.isArray(data.message)
+    ? data.message as Record<string, unknown> : {};
+  const value = data.id ?? data.messageId ?? nested.messageId;
+  return typeof value === "string" && value.trim() ? value.trim().slice(0, 200) : null;
 }
 
 export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
@@ -33,8 +41,6 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           return json({ error: "Payload too large" }, 413);
         }
 
-        // Current Omdaa docs specify X-Webhook-Signature: sha256=...
-        // Retain the previous header as a compatibility fallback for older provider setups.
         const signature = request.headers.get("X-Webhook-Signature")
           ?? request.headers.get("X-Omdaa-Signature");
         if (!(await verifyOmdaaWebhookV2Signature(rawBody, signature, secret))) {
@@ -49,28 +55,63 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
         if (!payload) return json({ error: "Invalid or unsupported Omdaa payload" }, 400);
 
         const idempotencyKey = await omdaaWebhookV2PayloadFingerprint(rawBody);
+        const messageId = payload.event === "message.received" ? providerMessageId(payload.data) : null;
         try {
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-          const { error } = await (supabaseAdmin as any)
-            .from("omdaa_webhook_events_v2")
-            .insert({
-              idempotency_key: idempotencyKey,
-              event: payload.event,
-              event_timestamp: payload.timestamp,
-              user_id: payload.userId,
-              session_id: payload.sessionId,
-              event_data: payload.data,
-              raw_body: rawBody,
-            });
+          const db = supabaseAdmin as any;
+          const inserted = await db.from("omdaa_webhook_events_v2").insert({
+            idempotency_key: idempotencyKey,
+            event: payload.event,
+            event_timestamp: payload.timestamp,
+            user_id: payload.userId,
+            session_id: payload.sessionId,
+            provider_message_id: messageId,
+            event_data: payload.data,
+            raw_body: rawBody,
+          }).select("id,processing_status").single();
 
-          if (error?.code === "23505") return json({ received: true, duplicate: true });
-          if (error) {
+          let eventRow = inserted.data;
+          let duplicate = false;
+          if (inserted.error?.code === "23505") {
+            duplicate = true;
+            let lookup = db.from("omdaa_webhook_events_v2")
+              .select("id,processing_status")
+              .eq("idempotency_key", idempotencyKey);
+            if (messageId && payload.sessionId) {
+              lookup = db.from("omdaa_webhook_events_v2")
+                .select("id,processing_status")
+                .eq("event", "message.received")
+                .eq("session_id", payload.sessionId)
+                .eq("provider_message_id", messageId);
+            }
+            const existing = await lookup.maybeSingle();
+            if (existing.error || !existing.data) {
+              console.error("[Omdaa webhook v2] duplicate lookup failed", { code: existing.error?.code || "not_found" });
+              return json({ error: "Could not recover duplicate event" }, 500);
+            }
+            eventRow = existing.data;
+          } else if (inserted.error) {
             console.error("[Omdaa webhook v2] event persistence failed", {
-              event: payload.event, code: error.code || "unknown",
+              event: payload.event, code: inserted.error.code || "unknown",
             });
             return json({ error: "Could not record event" }, 500);
           }
-          return json({ received: true });
+
+          if (payload.event === "message.received" && eventRow
+            && !["replied", "ignored", "send_uncertain", "sending", "processing"].includes(eventRow.processing_status)) {
+            const queue = getOmdaaWebhookEventsQueue();
+            if (!queue) return json({ error: "Message processing queue is not configured" }, 503);
+            await queue.send({ eventId: eventRow.id });
+            const { error: queueStateError } = await db.from("omdaa_webhook_events_v2")
+              .update({ processing_status: "queued" })
+              .eq("id", eventRow.id)
+              .in("processing_status", ["received", "failed", "queued"]);
+            if (queueStateError) {
+              console.error("[Omdaa webhook v2] queue state update failed", { code: queueStateError.code || "unknown" });
+              return json({ error: "Message queued but state update failed" }, 500);
+            }
+          }
+          return json({ received: true, duplicate });
         } catch (error) {
           console.error("[Omdaa webhook v2] receiver failed", {
             message: error instanceof Error ? error.message : "unknown",
