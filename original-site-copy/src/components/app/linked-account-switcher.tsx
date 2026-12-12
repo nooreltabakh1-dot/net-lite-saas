@@ -178,7 +178,7 @@ export function LinkedAccountSwitcher() {
                     </div>
                   </div>
                   <div className="mt-2 flex gap-1.5 border-t border-border/60 pt-2">
-                    <Button className="h-8 flex-1 rounded-lg px-2 text-[11px] shadow-none" size="sm" disabled={!!switching || !account.can_switch} onClick={() => void switchAccount(account)}>
+                    <Button className="h-8 flex-1 rounded-lg px-2 text-[11px] shadow-none" size="sm" disabled={!!switching || canUseFeature !== true || !account.can_switch} onClick={() => void switchAccount(account)}>
                       {switching === account.user_id ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-3.5" />}
                       {account.can_switch ? "تبديل" : "الاشتراك مطلوب"}
                     </Button>
