@@ -258,6 +258,12 @@ export async function enqueueOfflineCustomerMutation(
 ): Promise<void> {
   const key = unlockedKeys.get(scope.scopeKey);
   if (!key) throw new Error("افتح حماية البيانات المحلية أولاً");
+
+  const payloadJson = JSON.stringify(mutation.payload);
+  if (new TextEncoder().encode(payloadJson).byteLength > 32 * 1024) {
+    throw new Error("حجم التعديل أكبر من الحد المسموح للحفظ دون اتصال");
+  }
+
   const encrypted = await encryptMutationPayload(key, mutation.payload);
   const record: OfflineCustomerMutationRecord = {
     id: crypto.randomUUID(),
@@ -271,7 +277,42 @@ export async function enqueueOfflineCustomerMutation(
     createdAt: new Date().toISOString(),
     ...encrypted,
   };
-  await writeRecord(MUTATIONS, record);
+
+  // Enforce per-account limits inside one read/write transaction. This also
+  // prevents rapid repeated taps from racing separate count-then-insert calls.
+  const db = await openOfflineDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(MUTATIONS, "readwrite");
+      const store = tx.objectStore(MUTATIONS);
+      const request = store.getAll();
+      request.onsuccess = () => {
+        const scoped = (request.result as OfflineCustomerMutationRecord[]).filter(
+          (item) => item.scopeKey === scope.scopeKey
+            && item.userId === scope.userId
+            && item.tenantId === scope.tenantId,
+        );
+        if (scoped.some((item) => item.customerId === mutation.customerId)) {
+          tx.abort();
+          reject(new Error("لدى هذا العميل عملية محفوظة تنتظر المزامنة بالفعل. اتصل بالإنترنت أولاً."));
+          return;
+        }
+        if (scoped.length >= 100) {
+          tx.abort();
+          reject(new Error("وصلت قائمة العمليات دون اتصال إلى 100 عملية. اتصل بالإنترنت لمزامنتها قبل إضافة عمليات جديدة."));
+          return;
+        }
+        store.put(record);
+      };
+      request.onerror = () => reject(request.error ?? new Error("تعذر فحص قائمة العمليات المحلية"));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("تعذر حفظ العملية المحلية"));
+      tx.onabort = () => reject(tx.error ?? new Error("تم إيقاف حفظ العملية المحلية"));
+    });
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("nl:offline-queue-updated"));
+  } finally {
+    db.close();
+  }
 }
 
 
