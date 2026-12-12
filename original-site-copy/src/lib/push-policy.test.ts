@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shouldSendPush } from "./push-policy";
+import { PUSH_RETRY_CATEGORIES, shouldSendPush } from "./push-policy";
 
 describe("Push notification policy", () => {
   it.each(["invoice_created", "customer_activity", "line_activity"] as const)(
@@ -13,5 +13,24 @@ describe("Push notification policy", () => {
     "problem_report", "payment_proof",
   ] as const)("allows important %s notifications to use Push", category => {
     expect(shouldSendPush(category)).toBe(true);
+  });
+});
+
+
+describe("scheduled Push retry categories", () => {
+  it("includes important Push categories only", () => {
+    expect(PUSH_RETRY_CATEGORIES).toEqual([
+      "subscription_status",
+      "subscription_reminder",
+      "whatsapp_status",
+      "merchant_application",
+      "subscription_request",
+      "capacity_request",
+      "problem_report",
+      "payment_proof",
+    ]);
+    expect(PUSH_RETRY_CATEGORIES).not.toContain("invoice_created");
+    expect(PUSH_RETRY_CATEGORIES).not.toContain("customer_activity");
+    expect(PUSH_RETRY_CATEGORIES).not.toContain("line_activity");
   });
 });
