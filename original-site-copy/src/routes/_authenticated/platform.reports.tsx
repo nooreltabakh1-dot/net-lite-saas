@@ -30,12 +30,12 @@ function PlatformReports() {
     const now=new Date().toISOString();
     const excludedTenantIds = await getPlatformExcludedTenantIds();
     const [tenants,activeTenants,suspendedTenants,applications,pendingApplications,approvedApplications,rejectedApplications,subscriptions,activeSubscriptions,expiredSubscriptions,pendingPayments,approvedPayments,rejectedPayments,openReports,progressReports,resolvedReports]=await Promise.all([
-      exactCount("tenants", [], excludedTenantIds),exactCount("tenants",[["status","active"]], ownerTenantId ?? undefined),exactCount("tenants",[["status","suspended"]], ownerTenantId ?? undefined),
+      exactCount("tenants", [], excludedTenantIds),exactCount("tenants",[["status","active"]], excludedTenantIds),exactCount("tenants",[["status","suspended"]], excludedTenantIds),
       exactCount("tenant_applications"),exactCount("tenant_applications",[["status","pending"]]),exactCount("tenant_applications",[["status","approved"]]),exactCount("tenant_applications",[["status","rejected"]]),
-      exactCount("platform_subscriptions", [], ownerTenantId ?? undefined),exactCount("platform_subscriptions",[["status","active"]], ownerTenantId ?? undefined),
-      exactCount("platform_subscriptions",[["status","expired"]], ownerTenantId ?? undefined),
-      exactCount("platform_subscription_requests",[["status","pending"]], ownerTenantId ?? undefined),exactCount("platform_subscription_requests",[["status","approved"]], ownerTenantId ?? undefined),exactCount("platform_subscription_requests",[["status","rejected"]], ownerTenantId ?? undefined),
-      exactCount("merchant_issue_reports",[["status","open"]], ownerTenantId ?? undefined),exactCount("merchant_issue_reports",[["status","in_progress"]], ownerTenantId ?? undefined),exactCount("merchant_issue_reports",[["status","resolved"]], ownerTenantId ?? undefined),
+      exactCount("platform_subscriptions", [], excludedTenantIds),exactCount("platform_subscriptions",[["status","active"]], excludedTenantIds),
+      exactCount("platform_subscriptions",[["status","expired"]], excludedTenantIds),
+      exactCount("platform_subscription_requests",[["status","pending"]], excludedTenantIds),exactCount("platform_subscription_requests",[["status","approved"]], excludedTenantIds),exactCount("platform_subscription_requests",[["status","rejected"]], excludedTenantIds),
+      exactCount("merchant_issue_reports",[["status","open"]], excludedTenantIds),exactCount("merchant_issue_reports",[["status","in_progress"]], excludedTenantIds),exactCount("merchant_issue_reports",[["status","resolved"]], excludedTenantIds),
     ]);
     let activeQuery = (supabase as any).from("platform_subscriptions").select("id",{count:"exact",head:true}).eq("status","active").gt("ends_at",now);
     let timeExpiredQuery = (supabase as any).from("platform_subscriptions").select("id",{count:"exact",head:true}).eq("status","active").lte("ends_at",now);
