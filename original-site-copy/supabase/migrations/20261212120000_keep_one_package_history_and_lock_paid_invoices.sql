@@ -36,6 +36,10 @@ EXECUTE FUNCTION public.keep_latest_one_customer_package_history();
 DROP FUNCTION IF EXISTS public.keep_latest_two_customer_package_history();
 
 -- Apply the new one-entry limit to existing history without touching current rows.
+-- Temporarily bypass only the subscription write guard for this maintenance cleanup;
+-- normal application writes remain protected after the trigger is re-enabled.
+ALTER TABLE public.package_history DISABLE TRIGGER trg_platform_subscription_write_guard;
+
 WITH ranked AS (
   SELECT id,
          row_number() OVER (
@@ -48,6 +52,8 @@ DELETE FROM public.package_history h
 USING ranked r
 WHERE h.id = r.id
   AND r.row_num > 1;
+
+ALTER TABLE public.package_history ENABLE TRIGGER trg_platform_subscription_write_guard;
 
 CREATE OR REPLACE FUNCTION public.prevent_paid_invoice_mutation()
 RETURNS trigger
