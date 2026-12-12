@@ -40,7 +40,7 @@ export function extractOmdaaV2IncomingDetails(dataValue: unknown): IncomingDetai
 
 function safeError(error: unknown): string {
   const message = error instanceof Error ? error.message : "Unknown processing error";
-  return message.replace(/(?:AIza|Bearer\\s+)[A-Za-z0-9_./-]{12,}/g, "[redacted]").slice(0, 500);
+  return message.replace(/(?:AIza|Bearer\s+)[A-Za-z0-9_./-]{12,}/g, "[redacted]").slice(0, 500);
 }
 
 async function updateEvent(eventId: string, values: Record<string, unknown>) {
