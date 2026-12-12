@@ -198,7 +198,7 @@ export const historyQuery = (customerId: string) =>
           .select("*")
           .eq("customer_id", customerId)
           .order("created_at", { ascending: false })
-          .limit(50),
+          .limit(1),
       ) ?? [],
   });
 
