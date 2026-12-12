@@ -135,18 +135,32 @@ function AuthPage() {
       return;
     }
     setPushBusy(true);
+    let pushStage = "طلب إذن الإشعارات";
     try {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
         toast.info("لم يتم تفعيل الإشعارات. تقدر تتابع طلبك من البريد الإلكتروني.");
         return;
       }
+
+      pushStage = "تجهيز التطبيق على الجهاز";
+      const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      await navigator.serviceWorker.ready;
+      if (!registration.pushManager) {
+        throw new Error("المتصفح لا يدعم إشعارات Push على هذا الجهاز.");
+      }
+
+      pushStage = "تحميل مفتاح الإشعارات";
       const publicKey = await getPushPublicKey();
-      if (!publicKey) throw new Error("تعذر تحميل مفتاح الإشعارات من الخادم.");
-      const registration = await navigator.serviceWorker.ready;
+      if (!publicKey) throw new Error("مفتاح الإشعارات العام غير متاح على الخادم.");
       const encodedKey = publicKey.replace(/-/g, "+").replace(/_/g, "/");
       const paddedKey = encodedKey + "=".repeat((4 - encodedKey.length % 4) % 4);
       const applicationServerKey = Uint8Array.from(atob(paddedKey), (character) => character.charCodeAt(0));
+      if (applicationServerKey.length !== 65 || applicationServerKey[0] !== 4) {
+        throw new Error("إعداد مفتاح الإشعارات غير صحيح على الخادم.");
+      }
+
+      pushStage = "إنشاء اشتراك الإشعارات على الجهاز";
       const existing = await registration.pushManager.getSubscription();
       const subscription = existing ?? await registration.pushManager.subscribe({
         userVisibleOnly: true,
@@ -156,16 +170,36 @@ function AuthPage() {
       if (!payload.endpoint || !payload.keys?.p256dh || !payload.keys?.auth) {
         throw new Error("بيانات اشتراك الإشعارات غير مكتملة.");
       }
+
+      pushStage = "حفظ اشتراك الإشعارات";
       const { data, error } = await supabase.functions.invoke("register-application-push", {
         body: { applicationId: pendingApplicationId, subscription: payload },
       });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
+      if (error) {
+        const response = (error as { context?: Response }).context;
+        let serverMessage = "";
+        if (response && typeof response.clone === "function") {
+          try {
+            const details = await response.clone().json() as { error?: unknown };
+            if (typeof details.error === "string") serverMessage = details.error;
+          } catch {
+            // Keep the generic, user-safe error when the server response is not JSON.
+          }
+        }
+        console.error("Application push registration request failed", {
+          status: response?.status,
+          message: error.message,
+          serverMessage,
+        });
+        throw new Error(serverMessage || "تعذر حفظ اشتراك الإشعارات على الخادم. جرّب مرة أخرى.");
+      }
+      if (data?.error) throw new Error(String(data.error));
       setPushEnabled(true);
       toast.success("تم تفعيل إشعارات قبول الطلب على هذا الجهاز.");
     } catch (error) {
-      console.warn("Could not enable application push notifications", error);
-      toast.error(error instanceof Error ? error.message : "تعذر تفعيل الإشعارات. تقدر تكمل طلبك عادي.");
+      const detail = error instanceof Error ? error.message : "خطأ غير معروف";
+      console.warn("Could not enable application push notifications", { stage: pushStage, detail });
+      toast.error(`تعذر ${pushStage}: ${detail}. تقدر تكمل طلبك عادي.`);
     } finally {
       setPushBusy(false);
     }
