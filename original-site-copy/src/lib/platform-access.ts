@@ -60,6 +60,18 @@ export async function getPlatformOwnerTenantId(): Promise<string> {
   return data;
 }
 
+/**
+ * Application IDs belonging to the dedicated platform test tenant.
+ * The mapping is stored in the owner-only release settings row; lookup
+ * failures are fatal so test-account applications are never counted by guess.
+ */
+export async function getPlatformExcludedApplicationIds(): Promise<string[]> {
+  const { data, error } = await (supabase as any).from("platform_release_settings")
+    .select("test_application_id").eq("id", true).maybeSingle();
+  if (error) throw error;
+  const id = data?.test_application_id;
+  return typeof id === "string" && id.trim() ? [id] : [];
+}
 
 /**
  * IDs that must never be presented as ordinary merchants in platform
