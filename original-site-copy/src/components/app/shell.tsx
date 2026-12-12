@@ -473,9 +473,10 @@ function TenantAppShell() {
 
       {/* Mobile header */}
       <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-background/90 px-4 backdrop-blur lg:hidden no-print">
-        <Link to="/dashboard">
-          <Logo />
-        </Link>
+        <div className="flex items-center gap-2">
+          <LinkedAccountSwitcher />
+          <Link to="/dashboard"><Logo /></Link>
+        </div>
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon" asChild aria-label="البحث">
             <Link to="/search">
