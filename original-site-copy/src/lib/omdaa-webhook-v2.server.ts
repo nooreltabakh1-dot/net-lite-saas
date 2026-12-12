@@ -118,7 +118,6 @@ export async function registerOmdaaWebhookV2(): Promise<void> {
       webhookUrl,
       events: [
         "message.received",
-        "message.incoming",
         "message.sent",
         "message.delivered",
         "message.read",
