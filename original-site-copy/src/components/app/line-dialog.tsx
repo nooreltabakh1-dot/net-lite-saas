@@ -29,6 +29,9 @@ export function LineDialog({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!value.package_id) return void toast.error("اختر الباقة أولاً");
+    if (!value.activation_number.trim()) return void toast.error("رقم التفعيل مطلوب");
+    if (!value.family_number.trim()) return void toast.error("رقم المجموعة العائلية / Emerald مطلوب");
+    if (value.renewal_day !== 1 && value.renewal_day !== 15) return void toast.error("حدد موعد التجديد يوم 1 أو 15");
     const r = await run(
       () => (line ? updateLine(line.id, value) : createLine(customerId, value)),
       line ? "تم تعديل الخط" : "تمت إضافة الخط",
