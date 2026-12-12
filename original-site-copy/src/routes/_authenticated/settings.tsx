@@ -781,8 +781,11 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
   const history = useQuery({
     queryKey: ["user-notifications", userId],
     queryFn: async () => {
-      const { data, error } = await (supabase as any).from("user_notifications")
+      let query = (supabase as any).from("user_notifications")
         .select("id,title,body,category,created_at")
+        .eq("audience", isPlatformOwner ? "owner" : "merchant");
+      if (isPlatformOwner) query = query.is("tenant_id", null);
+      const { data, error } = await query
         .order("created_at", { ascending: false })
         .limit(10);
       if (error) throw error;
