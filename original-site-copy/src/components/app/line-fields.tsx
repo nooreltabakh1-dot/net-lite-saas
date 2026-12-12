@@ -52,8 +52,9 @@ export function LineFields({ value, onChange, showLabel, showRenewalDay = true }
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="sm:col-span-2">
-        <Field label="الباقة">
+        <Field label="الباقة *">
           <NativeSelect
+            required
             value={value.package_id ?? ""}
             onChange={(e) => {
               const p = packages.find((x) => x.id === e.target.value);
@@ -82,17 +83,18 @@ export function LineFields({ value, onChange, showLabel, showRenewalDay = true }
           <p className="mt-1 text-xs text-warning">لا توجد باقات بعد — أضف الباقات من صفحة الباقات والأسعار.</p>
         )}
       </div>
-      {showRenewalDay && <Field label="يوم التجديد">
-        <NativeSelect value={value.renewal_day} onChange={(e) => set({ renewal_day: Number(e.target.value) === 15 ? 15 : 1 })}>
+      {showRenewalDay && <Field label="موعد التجديد *">
+        <NativeSelect required value={value.renewal_day} onChange={(e) => set({ renewal_day: Number(e.target.value) === 15 ? 15 : 1 })}>
           <option value={1}>يوم 1 (الفاتورة تنزل يوم 28)</option>
           <option value={15}>يوم 15 (الفاتورة تنزل يوم 12)</option>
         </NativeSelect>
       </Field>}
-      <Field label="رقم التفعيل">
-        <Input inputMode="tel" dir="ltr" className="text-start" value={value.activation_number} onChange={(e) => set({ activation_number: e.target.value })} />
+      <Field label="رقم التفعيل *">
+        <Input required inputMode="tel" dir="ltr" className="text-start" value={value.activation_number} onChange={(e) => set({ activation_number: e.target.value })} />
       </Field>
-      <Field label="رقم المجموعة العائلية / Emerald">
+      <Field label="رقم المجموعة العائلية / Emerald *">
         <Input
+          required
           inputMode="tel"
           dir="ltr"
           className="text-start"
