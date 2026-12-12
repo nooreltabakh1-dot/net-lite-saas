@@ -210,7 +210,6 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/subscriptions': typeof AuthenticatedSubscriptionsRoute
   '/platform/releases': typeof AuthenticatedPlatformReleasesRoute
-  '/platform/releases': typeof AuthenticatedPlatformReleasesRoute
   '/subscription': typeof AuthenticatedSubscriptionRoute
   '/subscription/request': typeof AuthenticatedSubscriptionRequestRoute
   '/subscription': typeof AuthenticatedSubscriptionRoute
@@ -241,6 +240,7 @@ export interface FileRoutesByTo {
   '/search': typeof AuthenticatedSearchRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/subscriptions': typeof AuthenticatedSubscriptionsRoute
+  '/platform/releases': typeof AuthenticatedPlatformReleasesRoute
   '/assistant/$threadId': typeof AuthenticatedAssistantThreadIdRoute
   '/assistant/settings': typeof AuthenticatedAssistantSettingsRoute
   '/customers/$id': typeof AuthenticatedCustomersIdRoute
@@ -334,6 +334,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/subscriptions'
+    | '/platform/releases'
     | '/assistant/$threadId'
     | '/assistant/settings'
     | '/customers/$id'
