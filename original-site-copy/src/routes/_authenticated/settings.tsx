@@ -346,7 +346,7 @@ function SettingsPage() {
           <button type="button" onClick={() => setActiveSection("install")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><Smartphone className="size-5" /><span><b className="block">تثبيت التطبيق</b><small className="text-muted-foreground">تثبيت Net Lite على الهاتف</small></span></button>
           <button type="button" onClick={() => setActiveSection("notifications")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><Bell className="size-5" /><span><b className="block">إشعارات الموبايل</b><small className="text-muted-foreground">تفعيل الإشعارات والتحكم في أنواعها وسجل آخر 5 إشعارات</small></span></button>
           <button type="button" onClick={() => setActiveSection("backup")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><FileText className="size-5" /><span><b className="block">النسخ الاحتياطي</b><small className="text-muted-foreground">تنزيل واستعادة بيانات نشاطك بصيغة JSON أو استيراد الباقات من CSV</small></span></button>
-          {!platformOwner.data && <button type="button" onClick={() => setActiveSection("legal")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><ShieldCheck className="size-5" /><span><b className="block">الشروط والخصوصية وحقوق المنصة</b><small className="text-muted-foreground">حقوق Net Lite وحماية بيانات نشاطك وعملائك وسياسة واتساب</small></span></button>}
+          {platformOwner.data === false && <button type="button" onClick={() => setActiveSection("legal")} className="flex items-center gap-3 rounded-xl border bg-card p-4 text-start hover:bg-muted/60"><ShieldCheck className="size-5" /><span><b className="block">الشروط والخصوصية وحقوق المنصة</b><small className="text-muted-foreground">حقوق Net Lite وحماية بيانات نشاطك وعملائك وسياسة واتساب</small></span></button>}
         </div>
       ) : <Button type="button" variant="outline" onClick={() => setActiveSection(activeSection === "password" ? "account" : null)}>
         {activeSection === "password" ? "← رجوع إلى الحساب والأمان" : "← رجوع إلى أقسام الإعدادات"}
@@ -455,7 +455,7 @@ function SettingsPage() {
       </Section>}
 
       {activeSection === "whatsapp" && <WhatsAppSection f={f} setF={setF} />}
-      {activeSection === "legal" && !platformOwner.data && <MerchantLegalSection version={import.meta.env.VITE_APP_VERSION || "1.0.0"} />}
+      {activeSection === "legal" && platformOwner.data === false && <MerchantLegalSection version={import.meta.env.VITE_APP_VERSION || "1.0.0"} />}
       {activeSection === "install" && <InstallSection />}
 
       {activeSection === "templates" && <Section icon={MessageSquare} title="قوالب الرسائل">
