@@ -34,7 +34,7 @@ function PlatformReleases() {
       const ownerTenantId = await getPlatformOwnerTenantId();
       const { data, error } = await db.from("tenants")
         .select("id,name,slug,status")
-        .in("status", ["active", "trial"])
+        .eq("status", "active")
         .neq("id", ownerTenantId)
         .order("name");
       if (error) throw error;
@@ -69,7 +69,7 @@ function PlatformReleases() {
   const saveTestTenant = useMutation({
     mutationFn: async (tenantId: string) => {
       if (!tenantId || !tenants.data?.some((tenant) => tenant.id === tenantId)) {
-        throw new Error("اختر حساب تاجر نشطًا أو تجريبيًا من القائمة.");
+        throw new Error("اختر حساب تاجر نشطًا من القائمة.");
       }
       const { error } = await db.from("platform_release_settings").upsert({
         id: true, test_tenant_id: tenantId, updated_at: new Date().toISOString(),
@@ -137,7 +137,7 @@ function PlatformReleases() {
 
     <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex items-center gap-2"><FlaskConical className="size-5 text-primary"/><h2 className="font-bold">حساب التاجر المخصص للاختبار</h2></div>
-      <p className="text-sm text-muted-foreground">اختر حساب تاجر نشطًا أو تجريبيًا ليكون أول من يحصل على الميزات التي نضعها في وضع الاختبار. حساب المالك نفسه غير متاح للاختيار.</p>
+      <p className="text-sm text-muted-foreground">اختر حساب تاجر نشطًا ليكون أول من يحصل على الميزات التي نضعها في وضع الاختبار. حساب المالك نفسه غير متاح للاختيار.</p>
       <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
         <div className="space-y-2">
           <Label htmlFor="release-test-tenant">حساب الاختبار</Label>
@@ -150,7 +150,7 @@ function PlatformReleases() {
           {selectedTenant ? <><span className="font-semibold">{selectedTenant.name}</span><span className="ms-2 text-xs text-muted-foreground">حساب الاختبار الحالي</span></> : "لم يتم تحديد حساب اختبار بعد"}
         </div>
       </div>
-      {tenants.data.length === 0 && <p className="text-xs text-muted-foreground">لا توجد حسابات تجار نشطة أو تجريبية متاحة للاختيار حاليًا.</p>}
+      {tenants.data.length === 0 && <p className="text-xs text-muted-foreground">لا توجد حسابات تجار نشطة متاحة للاختيار حاليًا.</p>}
       <p className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="size-4"/> الاختيار محفوظ في قاعدة البيانات ولا يغيّر حساب المالك أو عضويات التجار.</p>
     </Card>
 
