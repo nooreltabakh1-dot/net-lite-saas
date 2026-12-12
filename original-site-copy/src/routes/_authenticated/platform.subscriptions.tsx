@@ -192,6 +192,5 @@ function PlatformSubscriptions() {
         <Button className="w-full" disabled={saveMethod.isPending} onClick={()=>saveMethod.mutate()}>{saveMethod.isPending?"جارٍ الحفظ...":editingMethodId?"حفظ بيانات طريقة الدفع":"إضافة طريقة الدفع الوحيدة"}</Button>
       </Card>
     </section>
-ion>
   </div>;
 }
