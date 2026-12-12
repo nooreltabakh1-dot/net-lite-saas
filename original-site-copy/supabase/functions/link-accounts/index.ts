@@ -86,6 +86,21 @@ Deno.serve(async (req: Request) => {
   }
   if (primaryData.user.id === secondaryData.user.id) return respond({ error: "هذا هو الحساب الحالي بالفعل." }, 400);
 
+  const [primaryOwner, primaryMembership, secondaryOwner, secondaryMembership] = await Promise.all([
+    admin.from("user_roles").select("user_id").eq("user_id", primaryData.user.id).eq("role", "owner").maybeSingle(),
+    admin.from("tenant_memberships").select("user_id").eq("user_id", primaryData.user.id).eq("status", "active").maybeSingle(),
+    admin.from("user_roles").select("user_id").eq("user_id", secondaryData.user.id).eq("role", "owner").maybeSingle(),
+    admin.from("tenant_memberships").select("user_id").eq("user_id", secondaryData.user.id).eq("status", "active").maybeSingle(),
+  ]);
+  if ([primaryOwner, primaryMembership, secondaryOwner, secondaryMembership].some(result => result.error)) {
+    return respond({ error: "تعذر التحقق من صلاحيات الحسابين." }, 500);
+  }
+  const primaryAllowed = !!primaryOwner.data || !!primaryMembership.data;
+  const secondaryAllowed = !!secondaryOwner.data || !!secondaryMembership.data;
+  if (!primaryAllowed || !secondaryAllowed) {
+    return respond({ error: "يمكن ربط حساب مالك المنصة أو حساب تاجر نشط فقط." }, 403);
+  }
+
   const [a, b] = [primaryData.user.id, secondaryData.user.id].sort();
   const { error: linkError } = await admin.from("platform_account_links").upsert({
     user_a_id: a,
