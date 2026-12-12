@@ -2,7 +2,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Users, ClipboardList, CheckCircle2, Clock3, Bot, ShieldCheck, Store, ArrowLeft, Activity, CreditCard, Bug } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
+import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { Card, ErrorBox, Loading, Num, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 
@@ -20,10 +20,10 @@ function Metric({ title, value, hint, icon: Icon }: { title: string; value: numb
 
 function PlatformOverview() {
   const tenants = useQuery({ queryKey: ["platform-dashboard-tenant-counts"], queryFn: async () => {
-    const ownerTenantId = await getPlatformOwnerTenantId();
+    const excludedTenantIds = await getPlatformExcludedTenantIds();
     const merchantCount = (status?: "active" | "trial" | "suspended") => {
       let query = supabase.from("tenants").select("id", { count: "exact", head: true });
-      if (ownerTenantId) query = query.neq("id", ownerTenantId);
+      for (const excludedId of excludedTenantIds) query = query.neq("id", excludedId);
       if (status) query = query.eq("status", status);
       return query;
     };
@@ -57,7 +57,7 @@ function PlatformOverview() {
   const memberships = useQuery({ queryKey: ["platform-memberships-count"], queryFn: async () => {
     const ownerTenantId = await getPlatformOwnerTenantId();
     let query = supabase.from("tenant_memberships").select("id", { count: "exact", head: true });
-    if (ownerTenantId) query = query.neq("tenant_id", ownerTenantId);
+    for (const excludedId of excludedTenantIds) query = query.neq("tenant_id", excludedId);
     const { count, error } = await query;
     if (error) throw error; return count ?? 0;
   }});
@@ -65,7 +65,7 @@ function PlatformOverview() {
     const db = supabase as any;
     const ownerTenantId = await getPlatformOwnerTenantId();
     let reportQuery = db.from("merchant_issue_reports").select("id,tenant_id,issue_description,issue_location,status,created_at").order("created_at", { ascending: false });
-    if (ownerTenantId) reportQuery = reportQuery.neq("tenant_id", ownerTenantId);
+    for (const excludedId of excludedTenantIds) reportQuery = reportQuery.neq("tenant_id", excludedId);
     const { data, error } = await reportQuery.limit(30);
     if (error) throw error;
     const ids = [...new Set((data ?? []).map((r: any) => r.tenant_id))];
