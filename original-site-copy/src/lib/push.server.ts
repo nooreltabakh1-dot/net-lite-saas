@@ -673,18 +673,29 @@ export async function sendPushTestToUser(recipientUserId: string, tenantId: stri
     .eq("user_id", recipientUserId).eq("enabled", true).eq("endpoint", endpoint);
   query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
   const { data: subscriptions, error } = await query;
-  if (error) throw new Error(error.message);
+  if (error) throw new Error("تعذر تحميل تسجيل هذا الجهاز: " + error.message);
+  if (!subscriptions?.length) {
+    throw new Error("هذا الجهاز غير مسجل كجهاز إشعارات نشط لهذا الحساب. أوقف الإشعارات ثم فعّلها مرة أخرى.");
+  }
 
   let sent = 0;
-  for (const row of subscriptions ?? []) {
+  for (const row of subscriptions) {
     let host = "";
     try {
       const parsed = new URL(row.endpoint);
       host = parsed.hostname.toLowerCase();
-      if (parsed.protocol !== "https:" || parsed.username || parsed.password || (parsed.port && parsed.port !== "443")) continue;
-    } catch { continue; }
+      if (parsed.protocol !== "https:" || parsed.username || parsed.password || (parsed.port && parsed.port !== "443")) {
+        throw new Error("عنوان خدمة الإشعارات المسجل غير صالح لهذا الجهاز.");
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("عنوان خدمة")) throw error;
+      throw new Error("تعذر التحقق من عنوان خدمة الإشعارات لهذا الجهاز.");
+    }
     if (!["fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"].includes(host)
-      && !host.endsWith(".notify.windows.com")) continue;
+      && !host.endsWith(".notify.windows.com")) {
+      throw new Error("خدمة الإشعارات المسجلة لهذا الجهاز غير مدعومة.");
+    }
+
     const request = await buildPushPayload({
       data: JSON.stringify({
         title: "اختبار إشعارات Net Lite",
@@ -698,14 +709,32 @@ export async function sendPushTestToUser(recipientUserId: string, tenantId: stri
       expirationTime: typeof row.expiration_time === "number" ? row.expiration_time : null,
       keys: { p256dh: row.p256dh, auth: row.auth_secret },
     }, vapid);
-    const response = await fetch(row.endpoint, { ...request, redirect: "manual" });
-    if (response.status === 404 || response.status === 410) {
-      await db.from("push_subscriptions").update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", row.id);
-    } else if (response.ok) {
-      sent += 1;
-    } else {
-      throw new Error("رفضت خدمة الإشعارات طلب الاختبار (" + response.status + ")");
+
+    let response: Response;
+    try {
+      response = await fetch(row.endpoint, {
+        ...request,
+        redirect: "manual",
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch (error) {
+      const name = error instanceof Error ? error.name : "UnknownError";
+      if (name === "TimeoutError" || name === "AbortError") {
+        throw new Error("انتهت مهلة الاتصال بخدمة الإشعارات. حاول مرة أخرى بعد التأكد من اتصال الإنترنت.");
+      }
+      throw new Error("تعذر الاتصال بخدمة الإشعارات (" + name + ").");
     }
+
+    if (response.status === 404 || response.status === 410) {
+      const { error: disableError } = await db.from("push_subscriptions")
+        .update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", row.id);
+      if (disableError) throw new Error("انتهى تسجيل الإشعارات القديم وتعذر تحديث حالته: " + disableError.message);
+      throw new Error("انتهى تسجيل الإشعارات لهذا الجهاز. أعد تفعيل الإشعارات لإنشاء تسجيل جديد.");
+    }
+    if (!response.ok) {
+      throw new Error("رفضت خدمة الإشعارات طلب الاختبار (HTTP " + response.status + ").");
+    }
+    sent += 1;
   }
   return { sent };
 }
