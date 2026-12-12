@@ -29,7 +29,6 @@ const daysLeft = (v?: string | null) => v ? Math.max(0, Math.ceil((new Date(v).g
 export function MerchantPlatformSubscription() {
   const navigate = useNavigate();
   const openRequestPage = (mode: string) => window.location.assign(`/subscription/request?mode=${mode}`);
-  const openSubscriptionPage = () => window.location.assign("/subscription");
   const location = useLocation();
   const requestPage = location.pathname.endsWith("/request");
   const requestMode = (location.search as Record<string, string | undefined>)["mode"] ?? null;
