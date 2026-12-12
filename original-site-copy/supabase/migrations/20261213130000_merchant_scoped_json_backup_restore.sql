@@ -83,7 +83,7 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.import_backup_merchant(jsonb) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.import_backup_merchant(jsonb) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.import_backup_merchant(jsonb) TO authenticated;
 REVOKE ALL ON FUNCTION public.import_backup_merchant_internal(jsonb, uuid) FROM PUBLIC, anon, authenticated, service_role;
 
