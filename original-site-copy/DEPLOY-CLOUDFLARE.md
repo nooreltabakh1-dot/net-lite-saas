@@ -32,6 +32,8 @@
 
 لا تضع أي قيمة سرية في Git أو في ملف إعدادات عام، ولا تنسخ أسرار مشروع آخر. يجب أن تشير هذه القيم إلى مشروع النسخة نفسه. لا نملك من فحص المستودع وحده دليلًا على أن الأسرار الحالية مضبوطة في لوحة Supabase؛ يلزم التحقق منها هناك دون كشف قيمها.
 
+متغير `LOVABLE_DB_MIGRATION_URL` الموجود في `drizzle.config.ts` مخصص فقط عند تشغيل Drizzle Kit يدويًا/في CI، وليس مطلوبًا لتشغيل Worker أو ترحيلات Supabase الحالية؛ لا تضفه إلى أسرار Worker. أما `LOVABLE_CRON_SECRET` و`LOVABLE_CRON_SECRET_PREVIOUS` في `cron-auth.ts` فالمساعد غير مستخدم في مسارات التطبيق، ولا يلزم ضبطهما للـCron Trigger الحالي.
+
 ## أسرار Worker (Secrets)
 
 أضفها من Cloudflare Dashboard → Worker `net-lite-saas` → Settings → Variables and Secrets. **لا تلصق القيم في Git أو المحادثات.**
