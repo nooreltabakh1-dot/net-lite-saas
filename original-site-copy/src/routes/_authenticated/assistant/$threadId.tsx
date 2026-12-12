@@ -1,8 +1,8 @@
 import { createFileRoute, useRouterState } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { Thread } from '@/lib/assistant/contracts';
-import { createThread, ensureThread, saveTenantThread } from '@/lib/assistant/storage';
+import { createThread, ensureThread, loadTenantThreads, saveTenantThread } from '@/lib/assistant/storage';
 import { AssistantChat } from '@/components/assistant/chat';
 
 type AssistantRouteData = {
@@ -23,7 +23,8 @@ function ThreadPage(){
 
 function ThreadContent({threadId}:{threadId:string}){
   const data=useRouterState({select:s=>s.matches.find(match=>match.routeId==='/_authenticated/assistant')?.loaderData as AssistantRouteData|undefined});
-  const [thread]=useState<Thread>(()=>{
+  const resolving=useRef(false);
+  const [thread,setThread]=useState<Thread>(()=>{
     if(!/^[0-9a-f-]{36}$/i.test(threadId))throw new Error('رابط المحادثة غير صحيح');
     if(data?.scope==='platform')return ensureThread(data.ownerId,threadId).thread;
     const existing=data?.threads.find(item=>item.id===threadId);
@@ -34,13 +35,21 @@ function ThreadContent({threadId}:{threadId:string}){
   });
 
   useEffect(()=>{
-    if(!data||data.threads.some(item=>item.id===threadId))return;
-    if(data.scope==='platform'){
-      ensureThread(data.ownerId,threadId);
-      return;
-    }
-    void saveTenantThread(thread).catch(error=>toast.error(error instanceof Error?error.message:'تعذر حفظ المحادثة على الخادم'));
+    if(!data||data.scope!=='tenant'||data.threads.some(item=>item.id===threadId)||resolving.current)return;
+    resolving.current=true;
+    let active=true;
+    void loadTenantThreads(data.ownerId).then(threads=>{
+      if(!active)return;
+      const existing=threads.find(item=>item.id===threadId);
+      if(existing)setThread(existing);
+      else void saveTenantThread(thread).catch(error=>toast.error(error instanceof Error?error.message:'تعذر حفظ المحادثة على الخادم'));
+    }).catch(error=>toast.error(error instanceof Error?error.message:'تعذر تحميل المحادثة من الخادم'));
+    return()=>{active=false;};
   },[data,thread,threadId]);
+
+  useEffect(()=>{
+    if(data?.scope==='platform'&&!data.threads.some(item=>item.id===threadId))ensureThread(data.ownerId,threadId);
+  },[data,threadId]);
 
   return <AssistantChat key={thread.id} initial={thread} ownerId={data?.ownerId??''} scope={data?.scope??'tenant'}/>;
 }
