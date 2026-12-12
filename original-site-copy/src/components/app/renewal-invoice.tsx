@@ -1,15 +1,19 @@
-import type { InvoiceWithRefs } from "@/lib/data";
+import type { AppSettings, InvoiceWithRefs } from "@/lib/data";
 import { cycleLabel, deadlineLabel, formatDate, formatDateTime, invoiceDayFor, money, PAYMENT_NUMBER, renewalPackageLabel, subscribedPhone } from "@/lib/rules";
 
-/** Customer-facing document: data comes only from this invoice and its linked customer/line. */
-export function RenewalInvoice({ invoice, overdue }: { invoice: InvoiceWithRefs; overdue: boolean }) {
+/** Customer-facing paid invoice: only essential merchant identity fields plus invoice facts. */
+export function RenewalInvoice({ invoice, overdue, settings }: { invoice: InvoiceWithRefs; overdue: boolean; settings: AppSettings | null }) {
   const paid = invoice.status === "paid";
   const phone = subscribedPhone(invoice);
   const group = invoice.billing_period ? invoiceDayFor(Number(invoice.billing_period.slice(8, 10))) : invoice.subscription ? invoiceDayFor(invoice.subscription.renewal_day) : null;
+  const businessName = settings?.business_name?.trim();
+  const businessPhone = settings?.business_phone?.trim();
+  const invoiceFooter = settings?.invoice_footer?.trim();
   return (
     <article dir="rtl" data-invoice-document className="mx-auto w-full max-w-2xl break-words rounded-3xl border border-invoice-rule bg-invoice-paper px-5 py-7 font-sans text-invoice-ink sm:px-8 sm:py-9">
       <header className="border-b border-invoice-rule pb-6 text-center">
-        <p dir="ltr" className="text-3xl font-bold">🌐 NET LITE</p>
+        <p className="text-3xl font-bold">{businessName || "فاتورة النشاط"}</p>
+        {businessPhone && <p className="mt-2 text-sm text-invoice-muted">📞 <bdi dir="ltr">{businessPhone}</bdi></p>}
         <h1 className="mt-5 text-2xl font-bold">🧾 {paid ? "فاتورة دفع" : "فاتورة التجديد"}</h1>
         <p className="mt-3 text-xs text-invoice-muted"><bdi>{invoice.invoice_number}</bdi> · {paid ? "مدفوعة" : overdue ? "متأخرة" : "في مهلة السداد"}</p>
       </header>
@@ -53,7 +57,7 @@ export function RenewalInvoice({ invoice, overdue }: { invoice: InvoiceWithRefs;
           </section>
         </>
       )}
-      <footer className="pt-3 text-center text-sm text-invoice-muted">شكرًا لثقتكم في NET LITE ❤️</footer>
+      <footer className="pt-3 text-center text-sm text-invoice-muted">{invoiceFooter || (businessName ? `شكرًا لثقتكم في ${businessName}` : "شكرًا لثقتكم")}</footer>
     </article>
   );
 }

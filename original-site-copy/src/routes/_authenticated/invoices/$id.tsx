@@ -6,7 +6,7 @@ import { ArrowRight, Download, Printer, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBox, Loading } from "@/components/app/common";
-import { invoiceQuery } from "@/lib/data";
+import { invoiceQuery, settingsQuery } from "@/lib/data";
 import { isOverdue } from "@/lib/rules";
 import { useClock } from "@/components/app/use-clock";
 import { RenewalInvoice } from "@/components/app/renewal-invoice";
@@ -22,14 +22,16 @@ function InvoiceView() {
   const router = useRouter();
   const now = useClock();
   const q = useQuery(invoiceQuery(id));
+  const settings = useQuery(settingsQuery());
   const ref = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
 
-  if (q.isLoading) return <Loading />;
+  if (q.isLoading || settings.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   const inv = q.data;
   if (!inv) return <EmptyState title="الفاتورة غير موجودة" action={<Button asChild><Link to="/customers">العملاء</Link></Button>} />;
   if (inv.status !== "paid") return <EmptyState title="الفاتورة ستظهر بعد تأكيد الدفع" action={<Button asChild><Link to="/customers/$id" params={{ id: inv.customer_id }}>العودة للعميل</Link></Button>} />;
+  if (settings.error) return <ErrorBox error={settings.error} onRetry={() => settings.refetch()} />;
 
   async function download() {
     if (!ref.current) return;
@@ -65,7 +67,7 @@ function InvoiceView() {
       </div>
 
       <div ref={ref}>
-        <RenewalInvoice invoice={inv} overdue={isOverdue(inv, now)} />
+        <RenewalInvoice invoice={inv} overdue={isOverdue(inv, now)} settings={settings.data ?? null} />
       </div>
       {inv.status === "pending" && inv.customer && <div className="no-print"><PaymentRequestButtons name={inv.customer.name} phone={inv.customer.whatsapp_number || inv.customer.renewal_number} invoices={[inv]} /></div>}
       {isOverdue(inv, now) && <p className="no-print text-sm font-semibold text-destructive">انتهت مهلة السداد — مستحق للإزالة، بانتظار تأكيد المسؤول؛ لم تتم إزالة الخط.</p>}
