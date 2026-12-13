@@ -125,12 +125,13 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
         const signatureStatus = await diagnoseOmdaaWebhookV2Signature(rawBody, signature, secret ?? "");
         if (signatureStatus !== "valid") {
           let unverifiedJson: unknown = null;
-          try { unverifiedJson = JSON.parse(rawBody); } catch { /* metadata only; never process unverified content */ }
+          let unverifiedJsonParsed = false;
+          try { unverifiedJson = JSON.parse(rawBody); unverifiedJsonParsed = true; } catch { /* metadata only; never process unverified content */ }
           const unverifiedDiagnostics = getOmdaaWebhookV2PayloadDiagnostics(unverifiedJson);
           const unverifiedSessionId = outerSessionId(unverifiedJson);
           await updateWebhookDiagnostic(diagnosticId, {
             signature_status: signatureStatus,
-            payload_status: unverifiedJson === null ? "unverified_invalid_json" : "unverified",
+            payload_status: unverifiedJsonParsed ? "unverified" : "unverified_invalid_json",
             event_name: unverifiedDiagnostics.eventName,
             response_status: signatureStatus === "secret_missing" ? 503 : 401,
             error_code: signatureStatus,
