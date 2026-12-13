@@ -18,7 +18,7 @@ describe("Omdaa webhook v2 contract", () => {\n  it("sanitizes provider registra
       "Invalid secret=top-secret Bearer abc123 https://omdaa.com/path?token=private",
       ["top-secret", "api-key-value"],
     )).toBe("Invalid secret=[redacted] Bearer [redacted] [provider URL]");
-    expect(sanitizeOmdaaWebhookDiagnostic("  Provider\n rejected request  ")).toBe("Provider rejected request");
+    expect(sanitizeOmdaaWebhookDiagnostic("  Provider\\n rejected request  ")).toBe("Provider rejected request");
   });
 
 
