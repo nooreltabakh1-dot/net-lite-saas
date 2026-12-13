@@ -2,15 +2,14 @@ import { useMemo, useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowRight, Search, Store, RefreshCw, Users, CalendarDays, Clock3 } from "lucide-react";
+import { ArrowRight, Store, RefreshCw, Users, CalendarDays, Clock3 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { isMerchantOnline } from "@/lib/tenant-presence";
 import { getPlatformMerchantDirectoryNames } from "@/lib/platform-merchant.functions";
-import { Card, ErrorBox, Loading, EmptyState, Pill } from "@/components/app/common";
+import { Card, ErrorBox, Loading, EmptyState, Pill, PageHeader, SearchBox, Segmented } from "@/components/app/common";
 import { useShowMore } from "@/components/app/show-more";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants")({
   beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
@@ -114,30 +113,23 @@ function PlatformTenants() {
   if (merchants.error) return <ErrorBox error={merchants.error} onRetry={() => void merchants.refetch()} />;
 
   return <div className="space-y-4" dir="rtl">
-    <div className="flex items-center justify-between gap-3">
-      <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرئيسية</Link><h1 className="text-2xl font-bold">إدارة التجار</h1></div>
-      <Button variant="outline" size="icon" onClick={() => void merchants.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button>
-    </div>
-    <div className="relative"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); }} placeholder="ابحث باسم النشاط أو رابطه"/></div>
+    <Link to="/platform" className="inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرئيسية</Link>
+    <PageHeader title="إدارة التجار" subtitle="إدارة حسابات الأنشطة التجارية واشتراكاتها" action={<Button variant="outline" size="icon" onClick={() => void merchants.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button>} />
+    <SearchBox value={search} onChange={setSearch} placeholder="ابحث باسم النشاط أو رابطه"/>
     <Card className="flex items-center justify-between gap-3 p-4">
       <span className="text-sm text-muted-foreground">إجمالي عدد التجار الكلي</span>
       <strong className="text-2xl tabular-nums">{counts.all.toLocaleString("ar-EG")}</strong>
     </Card>
-    <div className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
-      <div className="flex min-w-full w-max gap-1 rounded-2xl bg-muted p-1" role="tablist" aria-label="تصنيف التجار">
-        {([
-          ["all", "الكل"],
-          ["subscribed", "التجار المشتركين"],
-          ["unsubscribed", "التجار غير المشتركين"],
-          ["expired", "منتهية اشتراكاتهم"],
-        ] as const).map(([key, label]) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-            className={`min-h-10 shrink-0 rounded-xl px-4 py-2 text-sm font-medium transition-colors ${tab === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
-            {label}
-          </button>
-        ))}
-      </div>
-    </div>
+    <Segmented
+      value={tab}
+      onChange={setTab}
+      options={[
+        { value: "all", label: "الكل" },
+        { value: "subscribed", label: "التجار المشتركين" },
+        { value: "unsubscribed", label: "التجار غير المشتركين" },
+        { value: "expired", label: "منتهية اشتراكاتهم" },
+      ]}
+    />
     {!visible.length ? <EmptyState title="لا يوجد تجار في هذا القسم" hint={search ? "جرّب كلمة بحث مختلفة." : "سيظهر التجار هنا حسب حالة اشتراكهم."}/> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {visible.map((merchant: any) => {
         const subscription = merchant.subscription;
