@@ -116,10 +116,16 @@ export const whatsappWebhookDiagnostics = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const ctx = context as unknown as Ctx;
     await assertOwner(ctx);
-    await assertPaidSubscription(ctx);
+    const tenantId = await assertPaidSubscription(ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: saved, error: sessionError } = await supabaseAdmin.from("tenant_whatsapp_sessions")
+      .select("omdaa_session_id").eq("tenant_id", tenantId).maybeSingle();
+    if (sessionError || !saved?.omdaa_session_id) {
+      throw new Error("اربط جلسة واتساب أولًا قبل فحص Webhook");
+    }
     let registration: { ok: boolean; message: string };
     try {
-      await registerOmdaaWebhookV2();
+      await registerOmdaaWebhookV2(saved.omdaa_session_id);
       registration = { ok: true, message: "تم إرسال إعدادات Webhook إلى Omdaa" };
     } catch (error) {
       registration = {
@@ -270,7 +276,7 @@ export const whatsappConnect = createServerFn({ method: "POST" })
       webhookWarning = "عنوان استقبال Webhook غير مضبوط على الخادم؛ قد يتصل واتساب لكن الرد التلقائي لن يستقبل الرسائل.";
     } else {
       try {
-        await registerOmdaaWebhookV2();
+        await registerOmdaaWebhookV2(sessionId);
       } catch (error) {
         // Registration errors are sanitized in the helper before reaching this UI message.
         const detail = error instanceof Error ? error.message : "سبب غير معروف";
