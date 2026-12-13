@@ -605,7 +605,8 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
             try {
               const result = await connectWhatsapp();
               setQrImage(result.qr);
-              toast.success("تم تجهيز رمز QR؛ امسحه من واتساب على هاتف التاجر");
+              if (result.webhookWarning) toast.warning(result.webhookWarning);
+              else toast.success("تم تجهيز رمز QR وتسجيل Webhook بنجاح؛ امسحه من واتساب على هاتف التاجر");
               await status.refetch();
             } catch (error) {
               toast.error(arabicError(error));
@@ -637,8 +638,11 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
           <img src={qrImage} alt="رمز QR لربط واتساب" className="h-64 w-64 rounded-lg object-contain" />
           <Button size="sm" variant="outline" onClick={async () => {
             setConnectionBusy(true);
-            try { const result = await connectWhatsapp(); setQrImage(result.qr); }
-            catch (error) { toast.error(arabicError(error)); }
+            try {
+              const result = await connectWhatsapp();
+              setQrImage(result.qr);
+              if (result.webhookWarning) toast.warning(result.webhookWarning);
+            } catch (error) { toast.error(arabicError(error)); }
             finally { setConnectionBusy(false); }
           }} disabled={connectionBusy}><RefreshCw /> تحديث رمز QR</Button>
         </div>
