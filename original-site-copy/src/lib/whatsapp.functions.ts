@@ -291,26 +291,50 @@ export const getOmdaaTestAccountDiagnostics = createServerFn({ method: "GET" })
     };
   });
 
-async function getQrImage(sessionId: string) {
+const QR_NOT_READY_RETRIES = 7;
+const QR_NOT_READY_DELAYS_MS = [500, 750, 1_000, 1_500, 2_000, 2_500, 3_000] as const;
+
+function isOmdaaQrNotReady(error: unknown): boolean {
+  return error instanceof OmdaaApiError &&
+    error.status === 400 &&
+    /qr\s*code\s*not\s*generated\s*yet/i.test(error.message);
+}
+
+async function getQrImage(sessionId: string): Promise<string> {
   const key = process.env["OMDAA_API_KEY"];
-  const res = await fetch(`${OMDAA}/sessions/${encodeURIComponent(sessionId)}/qr?format=image`, {
-    headers: { Authorization: `Bearer ${key}`, Accept: "image/png, application/json" },
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new OmdaaApiError(res.status, providerError(res.status, body));
+  if (!key) throw new Error("مفتاح Omdaa غير مضبوط على الخادم");
+
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(`${OMDAA}/sessions/${encodeURIComponent(sessionId)}/qr?format=image`, {
+        headers: { Authorization: `Bearer ${key}`, Accept: "image/png, application/json" },
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new OmdaaApiError(res.status, providerError(res.status, body));
+      }
+      const type = res.headers.get("content-type") || "";
+      if (type.includes("image/")) {
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return `data:${type};base64,${btoa(binary)}`;
+      }
+      const body = await res.json().catch(() => null) as any;
+      const qr = body?.data?.qr ?? body?.data?.qrCode ?? body?.qr ?? body?.qrCode;
+      if (typeof qr === "string" && qr.startsWith("data:image/")) return qr;
+      throw new Error("Omdaa لم تُرجع صورة QR صالحة؛ حاول تحديث الرمز");
+    } catch (error) {
+      if (!isOmdaaQrNotReady(error) || attempt >= QR_NOT_READY_RETRIES) {
+        if (isOmdaaQrNotReady(error)) {
+          throw new Error("Omdaa استغرقت وقتًا أطول من المعتاد في تجهيز رمز QR. الجلسة محفوظة؛ انتظر قليلًا ثم اضغط تحديث رمز QR.");
+        }
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, QR_NOT_READY_DELAYS_MS[attempt]));
+    }
   }
-  const type = res.headers.get("content-type") || "";
-  if (type.includes("image/")) {
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    let binary = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return `data:${type};base64,${btoa(binary)}`;
-  }
-  const body = await res.json().catch(() => null) as any;
-  const qr = body?.data?.qr ?? body?.data?.qrCode ?? body?.qr ?? body?.qrCode;
-  if (typeof qr === "string" && qr.startsWith("data:image/")) return qr;
-  throw new Error("Omdaa لم تُرجع صورة QR صالحة؛ حاول تحديث الرمز");
 }
 
 /** Creates a replacement Omdaa session and persists it for this tenant. */
