@@ -235,14 +235,25 @@ Deno.serve(async (req: Request) => {
       throw new Error("تعذر إكمال حذف بيانات النشاط: " + (finalizeError?.message ?? "تعذر مطابقة الحساب"));
     }
 
-    const { error: deleteUserError } = await admin.auth.admin.deleteUser(targetUserId);
-    if (deleteUserError) {
-      await releaseJob(deleteUserError.message);
+    const { data: targetAuth, error: targetAuthLookupError } = await admin.auth.admin.getUserById(targetUserId);
+    if (targetAuthLookupError && targetAuthLookupError.status !== 404) {
+      await releaseJob(targetAuthLookupError.message);
       return response({
         pending: true,
         stage: "auth_pending",
-        message: "تم حذف بيانات النشاط والملفات، ويتبقى إغلاق حساب تسجيل الدخول. اضغط «متابعة الحذف» لإعادة المحاولة.",
+        message: "تم حذف بيانات النشاط والملفات، وتعذر التحقق من إغلاق حساب الدخول. اضغط «متابعة الحذف» لإعادة المحاولة.",
       }, 202, corsOrigin);
+    }
+    if (targetAuth?.user) {
+      const { error: deleteUserError } = await admin.auth.admin.deleteUser(targetUserId);
+      if (deleteUserError) {
+        await releaseJob(deleteUserError.message);
+        return response({
+          pending: true,
+          stage: "auth_pending",
+          message: "تم حذف بيانات النشاط والملفات، ويتبقى إغلاق حساب تسجيل الدخول. اضغط «متابعة الحذف» لإعادة المحاولة.",
+        }, 202, corsOrigin);
+      }
     }
 
     const completedAt = new Date().toISOString();
