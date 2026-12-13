@@ -49,6 +49,9 @@ function PlatformMerchantDetails() {
     queryKey: ["platform-merchant-details", tenantId],
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
+    // Always run the request instead of leaving the route in a permanent
+    // pending state when a mobile browser incorrectly reports itself offline.
+    networkMode: "always",
     queryFn: () => detailsFn({ data: { tenantId } }),
     retry: false,
     staleTime: 10_000,
