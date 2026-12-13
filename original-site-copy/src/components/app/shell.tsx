@@ -117,10 +117,6 @@ export function PlatformShell() {
       </Sheet>
       <main className="pb-8 lg:ms-72">
         <div className="mx-auto max-w-7xl px-4 py-5 md:px-6 md:py-8">
-          <div className="mb-5 hidden items-center justify-between rounded-xl border bg-card px-4 py-3 lg:flex">
-            <div><p className="text-xs text-muted-foreground">إدارة المنصة / NET LITE</p><h1 className="mt-1 font-semibold">{current?.label ?? "الرئيسية"}</h1></div>
-            <Link to="/platform" className="text-xs font-medium text-primary hover:underline">العودة للرئيسية</Link>
-          </div>
           <OfflineNotice />
           <Outlet />
         </div>
