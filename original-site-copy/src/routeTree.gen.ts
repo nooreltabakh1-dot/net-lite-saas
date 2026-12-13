@@ -24,6 +24,8 @@ import { Route as AuthenticatedSearchRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedSubscriptionsRouteImport } from './routes/_authenticated/subscriptions'
 import { Route as AuthenticatedPlatformReleasesRouteImport } from './routes/_authenticated/platform.releases'
+import { Route as AuthenticatedPlatformTenantsRouteImport } from './routes/_authenticated/platform.tenants'
+import { Route as AuthenticatedPlatformTenantsTenantIdRouteImport } from './routes/_authenticated/platform.tenants.$tenantId'
 import { Route as AuthenticatedSubscriptionRouteImport } from './routes/_authenticated/subscription'
 import { Route as AuthenticatedSubscriptionRequestRouteImport } from './routes/_authenticated/subscription.request'
 import { Route as AuthenticatedReportIssueRouteImport } from './routes/_authenticated/report-issue'
@@ -106,6 +108,16 @@ const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
 const AuthenticatedPlatformReleasesRoute = AuthenticatedPlatformReleasesRouteImport.update({
   id: '/platform/releases',
   path: '/platform/releases',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedPlatformTenantsRoute = AuthenticatedPlatformTenantsRouteImport.update({
+  id: '/platform/tenants',
+  path: '/platform/tenants',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedPlatformTenantsTenantIdRoute = AuthenticatedPlatformTenantsTenantIdRouteImport.update({
+  id: '/platform/tenants/$tenantId',
+  path: '/platform/tenants/$tenantId',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedSubscriptionsRoute =
@@ -204,6 +216,8 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/subscriptions': typeof AuthenticatedSubscriptionsRoute
   '/platform/releases': typeof AuthenticatedPlatformReleasesRoute
+  '/platform/tenants': typeof AuthenticatedPlatformTenantsRoute
+  '/platform/tenants/$tenantId': typeof AuthenticatedPlatformTenantsTenantIdRoute
   '/subscription': typeof AuthenticatedSubscriptionRoute
   '/subscription/request': typeof AuthenticatedSubscriptionRequestRoute
   '/subscription': typeof AuthenticatedSubscriptionRoute
@@ -262,6 +276,8 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/subscriptions': typeof AuthenticatedSubscriptionsRoute
   '/_authenticated/platform/releases': typeof AuthenticatedPlatformReleasesRoute
+  '/_authenticated/platform/tenants': typeof AuthenticatedPlatformTenantsRoute
+  '/_authenticated/platform/tenants/$tenantId': typeof AuthenticatedPlatformTenantsTenantIdRoute
   '/_authenticated/subscription': typeof AuthenticatedSubscriptionRoute
   '/_authenticated/subscription/request': typeof AuthenticatedSubscriptionRequestRoute
   '/_authenticated/report-issue': typeof AuthenticatedReportIssueRoute
@@ -294,6 +310,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/subscriptions'
     | '/platform/releases'
+    | '/platform/tenants'
+    | '/platform/tenants/$tenantId'
     | '/platform/releases'
     | '/subscription'
     | '/subscription/request'
@@ -325,6 +343,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/subscriptions'
     | '/platform/releases'
+    | '/platform/tenants'
+    | '/platform/tenants/$tenantId'
     | '/assistant/$threadId'
     | '/assistant/settings'
     | '/customers/$id'
@@ -352,6 +372,8 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/_authenticated/subscriptions'
     | '/_authenticated/platform/releases'
+    | '/_authenticated/platform/tenants'
+    | '/_authenticated/platform/tenants/$tenantId'
     | '/_authenticated/subscription'
     | '/_authenticated/subscription/request'
     | '/_authenticated/report-issue'
@@ -496,6 +518,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPlatformReleasesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/platform/tenants': {
+      id: '/_authenticated/platform/tenants'
+      path: '/platform/tenants'
+      fullPath: '/platform/tenants'
+      preLoaderRoute: typeof AuthenticatedPlatformTenantsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/platform/tenants/$tenantId': {
+      id: '/_authenticated/platform/tenants/$tenantId'
+      path: '/platform/tenants/$tenantId'
+      fullPath: '/platform/tenants/$tenantId'
+      preLoaderRoute: typeof AuthenticatedPlatformTenantsTenantIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/subscriptions': {
       id: '/_authenticated/subscriptions'
       path: '/subscriptions'
@@ -606,6 +642,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedSubscriptionsRoute: typeof AuthenticatedSubscriptionsRoute
   AuthenticatedPlatformReleasesRoute: typeof AuthenticatedPlatformReleasesRoute
+  AuthenticatedPlatformTenantsRoute: typeof AuthenticatedPlatformTenantsRoute
+  AuthenticatedPlatformTenantsTenantIdRoute: typeof AuthenticatedPlatformTenantsTenantIdRoute
   AuthenticatedSubscriptionRoute: typeof AuthenticatedSubscriptionRoute
   AuthenticatedSubscriptionRequestRoute: typeof AuthenticatedSubscriptionRequestRoute
   AuthenticatedReportIssueRoute: typeof AuthenticatedReportIssueRoute
@@ -630,6 +668,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedSubscriptionsRoute: AuthenticatedSubscriptionsRoute,
   AuthenticatedPlatformReleasesRoute: AuthenticatedPlatformReleasesRoute,
+  AuthenticatedPlatformTenantsRoute: AuthenticatedPlatformTenantsRoute,
+  AuthenticatedPlatformTenantsTenantIdRoute: AuthenticatedPlatformTenantsTenantIdRoute,
   AuthenticatedSubscriptionRoute: AuthenticatedSubscriptionRoute,
   AuthenticatedSubscriptionRequestRoute: AuthenticatedSubscriptionRequestRoute,
   AuthenticatedReportIssueRoute: AuthenticatedReportIssueRoute,
