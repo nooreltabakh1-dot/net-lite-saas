@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { ArrowRight, Search, Store, RefreshCw, ChevronLeft, ChevronRight, Users, CalendarDays, Clock3 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { isMerchantOnline } from "@/lib/tenant-presence";
+import { getPlatformMerchantDirectoryNames } from "@/lib/platform-merchant.functions";
 import { Card, ErrorBox, Loading, EmptyState, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +26,7 @@ function PlatformTenants() {
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<MerchantTab>("all");
   const [page, setPage] = useState(0);
+  const directoryNamesFn = useServerFn(getPlatformMerchantDirectoryNames);
   const merchants = useQuery({
     queryKey: ["platform-tenants-directory"],
     refetchInterval: 15_000,
@@ -53,11 +56,16 @@ function PlatformTenants() {
         if (!batch || batch.length < 1000) break;
       }
       const ids = (tenants ?? []).map((tenant: any) => tenant.id);
-      const { data: presence, error: presenceError } = ids.length
+      const [businessNames, presenceResult] = await Promise.all([
+        ids.length ? directoryNamesFn({ data: { tenantIds: ids } }) : Promise.resolve([]),
+        ids.length
         ? await (supabase as any).from("platform_tenant_presence").select("tenant_id,last_seen_at").in("tenant_id", ids)
-        : { data: [], error: null };
+        : Promise.resolve({ data: [], error: null }),
+      ]);
+      const { data: presence, error: presenceError } = presenceResult;
       if (presenceError) throw presenceError;
       const subscriptionByTenant = new Map((subscriptions ?? []).map((row: any) => [row.tenant_id, row]));
+      const businessNameByTenant = new Map((businessNames ?? []).map((row: any) => [row.tenant_id, row.business_name]));
       const customerCounts = new Map<string, number>();
       for (const customer of customers ?? []) customerCounts.set(customer.tenant_id, (customerCounts.get(customer.tenant_id) ?? 0) + 1);
       const lastSeen = new Map((presence ?? []).map((row: any) => [row.tenant_id, row.last_seen_at]));
@@ -70,6 +78,7 @@ function PlatformTenants() {
         const last_seen_at = lastSeen.get(tenant.id) ?? null;
         return {
           ...tenant,
+          business_name: businessNameByTenant.get(tenant.id) || tenant.name,
           subscription: subscription ?? null,
           subscription_state: paidActive || trialActive ? "subscribed" : expired ? "expired" : "unsubscribed",
           last_seen_at,
@@ -84,7 +93,7 @@ function PlatformTenants() {
     const all = merchants.data ?? [];
     const term = search.trim().toLocaleLowerCase("ar");
     return all.filter((merchant: any) => {
-      const matchesSearch = !term || [merchant.name, merchant.slug].some((value) => String(value ?? "").toLocaleLowerCase("ar").includes(term));
+      const matchesSearch = !term || [merchant.business_name, merchant.name, merchant.slug].some((value) => String(value ?? "").toLocaleLowerCase("ar").includes(term));
       return matchesSearch && (tab === "all" || merchant.subscription_state === tab);
     });
   }, [merchants.data, search, tab]);
@@ -132,7 +141,7 @@ function PlatformTenants() {
         return <Link key={merchant.id} to="/platform/tenants/$tenantId" params={{ tenantId: merchant.id }} className="block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Card className="h-full space-y-3 p-4 transition-colors hover:border-primary/50">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{merchant.slug}</p></div></div>
+              <div className="flex min-w-0 items-center gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.business_name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{merchant.slug}</p></div></div>
               <Pill tone={online ? "success" : "muted"}>{online ? "متصل" : "غير متصل"}</Pill>
             </div>
             <div className="flex flex-wrap gap-2"><Pill tone={merchant.subscription_state === "subscribed" ? "success" : merchant.subscription_state === "expired" ? "destructive" : "muted"}>{merchant.subscription_state === "subscribed" ? "مشترك" : merchant.subscription_state === "expired" ? "منتهي" : "غير مشترك"}</Pill><Pill tone={merchant.status === "active" ? "success" : merchant.status === "suspended" ? "destructive" : "warning"}>{merchant.status === "active" ? "نشاط فعال" : merchant.status === "suspended" ? "النشاط موقوف" : merchant.status === "trial" ? "تجريبي" : merchant.status}</Pill></div>
