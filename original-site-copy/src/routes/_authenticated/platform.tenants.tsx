@@ -1,8 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { ArrowRight, Search, Store, Power, RefreshCw, ShieldCheck, ChevronLeft, ChevronRight } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, Search, Store, RefreshCw, ChevronLeft, ChevronRight, Users, CalendarDays, Clock3 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { isMerchantOnline } from "@/lib/tenant-presence";
@@ -17,80 +16,132 @@ export const Route = createFileRoute("/_authenticated/platform/tenants")({
 });
 
 const PAGE_SIZE = 25;
+type MerchantTab = "all" | "subscribed" | "unsubscribed" | "expired";
+const date = (value?: string | null) => value ? new Date(value).toLocaleDateString("ar-EG") : "—";
+const dateTime = (value?: string | null) => value ? new Date(value).toLocaleString("ar-EG") : "—";
 
 function PlatformTenants() {
-  const qc = useQueryClient();
   const [search, setSearch] = useState("");
+  const [tab, setTab] = useState<MerchantTab>("all");
   const [page, setPage] = useState(0);
-  const tenants = useQuery({ queryKey: ["platform-tenants", page, search], refetchInterval: 15_000, queryFn: async () => {
-    const excludedTenantIds = await getPlatformExcludedTenantIds();
-    let query = supabase.from("tenants").select("id,name,slug,status,created_at,updated_at", { count: "exact" }).order("created_at", { ascending: false });
-    for (const excludedId of excludedTenantIds) query = query.neq("id", excludedId);
-    const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
-    if (term) query = query.or(`name.ilike.%${term}%,slug.ilike.%${term}%`);
-    const { data, error, count } = await query.range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
-    if (error) throw error;
-
-    const tenantIds = (data ?? []).map((tenant) => tenant.id);
-    const { data: presence, error: presenceError } = tenantIds.length
-      ? await (supabase as any).from("platform_tenant_presence").select("tenant_id,last_seen_at").in("tenant_id", tenantIds)
-      : { data: [], error: null };
-    if (presenceError) throw presenceError;
-    const presenceByTenant = new Map((presence ?? []).map((item: { tenant_id: string; last_seen_at: string }) => [item.tenant_id, item.last_seen_at]));
-    return { rows: (data ?? []).map((tenant) => ({ ...tenant, last_seen_at: presenceByTenant.get(tenant.id) ?? null })), count: count ?? 0 };
-  }});
-  const suspended = useQuery({ queryKey: ["platform-tenants-suspended-count"], queryFn: async () => {
-    const excludedTenantIds = await getPlatformExcludedTenantIds();
-    let query = supabase.from("tenants").select("id", { count: "exact", head: true }).eq("status", "suspended");
-    for (const excludedId of excludedTenantIds) query = query.neq("id", excludedId);
-    const { count, error } = await query;
-    if (error) throw error;
-    return count ?? 0;
-  }});
-  const toggle = useMutation({
-    mutationFn: async ({ id, next }: { id: string; next: "active" | "suspended" }) => {
-      // Defense in depth: the platform owner's legacy tenant is not a merchant
-      // and must never be changed through the merchant administration workflow.
+  const merchants = useQuery({
+    queryKey: ["platform-tenants-directory"],
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
+    queryFn: async () => {
       const excludedTenantIds = await getPlatformExcludedTenantIds();
-      if (excludedTenantIds.includes(id)) {
-        throw new Error("لا يمكن تغيير حالة حساب المالك أو حساب الاختبار من إدارة التجار.");
-      }
-      const { data, error } = await supabase.from("tenants").update({ status: next }).eq("id", id).select("id,status").single();
-      if (error) throw error;
-      if (!data || data.status !== next) throw new Error("لم يتم تأكيد تغيير حالة النشاط.");
-      return data;
+      let tenantQuery = supabase.from("tenants")
+        .select("id,name,slug,status,created_at,updated_at")
+        .order("created_at", { ascending: false })
+        .limit(5000);
+      for (const id of excludedTenantIds) tenantQuery = tenantQuery.neq("id", id);
+      const [{ data: tenants, error: tenantError }, { data: subscriptions, error: subscriptionError }, { data: customers, error: customerError }] = await Promise.all([
+        tenantQuery,
+        (supabase as any).from("platform_subscriptions").select("tenant_id,status,starts_at,ends_at,trial_ends_at").limit(5000),
+        (supabase as any).from("customers").select("tenant_id,status").neq("status", "archived").limit(10000),
+      ]);
+      if (tenantError) throw tenantError;
+      if (subscriptionError) throw subscriptionError;
+      if (customerError) throw customerError;
+      const ids = (tenants ?? []).map((tenant: any) => tenant.id);
+      const { data: presence, error: presenceError } = ids.length
+        ? await (supabase as any).from("platform_tenant_presence").select("tenant_id,last_seen_at").in("tenant_id", ids)
+        : { data: [], error: null };
+      if (presenceError) throw presenceError;
+      const subscriptionByTenant = new Map((subscriptions ?? []).map((row: any) => [row.tenant_id, row]));
+      const customerCounts = new Map<string, number>();
+      for (const customer of customers ?? []) customerCounts.set(customer.tenant_id, (customerCounts.get(customer.tenant_id) ?? 0) + 1);
+      const lastSeen = new Map((presence ?? []).map((row: any) => [row.tenant_id, row.last_seen_at]));
+      const now = Date.now();
+      return (tenants ?? []).map((tenant: any) => {
+        const subscription: any = subscriptionByTenant.get(tenant.id);
+        const trialActive = !!subscription?.trial_ends_at && new Date(subscription.trial_ends_at).getTime() > now;
+        const paidActive = subscription?.status === "active" && (!subscription.ends_at || new Date(subscription.ends_at).getTime() > now);
+        const expired = !!subscription && subscription.status !== "free" && !!subscription.ends_at && new Date(subscription.ends_at).getTime() <= now;
+        const last_seen_at = lastSeen.get(tenant.id) ?? null;
+        return {
+          ...tenant,
+          subscription: subscription ?? null,
+          subscription_state: paidActive || trialActive ? "subscribed" : expired ? "expired" : "unsubscribed",
+          last_seen_at,
+          online: isMerchantOnline(tenant.status, last_seen_at),
+          customer_count: customerCounts.get(tenant.id) ?? 0,
+        };
+      });
     },
-    onSuccess: (data) => {
-      toast.success(data.status === "active" ? "تم تفعيل النشاط." : "تم إيقاف النشاط.");
-      void qc.invalidateQueries({ queryKey: ["platform-tenants"] });
-      void qc.invalidateQueries({ queryKey: ["platform-dashboard-tenant-counts"] });
-      void qc.invalidateQueries({ queryKey: ["platform-tenants-suspended-count"] });
-      void qc.invalidateQueries({ queryKey: ["platform-memberships-count"] });
-    },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر تغيير حالة النشاط."),
   });
-  if (tenants.isLoading || suspended.isLoading) return <Loading label="جارٍ تحميل الأنشطة..." />;
-  if (tenants.error) return <ErrorBox error={tenants.error} onRetry={() => void tenants.refetch()} />;
-  if (suspended.error) return <ErrorBox error={suspended.error} onRetry={() => void suspended.refetch()} />;
-  const { rows, count } = tenants.data;
-  const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
-  return <div className="space-y-5" dir="rtl">
-    <div className="flex items-center justify-between gap-3"><div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرجوع للنظرة العامة</Link><h1 className="text-2xl font-bold">إدارة التجار</h1><p className="mt-1 text-sm text-muted-foreground">إدارة حالة الأنشطة التجارية ومتابعة اتصال كل تاجر بالموقع لحظيًا تقريبًا.</p></div><Button variant="outline" size="icon" onClick={() => void tenants.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button></div>
-    <div className="relative"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><Input className="pr-9" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder="ابحث باسم النشاط أو رابطه"/></div>
-    <div className="grid grid-cols-2 gap-3"><Card className="p-4"><p className="text-xs text-muted-foreground">نتائج البحث</p><p className="mt-1 text-2xl font-bold">{count}</p></Card><Card className="p-4"><p className="text-xs text-muted-foreground">الأنشطة الموقوفة</p><p className="mt-1 text-2xl font-bold">{suspended.data}</p></Card></div>
-    {rows.length===0 ? <EmptyState title="لا توجد أنشطة مطابقة" hint="جرّب كلمة بحث مختلفة."/> : <div className="grid gap-3">{rows.map(t=>{
-      const active=t.status==="active";
-      const trial=t.status==="trial";
-      // A fresh heartbeat is not enough after an activity is suspended or cancelled.
-      const online=isMerchantOnline(t.status, t.last_seen_at);
-      return <Card key={t.id} className="space-y-3 p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div className="min-w-0"><h2 className="truncate font-bold">{t.name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{t.slug}</p></div></div><div className="flex flex-wrap items-center gap-2"><Pill tone={online?"success":"muted"}>{online?"متصل الآن":"غير متصل"}</Pill><Pill tone={active?"success":trial?"warning":"destructive"}>{active?"نشط":trial?"تجريبي":t.status==="suspended"?"موقوف":"ملغي"}</Pill></div></div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground"><span>تاريخ التسجيل: {new Date(t.created_at).toLocaleDateString("ar-EG")}</span><span>{t.last_seen_at?online?"آخر نشاط: منذ لحظات":"آخر ظهور: "+new Date(t.last_seen_at).toLocaleString("ar-EG"):"لم يسجل دخولًا منذ تفعيل المتابعة"}</span></div>
-        <div className="flex flex-col gap-2 border-t pt-3 sm:flex-row sm:items-center sm:justify-between"><p className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="size-4"/> التغيير محمي بسياسة المالك في قاعدة البيانات.</p>
-          {active || trial ? <Button variant="destructive" disabled={toggle.isPending} onClick={()=>{if(window.confirm("هل أنت متأكد من إيقاف هذا النشاط؟ ستظل بياناته محفوظة ويمكن إعادة تفعيله.")) toggle.mutate({id:t.id,next:"suspended"});}}><Power className="ms-1 size-4"/> إيقاف النشاط</Button> : <Button disabled={toggle.isPending || t.status==="cancelled"} onClick={()=>{if(window.confirm("تأكيد إعادة تفعيل هذا النشاط؟")) toggle.mutate({id:t.id,next:"active"});}}><Power className="ms-1 size-4"/> تفعيل النشاط</Button>}
-        </div>
-      </Card>;
-    })}</div>}
-    <div className="flex items-center justify-between rounded-xl border p-3 text-sm"><Button size="sm" variant="outline" disabled={page===0} onClick={()=>setPage(v=>Math.max(0,v-1))}><ChevronRight className="ms-1 size-4"/> السابق</Button><span className="text-muted-foreground">صفحة {page+1} من {pages}</span><Button size="sm" variant="outline" disabled={page+1>=pages} onClick={()=>setPage(v=>Math.min(pages-1,v+1))}>التالي <ChevronLeft className="me-1 size-4"/></Button></div>
+
+  const rows = useMemo(() => {
+    const all = merchants.data ?? [];
+    const term = search.trim().toLocaleLowerCase("ar");
+    return all.filter((merchant: any) => {
+      const matchesSearch = !term || [merchant.name, merchant.slug].some((value) => String(value ?? "").toLocaleLowerCase("ar").includes(term));
+      return matchesSearch && (tab === "all" || merchant.subscription_state === tab);
+    });
+  }, [merchants.data, search, tab]);
+  const counts = useMemo(() => {
+    const all = merchants.data ?? [];
+    return {
+      all: all.length,
+      subscribed: all.filter((item: any) => item.subscription_state === "subscribed").length,
+      unsubscribed: all.filter((item: any) => item.subscription_state === "unsubscribed").length,
+      expired: all.filter((item: any) => item.subscription_state === "expired").length,
+    };
+  }, [merchants.data]);
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const visible = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+
+  if (merchants.isLoading) return <Loading label="جارٍ تحميل بيانات التجار..." />;
+  if (merchants.error) return <ErrorBox error={merchants.error} onRetry={() => void merchants.refetch()} />;
+
+  return <div className="space-y-4" dir="rtl">
+    <div className="flex items-center justify-between gap-3">
+      <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرئيسية</Link><h1 className="text-2xl font-bold">إدارة التجار</h1></div>
+      <Button variant="outline" size="icon" onClick={() => void merchants.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button>
+    </div>
+    <div className="relative"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="ابحث باسم النشاط أو رابطه"/></div>
+    <Card className="flex items-center justify-between gap-3 p-4">
+      <span className="text-sm text-muted-foreground">إجمالي عدد التجار الكلي</span>
+      <strong className="text-2xl tabular-nums">{counts.all.toLocaleString("ar-EG")}</strong>
+    </Card>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {([
+        ["all", "الكل"],
+        ["subscribed", "التجار المشتركين"],
+        ["unsubscribed", "التجار غير المشتركين"],
+        ["expired", "منتهية اشتراكاتهم"],
+      ] as const).map(([key, label]) => (
+        <Button key={key} size="sm" variant={tab === key ? "default" : "outline"} className="h-auto min-h-11 justify-between whitespace-normal px-3 py-2" onClick={() => { setTab(key); setPage(0); }}>
+          <span>{label}</span><span className="rounded-full bg-background/20 px-2 py-0.5 text-xs tabular-nums">{counts[key].toLocaleString("ar-EG")}</span>
+        </Button>
+      ))}
+    </div>
+    {!visible.length ? <EmptyState title="لا يوجد تجار في هذا القسم" hint={search ? "جرّب كلمة بحث مختلفة." : "سيظهر التجار هنا حسب حالة اشتراكهم."}/> : <div className="grid gap-3 md:grid-cols-2">
+      {visible.map((merchant: any) => {
+        const subscription = merchant.subscription;
+        const online = merchant.online;
+        return <Link key={merchant.id} to="/platform/tenants/$tenantId" params={{ tenantId: merchant.id }} className="block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Card className="h-full space-y-3 p-4 transition-colors hover:border-primary/50">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{merchant.slug}</p></div></div>
+              <Pill tone={online ? "success" : "muted"}>{online ? "متصل" : "غير متصل"}</Pill>
+            </div>
+            <div className="flex flex-wrap gap-2"><Pill tone={merchant.subscription_state === "subscribed" ? "success" : merchant.subscription_state === "expired" ? "destructive" : "muted"}>{merchant.subscription_state === "subscribed" ? "مشترك" : merchant.subscription_state === "expired" ? "منتهي" : "غير مشترك"}</Pill><Pill tone={merchant.status === "active" ? "success" : merchant.status === "suspended" ? "destructive" : "warning"}>{merchant.status === "active" ? "نشاط فعال" : merchant.status === "suspended" ? "النشاط موقوف" : merchant.status === "trial" ? "تجريبي" : merchant.status}</Pill></div>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="flex items-center gap-2 text-muted-foreground"><CalendarDays className="size-4 shrink-0"/> التسجيل: {date(merchant.created_at)}</div>
+              <div className="flex items-center gap-2 text-muted-foreground"><Users className="size-4 shrink-0"/> العملاء: <strong className="text-foreground">{merchant.customer_count}</strong></div>
+              <div className="flex items-center gap-2 text-muted-foreground"><Clock3 className="size-4 shrink-0"/>{online ? "آخر ظهور: الآن" : "آخر ظهور: " + dateTime(merchant.last_seen_at)}</div>
+              <div className="text-muted-foreground">انتهاء الاشتراك: <strong className="text-foreground">{date(subscription?.ends_at ?? subscription?.trial_ends_at)}</strong></div>
+            </div>
+            <div className="border-t pt-3 text-xs text-primary">عرض تفاصيل التاجر ←</div>
+          </Card>
+        </Link>;
+      })}
+    </div>}
+    <div className="flex items-center justify-between rounded-xl border p-3 text-sm">
+      <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronRight className="ms-1 size-4"/> السابق</Button>
+      <span className="text-muted-foreground">صفحة {page + 1} من {pages} · {rows.length.toLocaleString("ar-EG")} تاجر</span>
+      <Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(value => Math.min(pages - 1, value + 1))}>التالي <ChevronLeft className="me-1 size-4"/></Button>
+    </div>
   </div>;
 }
