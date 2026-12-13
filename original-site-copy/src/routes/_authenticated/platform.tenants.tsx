@@ -133,7 +133,7 @@ function PlatformTenants() {
         ["expired", "منتهية اشتراكاتهم"],
       ] as const).map(([key, label]) => (
         <Button key={key} size="sm" variant={tab === key ? "default" : "outline"} className="h-auto min-h-11 justify-between whitespace-normal px-3 py-2" onClick={() => { setTab(key); setPage(0); }}>
-          <span>{label}</span><span className="rounded-full bg-background/20 px-2 py-0.5 text-xs tabular-nums">{counts[key].toLocaleString("ar-EG")}</span>
+          <span>{label}</span>
         </Button>
       ))}
     </div>
@@ -141,7 +141,7 @@ function PlatformTenants() {
       {visible.map((merchant: any) => {
         const subscription = merchant.subscription;
         const online = merchant.online;
-        return <Link key={merchant.id} to="/platform/tenants/$tenantId" params={{ tenantId: merchant.id }} className="block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        return <a key={merchant.id} href={`/platform/tenants/${encodeURIComponent(merchant.id)}`} className="block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`فتح تفاصيل ${merchant.business_name}`}>
           <Card className="h-full space-y-3 p-4 transition-colors hover:border-primary/50">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.business_name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{merchant.slug}</p></div></div>
@@ -158,7 +158,7 @@ function PlatformTenants() {
             </div>
             <div className="border-t pt-3 text-xs text-primary">عرض تفاصيل التاجر ←</div>
           </Card>
-        </Link>;
+        </a>;
       })}
     </div>}
     <div className="flex items-center justify-between rounded-xl border p-3 text-sm">
