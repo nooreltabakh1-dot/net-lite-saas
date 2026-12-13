@@ -786,7 +786,7 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
       }
       const { data, error } = await query
         .order("created_at", { ascending: false })
-        .limit(5);
+        .limit(1);
       if (error) throw error;
       return data ?? [];
     },
