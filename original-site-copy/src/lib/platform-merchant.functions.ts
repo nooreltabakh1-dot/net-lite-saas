@@ -20,7 +20,7 @@ async function requirePlatformOwner(context: unknown) {
 async function getEligibleMerchant(tenantId: string) {
   const db = supabaseAdmin as any;
   const [{ data: tenant, error: tenantError }, { data: membership, error: membershipError }] = await Promise.all([
-    db.from("tenants").select("id,name,status,created_at").eq("id", tenantId).maybeSingle(),
+    db.from("tenants").select("id,name,slug,status,created_at,updated_at").eq("id", tenantId).maybeSingle(),
     db.from("tenant_memberships").select("user_id,role,status").eq("tenant_id", tenantId).eq("role", "owner").eq("status", "active").maybeSingle(),
   ]);
   if (tenantError || membershipError) throw new Error("تعذر تحميل بيانات التاجر.");
@@ -91,3 +91,62 @@ export const getPlatformMerchantDirectoryNames = createServerFn({ method: "POST"
     if (error) throw new Error("تعذر تحميل أسماء الأنشطة التجارية.");
     return rows ?? [];
   });
+
+export const getPlatformMerchantDetails = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { tenantId: string }) => z.object({ tenantId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requirePlatformOwner(context);
+    const db = supabaseAdmin as any;
+    const { tenant, ownerUserId } = await getEligibleMerchant(data.tenantId);
+
+    const [
+      { data: presence, error: presenceError },
+      { data: subscription, error: subscriptionError },
+      { count: customerCount, error: customersError },
+      { data: requests, error: requestsError },
+      { data: memberships, error: membershipsError },
+      { data: settings, error: settingsError },
+      { data: authUser, error: authError },
+    ] = await Promise.all([
+      db.from("platform_tenant_presence").select("last_seen_at,current_path").eq("tenant_id", data.tenantId).maybeSingle(),
+      db.from("platform_subscriptions").select("*").eq("tenant_id", data.tenantId).maybeSingle(),
+      db.from("customers").select("id", { count: "exact", head: true }).eq("tenant_id", data.tenantId).neq("status", "archived"),
+      db.from("platform_subscription_requests").select("id,request_type,requested_customer_limit,amount,status,created_at,reviewed_at,admin_note").eq("tenant_id", data.tenantId).order("created_at", { ascending: false }).limit(50),
+      db.from("tenant_memberships").select("id").eq("tenant_id", data.tenantId),
+      db.from("tenant_settings").select("business_name,business_phone").eq("tenant_id", data.tenantId).maybeSingle(),
+      db.auth.admin.getUserById(ownerUserId),
+    ]);
+
+    for (const error of [presenceError, subscriptionError, customersError, requestsError, membershipsError, settingsError, authError]) {
+      if (error) throw new Error("تعذر تحميل جميع بيانات ملف التاجر: " + error.message);
+    }
+
+    const relatedEntityIds = [
+      data.tenantId,
+      subscription?.id,
+      ...(requests ?? []).map((row: any) => row.id),
+      ...(memberships ?? []).map((row: any) => row.id),
+    ].filter(Boolean);
+    const { data: audit, error: auditError } = await db.from("platform_audit_log")
+      .select("id,action,entity_table,entity_id,old_status,new_status,created_at")
+      .in("entity_id", relatedEntityIds).order("created_at", { ascending: false }).limit(100);
+    if (auditError) throw new Error("تعذر تحميل سجل إجراءات التاجر: " + auditError.message);
+
+    return {
+      tenant,
+      presence,
+      subscription,
+      customerCount: customerCount ?? 0,
+      requests: requests ?? [],
+      audit: audit ?? [],
+      accountInfo: {
+        tenantId: tenant.id,
+        ownerUserId,
+        email: authUser?.user?.email ?? null,
+        businessName: settings?.business_name ?? tenant.name,
+        businessPhone: settings?.business_phone ?? null,
+      },
+    };
+  });
+
