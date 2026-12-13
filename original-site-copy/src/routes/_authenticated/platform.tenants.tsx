@@ -142,7 +142,7 @@ function PlatformTenants() {
       {visible.map((merchant: any) => {
         const subscription = merchant.subscription;
         const online = merchant.online;
-        return <a key={merchant.id} href={`/platform/tenants/${encodeURIComponent(merchant.id)}`} className="block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`فتح تفاصيل ${merchant.business_name}`}>
+        return <Link key={merchant.id} to="/platform/tenants/$tenantId" params={{ tenantId: merchant.id }} className="block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`فتح تفاصيل ${merchant.business_name}`}>
           <Card className="h-full space-y-3 p-4 transition-colors hover:border-primary/50">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.business_name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{merchant.slug}</p></div></div>
@@ -159,7 +159,7 @@ function PlatformTenants() {
             </div>
             <div className="border-t pt-3 text-xs text-primary">عرض تفاصيل التاجر ←</div>
           </Card>
-        </a>;
+        </Link>;
       })}
     </div>}
     {more}
