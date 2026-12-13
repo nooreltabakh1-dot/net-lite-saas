@@ -78,6 +78,8 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
         // Omdaa's dashboard test ping is signed like regular deliveries, but is not
         // a business event and must not be persisted or sent to the message queue.
         if (payload.event === "webhook.test") return json({ received: true, test: true });
+        // Omdaa health probes verify endpoint availability; acknowledge without persistence.
+        if (payload.event === "health.check") return json({ received: true, healthCheck: true });
 
         const idempotencyKey = await omdaaWebhookV2PayloadFingerprint(rawBody);
         const messageId = isOmdaaIncomingMessageEvent(payload.event) ? providerMessageId(payload.data) : null;

@@ -8,6 +8,7 @@ import {
   verifyOmdaaWebhookV2Signature,
   isOmdaaIncomingMessageEvent,
   getOmdaaWebhookV2PayloadDiagnostics,
+  normalizeOmdaaWebhookV2Event,
 } from "./omdaa-webhook-v2.server";
 
 describe("Omdaa webhook v2 contract", () => {
@@ -35,7 +36,31 @@ describe("Omdaa webhook v2 contract", () => {
     ]) {
       expect(parseOmdaaWebhookV2Payload({ event, data: { timestamp: "2025-01-15T12:00:00Z" } })?.event).toBe(event);
     }
+    expect(parseOmdaaWebhookV2Payload({ event: "health.check", timestamp: 1797123802, data: { message: "..." } })?.event).toBe("health.check");
+    expect(isOmdaaIncomingMessageEvent("health.check")).toBe(false);
     expect(parseOmdaaWebhookV2Payload({ event: "not.real", data: {} })).toBeNull();
+  });
+
+  it("normalizes known colon-delimited legacy events and rejects unknown aliases", () => {
+    const aliases: Array<[string, string]> = [
+      ["message:received", "message.received"],
+      ["message:incoming", "message.incoming"],
+      ["message:sent", "message.sent"],
+      ["message:delivered", "message.delivered"],
+      ["message:read", "message.read"],
+      ["session:open", "session.connected"],
+      ["session:opened", "session.connected"],
+      ["session:close", "session.disconnected"],
+      ["session:closed", "session.disconnected"],
+      ["group:created", "group.created"],
+      ["group:updated", "group.updated"],
+    ];
+    for (const [legacy, canonical] of aliases) {
+      expect(normalizeOmdaaWebhookV2Event(legacy)).toBe(canonical);
+      expect(parseOmdaaWebhookV2Payload({ event: legacy, data: {} })?.event).toBe(canonical);
+    }
+    expect(normalizeOmdaaWebhookV2Event("unknown:event")).toBe("unknown:event");
+    expect(parseOmdaaWebhookV2Payload({ event: "unknown:event", data: {} })).toBeNull();
   });
 
   it("routes both current and legacy incoming message event names to processing", () => {

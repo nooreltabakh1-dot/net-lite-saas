@@ -50,8 +50,30 @@ const SUPPORTED_EVENTS = new Set([
   "message.incoming", "message.sent", "message.delivered", "message.read",
   "session.connected", "session.disconnected", "group.created", "group.updated",
   // Backward compatibility for the three complete body samples previously supplied.
-  "chats.sync", "contacts.sync", "message.received", "webhook.test",
+  "chats.sync", "contacts.sync", "message.received", "webhook.test", "health.check",
 ]);
+
+// Normalize only known legacy aliases; unknown event names remain rejected.
+const LEGACY_EVENT_ALIASES: Record<string, string> = {
+  "message:received": "message.received",
+  "message:incoming": "message.incoming",
+  "message:sent": "message.sent",
+  "message:delivered": "message.delivered",
+  "message:read": "message.read",
+  "session:open": "session.connected",
+  "session:opened": "session.connected",
+  "session:connected": "session.connected",
+  "session:close": "session.disconnected",
+  "session:closed": "session.disconnected",
+  "session:disconnected": "session.disconnected",
+  "group:created": "group.created",
+  "group:updated": "group.updated",
+};
+
+export function normalizeOmdaaWebhookV2Event(event: string): string {
+  const trimmed = event.trim().toLowerCase();
+  return LEGACY_EVENT_ALIASES[trimmed] ?? trimmed;
+}
 
 export function isOmdaaIncomingMessageEvent(event: string): boolean {
   return event === "message.incoming" || event === "message.received";
@@ -74,6 +96,7 @@ export function parseOmdaaWebhookV2Payload(value: unknown): OmdaaWebhookV2Payloa
     ? nestedData as Record<string, unknown>
     : body;
   let event = typeof body["event"] === "string" ? body["event"] : "";
+  if (event) event = normalizeOmdaaWebhookV2Event(event);
 
   if (!event) {
     if (Array.isArray(body["chats"])) event = "chats.sync";
