@@ -666,6 +666,11 @@ function WhatsAppSection<T extends WaForm>({ f, setF, isDiagnosticAccount }: { f
           <p>إعداد Webhook لدى Omdaa: {webhookReport.providerConfig.ok
             ? webhookReport.providerConfig.configured ? "موجود" : "استجابة ناجحة؛ تفاصيل الإعداد غير متاحة"
             : webhookReport.providerConfig.message}</p>
+          <p>مطابقة عنوان الاستقبال: {webhookReport.providerConfig.ok
+            ? webhookReport.providerConfig.urlStatus === "match" ? "العنوان المسجل لدى Omdaa يطابق عنوان الموقع"
+              : webhookReport.providerConfig.urlStatus === "different" ? "تحذير: عنوان Webhook المسجل لدى Omdaa مختلف عن عنوان الموقع"
+              : "Omdaa لم تُرجع عنوان Webhook في استجابة الفحص؛ لا يمكن تأكيد التطابق"
+            : "تعذر التحقق من عنوان الاستقبال"}</p>
           <p>سر التوقيع: {webhookReport.providerConfig.hasSecret === true ? "موجود لدى Omdaa" : webhookReport.providerConfig.hasSecret === false ? "غير موجود لدى Omdaa" : "لم يمكن التحقق"}</p>
           <p>اختبار التسليم: {webhookReport.testDelivery.ok
             ? "استجاب Omdaa لطلب الاختبار بنجاح"
