@@ -145,8 +145,10 @@ export function parseOmdaaWebhookV2Payload(value: unknown): OmdaaWebhookV2Payloa
 export async function registerOmdaaWebhookV2(): Promise<void> {
   const apiKey = process.env["OMDAA_API_KEY"];
   const webhookUrl = process.env["OMDAA_WEBHOOK_URL"];
+  const webhookSecret = process.env["OMDAA_WEBHOOK_SECRET"];
   if (!apiKey) throw new Error("OMDAA_API_KEY is not configured");
   if (!webhookUrl) throw new Error("OMDAA_WEBHOOK_URL is not configured");
+  if (!webhookSecret) throw new Error("OMDAA_WEBHOOK_SECRET is not configured");
 
   let parsedUrl: URL;
   try { parsedUrl = new URL(webhookUrl); }
@@ -165,6 +167,7 @@ export async function registerOmdaaWebhookV2(): Promise<void> {
     },
     body: JSON.stringify({
       webhookUrl,
+      secret: webhookSecret,
       events: [
         "message.incoming",
         "message.sent",
