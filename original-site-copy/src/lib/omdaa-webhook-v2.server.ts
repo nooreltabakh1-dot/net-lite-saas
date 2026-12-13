@@ -45,6 +45,54 @@ export async function verifyOmdaaWebhookV2Signature(
   return (await diagnoseOmdaaWebhookV2Signature(rawBody, suppliedSignature, secret)) === "valid";
 }
 
+
+export type OmdaaWebhookV2TimestampStatus = "valid" | "missing" | "invalid" | "stale" | "future";
+
+/** Omdaa documents Unix-second timestamps; accept milliseconds and ISO values for provider compatibility. */
+export function diagnoseOmdaaWebhookV2Timestamp(
+  suppliedTimestamp: string | null,
+  nowMs = Date.now(),
+  toleranceMs = 5 * 60_000,
+): { status: OmdaaWebhookV2TimestampStatus; ageSeconds: number | null } {
+  if (!suppliedTimestamp?.trim()) return { status: "missing", ageSeconds: null };
+  const value = suppliedTimestamp.trim();
+  let timestampMs: number;
+  if (/^\\d+(?:\\.\\d+)?$/.test(value)) {
+    const numeric = Number(value);
+    timestampMs = numeric > 1_000_000_000_000 ? numeric : numeric * 1000;
+  } else {
+    timestampMs = Date.parse(value);
+  }
+  if (!Number.isFinite(timestampMs) || timestampMs <= 0) return { status: "invalid", ageSeconds: null };
+  const deltaMs = nowMs - timestampMs;
+  const ageSeconds = Math.round(deltaMs / 1000);
+  if (deltaMs > toleranceMs) return { status: "stale", ageSeconds };
+  if (deltaMs < -toleranceMs) return { status: "future", ageSeconds };
+  return { status: "valid", ageSeconds };
+}
+
+export async function diagnoseOmdaaWebhookV2Signatures(
+  rawBody: string,
+  primary: string | null,
+  fallback: string | null,
+  secret: string,
+): Promise<{
+  status: OmdaaWebhookV2SignatureStatus;
+  acceptedHeader: "X-Webhook-Signature" | "X-Omdaa-Signature" | null;
+  primaryStatus: OmdaaWebhookV2SignatureStatus;
+  fallbackStatus: OmdaaWebhookV2SignatureStatus;
+}> {
+  if (!secret) return { status: "secret_missing", acceptedHeader: null, primaryStatus: "secret_missing", fallbackStatus: "secret_missing" };
+  const [primaryStatus, fallbackStatus] = await Promise.all([
+    diagnoseOmdaaWebhookV2Signature(rawBody, primary, secret),
+    diagnoseOmdaaWebhookV2Signature(rawBody, fallback, secret),
+  ]);
+  if (primaryStatus === "valid") return { status: "valid", acceptedHeader: "X-Webhook-Signature", primaryStatus, fallbackStatus };
+  if (fallbackStatus === "valid") return { status: "valid", acceptedHeader: "X-Omdaa-Signature", primaryStatus, fallbackStatus };
+  const status = primaryStatus !== "signature_missing" ? primaryStatus : fallbackStatus;
+  return { status, acceptedHeader: null, primaryStatus, fallbackStatus };
+}
+
 export async function omdaaWebhookV2PayloadFingerprint(rawBody: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawBody));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
