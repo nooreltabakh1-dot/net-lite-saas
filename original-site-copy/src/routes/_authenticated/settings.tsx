@@ -854,6 +854,16 @@ function OmdaaTestAccountDiagnostics() {
     signature_missing: "التوقيع غير موجود",
     signature_format_invalid: "صيغة التوقيع غير صحيحة",
     signature_mismatch: "التوقيع لا يطابق محتوى الطلب",
+    timestamp_missing: "هيدر التوقيت غير موجود",
+    timestamp_invalid: "صيغة التوقيت غير صحيحة",
+    timestamp_stale: "الطلب أقدم من المسموح",
+    timestamp_future: "توقيت الطلب في المستقبل",
+    valid: "سليم",
+    missing: "غير موجود",
+    invalid: "غير صالح",
+    stale: "قديم",
+    future: "مستقبلي",
+    not_checked_untrusted: "لم يُفحص لأن التوقيع مرفوض",
     unverified: "محتوى غير موثّق — لا تتم معالجته",
     unverified_invalid_json: "محتوى غير موثّق وغير صالح",
     parsed: "تم فهم الحدث",
@@ -896,7 +906,7 @@ function OmdaaTestAccountDiagnostics() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="font-bold">تشخيص استقبال واتساب — الحساب التجريبي</h3>
-          <p className="text-xs text-muted-foreground">تحديث تلقائي كل 15 ثانية. لا يتم عرض نصوص الرسائل أو أرقام العملاء أو أسرار الربط.</p>
+          <p className="text-xs text-muted-foreground">تحديث تلقائي كل 15 ثانية. يعرض مراحل التوقيع والتوقيت وبنية الحدث والجلسة والحفظ والطابور، من غير نصوص الرسائل أو أرقام العملاء أو أسرار الربط.</p>
         </div>
         <Button size="sm" variant="outline" onClick={() => void refresh()} disabled={refreshing || query.isFetching}>
           <RefreshCw className={refreshing || query.isFetching ? "animate-spin" : ""} /> تحديث
@@ -936,14 +946,34 @@ function OmdaaTestAccountDiagnostics() {
                   <span>HTTP {attempt.responseStatus ?? "—"}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
-                  <span>التوقيع: {label(attempt.signatureStatus)}</span>
+                  <span>التوقيع العام: {label(attempt.signatureStatus)}</span>
+                  <span>الهيدر الأساسي: {label(attempt.primarySignatureStatus)}</span>
+                  <span>الهيدر البديل: {label(attempt.fallbackSignatureStatus)}</span>
+                  <span>الهيدر المقبول: {attempt.signatureHeaderUsed || "لا يوجد"}</span>
+                  <span>فحص التوقيت: {label(attempt.timestampStatus)}</span>
+                  <span>مصدر التوقيت: {attempt.timestampSource || "غير موجود"}</span>
+                  <span>عمر الطلب: {attempt.timestampAgeSeconds == null ? "غير متاح" : Math.abs(attempt.timestampAgeSeconds) + " ثانية"}</span>
                   <span>الحدث: {attempt.eventName || "غير معروف"}</span>
                   <span>صيغة البيانات: {label(attempt.payloadStatus)}</span>
                   <span>الجلسة: {label(attempt.sessionMatchStatus)}</span>
                   <span>الحفظ: {label(attempt.persistenceStatus)}</span>
                   <span>الطابور: {label(attempt.queueStatus)}</span>
+                  <span>حجم الطلب: {attempt.bodyBytes ?? "غير معروف"} بايت</span>
+                  <span>مصدر sessionId: {attempt.sessionIdSource || "غير محدد"}</span>
+                  <span>معرّف الرسالة: {attempt.messageIdPresent == null ? "غير مفحوص" : attempt.messageIdPresent ? "موجود" : "غير موجود"}</span>
+                  <span>بيانات المرسل: {attempt.senderPresent == null ? "غير مفحوص" : attempt.senderPresent ? "موجودة" : "غير موجودة"}</span>
+                  <span>نص الرسالة: {attempt.messageTextPresent == null ? "غير مفحوص" : attempt.messageTextPresent ? "موجود" : "غير موجود"}</span>
+                  <span>اتجاه الرسالة: {label(attempt.fromMeStatus)}</span>
+                  <span>شكل الرسالة: {attempt.messageShape || "غير محدد"}</span>
                 </div>
-                {attempt.errorCode && <p className="text-destructive" dir="ltr">{attempt.errorCode}</p>}
+                {(attempt.payloadRootKeys?.length || attempt.payloadDataKeys?.length) ? (
+                  <details className="pt-1">
+                    <summary className="cursor-pointer font-semibold">تفاصيل بنية البيانات (من غير محتوى الرسالة)</summary>
+                    <p className="mt-1 break-words text-muted-foreground">مفاتيح الطلب: {(attempt.payloadRootKeys ?? []).join(" · ") || "—"}</p>
+                    <p className="mt-1 break-words text-muted-foreground">مفاتيح data: {(attempt.payloadDataKeys ?? []).join(" · ") || "—"}</p>
+                  </details>
+                ) : null}
+                {attempt.errorCode && <p className="text-destructive" dir="ltr">رمز المشكلة: {attempt.errorCode}</p>}
               </div>
             )) : <p className="text-xs text-muted-foreground">لا توجد محاولات مسجلة حتى الآن.</p>}
             <p className="text-xs text-muted-foreground">
