@@ -600,7 +600,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
           <Button size="sm" variant="outline" onClick={() => status.refetch()} disabled={status.isFetching || connectionBusy}>
             <RefreshCw className={status.isFetching ? "animate-spin" : ""} /> تحديث الحالة
           </Button>
-          <Button size="sm" onClick={async () => {
+          {!st?.connected && <Button size="sm" onClick={async () => {
             if (connectionBusy) return;
             setConnectionBusy(true);
             try {
@@ -615,7 +615,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
             }
           }} disabled={connectionBusy || status.isLoading}>
             {connectionBusy ? <Loader2 className="animate-spin" /> : <Smartphone />} {st?.hasSession ? "عرض / تحديث رمز QR" : "ابدأ ربط واتساب واعرض الرمز"}
-          </Button>
+          </Button>}
           {st?.connected && <Button size="sm" variant="destructive" onClick={async () => {
             if (connectionBusy) return;
             setConnectionBusy(true);
