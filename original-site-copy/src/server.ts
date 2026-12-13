@@ -119,12 +119,14 @@ export default {
         sendDailySubscriptionReminders,
         cleanupExpiredPendingApplicationPushSubscriptions,
       } = await import("./lib/push.server");
+      const { requeueStaleOmdaaWebhookEvents } = await import("./lib/omdaa-webhook-v2-processor.server");
 
       // Keep daily maintenance at 06:00 UTC (08:00 Cairo); drain the Push queue every 5 minutes.
       const scheduledAt = new Date(controller.scheduledTime);
       const isDailyMaintenance = scheduledAt.getUTCHours() === 6 && scheduledAt.getUTCMinutes() === 0;
       const jobs: Array<{ name: string; run: () => Promise<unknown> }> = [
         { name: "Push delivery retries", run: retryPendingPushNotifications },
+        { name: "Omdaa webhook queue recovery", run: requeueStaleOmdaaWebhookEvents },
       ];
       if (isDailyMaintenance) {
         jobs.push(
@@ -141,6 +143,15 @@ export default {
         if (result.status === "rejected") {
           const errorName = result.reason instanceof Error ? result.reason.name : "UnknownError";
           console.error(`[Scheduled ${name}] failed`, { errorName });
+        } else if (name === "Omdaa webhook queue recovery") {
+          const value = result.value && typeof result.value === "object"
+            ? result.value as Record<string, unknown> : {};
+          if (Number(value.enqueued ?? 0) > 0) {
+            console.info("[Scheduled Omdaa webhook queue recovery]", {
+              scanned: Number(value.scanned ?? 0),
+              enqueued: Number(value.enqueued ?? 0),
+            });
+          }
         } else if (name === "Push delivery retries") {
           const value = result.value && typeof result.value === "object"
             ? result.value as Record<string, unknown> : {};
