@@ -189,6 +189,30 @@ describe("Omdaa webhook v2 contract", () => {
     expect(parsed?.sessionId).toBe("sess_lifecycle_123");
   });
 
+  it("uses Omdaa root instance as a fallback session identifier", () => {
+    const parsed = parseOmdaaWebhookV2Payload({
+      event: "message.received",
+      instance: "sess_from_instance_123",
+      data: {
+        messageId: "message-instance-1",
+        from: "201012345678",
+        body: "مرحبا",
+      },
+    });
+    expect(parsed?.event).toBe("message.received");
+    expect(parsed?.sessionId).toBe("sess_from_instance_123");
+  });
+
+  it("does not use a nested message instance or session ID for tenant routing", () => {
+    const parsed = parseOmdaaWebhookV2Payload({
+      event: "message.received",
+      data: {
+        message: { sessionId: "nested-session", instance: "nested-instance", messageId: "m1" },
+      },
+    });
+    expect(parsed?.sessionId).toBeNull();
+  });
+
   it("parses documented message.received envelope with the merchant session", () => {
     const parsed = parseOmdaaWebhookV2Payload({
       event: "message.received",

@@ -40,7 +40,15 @@ function payloadShapeDiagnostics(value: unknown): Record<string, unknown> {
   const extendedText = wireMessage.extendedTextMessage && typeof wireMessage.extendedTextMessage === "object" && !Array.isArray(wireMessage.extendedTextMessage) ? wireMessage.extendedTextMessage as Record<string, unknown> : {};
   const hasText = [data.message, data.body, data.text, message.text, message.body, message.conversation, content.text, wireMessage.conversation, extendedText.text].some((item) => typeof item === "string" && item.trim().length > 0);
   const fromMe = data.fromMe ?? message.fromMe ?? key.fromMe;
-  const sessionSource = typeof body.sessionId === "string" && body.sessionId.trim() ? "root" : typeof data.sessionId === "string" && data.sessionId.trim() ? "data" : "missing";
+  const sessionSource = typeof body.sessionId === "string" && body.sessionId.trim()
+    ? "root"
+    : typeof data.sessionId === "string" && data.sessionId.trim()
+      ? "data"
+      : typeof body.instance === "string" && body.instance.trim()
+        ? "root_instance"
+        : typeof data.instance === "string" && data.instance.trim()
+          ? "data_instance"
+          : "missing";
   return {
     payload_root_keys: Object.keys(body).sort().slice(0, 40),
     payload_data_keys: Object.keys(data).sort().slice(0, 40),
@@ -104,7 +112,7 @@ function outerSessionId(value: unknown): string | null {
   const body = value as Record<string, unknown>;
   const data = body.data && typeof body.data === "object" && !Array.isArray(body.data)
     ? body.data as Record<string, unknown> : {};
-  const candidate = body.sessionId ?? data.sessionId;
+  const candidate = body.sessionId ?? data.sessionId ?? body.instance ?? data.instance;
   return typeof candidate === "string" && candidate.trim() ? candidate.trim().slice(0, 200) : null;
 }
 
@@ -143,12 +151,12 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           return json({ error: "HTTPS is required", code: "https_required" }, 400);
         }
         const contentLength = Number(request.headers.get("Content-Length") ?? 0);
-        const looksLikeOmdaa = request.headers.has("X-Webhook-Signature")
-          || request.headers.has("X-Omdaa-Signature")
-          || /omdaa/i.test(request.headers.get("User-Agent") ?? "");
-        const diagnosticId = looksLikeOmdaa
-          ? await createWebhookDiagnostic(Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null)
-          : null;
+        // This route is dedicated to Omdaa. Record every POST attempt, including
+        // requests missing both signature headers and an Omdaa User-Agent, so
+        // rejected deliveries cannot disappear from the diagnostics panel.
+        const diagnosticId = await createWebhookDiagnostic(
+          Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null,
+        );
         if (contentLength > MAX_BODY_BYTES) {
           await updateWebhookDiagnostic(diagnosticId, { response_status: 413, error_code: "payload_too_large" });
           return json({ error: "Payload too large" }, 413);
