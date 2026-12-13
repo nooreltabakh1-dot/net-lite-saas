@@ -66,10 +66,10 @@ function outerSessionId(value: unknown): string | null {
   return typeof candidate === "string" && candidate.trim() ? candidate.trim().slice(0, 200) : null;
 }
 
-async function matchDiagnosticSession(id: number | null, sessionId: string | null): Promise<void> {
+async function matchDiagnosticSession(id: number | null, sessionId: string | null, verified = true): Promise<void> {
   if (id === null) return;
   if (!sessionId) {
-    await updateWebhookDiagnostic(id, { has_session_id: false, session_match_status: "missing" });
+    await updateWebhookDiagnostic(id, { has_session_id: false, session_match_status: verified ? "missing" : "unverified_missing" });
     return;
   }
   try {
@@ -77,16 +77,16 @@ async function matchDiagnosticSession(id: number | null, sessionId: string | nul
     const { data, error } = await (supabaseAdmin as any).from("tenant_whatsapp_sessions")
       .select("tenant_id").eq("omdaa_session_id", sessionId).maybeSingle();
     if (error) {
-      await updateWebhookDiagnostic(id, { has_session_id: true, session_match_status: "lookup_failed" });
+      await updateWebhookDiagnostic(id, { has_session_id: true, session_match_status: verified ? "lookup_failed" : "unverified_lookup_failed" });
       return;
     }
     await updateWebhookDiagnostic(id, {
       has_session_id: true,
       session_tenant_id: data?.tenant_id ?? null,
-      session_match_status: data?.tenant_id ? "matched" : "unknown",
+      session_match_status: data?.tenant_id ? verified ? "matched" : "unverified_matched" : verified ? "unknown" : "unverified_unknown",
     });
   } catch {
-    await updateWebhookDiagnostic(id, { has_session_id: true, session_match_status: "lookup_failed" });
+    await updateWebhookDiagnostic(id, { has_session_id: true, session_match_status: verified ? "lookup_failed" : "unverified_lookup_failed" });
   }
 }
 
@@ -124,11 +124,18 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           : fallbackSignature !== null ? "X-Omdaa-Signature" : "none";
         const signatureStatus = await diagnoseOmdaaWebhookV2Signature(rawBody, signature, secret ?? "");
         if (signatureStatus !== "valid") {
+          let unverifiedJson: unknown = null;
+          try { unverifiedJson = JSON.parse(rawBody); } catch { /* metadata only; never process unverified content */ }
+          const unverifiedDiagnostics = getOmdaaWebhookV2PayloadDiagnostics(unverifiedJson);
+          const unverifiedSessionId = outerSessionId(unverifiedJson);
           await updateWebhookDiagnostic(diagnosticId, {
             signature_status: signatureStatus,
+            payload_status: unverifiedJson === null ? "unverified_invalid_json" : "unverified",
+            event_name: unverifiedDiagnostics.eventName,
             response_status: signatureStatus === "secret_missing" ? 503 : 401,
             error_code: signatureStatus,
           });
+          await matchDiagnosticSession(diagnosticId, unverifiedSessionId, false);
           console.warn("[Omdaa webhook v2] signature rejected", {
             reason: signatureStatus,
             signatureHeader,
