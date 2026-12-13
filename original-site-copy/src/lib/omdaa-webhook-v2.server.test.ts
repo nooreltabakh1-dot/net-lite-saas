@@ -140,6 +140,17 @@ describe("Omdaa webhook v2 contract", () => {
     expect(parsed?.data["fromMe"]).toBe(false);
   });
 
+  it("never derives tenant routing from a nested message sessionId", () => {
+    const parsed = parseOmdaaWebhookV2Payload({
+      event: "message.received",
+      data: {
+        message: { sessionId: "nested-untrusted-session", messageId: "m1" },
+        from: "201000000000",
+      },
+    });
+    expect(parsed?.sessionId).toBeNull();
+  });
+
   it("parses documented incoming message envelope", () => {
     const parsed = parseOmdaaWebhookV2Payload({
       event: "message.incoming",
@@ -176,6 +187,7 @@ describe("Omdaa webhook v2 contract", () => {
     expect(parseOmdaaWebhookV2Payload(chats)?.event).toBe("chats.sync");
     expect(parseOmdaaWebhookV2Payload(contacts)?.event).toBe("contacts.sync");
     expect(parseOmdaaWebhookV2Payload(message)?.event).toBe("message.received");
+    expect(parseOmdaaWebhookV2Payload(message)?.sessionId).toBe("outer");
   });
 
   it("extracts a documented incoming text message using the outer session payload", () => {
