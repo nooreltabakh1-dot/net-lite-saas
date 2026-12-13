@@ -176,6 +176,16 @@ export function parseOmdaaWebhookV2Payload(value: unknown): OmdaaWebhookV2Payloa
       body["message"] && typeof body["message"] === "object" &&
       !Array.isArray(body["message"]) && body["type"] === "received"
     ) event = "message.received";
+    else {
+      // Omdaa account-level lifecycle notifications may omit "event" and use
+      // connection/state at the root alongside sessionId and lastDisconnect.
+      const lifecycleState = body["connection"] ?? body["state"] ?? data["connection"] ?? data["state"];
+      if (typeof lifecycleState === "string") {
+        const normalizedState = lifecycleState.trim().toLowerCase();
+        if (["open", "opened", "connected"].includes(normalizedState)) event = "session.connected";
+        else if (["close", "closed", "disconnected"].includes(normalizedState)) event = "session.disconnected";
+      }
+    }
   }
   if (!SUPPORTED_EVENTS.has(event)) return null;
 
