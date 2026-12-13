@@ -53,6 +53,10 @@ const SUPPORTED_EVENTS = new Set([
   "chats.sync", "contacts.sync", "message.received",
 ]);
 
+export function isOmdaaIncomingMessageEvent(event: string): boolean {
+  return event === "message.incoming" || event === "message.received";
+}
+
 export type OmdaaWebhookV2Payload = {
   event: string;
   timestamp: string | null;
@@ -117,7 +121,7 @@ export async function registerOmdaaWebhookV2(): Promise<void> {
     body: JSON.stringify({
       webhookUrl,
       events: [
-        "message.received",
+        "message.incoming",
         "message.sent",
         "message.delivered",
         "message.read",
