@@ -41,7 +41,7 @@ npm exec -- wrangler dev --local --config dist/server/wrangler.json
 
 | المسار | الغرض |
 |--------|--------|
-| `routes/` | صفحات TanStack Router (بما فيها `_authenticated/` و `api/webhooks/omdaa`) |
+| `routes/` | صفحات TanStack Router (بما فيها `_authenticated/` و `api/webhooks/omdaa-v2`) |
 | `components/` | واجهة المستخدم (تطبيق + shadcn/ui) |
 | `lib/` | قواعد العمل (`rules.ts`)، واتساب، مساعد، `omdaa-webhook.server.ts` |
 | `integrations/supabase/` | عميل المتصفح/الخادم وأنواع DB |
@@ -52,12 +52,12 @@ npm exec -- wrangler dev --local --config dist/server/wrangler.json
 
 | المسار | الوصف |
 |--------|--------|
-| `POST /api/webhooks/omdaa` | ويبهوك Omdaa — رسائل واردة وحالة الجلسة |
+| `POST /api/webhooks/omdaa-v2` | ويبهوك Omdaa — رسائل واردة وحالة الجلسة |
 | `POST /api/public/assistant/chat` | نقطة مساعد عامة (محمية بالإعداد) |
 
 ## واتساب و Omdaa
 
-1. ضبط `OMDAA_API_KEY` و `OMDAA_WEBHOOK_*` على Worker (انظر [DEPLOY-CLOUDFLARE.md](./DEPLOY-CLOUDFLARE.md)).
+1. ضبط `OMDAA_API_KEY` و `OMDAA_WEBHOOK_URL` (ينتهي بـ `/api/webhooks/omdaa-v2`) و `OMDAA_WEBHOOK_SECRET` على Worker (انظر [DEPLOY-CLOUDFLARE.md](./DEPLOY-CLOUDFLARE.md)).
 2. التاجر: **الإعدادات → ربط واتساب** — مسح QR (يُنشئ جلسة ويسجّل الويبهوك عند Omdaa).
 3. اختياري: تفعيل **الرد التلقائي بالذكاء الاصطناعي** ومفتاح Gemini في إعدادات المساعد.
 
