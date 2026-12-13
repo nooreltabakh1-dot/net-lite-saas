@@ -11,8 +11,6 @@ import {
   isOmdaaIncomingMessageEvent,
   getOmdaaWebhookV2PayloadDiagnostics,
   normalizeOmdaaWebhookV2Event,
-  omdaaWebhookV2SessionToken,
-  verifyOmdaaWebhookV2SessionToken,
   registerOmdaaWebhookV2,
 } from "./omdaa-webhook-v2.server";
 
@@ -23,33 +21,23 @@ describe("Omdaa webhook v2 contract", () => {
     vi.restoreAllMocks();
   });
 
-  it("keeps account webhook success separate when Omdaa per-session route returns 404", async () => {
+  it("registers exactly one account-wide webhook for all merchant sessions", async () => {
     vi.stubEnv("OMDAA_API_KEY", "test-api-key");
     vi.stubEnv("OMDAA_WEBHOOK_URL", "https://example.test/api/webhooks/omdaa-v2");
     vi.stubEnv("OMDAA_WEBHOOK_SECRET", "test-webhook-secret");
     const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ success: false, message: "Route not found" }), { status: 404 }));
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await registerOmdaaWebhookV2("sess_test_123");
+    await registerOmdaaWebhookV2();
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0][0])).toBe("https://omdaa.com/api/v1/webhooks/set");
-    expect(String(fetchMock.mock.calls[1][0])).toBe("https://omdaa.com/api/v1/webhooks");
-    expect(result.sessionRegistration).toMatchObject({
-      attempted: true,
-      ok: false,
-      httpStatus: 404,
-      message: "Route not found",
-    });
-    const callback = new URL(result.sessionWebhookUrl!);
-    expect(callback.origin).toBe("https://example.test");
-    expect(callback.pathname).toBe("/api/webhooks/omdaa-v2");
-    expect(callback.searchParams.get("omdaa_session")).toBe("sess_test_123");
-    expect(callback.searchParams.get("omdaa_token")).toMatch(/^[0-9a-f]{64}$/);
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(requestBody.webhookUrl).toBe("https://example.test/api/webhooks/omdaa-v2");
+    expect(requestBody.events).toContain("message.incoming");
+    expect(requestBody.secret).toBe("test-webhook-secret");
   });
-
 
   it("sanitizes provider registration diagnostics without leaking credentials", () => {
     expect(sanitizeOmdaaWebhookDiagnostic(
@@ -74,16 +62,6 @@ describe("Omdaa webhook v2 contract", () => {
     expect(await diagnoseOmdaaWebhookV2Signature(rawBody, "not-a-signature", secret)).toBe("signature_format_invalid");
     expect(await diagnoseOmdaaWebhookV2Signature(rawBody + " ", signature, secret)).toBe("signature_mismatch");
     expect(await diagnoseOmdaaWebhookV2Signature(rawBody, signature, "")).toBe("secret_missing");
-  });
-
-  it("derives and verifies a session-scoped callback token", async () => {
-    const secret = "local-test-secret";
-    const token = await omdaaWebhookV2SessionToken(secret, "sess_123");
-    expect(token).toMatch(/^[0-9a-f]{64}$/);
-    expect(await verifyOmdaaWebhookV2SessionToken(token, "sess_123", secret)).toBe(true);
-    expect(await verifyOmdaaWebhookV2SessionToken(token, "sess_other", secret)).toBe(false);
-    expect(await verifyOmdaaWebhookV2SessionToken(token, "sess_123", "wrong-secret")).toBe(false);
-    expect(await verifyOmdaaWebhookV2SessionToken(null, "sess_123", secret)).toBe(false);
   });
 
   it("normalizes numeric millisecond and ISO timestamps", () => {
@@ -162,6 +140,17 @@ describe("Omdaa webhook v2 contract", () => {
     expect(parsed?.data["fromMe"]).toBe(false);
   });
 
+  it("never derives tenant routing from a nested message sessionId", () => {
+    const parsed = parseOmdaaWebhookV2Payload({
+      event: "message.received",
+      data: {
+        message: { sessionId: "nested-untrusted-session", messageId: "m1" },
+        from: "201000000000",
+      },
+    });
+    expect(parsed?.sessionId).toBeNull();
+  });
+
   it("parses documented incoming message envelope", () => {
     const parsed = parseOmdaaWebhookV2Payload({
       event: "message.incoming",
@@ -198,6 +187,7 @@ describe("Omdaa webhook v2 contract", () => {
     expect(parseOmdaaWebhookV2Payload(chats)?.event).toBe("chats.sync");
     expect(parseOmdaaWebhookV2Payload(contacts)?.event).toBe("contacts.sync");
     expect(parseOmdaaWebhookV2Payload(message)?.event).toBe("message.received");
+    expect(parseOmdaaWebhookV2Payload(message)?.sessionId).toBe("outer");
   });
 
   it("extracts a documented incoming text message using the outer session payload", () => {
