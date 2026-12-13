@@ -53,20 +53,25 @@ function PlatformMerchantDetails() {
     queryFn: async () => {
       const excluded = await getPlatformExcludedTenantIds();
       if (excluded.includes(tenantId)) throw new Error("هذا الحساب مستثنى من إدارة التجار.");
-      const [{ data: tenant, error: tenantError }, { data: presence, error: presenceError }, { data: subscription, error: subscriptionError }, { data: customerRows, error: customersError }, { data: requests, error: requestsError }, { data: audit, error: auditError }, accountInfo] = await Promise.all([
+      const [{ data: tenant, error: tenantError }, { data: presence, error: presenceError }, { data: subscription, error: subscriptionError }, { data: customerRows, error: customersError }, { data: requests, error: requestsError }, { data: memberships, error: membershipsError }, accountInfo] = await Promise.all([
         db.from("tenants").select("id,name,slug,status,created_at,updated_at").eq("id", tenantId).maybeSingle(),
         db.from("platform_tenant_presence").select("last_seen_at,current_path").eq("tenant_id", tenantId).maybeSingle(),
         db.from("platform_subscriptions").select("*").eq("tenant_id", tenantId).maybeSingle(),
         db.from("customers").select("id,status").eq("tenant_id", tenantId).neq("status", "archived"),
         db.from("platform_subscription_requests").select("id,request_type,requested_customer_limit,amount,status,created_at,reviewed_at,admin_note").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(50),
-        db.from("platform_audit_log").select("id,action,entity_table,entity_id,old_status,new_status,created_at").eq("entity_table", "tenants").eq("entity_id", tenantId).order("created_at", { ascending: false }).limit(30),
+        db.from("tenant_memberships").select("id").eq("tenant_id", tenantId),
         accountInfoFn({ data: { tenantId } }),
       ]);
-      for (const error of [tenantError, presenceError, subscriptionError, customersError, requestsError, auditError]) if (error) throw error;
+      for (const error of [tenantError, presenceError, subscriptionError, customersError, requestsError, membershipsError]) if (error) throw error;
       if (!tenant) return null;
+      const relatedEntityIds = [tenantId, subscription?.id, ...(requests ?? []).map((row: any) => row.id), ...(memberships ?? []).map((row: any) => row.id)].filter(Boolean);
+      const { data: audit, error: auditError } = await db.from("platform_audit_log")
+        .select("id,action,entity_table,entity_id,old_status,new_status,created_at")
+        .in("entity_id", relatedEntityIds).order("created_at", { ascending: false }).limit(100);
+      if (auditError) throw auditError;
       const customerCount = customerRows?.length ?? 0;
       const online = isMerchantOnline(tenant.status, presence?.last_seen_at);
-      const approvedRequests = (requests ?? []).filter((row: any) => row.status === "approved");
+      const approvedRequests = (requests ?? []).filter((row: any) => row.status === "approved" && row.request_type !== "upgrade");
       const remaining = Math.max(0, Number(subscription?.customer_limit ?? 0) - customerCount);
       const capacity = Number(subscription?.customer_limit ?? 0);
       const usage = capacity > 0 ? Math.min(100, Math.round(customerCount / capacity * 100)) : 0;
@@ -138,7 +143,7 @@ function PlatformMerchantDetails() {
         <InfoRow label="الحالة" value={<Pill tone={d.online ? "success" : "muted"}>{d.online ? "متصل" : "غير متصل"}</Pill>}/><InfoRow label="آخر ظهور" value={d.online ? "متصل الآن" : dateTime(d.presence?.last_seen_at)}/><InfoRow label="القسم الحالي" value={d.online ? currentSection : "غير متصل"}/>
       </Card>
       <Card className="space-y-2 p-4"><div className="flex items-center gap-2 font-bold"><Wallet className="size-5 text-primary"/> الاشتراك وسعته</div>
-        <InfoRow label="حالة الاشتراك" value={<Pill tone={d.subscribed ? "success" : d.subscription?.status === "free" ? "muted" : "destructive"}>{d.subscribed ? "مشترك" : d.subscription?.status === "free" || !d.subscription ? "غير مشترك" : "منتهي"}</Pill>}/><InfoRow label="بداية الاشتراك" value={date(d.subscription?.starts_at)}/><InfoRow label="ينتهي في" value={date(d.subscription?.ends_at ?? d.subscription?.trial_ends_at)}/><InfoRow label="مدة الاشتراك" value={d.subscription?.starts_at && d.subscription?.ends_at ? Math.max(0, Math.ceil((new Date(d.subscription.ends_at).getTime() - new Date(d.subscription.starts_at).getTime()) / 86_400_000)) + " يوم" : "—"}/><InfoRow label="سعة الاشتراك" value={d.capacity ? d.capacity + " عميل" : "غير محددة"}/>
+        <InfoRow label="حالة الاشتراك" value={<Pill tone={d.subscribed ? "success" : d.subscription?.status === "free" ? "muted" : "destructive"}>{d.subscribed ? "مشترك" : d.subscription?.status === "free" || !d.subscription ? "غير مشترك" : "منتهي"}</Pill>}/><InfoRow label="بداية الاشتراك" value={date(d.subscription?.starts_at)}/><InfoRow label="ينتهي في" value={date(d.subscription?.ends_at ?? d.subscription?.trial_ends_at)}/><InfoRow label="مدة الاشتراك" value={(d.subscription?.starts_at ?? d.subscription?.trial_started_at) && (d.subscription?.ends_at ?? d.subscription?.trial_ends_at) ? Math.max(0, Math.ceil((new Date(d.subscription.ends_at ?? d.subscription.trial_ends_at).getTime() - new Date(d.subscription.starts_at ?? d.subscription.trial_started_at).getTime()) / 86_400_000)) + " يوم" : "—"}/><InfoRow label="سعة الاشتراك" value={d.capacity ? d.capacity + " عميل" : "غير محددة"}/>
         <div className="rounded-xl bg-muted/60 p-3"><div className="mb-2 flex items-center justify-between text-xs"><span>استخدام السعة</span><strong>{d.customerCount} / {d.capacity || "—"}</strong></div><div className="h-2 overflow-hidden rounded-full bg-background"><div className="h-full rounded-full bg-primary" style={{ width: d.usage + "%" }}/></div><div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>المتبقي: {d.capacity ? d.remaining : "—"}</span><span>{d.usage}%</span></div>{d.usage >= 80 && d.capacity > 0 && <p className="mt-2 text-xs text-amber-700">اقترب التاجر من الحد الأقصى للعملاء.</p>}</div>
       </Card>
       <Card className="space-y-2 p-4"><div className="flex items-center gap-2 font-bold"><Gauge className="size-5 text-primary"/> إحصائيات النشاط</div>
