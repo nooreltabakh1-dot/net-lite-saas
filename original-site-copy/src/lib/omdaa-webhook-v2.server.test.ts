@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { extractOmdaaV2IncomingDetails } from "./omdaa-webhook-v2-processor.server";
 import {
   normalizeOmdaaWebhookV2Timestamp,
+  sanitizeOmdaaWebhookDiagnostic,
   omdaaWebhookV2HmacHex,
   omdaaWebhookV2PayloadFingerprint,
   parseOmdaaWebhookV2Payload,
@@ -12,7 +13,15 @@ import {
   normalizeOmdaaWebhookV2Event,
 } from "./omdaa-webhook-v2.server";
 
-describe("Omdaa webhook v2 contract", () => {
+describe("Omdaa webhook v2 contract", () => {\n  it("sanitizes provider registration diagnostics without leaking credentials", () => {
+    expect(sanitizeOmdaaWebhookDiagnostic(
+      "Invalid secret=top-secret Bearer abc123 https://omdaa.com/path?token=private",
+      ["top-secret", "api-key-value"],
+    )).toBe("Invalid secret=[redacted] Bearer [redacted] [provider URL]");
+    expect(sanitizeOmdaaWebhookDiagnostic("  Provider\\n rejected request  ")).toBe("Provider rejected request");
+  });
+
+
   it("validates documented sha256-prefixed signature header", async () => {
     const secret = "local-test-secret";
     const rawBody = '{"event":"message.incoming","data":{"message":"hello"}}';
