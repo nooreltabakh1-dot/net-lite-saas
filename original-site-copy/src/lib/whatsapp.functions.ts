@@ -124,15 +124,21 @@ export const whatsappWebhookDiagnostics = createServerFn({ method: "POST" })
       throw new Error("اربط جلسة واتساب أولًا قبل فحص Webhook");
     }
     let registration: { ok: boolean; message: string };
+    let sessionRegistration: { attempted: boolean; ok: boolean; httpStatus: number | null; message: string };
     try {
-      await registerOmdaaWebhookV2(saved.omdaa_session_id);
-      registration = { ok: true, message: "تم إرسال إعدادات Webhook إلى Omdaa" };
+      const result = await registerOmdaaWebhookV2(saved.omdaa_session_id);
+      registration = { ok: true, message: "تم تسجيل Webhook العام لدى Omdaa" };
+      sessionRegistration = result.sessionRegistration;
     } catch (error) {
       registration = {
         ok: false,
         message: error instanceof Error
           ? sanitizeOmdaaWebhookDiagnostic(error.message, [process.env["OMDAA_API_KEY"] ?? "", process.env["OMDAA_WEBHOOK_SECRET"] ?? ""])
-          : "تعذر تسجيل Webhook لدى Omdaa",
+          : "تعذر تسجيل Webhook العام لدى Omdaa",
+      };
+      sessionRegistration = {
+        attempted: false, ok: false, httpStatus: null,
+        message: "لم يبدأ تسجيل Webhook الجلسة لأن تسجيل Webhook العام فشل",
       };
     }
     const [providerConfig, stats, circuitBreaker, testDelivery] = await Promise.all([
@@ -141,7 +147,7 @@ export const whatsappWebhookDiagnostics = createServerFn({ method: "POST" })
       probeOmdaaWebhook("/webhooks/circuit-breaker"),
       probeOmdaaWebhook("/webhooks/test"),
     ]);
-    return { registration, providerConfig, stats, circuitBreaker, testDelivery };
+    return { registration, sessionRegistration, providerConfig, stats, circuitBreaker, testDelivery };
   });
 
 async function getQrImage(sessionId: string) {
@@ -310,11 +316,14 @@ export const whatsappConnect = createServerFn({ method: "POST" })
       webhookWarning = "عنوان استقبال Webhook غير مضبوط على الخادم؛ قد يتصل واتساب لكن الرد التلقائي لن يستقبل الرسائل.";
     } else {
       try {
-        await registerOmdaaWebhookV2(sessionId);
+        const registration = await registerOmdaaWebhookV2(sessionId);
+        if (!registration.sessionRegistration.ok) {
+          webhookWarning = `تم تسجيل Webhook العام، لكن تسجيل Webhook الجلسة لم يكتمل (HTTP ${registration.sessionRegistration.httpStatus ?? "غير متاح"}). ${registration.sessionRegistration.message}. اضبط Webhook الجلسة من لوحة Omdaa، ولا تعتمد على الرد التلقائي قبل اختبار وصول sessionId.`;
+        }
       } catch (error) {
-        // Registration errors are sanitized in the helper before reaching this UI message.
+        // Account-level registration errors are sanitized before reaching this UI message.
         const detail = error instanceof Error ? error.message : "سبب غير معروف";
-        webhookWarning = `تعذر تسجيل Webhook لدى Omdaa. ${detail}. اتصال QR متاح، لكن استقبال الرسائل والرد التلقائي قد لا يعملان.`;
+        webhookWarning = `تعذر تسجيل Webhook العام لدى Omdaa. ${detail}. اتصال QR متاح، لكن استقبال الرسائل والرد التلقائي قد لا يعملان.`;
       }
     }
     return { qr, webhookWarning };
