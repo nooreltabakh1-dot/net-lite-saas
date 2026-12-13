@@ -2,12 +2,13 @@ import { useMemo, useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowRight, Search, Store, RefreshCw, ChevronLeft, ChevronRight, Users, CalendarDays, Clock3 } from "lucide-react";
+import { ArrowRight, Search, Store, RefreshCw, Users, CalendarDays, Clock3 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { isMerchantOnline } from "@/lib/tenant-presence";
 import { getPlatformMerchantDirectoryNames } from "@/lib/platform-merchant.functions";
 import { Card, ErrorBox, Loading, EmptyState, Pill } from "@/components/app/common";
+import { useShowMore } from "@/components/app/show-more";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -17,7 +18,6 @@ export const Route = createFileRoute("/_authenticated/platform/tenants")({
   component: PlatformTenants,
 });
 
-const PAGE_SIZE = 25;
 type MerchantTab = "all" | "subscribed" | "unsubscribed" | "expired";
 const date = (value?: string | null) => value ? new Date(value).toLocaleDateString("ar-EG") : "—";
 const dateTime = (value?: string | null) => value ? new Date(value).toLocaleString("ar-EG") : "—";
@@ -28,7 +28,6 @@ const duration = (start?: string | null, end?: string | null) => start && end
 function PlatformTenants() {
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<MerchantTab>("all");
-  const [page, setPage] = useState(0);
   const directoryNamesFn = useServerFn(getPlatformMerchantDirectoryNames);
   const merchants = useQuery({
     queryKey: ["platform-tenants-directory"],
@@ -109,8 +108,7 @@ function PlatformTenants() {
       expired: all.filter((item: any) => item.subscription_state === "expired").length,
     };
   }, [merchants.data]);
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const visible = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const { visible, more } = useShowMore(rows, `${tab}|${search}`);
 
   if (merchants.isLoading) return <Loading label="جارٍ تحميل بيانات التجار..." />;
   if (merchants.error) return <ErrorBox error={merchants.error} onRetry={() => void merchants.refetch()} />;
@@ -120,24 +118,27 @@ function PlatformTenants() {
       <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرئيسية</Link><h1 className="text-2xl font-bold">إدارة التجار</h1></div>
       <Button variant="outline" size="icon" onClick={() => void merchants.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button>
     </div>
-    <div className="relative"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="ابحث باسم النشاط أو رابطه"/></div>
+    <div className="relative"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); }} placeholder="ابحث باسم النشاط أو رابطه"/></div>
     <Card className="flex items-center justify-between gap-3 p-4">
       <span className="text-sm text-muted-foreground">إجمالي عدد التجار الكلي</span>
       <strong className="text-2xl tabular-nums">{counts.all.toLocaleString("ar-EG")}</strong>
     </Card>
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {([
-        ["all", "الكل"],
-        ["subscribed", "التجار المشتركين"],
-        ["unsubscribed", "التجار غير المشتركين"],
-        ["expired", "منتهية اشتراكاتهم"],
-      ] as const).map(([key, label]) => (
-        <Button key={key} size="sm" variant={tab === key ? "default" : "outline"} className="h-auto min-h-11 justify-between whitespace-normal px-3 py-2" onClick={() => { setTab(key); setPage(0); }}>
-          <span>{label}</span>
-        </Button>
-      ))}
+    <div className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
+      <div className="flex min-w-full w-max gap-1 rounded-2xl bg-muted p-1" role="tablist" aria-label="تصنيف التجار">
+        {([
+          ["all", "الكل"],
+          ["subscribed", "التجار المشتركين"],
+          ["unsubscribed", "التجار غير المشتركين"],
+          ["expired", "منتهية اشتراكاتهم"],
+        ] as const).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={`min-h-10 shrink-0 rounded-xl px-4 py-2 text-sm font-medium transition-colors ${tab === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
     </div>
-    {!visible.length ? <EmptyState title="لا يوجد تجار في هذا القسم" hint={search ? "جرّب كلمة بحث مختلفة." : "سيظهر التجار هنا حسب حالة اشتراكهم."}/> : <div className="grid gap-3 md:grid-cols-2">
+    {!visible.length ? <EmptyState title="لا يوجد تجار في هذا القسم" hint={search ? "جرّب كلمة بحث مختلفة." : "سيظهر التجار هنا حسب حالة اشتراكهم."}/> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {visible.map((merchant: any) => {
         const subscription = merchant.subscription;
         const online = merchant.online;
@@ -148,7 +149,7 @@ function PlatformTenants() {
               <Pill tone={online ? "success" : "muted"}>{online ? "متصل" : "غير متصل"}</Pill>
             </div>
             <div className="flex flex-wrap gap-2"><Pill tone={merchant.subscription_state === "subscribed" ? "success" : merchant.subscription_state === "expired" ? "destructive" : "muted"}>{merchant.subscription_state === "subscribed" ? "مشترك" : merchant.subscription_state === "expired" ? "منتهي" : "غير مشترك"}</Pill><Pill tone={merchant.status === "active" ? "success" : merchant.status === "suspended" ? "destructive" : "warning"}>{merchant.status === "active" ? "نشاط فعال" : merchant.status === "suspended" ? "النشاط موقوف" : merchant.status === "trial" ? "تجريبي" : merchant.status}</Pill></div>
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
               <div className="flex items-center gap-2 text-muted-foreground"><CalendarDays className="size-4 shrink-0"/> التسجيل: {date(merchant.created_at)}</div>
               <div className="flex items-center gap-2 text-muted-foreground"><Users className="size-4 shrink-0"/> العملاء: <strong className="text-foreground">{merchant.customer_count}</strong></div>
               <div className="flex items-center gap-2 text-muted-foreground"><Clock3 className="size-4 shrink-0"/>{online ? "آخر ظهور: الآن" : "آخر ظهور: " + dateTime(merchant.last_seen_at)}</div>
@@ -161,10 +162,6 @@ function PlatformTenants() {
         </a>;
       })}
     </div>}
-    <div className="flex items-center justify-between rounded-xl border p-3 text-sm">
-      <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronRight className="ms-1 size-4"/> السابق</Button>
-      <span className="text-muted-foreground">صفحة {page + 1} من {pages} · {rows.length.toLocaleString("ar-EG")} تاجر</span>
-      <Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(value => Math.min(pages - 1, value + 1))}>التالي <ChevronLeft className="me-1 size-4"/></Button>
-    </div>
+    {more}
   </div>;
 }
