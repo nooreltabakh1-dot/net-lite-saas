@@ -43,6 +43,11 @@ describe("Omdaa webhook v2 contract", () => {
       httpStatus: 404,
       message: "Route not found",
     });
+    const callback = new URL(result.sessionWebhookUrl!);
+    expect(callback.origin).toBe("https://example.test");
+    expect(callback.pathname).toBe("/api/webhooks/omdaa-v2");
+    expect(callback.searchParams.get("omdaa_session")).toBe("sess_test_123");
+    expect(callback.searchParams.get("omdaa_token")).toMatch(/^[0-9a-f]{64}$/);
   });
 
 
