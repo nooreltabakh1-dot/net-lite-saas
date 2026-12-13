@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Building2, Users, ClipboardList, MessageSquareWarning, UserRound, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
+import { isMerchantOnline } from "@/lib/tenant-presence";
 import { Card, ErrorBox, Loading, Num } from "@/components/app/common";
 
 export const Route = createFileRoute("/_authenticated/platform/")({
@@ -58,7 +59,7 @@ function PlatformOverview() {
       const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
 
       let merchantsQuery = supabase.from("tenants").select("id", { count: "exact", head: true });
-      let activeMerchantsQuery = supabase.from("tenants").select("id", { count: "exact", head: true }).eq("status", "active");
+      let activeMerchantsQuery = supabase.from("tenants").select("id,status").in("status", ["active", "trial"]);
       let customersQuery = supabase.from("customers").select("id", { count: "exact", head: true }).neq("status", "archived");
       let requestsQuery = (supabase as any).from("platform_subscription_requests").select("id", { count: "exact", head: true });
       let complaintsQuery = (supabase as any).from("merchant_issue_reports").select("id", { count: "exact", head: true });
@@ -75,7 +76,7 @@ function PlatformOverview() {
       complaintsQuery = excludeTenants(complaintsQuery);
       revenueQuery = excludeTenants(revenueQuery);
 
-      const [merchants, activeMerchants, customers, requests, complaints, revenue] = await Promise.all([
+      const [merchants, eligibleMerchants, customers, requests, complaints, revenue] = await Promise.all([
         merchantsQuery,
         activeMerchantsQuery,
         customersQuery,
@@ -84,9 +85,26 @@ function PlatformOverview() {
         revenueQuery,
       ]);
 
-      for (const result of [merchants, activeMerchants, customers, requests, complaints, revenue]) {
+      for (const result of [merchants, eligibleMerchants, customers, requests, complaints, revenue]) {
         if (result.error) throw result.error;
       }
+
+      // Count merchants who have a fresh workspace heartbeat, not everyone
+      // whose subscription/status is active. The heartbeat is sent every 45s
+      // while a merchant workspace is visible; the shared online window is 2m.
+      const eligibleTenantIds = (eligibleMerchants.data ?? []).map((tenant: { id: string }) => tenant.id);
+      const { data: presence, error: presenceError } = eligibleTenantIds.length
+        ? await (supabase as any).from("platform_tenant_presence")
+            .select("tenant_id,last_seen_at")
+            .in("tenant_id", eligibleTenantIds)
+        : { data: [], error: null };
+      if (presenceError) throw presenceError;
+      const lastSeenByTenant = new Map(
+        (presence ?? []).map((item: { tenant_id: string; last_seen_at: string }) => [item.tenant_id, item.last_seen_at]),
+      );
+      const onlineMerchants = (eligibleMerchants.data ?? []).filter((tenant: { id: string; status: string }) =>
+        isMerchantOnline(tenant.status, lastSeenByTenant.get(tenant.id)),
+      ).length;
 
       const monthlyRevenue = (revenue.data ?? []).reduce(
         (total: number, row: { amount: number | string | null }) => total + Number(row.amount ?? 0),
@@ -95,7 +113,7 @@ function PlatformOverview() {
 
       return {
         merchants: merchants.count ?? 0,
-        activeMerchants: activeMerchants.count ?? 0,
+        activeMerchants: onlineMerchants,
         subscriptionRequests: requests.count ?? 0,
         complaints: complaints.count ?? 0,
         customers: customers.count ?? 0,
