@@ -27,7 +27,7 @@ describe("Omdaa webhook v2 contract", () => {
     vi.stubEnv("OMDAA_API_KEY", "test-api-key");
     vi.stubEnv("OMDAA_WEBHOOK_URL", "https://example.test/api/webhooks/omdaa-v2");
     vi.stubEnv("OMDAA_WEBHOOK_SECRET", "test-webhook-secret");
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
       .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ success: false, message: "Route not found" }), { status: 404 }));
     vi.stubGlobal("fetch", fetchMock);
