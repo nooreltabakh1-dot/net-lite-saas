@@ -191,9 +191,12 @@ export function parseOmdaaWebhookV2Payload(value: unknown): OmdaaWebhookV2Payloa
 
   const userId = typeof body["userId"] === "string" && body["userId"].trim()
     ? body["userId"] : null;
-  const sessionIdValue = body["sessionId"] ?? data["sessionId"];
+  // Some Omdaa lifecycle payloads expose the same provider session identifier
+  // as "instance". Use it only as a fallback; the processor still requires an
+  // exact match against tenant_whatsapp_sessions before routing any event.
+  const sessionIdValue = body["sessionId"] ?? data["sessionId"] ?? body["instance"] ?? data["instance"];
   const sessionId = typeof sessionIdValue === "string" && sessionIdValue.trim()
-    ? sessionIdValue : null;
+    ? sessionIdValue.trim() : null;
   const timestamp = normalizeOmdaaWebhookV2Timestamp(body["timestamp"] ?? data["timestamp"]);
 
   return { event, timestamp, userId, sessionId, data, body };
