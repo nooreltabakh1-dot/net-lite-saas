@@ -7,6 +7,7 @@ import {
   parseOmdaaWebhookV2Payload,
   verifyOmdaaWebhookV2Signature,
   isOmdaaIncomingMessageEvent,
+  getOmdaaWebhookV2PayloadDiagnostics,
 } from "./omdaa-webhook-v2.server";
 
 describe("Omdaa webhook v2 contract", () => {
