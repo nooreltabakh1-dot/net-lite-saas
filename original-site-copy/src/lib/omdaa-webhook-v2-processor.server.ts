@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { decryptApiKey } from "@/lib/assistant/crypto.server";
 import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 import { normalizeEgyptPhone } from "@/lib/rules";
+import { isOmdaaIncomingMessageEvent } from "@/lib/omdaa-webhook-v2.server";
 
 type IncomingDetails = { messageId: string; from: string; text: string; fromMe: boolean };
 
@@ -63,7 +64,7 @@ export async function processOmdaaWebhookV2Event(eventId: string): Promise<{ sta
   if (["replied", "ignored", "send_uncertain"].includes(event.processing_status)) {
     return { status: event.processing_status };
   }
-  if (event.event !== "message.received") {
+  if (!isOmdaaIncomingMessageEvent(event.event)) {
     await updateEvent(eventId, { processing_status: "ignored", processed_at: new Date().toISOString() });
     return { status: "ignored" };
   }
