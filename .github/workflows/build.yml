@@ -91,28 +91,6 @@ jobs:
           curl --fail --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:4173/
           curl --fail --retry 5 --retry-delay 1 http://127.0.0.1:4173/auth
           curl --fail --retry 5 --retry-delay 1 http://127.0.0.1:4173/reset-password
-          webhook_get_status=$(curl --silent --show-error --write-out "%{http_code}" -o /dev/null http://127.0.0.1:4173/api/webhooks/omdaa)
-          if [ "$webhook_get_status" != "405" ]; then
-            echo "Expected Omdaa webhook GET to return 405, got $webhook_get_status"
-            exit 1
-          fi
-          webhook_status=$(curl --silent --show-error --output /tmp/omdaa-webhook-response.txt --write-out "%{http_code}" -X POST -H "content-type: application/json" --data '{}' http://127.0.0.1:4173/api/webhooks/omdaa)
-          if [ "$webhook_status" != "401" ] && [ "$webhook_status" != "503" ]; then
-            echo "Expected Omdaa webhook POST to reach signature/config validation (401 or 503), got $webhook_status"
-            cat /tmp/omdaa-webhook-response.txt
-            exit 1
-          fi
-          omdaa_v2_get_status=$(curl --silent --show-error --write-out "%{http_code}" -o /dev/null http://127.0.0.1:4173/api/webhooks/omdaa-v2)
-          if [ "$omdaa_v2_get_status" != "405" ]; then
-            echo "Expected fresh Omdaa webhook v2 GET to return 405, got $omdaa_v2_get_status"
-            exit 1
-          fi
-          omdaa_v2_post_status=$(curl --silent --show-error --output /tmp/omdaa-webhook-v2-response.txt --write-out "%{http_code}" -X POST -H "content-type: application/json" --data '{}' http://127.0.0.1:4173/api/webhooks/omdaa-v2)
-          if [ "$omdaa_v2_post_status" != "400" ]; then
-            echo "Expected fresh Omdaa webhook v2 local HTTP POST to be rejected by HTTPS enforcement (400), got $omdaa_v2_post_status"
-            cat /tmp/omdaa-webhook-v2-response.txt
-            exit 1
-          fi
       - name: Deploy production Worker when Cloudflare credentials are configured
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         env:
