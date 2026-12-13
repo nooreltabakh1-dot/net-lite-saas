@@ -170,11 +170,8 @@ export function sanitizeOmdaaWebhookDiagnostic(message: string, secrets: string[
   return safe.slice(0, 240);
 }
 
-/** Registers the account webhook, then reports per-session registration separately. */
-export async function registerOmdaaWebhookV2(sessionId?: string): Promise<{
-  sessionWebhookUrl: string | null;
-  sessionRegistration: { attempted: boolean; ok: boolean; httpStatus: number | null; message: string };
-}> {
+/** Registers the single account-wide Omdaa webhook used by all merchant sessions. */
+export async function registerOmdaaWebhookV2(): Promise<void> {
   const apiKey = process.env["OMDAA_API_KEY"];
   const webhookUrl = process.env["OMDAA_WEBHOOK_URL"];
   const webhookSecret = process.env["OMDAA_WEBHOOK_SECRET"];
@@ -211,6 +208,7 @@ export async function registerOmdaaWebhookV2(sessionId?: string): Promise<{
         "group.updated",
       ],
     }),
+    signal: AbortSignal.timeout(10_000),
   });
   const responseText = await response.text().catch(() => "");
   let result: { success?: boolean; message?: string; error?: string; code?: string } | null = null;
@@ -223,62 +221,6 @@ export async function registerOmdaaWebhookV2(sessionId?: string): Promise<{
     const safeMessage = sanitizeOmdaaWebhookDiagnostic(providerMessage || "", [apiKey, webhookSecret]);
     throw new Error(`Omdaa account webhook registration failed (HTTP ${response.status})${safeMessage ? `: ${safeMessage}` : ""}`);
   }
-
-  // Omdaa's public docs describe this per-session route, but the live API currently
-  // returns 404 for some accounts. Do not misreport account registration as failed:
-  // return the two outcomes separately and require a verified sessionId for routing.
-  if (!sessionId) {
-    return { sessionWebhookUrl: null, sessionRegistration: {
-      attempted: false, ok: false, httpStatus: null,
-      message: "لم يتم تحديد جلسة لتسجيل Webhook الخاص بها",
-    } };
-  }
-
-  const sessionUrl = new URL(webhookUrl);
-  sessionUrl.searchParams.set("omdaa_session", sessionId);
-  sessionUrl.searchParams.set("omdaa_token", await omdaaWebhookV2SessionToken(webhookSecret, sessionId));
-  const sessionWebhookUrl = sessionUrl.toString();
-  let sessionResponse: Response;
-  try {
-    sessionResponse = await fetch("https://omdaa.com/api/v1/webhooks", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
-        sessionId,
-        url: sessionWebhookUrl,
-        events: ["message:received", "message:send", "session:open", "session:close"],
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
-  } catch {
-    return { sessionWebhookUrl, sessionRegistration: {
-      attempted: true, ok: false, httpStatus: null,
-      message: "تعذر الوصول إلى مسار تسجيل Webhook الجلسة؛ يلزم ضبطه من لوحة Omdaa والتحقق من توقيع الطلبات.",
-    } };
-  }
-
-  const sessionText = await sessionResponse.text().catch(() => "");
-  let sessionResult: { success?: boolean; message?: string; error?: string; code?: string } | null = null;
-  try { sessionResult = sessionText ? JSON.parse(sessionText) as typeof sessionResult : null; } catch { /* sanitized below */ }
-  if (!sessionResponse.ok || sessionResult?.success === false) {
-    const providerMessage = typeof sessionResult?.message === "string" ? sessionResult.message
-      : typeof sessionResult?.error === "string" ? sessionResult.error
-      : typeof sessionResult?.code === "string" ? sessionResult.code
-      : sessionText;
-    const safeMessage = sanitizeOmdaaWebhookDiagnostic(providerMessage || "", [apiKey, webhookSecret]);
-    return { sessionWebhookUrl, sessionRegistration: {
-      attempted: true, ok: false, httpStatus: sessionResponse.status,
-      message: safeMessage || "رفض Omdaa تسجيل Webhook الجلسة",
-    } };
-  }
-  return { sessionWebhookUrl, sessionRegistration: {
-    attempted: true, ok: true, httpStatus: sessionResponse.status,
-    message: "تم تسجيل Webhook الجلسة لدى Omdaa",
-  } };
 }
 
 export type OmdaaWebhookV2PayloadDiagnostics = {
