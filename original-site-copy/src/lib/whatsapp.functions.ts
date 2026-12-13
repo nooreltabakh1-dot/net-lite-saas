@@ -152,12 +152,23 @@ function webhookProcessingReason(value: unknown): string | null {
   if (typeof value !== "string" || !value) return null;
   if (value.includes("Missing outer Omdaa sessionId")) return "missing_session_id";
   if (value.includes("Unknown or disconnected Omdaa session")) return "session_not_connected";
+  if (value.includes("تعذر تحديد التاجر المرتبط")) return "session_lookup_failed";
   if (value.includes("AI auto-reply is disabled or paused")) return "ai_disabled";
   if (value.includes("subscription does not allow")) return "subscription_not_allowed";
   if (value.includes("Unsupported, non-text, or outgoing")) return "unsupported_message";
+  if (value.includes("تعذر حفظ رسالة العميل")) return "incoming_persistence_failed";
+  if (value.includes("تعذر تحميل سياق المحادثة")) return "conversation_history_failed";
+  if (value.includes("تعذر قراءة إعداد الرد التلقائي")) return "ai_settings_lookup_failed";
+  if (value.includes("تعذر تحميل إعدادات مساعد النشاط")) return "assistant_settings_failed";
+  if (value.includes("إعدادات مساعد الذكاء الاصطناعي غير مكتملة")) return "assistant_config_missing";
   if (value.includes("AI provider failed")) return "ai_provider_error";
+  if (value.includes("AI provider returned an empty")) return "ai_empty_reply";
   if (value.includes("Omdaa send rejected")) return "omdaa_send_rejected";
-  if (value.includes("outcome is uncertain") || value.includes("send_uncertain")) return "send_uncertain";
+  if (value.includes("تعذر تحديث حالة رسالة واتساب")) return "event_update_failed";
+  if (value.includes("تعذر حجز رسالة واتساب")) return "event_claim_failed";
+  if (value.includes("تعذر تحميل رسالة Omdaa")) return "event_load_failed";
+  if (value.includes("نتيجة إرسال رد واتساب") || value.includes("outcome is uncertain") || value.includes("send_uncertain")) return "send_uncertain";
+  if (value.includes("رسالة واتساب قيد المعالجة بالفعل")) return "already_processing";
   return "processing_error";
 }
 
