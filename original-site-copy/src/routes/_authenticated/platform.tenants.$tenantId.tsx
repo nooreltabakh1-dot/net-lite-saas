@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowRight, Building2, MessageSquare, Power, ShieldAlert, Trash2, Wallet, Activity, History, Send, Gauge } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { isPlatformOwner, getPlatformExcludedTenantIds } from "@/lib/platform-access";
+import { getPlatformExcludedTenantIds } from "@/lib/platform-access";
 import { isMerchantOnline } from "@/lib/tenant-presence";
 import { getPlatformMerchantDetails, sendPlatformMerchantMessage } from "@/lib/platform-merchant.functions";
 import { Card, EmptyState, ErrorBox, Loading, Pill, PageHeader } from "@/components/app/common";
@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants/$tenantId")({
-  beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
   head: () => ({ meta: [{ title: "تفاصيل التاجر | إدارة المنصة" }] }),
   component: PlatformMerchantDetails,
 });
