@@ -36,6 +36,8 @@ describe("Omdaa webhook v2 contract", () => {
     ]) {
       expect(parseOmdaaWebhookV2Payload({ event, data: { timestamp: "2025-01-15T12:00:00Z" } })?.event).toBe(event);
     }
+    expect(parseOmdaaWebhookV2Payload({ event: "health.check", timestamp: 1797123802, data: { message: "..." } })?.event).toBe("health.check");
+    expect(isOmdaaIncomingMessageEvent("health.check")).toBe(false);
     expect(parseOmdaaWebhookV2Payload({ event: "not.real", data: {} })).toBeNull();
   });
 
