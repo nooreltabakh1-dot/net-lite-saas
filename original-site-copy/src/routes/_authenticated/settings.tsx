@@ -552,6 +552,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
   const connectWhatsapp = useServerFn(whatsappConnect);
   const disconnectWhatsapp = useServerFn(whatsappDisconnect);
   const checkWebhook = useServerFn(whatsappWebhookDiagnostics);
+  const queryClient = useQueryClient();
   const [webhookBusy, setWebhookBusy] = useState(false);
   const [webhookReport, setWebhookReport] = useState<Awaited<ReturnType<typeof checkWebhook>> | null>(null);
   const [qrImage, setQrImage] = useState("");
@@ -625,7 +626,9 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
             try {
               await disconnectWhatsapp();
               setQrImage("");
-              await status.refetch();
+              queryClient.setQueryData(["wa-status"], (current: typeof status.data) => current
+                ? { ...current, connected: false, state: "disconnected", phone: "", name: "", error: "تم فصل واتساب" }
+                : current);
               toast.success("تم فصل رقم واتساب الخاص بالنشاط");
             } catch (error) {
               toast.error(arabicError(error));
