@@ -31,12 +31,17 @@ function providerMessageId(data: Record<string, unknown>): string | null {
 async function createWebhookDiagnostic(bodyBytes: number | null): Promise<number | null> {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await (supabaseAdmin as any).from("omdaa_webhook_diagnostics")
+    const db = supabaseAdmin as any;
+    const { data, error } = await db.from("omdaa_webhook_diagnostics")
       .insert({ body_bytes: bodyBytes })
       .select("id").single();
     if (error) {
       console.error("[Omdaa webhook v2] diagnostic insert failed", { code: error.code || "unknown" });
       return null;
+    }
+    if (Number(data?.id) > 0 && Number(data.id) % 50 === 0) {
+      const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+      await db.from("omdaa_webhook_diagnostics").delete().lt("received_at", cutoff);
     }
     return typeof data?.id === "number" ? data.id : null;
   } catch {
@@ -101,7 +106,12 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           return json({ error: "HTTPS is required", code: "https_required" }, 400);
         }
         const contentLength = Number(request.headers.get("Content-Length") ?? 0);
-        const diagnosticId = await createWebhookDiagnostic(Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null);
+        const looksLikeOmdaa = request.headers.has("X-Webhook-Signature")
+          || request.headers.has("X-Omdaa-Signature")
+          || /omdaa/i.test(request.headers.get("User-Agent") ?? "");
+        const diagnosticId = looksLikeOmdaa
+          ? await createWebhookDiagnostic(Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null)
+          : null;
         if (contentLength > MAX_BODY_BYTES) {
           await updateWebhookDiagnostic(diagnosticId, { response_status: 413, error_code: "payload_too_large" });
           return json({ error: "Payload too large" }, 413);
