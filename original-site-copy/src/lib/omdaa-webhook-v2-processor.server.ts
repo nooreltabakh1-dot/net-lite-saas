@@ -70,6 +70,36 @@ export async function processOmdaaWebhookV2Event(eventId: string): Promise<{ sta
   if (["replied", "ignored", "send_uncertain"].includes(event.processing_status)) {
     return { status: event.processing_status };
   }
+  if (event.event === "session.connected" || event.event === "session.disconnected") {
+    const sessionId = typeof event.session_id === "string" ? event.session_id : "";
+    if (!sessionId) {
+      await updateEvent(eventId, {
+        processing_status: "ignored",
+        last_error: "Lifecycle event is missing its outer sessionId.",
+        processed_at: new Date().toISOString(),
+      });
+      return { status: "ignored" };
+    }
+    const connected = event.event === "session.connected";
+    const { data: session, error: sessionError } = await db.from("tenant_whatsapp_sessions")
+      .update({
+        connection_status: connected ? "connected" : "disconnected",
+        ...(connected ? { last_connected_at: new Date().toISOString() } : {}),
+        ...(!connected ? { connected_phone: null, connected_name: null } : {}),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("omdaa_session_id", sessionId)
+      .select("tenant_id")
+      .maybeSingle();
+    if (sessionError) throw new Error("تعذر تحديث حالة جلسة واتساب");
+    await updateEvent(eventId, {
+      processing_status: session?.tenant_id ? "replied" : "ignored",
+      last_error: session?.tenant_id ? null : "Lifecycle event references an unknown session.",
+      processed_at: new Date().toISOString(),
+    });
+    return { status: session?.tenant_id ? "updated" : "ignored" };
+  }
+
   if (!isOmdaaIncomingMessageEvent(event.event)) {
     await updateEvent(eventId, { processing_status: "ignored", processed_at: new Date().toISOString() });
     return { status: "ignored" };
