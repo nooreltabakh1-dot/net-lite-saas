@@ -324,7 +324,7 @@ export async function requeueStaleOmdaaWebhookEvents(): Promise<{ scanned: numbe
   const enqueueBefore = new Date(now - 5 * 60_000).toISOString();
   const { data: rows, error } = await db.from("omdaa_webhook_events_v2")
     .select("id,processing_status,queue_last_enqueued_at")
-    .in("event", ["message.incoming", "message.received"])
+    .in("event", ["message.incoming", "message.received", "session.connected", "session.disconnected"])
     .in("processing_status", ["received", "queued", "failed", "processing"])
     .lte("received_at", receivedBefore)
     .or(`queue_last_enqueued_at.is.null,queue_last_enqueued_at.lt.${enqueueBefore}`)
