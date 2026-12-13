@@ -170,7 +170,7 @@ export function sanitizeOmdaaWebhookDiagnostic(message: string, secrets: string[
   return safe.slice(0, 240);
 }
 
-/** Registers only the documented account-level Omdaa webhook endpoint. */
+/** Registers the account webhook and, when supplied, the tenant's documented per-session webhook. */
 export async function registerOmdaaWebhookV2(sessionId?: string): Promise<void> {
   const apiKey = process.env["OMDAA_API_KEY"];
   const webhookUrl = process.env["OMDAA_WEBHOOK_URL"];
