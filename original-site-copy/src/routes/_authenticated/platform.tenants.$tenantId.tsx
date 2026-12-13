@@ -53,7 +53,7 @@ function PlatformMerchantDetails() {
     queryFn: async () => {
       const excluded = await getPlatformExcludedTenantIds();
       if (excluded.includes(tenantId)) throw new Error("هذا الحساب مستثنى من إدارة التجار.");
-      const [{ data: tenant, error: tenantError }, { data: presence, error: presenceError }, { data: subscription, error: subscriptionError }, { data: customerRows, error: customersError }, { data: requests, error: requestsError }, { data: memberships, error: membershipsError }, accountInfo] = await Promise.all([
+      const [{ data: tenant, error: tenantError }, { data: presence, error: presenceError }, { data: subscription, error: subscriptionError }, { count: customerCountValue, error: customersError }, { data: requests, error: requestsError }, { data: memberships, error: membershipsError }, accountInfo] = await Promise.all([
         db.from("tenants").select("id,name,slug,status,created_at,updated_at").eq("id", tenantId).maybeSingle(),
         db.from("platform_tenant_presence").select("last_seen_at,current_path").eq("tenant_id", tenantId).maybeSingle(),
         db.from("platform_subscriptions").select("*").eq("tenant_id", tenantId).maybeSingle(),
@@ -69,7 +69,7 @@ function PlatformMerchantDetails() {
         .select("id,action,entity_table,entity_id,old_status,new_status,created_at")
         .in("entity_id", relatedEntityIds).order("created_at", { ascending: false }).limit(100);
       if (auditError) throw auditError;
-      const customerCount = customerRows?.count ?? 0;
+      const customerCount = customerCountValue ?? 0;
       const online = isMerchantOnline(tenant.status, presence?.last_seen_at);
       const approvedRequests = (requests ?? []).filter((row: any) => row.status === "approved" && row.request_type !== "upgrade");
       const remaining = Math.max(0, Number(subscription?.customer_limit ?? 0) - customerCount);
