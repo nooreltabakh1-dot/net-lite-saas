@@ -8,6 +8,8 @@ import {
   parseOmdaaWebhookV2Payload,
   verifyOmdaaWebhookV2Signature,
   diagnoseOmdaaWebhookV2Signature,
+  diagnoseOmdaaWebhookV2Signatures,
+  diagnoseOmdaaWebhookV2Timestamp,
   isOmdaaIncomingMessageEvent,
   getOmdaaWebhookV2PayloadDiagnostics,
   normalizeOmdaaWebhookV2Event,
@@ -64,6 +66,33 @@ describe("Omdaa webhook v2 contract", () => {
     expect(await diagnoseOmdaaWebhookV2Signature(rawBody, signature, "")).toBe("secret_missing");
   });
 
+  it("accepts either valid Omdaa signature header and never accepts two invalid headers", async () => {
+    const secret = "local-test-secret";
+    const body = '{"event":"health.check"}';
+    const valid = await omdaaWebhookV2HmacHex(secret, body);
+    const invalid = "0".repeat(64);
+    const fallbackWins = await diagnoseOmdaaWebhookV2Signatures(body, invalid, "sha256=" + valid, secret);
+    expect(fallbackWins.status).toBe("valid");
+    expect(fallbackWins.acceptedHeader).toBe("X-Omdaa-Signature");
+    expect(fallbackWins.primaryStatus).toBe("signature_mismatch");
+    expect(fallbackWins.fallbackStatus).toBe("valid");
+    const primaryWins = await diagnoseOmdaaWebhookV2Signatures(body, "sha256=" + valid, invalid, secret);
+    expect(primaryWins.acceptedHeader).toBe("X-Webhook-Signature");
+    const bothInvalid = await diagnoseOmdaaWebhookV2Signatures(body, invalid, invalid, secret);
+    expect(bothInvalid.status).toBe("signature_mismatch");
+    expect(bothInvalid.acceptedHeader).toBeNull();
+  });
+
+  it("validates webhook timestamp freshness with seconds, milliseconds and ISO forms", () => {
+    const now = 1_800_000_000_000;
+    expect(diagnoseOmdaaWebhookV2Timestamp(String(now / 1000), now).status).toBe("valid");
+    expect(diagnoseOmdaaWebhookV2Timestamp(String(now), now).status).toBe("valid");
+    expect(diagnoseOmdaaWebhookV2Timestamp(new Date(now).toISOString(), now).status).toBe("valid");
+    expect(diagnoseOmdaaWebhookV2Timestamp(null, now).status).toBe("missing");
+    expect(diagnoseOmdaaWebhookV2Timestamp("not-a-time", now).status).toBe("invalid");
+    expect(diagnoseOmdaaWebhookV2Timestamp(String((now - 10 * 60_000) / 1000), now).status).toBe("stale");
+    expect(diagnoseOmdaaWebhookV2Timestamp(String((now + 10 * 60_000) / 1000), now).status).toBe("future");
+  });
   it("normalizes numeric millisecond and ISO timestamps", () => {
     expect(normalizeOmdaaWebhookV2Timestamp(1797111265736)).toBe("2026-12-12T21:34:25.736Z");
     expect(normalizeOmdaaWebhookV2Timestamp("2026-12-12T21:34:27.500Z")).toBe("2026-12-12T21:34:27.500Z");
