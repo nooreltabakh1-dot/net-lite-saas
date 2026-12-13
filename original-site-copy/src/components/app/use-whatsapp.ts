@@ -61,7 +61,7 @@ export function useWhatsApp() {
     const tid = toast.loading("جارٍ الإرسال على واتساب...");
     try {
       const result = await sendWithResult(m);
-      await refreshData(qc, ["invoices", "settings", "wa-log"]);
+      await refreshData(qc, ["invoices", "settings"]);
       if (!result.error) {
         if (opts.quiet) toast.dismiss(tid);
         else if (result.duplicate) toast.info("تم إرسال تأكيد هذا الحجز مسبقًا — لم تُرسل رسالة مكررة", { id: tid });
