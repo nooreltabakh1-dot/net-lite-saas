@@ -885,6 +885,17 @@ function OmdaaTestAccountDiagnostics() {
     subscription_not_allowed: "الخطة لا تسمح بالرد الآلي",
     unsupported_message: "الرسالة ليست نصية أو غير مدعومة",
     ai_provider_error: "خطأ من خدمة الذكاء الاصطناعي",
+    ai_empty_reply: "خدمة الذكاء الاصطناعي لم تُرجع ردًا",
+    assistant_config_missing: "إعدادات مساعد الذكاء الاصطناعي ناقصة",
+    assistant_settings_failed: "تعذر تحميل إعدادات المساعد",
+    ai_settings_lookup_failed: "تعذر قراءة إعداد الرد الآلي",
+    session_lookup_failed: "تعذر تحديد التاجر من الجلسة",
+    incoming_persistence_failed: "تعذر حفظ رسالة العميل",
+    conversation_history_failed: "تعذر تحميل سياق المحادثة",
+    event_update_failed: "تعذر تحديث سجل الحدث",
+    event_claim_failed: "تعذر حجز الحدث للمعالجة",
+    event_load_failed: "تعذر تحميل الحدث من قاعدة البيانات",
+    already_processing: "الحدث قيد المعالجة بالفعل",
     omdaa_send_rejected: "Omdaa رفض إرسال الرد",
     send_uncertain: "نتيجة إرسال الرد غير مؤكدة",
     processing_error: "خطأ أثناء المعالجة",
@@ -981,7 +992,7 @@ function OmdaaTestAccountDiagnostics() {
             {data.events.length ? data.events.slice(0, 8).map((event, index) => (
               <div key={index} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2 text-xs">
                 <span><b>{event.event}</b><span className="block text-muted-foreground">{formatDateTime(event.receivedAt)}</span></span>
-                <span className="text-end">{label(event.processingStatus)}{event.reasonCode ? <span className="block text-destructive">{label(event.reasonCode)}</span> : null}</span>
+                <span className="text-end">{label(event.processingStatus)}{event.reasonCode ? <span className="block text-destructive">{label(event.reasonCode)}</span> : null}<span className="block text-muted-foreground">محاولات المعالجة: {event.processingAttempts ?? 0}</span>{event.processedAt ? <span className="block text-muted-foreground">انتهت المعالجة: {formatDateTime(event.processedAt)}</span> : null}</span>
               </div>
             )) : <p className="text-xs text-muted-foreground">لم يُحفظ أي حدث مرتبط بجلسة الحساب التجريبي حتى الآن.</p>}
           </div>
