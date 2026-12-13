@@ -570,7 +570,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
           setF({ ...f, [k]: v });
           setSavingSetting(k);
           try {
-            await saveSettings({ [k]: v });
+            await saveSettings({ [k]: v } as Parameters<typeof saveSettings>[0]);
             await refreshData(queryClient, ["settings"]);
             toast.success("تم حفظ الإعداد تلقائيًا");
           } catch (error) {
@@ -719,10 +719,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
           {wa.sending ? <Loader2 className="animate-spin" /> : <Send />} إرسال رسالة اختبار
         </Button>
       </div>
-      <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
-        <Field label="رقم لاستقبال رسائل الاختبار">
-          <Input inputMode="tel" dir="ltr" className="text-start" placeholder="01xxxxxxxxx" value={f.whatsapp_test_number} onChange={(e) => setF({ ...f, whatsapp_test_number: e.target.value })} />
-        </Field>
+      <div className="flex justify-end">
         <Button type="button" variant="outline" onClick={() => void saveTestNumber()} disabled={savingTestNumber}>
           {savingTestNumber ? <Loader2 className="animate-spin" /> : null} حفظ رقم الاختبار
         </Button>
