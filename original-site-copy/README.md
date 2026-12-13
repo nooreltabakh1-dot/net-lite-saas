@@ -41,7 +41,7 @@ npm exec -- wrangler dev --local --config dist/server/wrangler.json
 
 | المسار | الغرض |
 |--------|--------|
-| `routes/` | صفحات TanStack Router (بما فيها `_authenticated/` و `api/webhooks/omdaa-v2`) |
+| `routes/` | صفحات TanStack Router |
 | `components/` | واجهة المستخدم (تطبيق + shadcn/ui) |
 | `lib/` | قواعد العمل (`rules.ts`)، واتساب، مساعد، `omdaa-webhook.server.ts` |
 | `integrations/supabase/` | عميل المتصفح/الخادم وأنواع DB |
