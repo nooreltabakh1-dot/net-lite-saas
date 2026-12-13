@@ -167,6 +167,10 @@ export const whatsappConnect = createServerFn({ method: "POST" })
       sessionId = await createOmdaaSession(tenantId, supabaseAdmin);
       qr = await getQrImage(sessionId);
     }
+    await supabaseAdmin.from("tenant_whatsapp_sessions").update({
+      connection_status: "qr_pending",
+      updated_at: new Date().toISOString(),
+    }).eq("tenant_id", tenantId);
 
     let webhookWarning: string | null = null;
     if (!process.env["OMDAA_WEBHOOK_URL"]) {
