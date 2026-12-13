@@ -200,6 +200,22 @@ const NAV: NavItem[] = [
   { to: "/assistant", label: "المساعد الذكي", icon: MessageCircle },
 ];
 
+const DESKTOP_NAV: NavItem[] = [
+  { to: "/dashboard", label: "الرئيسية", icon: LayoutGrid },
+  { to: "/assistant", label: "المساعد الذكي", icon: MessageCircle },
+  { to: "/customers", label: "العملاء", icon: Users },
+  { to: "/groups", label: "خطوط العائله", icon: Network },
+  { to: "/bookings", label: "الحجوزات والتفعيل", icon: BookmarkPlus },
+  { to: "/renewals", label: "التجديدات", icon: CalendarClock },
+  { to: "/debts", label: "المديونيات", icon: Wallet },
+  { to: "/archive", label: "الأرشيف", icon: Archive },
+  { to: "/packages", label: "الباقات والأسعار", icon: Tags },
+  { to: "/search", label: "البحث المتقدم", icon: Search },
+  { to: "/subscription", label: "اشتراك المنصة", icon: CreditCard },
+  { to: "/report-issue", label: "الإبلاغ عن مشكلة", icon: Bug },
+  { to: "/settings", label: "الإعدادات", icon: Settings },
+];
+
 const BOTTOM: NavItem[] = [NAV[0]!, NAV[1]!, NAV[4]!, NAV[5]!];
 const MORE_NAV = NAV.filter((item) => item.to !== "/subscriptions" && item.to !== "/search" && item.to !== "/settings" && item.to !== "/subscription" && !BOTTOM.some((bottomItem) => bottomItem.to === item.to));
 const MORE_EXTRA = { to: "/report-issue", label: "الإبلاغ عن مشكلة", icon: Bug };
@@ -453,7 +469,7 @@ function TenantAppShell() {
           <Logo />
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
-          {NAV.map((n) => (
+          {DESKTOP_NAV.map((n) => (
             <Link
               key={n.to}
               to={n.to}
