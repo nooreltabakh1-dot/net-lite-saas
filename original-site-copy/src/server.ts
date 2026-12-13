@@ -112,6 +112,7 @@ export default {
     }));
   },
   scheduled(controller: { cron: string; scheduledTime: number }, _env: unknown, context: { waitUntil: (promise: Promise<unknown>) => void }) {
+    setPushWorkerEnvironment(_env);
     context.waitUntil((async () => {
       const {
         retryPendingPushNotifications,
