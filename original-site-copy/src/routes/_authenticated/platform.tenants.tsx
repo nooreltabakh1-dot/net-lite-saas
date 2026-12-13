@@ -10,6 +10,7 @@ import { getPlatformMerchantDirectoryNames } from "@/lib/platform-merchant.funct
 import { Card, ErrorBox, Loading, EmptyState, Pill, PageHeader, SearchBox, Segmented } from "@/components/app/common";
 import { useShowMore } from "@/components/app/show-more";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants")({
   beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
@@ -91,6 +92,17 @@ function PlatformTenants() {
     },
   });
 
+  const openMerchant = async (tenantId: string) => {
+    const target = `/platform/tenants/${encodeURIComponent(tenantId)}`;
+    try {
+      await navigate({ to: "/platform/tenants/$tenantId", params: { tenantId } });
+    } catch (error) {
+      console.error("Platform merchant navigation failed", error);
+      toast.error("تعذر فتح ملف التاجر داخل التطبيق. جارٍ فتح صفحة بياناته مباشرة.");
+      window.location.assign(target);
+    }
+  };
+
   const rows = useMemo(() => {
     const all = merchants.data ?? [];
     const term = search.trim().toLocaleLowerCase("ar");
@@ -135,7 +147,7 @@ function PlatformTenants() {
       {visible.map((merchant: any) => {
         const subscription = merchant.subscription;
         const online = merchant.online;
-        return <button key={merchant.id} type="button" onClick={() => void navigate({ to: "/platform/tenants/$tenantId", params: { tenantId: merchant.id } })} className="block w-full rounded-xl text-start outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`فتح تفاصيل ${merchant.business_name}`}>
+        return <button key={merchant.id} type="button" onClick={() => { void openMerchant(merchant.id); }} className="block w-full rounded-xl text-start outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`فتح تفاصيل ${merchant.business_name}`}>
           <Card className="h-full space-y-3 p-4 text-start transition-colors hover:border-primary/50">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.business_name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{merchant.slug}</p></div></div>
