@@ -57,6 +57,10 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
         const payload = parseOmdaaWebhookV2Payload(parsedJson);
         if (!payload) return json({ error: "Invalid or unsupported Omdaa payload" }, 400);
 
+        // Omdaa's dashboard test ping is signed like regular deliveries, but is not
+        // a business event and must not be persisted or sent to the message queue.
+        if (payload.event === "webhook.test") return json({ received: true, test: true });
+
         const idempotencyKey = await omdaaWebhookV2PayloadFingerprint(rawBody);
         const messageId = isOmdaaIncomingMessageEvent(payload.event) ? providerMessageId(payload.data) : null;
         try {
