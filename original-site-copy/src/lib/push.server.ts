@@ -113,6 +113,18 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       notificationPayload = existing.payload && typeof existing.payload === "object" && !Array.isArray(existing.payload)
         ? existing.payload as Record<string, unknown> : {};
       deliveredSubscriptionIds = readDeliveredPushSubscriptionIds(notificationPayload);
+    } else {
+      // Older notification rows are pruned from the visible history. Keep a
+      // compact event key so an already-processed business event can never
+      // generate a duplicate notification after its history row is removed.
+      const { data: archivedEvent, error: archivedEventError } = await db.from("user_notification_event_keys")
+        .select("event_id")
+        .eq("recipient_user_id", input.recipientUserId)
+        .eq("category", input.category)
+        .eq("event_id", input.eventId)
+        .maybeSingle();
+      if (archivedEventError) throw new Error("تعذر فحص سجل منع تكرار الإشعار: " + archivedEventError.message);
+      if (archivedEvent) return { notificationId: null, sent: 0, skipped: "duplicate" };
     }
   }
   if (!notificationId) {
@@ -137,8 +149,20 @@ export async function createAndSendUserNotification(input: NotificationInput) {
         .eq("category", input.category)
         .contains("payload", { eventId: input.eventId })
         .maybeSingle();
-      if (lookupError || !existing) {
-        throw new Error("تعذر التحقق من إشعار الحدث المكرر: " + (lookupError?.message ?? insertError.message));
+      if (lookupError) {
+        throw new Error("تعذر التحقق من إشعار الحدث المكرر: " + lookupError.message);
+      }
+      if (!existing) {
+        const { data: archivedEvent, error: archivedEventError } = await db.from("user_notification_event_keys")
+          .select("event_id")
+          .eq("recipient_user_id", input.recipientUserId)
+          .eq("category", input.category)
+          .eq("event_id", input.eventId)
+          .maybeSingle();
+        if (archivedEventError || !archivedEvent) {
+          throw new Error("تعذر التحقق من إشعار الحدث المكرر: " + (archivedEventError?.message ?? insertError.message));
+        }
+        return { notificationId: null, sent: 0, skipped: "duplicate" };
       }
       if (existing.payload?.pushSentAt) {
         return { notificationId: existing.id as string, sent: 0, skipped: "duplicate" };
