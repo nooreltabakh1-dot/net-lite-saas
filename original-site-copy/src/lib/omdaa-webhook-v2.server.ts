@@ -143,14 +143,14 @@ export function parseOmdaaWebhookV2Payload(value: unknown): OmdaaWebhookV2Payloa
 
 /** Redacts credentials and bounds provider diagnostics before they reach logs or the UI. */
 export function sanitizeOmdaaWebhookDiagnostic(message: string, secrets: string[] = []): string {
-  let safe = message.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim();
+  let safe = message.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
   for (const secret of secrets) {
     if (secret) safe = safe.split(secret).join("[redacted]");
   }
   safe = safe
-    .replace(/Bearer\\s+[^\\s,;"']+/gi, "Bearer [redacted]")
-    .replace(/(api[_-]?key|secret|token)(\\s*[:=]\\s*)[^\\s,;"']+/gi, "$1$2[redacted]")
-    .replace(/https?:\\/\\/[^\\s"'<>]+/gi, "[provider URL]");
+    .replace(/Bearer\s+[^\s,;"']+/gi, "Bearer [redacted]")
+    .replace(/(api[_-]?key|secret|token)(\s*[:=]\s*)[^\s,;"']+/gi, "$1$2[redacted]")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "[provider URL]");
   return safe.slice(0, 240);
 }
 
