@@ -325,9 +325,10 @@ export async function requeueStaleOmdaaWebhookEvents(): Promise<{ scanned: numbe
   const { data: rows, error } = await db.from("omdaa_webhook_events_v2")
     .select("id,processing_status,queue_last_enqueued_at")
     .in("event", ["message.incoming", "message.received"])
-    .in("processing_status", ["received", "queued", "failed"])
+    .in("processing_status", ["received", "queued", "failed", "processing"])
     .lte("received_at", receivedBefore)
     .or(`queue_last_enqueued_at.is.null,queue_last_enqueued_at.lt.${enqueueBefore}`)
+    .or(`processing_status.neq.processing,processing_started_at.lt.${enqueueBefore}`)
     .order("received_at", { ascending: true })
     .limit(50);
   if (error) throw new Error("تعذر فحص رسائل Omdaa المتأخرة");
@@ -338,7 +339,7 @@ export async function requeueStaleOmdaaWebhookEvents(): Promise<{ scanned: numbe
     const { error: updateError } = await db.from("omdaa_webhook_events_v2")
       .update({ queue_last_enqueued_at: new Date().toISOString() })
       .eq("id", row.id)
-      .in("processing_status", ["received", "queued", "failed"]);
+      .in("processing_status", ["received", "queued", "failed", "processing"]);
     if (updateError) throw new Error("تعذر تسجيل إعادة إدراج رسالة Omdaa في الطابور");
     enqueued++;
   }
