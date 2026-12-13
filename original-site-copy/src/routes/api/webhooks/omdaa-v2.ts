@@ -51,12 +51,16 @@ function payloadShapeDiagnostics(value: unknown): Record<string, unknown> {
   };
 }
 
-function selectTimestamp(headers: Headers): { value: string | null; source: string | null } {
-  const primary = headers.get("X-Webhook-Timestamp");
-  const fallback = headers.get("X-Omdaa-Timestamp");
-  if (primary?.trim()) return { value: primary, source: "X-Webhook-Timestamp" };
-  if (fallback?.trim()) return { value: fallback, source: "X-Omdaa-Timestamp" };
-  return { value: null, source: null };
+function diagnoseTimestampHeaders(headers: Headers) {
+  const candidates = [
+    { value: headers.get("X-Webhook-Timestamp"), source: "X-Webhook-Timestamp" },
+    { value: headers.get("X-Omdaa-Timestamp"), source: "X-Omdaa-Timestamp" },
+  ].filter((item) => Boolean(item.value?.trim()));
+  if (!candidates.length) return { status: "missing" as const, source: null, ageSeconds: null };
+  const checked = candidates.map((item) => ({ ...item, result: diagnoseOmdaaWebhookV2Timestamp(item.value) }));
+  const accepted = checked.find((item) => item.result.status === "valid");
+  const chosen = accepted ?? checked[0]!;
+  return { status: chosen.result.status, source: chosen.source, ageSeconds: chosen.result.ageSeconds };
 }
 
 async function createWebhookDiagnostic(bodyBytes: number | null): Promise<number | null> {
@@ -161,7 +165,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
         const fallbackSignature = request.headers.get("X-Omdaa-Signature");
         const signatureCheck = await diagnoseOmdaaWebhookV2Signatures(rawBody, primarySignature, fallbackSignature, secret ?? "");
         const signatureStatus = signatureCheck.status;
-        const timestampHeader = selectTimestamp(request.headers);
+        const timestampCheck = diagnoseTimestampHeaders(request.headers);
         if (signatureStatus !== "valid") {
           let unverifiedJson: unknown = null;
           let unverifiedJsonParsed = false;
@@ -173,8 +177,8 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
             primary_signature_status: signatureCheck.primaryStatus,
             fallback_signature_status: signatureCheck.fallbackStatus,
             signature_header_used: null,
-            timestamp_status: timestampHeader.value ? "not_checked_untrusted" : "missing",
-            timestamp_source: timestampHeader.source,
+            timestamp_status: timestampCheck.status === "missing" ? "missing" : "not_checked_untrusted",
+            timestamp_source: timestampCheck.source,
             payload_status: unverifiedJsonParsed ? "unverified" : "unverified_invalid_json",
             event_name: unverifiedDiagnostics.eventName,
             response_status: signatureStatus === "secret_missing" ? 503 : 401,
@@ -190,14 +194,13 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
             fallbackSignaturePresent: Boolean(fallbackSignature?.trim()),
             bodyBytes,
             contentType: request.headers.get("Content-Type")?.split(";")[0] ?? null,
-            timestampHeaderPresent: Boolean(timestampHeader.value),
+            timestampHeaderPresent: timestampCheck.status !== "missing",
             algorithm: request.headers.get("X-Omdaa-Algorithm") === "sha256" ? "sha256" : "other_or_missing",
           });
           if (signatureStatus === "secret_missing") return json({ error: "Webhook is not configured" }, 503);
           return json({ error: "Invalid signature", code: signatureStatus }, 401);
         }
 
-        const timestampCheck = diagnoseOmdaaWebhookV2Timestamp(timestampHeader.value);
         await updateWebhookDiagnostic(diagnosticId, {
           signature_status: "valid",
           primary_signature_status: signatureCheck.primaryStatus,
@@ -212,7 +215,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           await updateWebhookDiagnostic(diagnosticId, { response_status: 401, error_code: timestampError });
           console.warn("[Omdaa webhook v2] timestamp rejected", {
             reason: timestampCheck.status,
-            timestampSource: timestampHeader.source,
+            timestampSource: timestampCheck.source,
             timestampAgeSeconds: timestampCheck.ageSeconds,
           });
           return json({ error: "Invalid or expired webhook timestamp", code: timestampError }, 401);
