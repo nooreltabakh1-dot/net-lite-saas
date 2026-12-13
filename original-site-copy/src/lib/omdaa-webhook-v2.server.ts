@@ -39,7 +39,7 @@ export async function diagnoseOmdaaWebhookV2Signature(
 }
 
 export async function verifyOmdaaWebhookV2Signature(
-  rawBody: string,
+  rawBody: string | Uint8Array,
   suppliedSignature: string | null,
   secret: string,
 ): Promise<boolean> {
