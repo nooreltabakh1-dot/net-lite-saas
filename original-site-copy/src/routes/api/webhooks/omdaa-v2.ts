@@ -27,6 +27,74 @@ function providerMessageId(data: Record<string, unknown>): string | null {
   return typeof value === "string" && value.trim() ? value.trim().slice(0, 200) : null;
 }
 
+
+async function createWebhookDiagnostic(bodyBytes: number | null): Promise<number | null> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as any;
+    const { data, error } = await db.from("omdaa_webhook_diagnostics")
+      .insert({ body_bytes: bodyBytes })
+      .select("id").single();
+    if (error) {
+      console.error("[Omdaa webhook v2] diagnostic insert failed", { code: error.code || "unknown" });
+      return null;
+    }
+    if (Number(data?.id) > 0 && Number(data.id) % 50 === 0) {
+      const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+      await db.from("omdaa_webhook_diagnostics").delete().lt("received_at", cutoff);
+    }
+    return typeof data?.id === "number" ? data.id : null;
+  } catch {
+    console.error("[Omdaa webhook v2] diagnostic insert unavailable");
+    return null;
+  }
+}
+
+async function updateWebhookDiagnostic(id: number | null, values: Record<string, unknown>): Promise<void> {
+  if (id === null) return;
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await (supabaseAdmin as any).from("omdaa_webhook_diagnostics")
+      .update(values).eq("id", id);
+    if (error) console.error("[Omdaa webhook v2] diagnostic update failed", { code: error.code || "unknown" });
+  } catch {
+    console.error("[Omdaa webhook v2] diagnostic update unavailable");
+  }
+}
+
+function outerSessionId(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const body = value as Record<string, unknown>;
+  const data = body.data && typeof body.data === "object" && !Array.isArray(body.data)
+    ? body.data as Record<string, unknown> : {};
+  const candidate = body.sessionId ?? data.sessionId;
+  return typeof candidate === "string" && candidate.trim() ? candidate.trim().slice(0, 200) : null;
+}
+
+async function matchDiagnosticSession(id: number | null, sessionId: string | null, verified = true): Promise<void> {
+  if (id === null) return;
+  if (!sessionId) {
+    await updateWebhookDiagnostic(id, { has_session_id: false, session_match_status: verified ? "missing" : "unverified_missing" });
+    return;
+  }
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await (supabaseAdmin as any).from("tenant_whatsapp_sessions")
+      .select("tenant_id").eq("omdaa_session_id", sessionId).maybeSingle();
+    if (error) {
+      await updateWebhookDiagnostic(id, { has_session_id: true, session_match_status: verified ? "lookup_failed" : "unverified_lookup_failed" });
+      return;
+    }
+    await updateWebhookDiagnostic(id, {
+      has_session_id: true,
+      session_tenant_id: data?.tenant_id ?? null,
+      session_match_status: data?.tenant_id ? verified ? "matched" : "unverified_matched" : verified ? "unknown" : "unverified_unknown",
+    });
+  } catch {
+    await updateWebhookDiagnostic(id, { has_session_id: true, session_match_status: verified ? "lookup_failed" : "unverified_lookup_failed" });
+  }
+}
+
 export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
   server: {
     handlers: {
@@ -38,12 +106,23 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           return json({ error: "HTTPS is required", code: "https_required" }, 400);
         }
         const contentLength = Number(request.headers.get("Content-Length") ?? 0);
-        if (contentLength > MAX_BODY_BYTES) return json({ error: "Payload too large" }, 413);
+        const looksLikeOmdaa = request.headers.has("X-Webhook-Signature")
+          || request.headers.has("X-Omdaa-Signature")
+          || /omdaa/i.test(request.headers.get("User-Agent") ?? "");
+        const diagnosticId = looksLikeOmdaa
+          ? await createWebhookDiagnostic(Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null)
+          : null;
+        if (contentLength > MAX_BODY_BYTES) {
+          await updateWebhookDiagnostic(diagnosticId, { response_status: 413, error_code: "payload_too_large" });
+          return json({ error: "Payload too large" }, 413);
+        }
 
         const secret = process.env["OMDAA_WEBHOOK_SECRET"];
         const rawBody = await request.text();
         const bodyBytes = new TextEncoder().encode(rawBody).byteLength;
+        await updateWebhookDiagnostic(diagnosticId, { body_bytes: bodyBytes });
         if (bodyBytes > MAX_BODY_BYTES) {
+          await updateWebhookDiagnostic(diagnosticId, { response_status: 413, error_code: "payload_too_large" });
           return json({ error: "Payload too large" }, 413);
         }
 
@@ -55,6 +134,19 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           : fallbackSignature !== null ? "X-Omdaa-Signature" : "none";
         const signatureStatus = await diagnoseOmdaaWebhookV2Signature(rawBody, signature, secret ?? "");
         if (signatureStatus !== "valid") {
+          let unverifiedJson: unknown = null;
+          let unverifiedJsonParsed = false;
+          try { unverifiedJson = JSON.parse(rawBody); unverifiedJsonParsed = true; } catch { /* metadata only; never process unverified content */ }
+          const unverifiedDiagnostics = getOmdaaWebhookV2PayloadDiagnostics(unverifiedJson);
+          const unverifiedSessionId = outerSessionId(unverifiedJson);
+          await updateWebhookDiagnostic(diagnosticId, {
+            signature_status: signatureStatus,
+            payload_status: unverifiedJsonParsed ? "unverified" : "unverified_invalid_json",
+            event_name: unverifiedDiagnostics.eventName,
+            response_status: signatureStatus === "secret_missing" ? 503 : 401,
+            error_code: signatureStatus,
+          });
+          await matchDiagnosticSession(diagnosticId, unverifiedSessionId, false);
           console.warn("[Omdaa webhook v2] signature rejected", {
             reason: signatureStatus,
             signatureHeader,
@@ -75,6 +167,10 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
         let parsedJson: unknown;
         try { parsedJson = JSON.parse(rawBody); }
         catch {
+          await updateWebhookDiagnostic(diagnosticId, {
+            signature_status: "valid", payload_status: "invalid_json",
+            response_status: 400, error_code: "invalid_json",
+          });
           console.warn("[Omdaa webhook v2] rejected request", {
             reason: "invalid_json",
             contentType: request.headers.get("Content-Type")?.split(";")[0] ?? null,
@@ -86,6 +182,15 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
         const payload = parseOmdaaWebhookV2Payload(parsedJson);
         if (!payload) {
           const diagnostics = getOmdaaWebhookV2PayloadDiagnostics(parsedJson);
+          const diagnosticSession = outerSessionId(parsedJson);
+          await updateWebhookDiagnostic(diagnosticId, {
+            signature_status: "valid",
+            payload_status: "unsupported_payload",
+            event_name: diagnostics.eventName,
+            response_status: 400,
+            error_code: "unsupported_payload",
+          });
+          await matchDiagnosticSession(diagnosticId, diagnosticSession);
           console.warn("[Omdaa webhook v2] rejected request", {
             reason: "unsupported_payload",
             ...diagnostics,
@@ -93,11 +198,25 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           return json({ error: "Invalid or unsupported Omdaa payload", code: "unsupported_payload" }, 400);
         }
 
+        await updateWebhookDiagnostic(diagnosticId, {
+          signature_status: "valid",
+          payload_status: "parsed",
+          event_name: payload.event,
+          is_test_event: payload.event === "webhook.test" || payload.event === "health.check",
+        });
+        await matchDiagnosticSession(diagnosticId, payload.sessionId);
+
         // Omdaa's dashboard test ping is signed like regular deliveries, but is not
         // a business event and must not be persisted or sent to the message queue.
-        if (payload.event === "webhook.test") return json({ received: true, test: true });
+        if (payload.event === "webhook.test") {
+          await updateWebhookDiagnostic(diagnosticId, { persistence_status: "not_required", queue_status: "not_required", response_status: 200 });
+          return json({ received: true, test: true });
+        }
         // Omdaa health probes verify endpoint availability; acknowledge without persistence.
-        if (payload.event === "health.check") return json({ received: true, healthCheck: true });
+        if (payload.event === "health.check") {
+          await updateWebhookDiagnostic(diagnosticId, { persistence_status: "not_required", queue_status: "not_required", response_status: 200 });
+          return json({ received: true, healthCheck: true });
+        }
 
         const idempotencyKey = await omdaaWebhookV2PayloadFingerprint(rawBody);
         const messageId = isOmdaaIncomingMessageEvent(payload.event) ? providerMessageId(payload.data) : null;
@@ -132,6 +251,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
             const existing = await lookup.maybeSingle();
             if (existing.error || !existing.data) {
               console.error("[Omdaa webhook v2] duplicate lookup failed", { code: existing.error?.code || "not_found" });
+              await updateWebhookDiagnostic(diagnosticId, { persistence_status: "failed", response_status: 500, error_code: "duplicate_lookup_failed" });
               return json({ error: "Could not recover duplicate event" }, 500);
             }
             eventRow = existing.data;
@@ -139,26 +259,38 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
             console.error("[Omdaa webhook v2] event persistence failed", {
               event: payload.event, code: inserted.error.code || "unknown",
             });
+            await updateWebhookDiagnostic(diagnosticId, { persistence_status: "failed", response_status: 500, error_code: "event_persistence_failed" });
             return json({ error: "Could not record event" }, 500);
           }
 
+          await updateWebhookDiagnostic(diagnosticId, { persistence_status: duplicate ? "duplicate" : "saved" });
           const isSessionLifecycleEvent = payload.event === "session.connected" || payload.event === "session.disconnected";
           if ((isOmdaaIncomingMessageEvent(payload.event) || isSessionLifecycleEvent) && eventRow
             && !["replied", "ignored", "send_uncertain", "sending", "processing"].includes(eventRow.processing_status)) {
             const queue = getOmdaaWebhookEventsQueue();
-            if (!queue) return json({ error: "Message processing queue is not configured" }, 503);
+            if (!queue) {
+              await updateWebhookDiagnostic(diagnosticId, { queue_status: "failed", response_status: 503, error_code: "queue_not_configured" });
+              return json({ error: "Message processing queue is not configured" }, 503);
+            }
             await queue.send({ eventId: eventRow.id });
+            await updateWebhookDiagnostic(diagnosticId, { queue_status: "queued" });
             const { error: queueStateError } = await db.from("omdaa_webhook_events_v2")
               .update({ processing_status: "queued" })
               .eq("id", eventRow.id)
               .in("processing_status", ["received", "failed", "queued"]);
             if (queueStateError) {
               console.error("[Omdaa webhook v2] queue state update failed", { code: queueStateError.code || "unknown" });
+              await updateWebhookDiagnostic(diagnosticId, { queue_status: "state_update_failed", response_status: 500, error_code: "queue_state_update_failed" });
               return json({ error: "Message queued but state update failed" }, 500);
             }
           }
+          await updateWebhookDiagnostic(diagnosticId, {
+            persistence_status: duplicate ? "duplicate" : "saved",
+            response_status: 200,
+          });
           return json({ received: true, duplicate });
         } catch (error) {
+          await updateWebhookDiagnostic(diagnosticId, { queue_status: "failed", response_status: 500, error_code: "receiver_failed" });
           console.error("[Omdaa webhook v2] receiver failed", {
             message: error instanceof Error ? error.message : "unknown",
           });

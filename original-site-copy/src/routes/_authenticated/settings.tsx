@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Upload, User, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
-import { whatsappStatus, whatsappConnect, whatsappDisconnect, whatsappWebhookDiagnostics, resetWhatsappWebhookCircuitBreaker, whatsappAiAutoReplyStatus, setWhatsappAiAutoReply } from "@/lib/whatsapp.functions";
+import { whatsappStatus, whatsappConnect, whatsappDisconnect, whatsappWebhookDiagnostics, resetWhatsappWebhookCircuitBreaker, whatsappAiAutoReplyStatus, setWhatsappAiAutoReply, getOmdaaTestAccountDiagnostics } from "@/lib/whatsapp.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification } from "@/lib/push.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { formatDateTime } from "@/lib/rules";
@@ -452,7 +452,7 @@ function SettingsPage() {
         </div>
       </Section>}
 
-      {activeSection === "whatsapp" && <WhatsAppSection f={f} setF={setF} />}
+      {activeSection === "whatsapp" && <WhatsAppSection f={f} setF={setF} isDiagnosticAccount={user.data?.id === "230cb8cb-b57b-4c6b-8672-e25396e44b2f"} />}
       {activeSection === "legal" && platformOwner.data === false && <MerchantLegalSection version={import.meta.env.VITE_APP_VERSION || "1.0.0"} />}
       {activeSection === "install" && <InstallSection />}
 
@@ -547,7 +547,7 @@ type WaForm = { whatsapp_direct: boolean; whatsapp_auto_booking: boolean; whatsa
 
 const KIND_LABEL: Record<string, string> = { payment_request: "طلب دفع", booking: "حجز", paid: "تأكيد دفع", test: "اختبار", custom: "رسالة" };
 
-function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => void }) {
+function WhatsAppSection<T extends WaForm>({ f, setF, isDiagnosticAccount }: { f: T; setF: (v: T) => void; isDiagnosticAccount: boolean }) {
   const getStatus = useServerFn(whatsappStatus);
   const connectWhatsapp = useServerFn(whatsappConnect);
   const disconnectWhatsapp = useServerFn(whatsappDisconnect);
@@ -586,6 +586,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
 
   return (
     <Section icon={MessageCircle} title="ربط واتساب نت لايت">
+      {isDiagnosticAccount && <OmdaaTestAccountDiagnostics />}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/60 p-3 text-sm">
         {status.isLoading ? (
           <span className="flex items-center gap-2 text-muted-foreground">
@@ -834,6 +835,146 @@ function WhatsAppAiAutoReplyControl({ connected }: { connected: boolean }) {
   );
 }
 
+
+
+function OmdaaTestAccountDiagnostics() {
+  const getDiagnostics = useServerFn(getOmdaaTestAccountDiagnostics);
+  const [refreshing, setRefreshing] = useState(false);
+  const query = useQuery({
+    queryKey: ["omdaa-test-account-diagnostics"],
+    queryFn: () => getDiagnostics(),
+    refetchInterval: 15_000,
+    retry: false,
+  });
+  const data = query.data;
+
+  const label = (value: string | null | undefined): string => ({
+    valid: "سليم",
+    secret_missing: "سر التوقيع غير مضبوط",
+    signature_missing: "التوقيع غير موجود",
+    signature_format_invalid: "صيغة التوقيع غير صحيحة",
+    signature_mismatch: "التوقيع لا يطابق محتوى الطلب",
+    unverified: "محتوى غير موثّق — لا تتم معالجته",
+    unverified_invalid_json: "محتوى غير موثّق وغير صالح",
+    parsed: "تم فهم الحدث",
+    unsupported_payload: "صيغة حدث غير مدعومة",
+    invalid_json: "JSON غير صالح",
+    matched: "جلسة معروفة",
+    unknown: "معرّف جلسة غير معروف",
+    missing: "الحدث لا يحتوي sessionId",
+    lookup_failed: "تعذر فحص ربط الجلسة",
+    unverified_matched: "معرّف الجلسة يطابق الحساب لكن التوقيع مرفوض",
+    unverified_unknown: "جلسة غير معروفة (البيانات غير موثّقة)",
+    unverified_missing: "لا يوجد sessionId في البيانات غير الموثّقة",
+    unverified_lookup_failed: "تعذر فحص الجلسة غير الموثّقة",
+    saved: "تم الحفظ",
+    duplicate: "حدث مكرر",
+    failed: "فشل",
+    queued: "دخل طابور المعالجة",
+    state_update_failed: "تعذر تحديث حالة الطابور",
+    not_required: "غير مطلوب",
+    not_attempted: "لم يبدأ",
+    ai_disabled: "الرد الآلي متوقف",
+    session_not_connected: "جلسة واتساب غير متصلة",
+    missing_session_id: "لا يوجد sessionId",
+    subscription_not_allowed: "الخطة لا تسمح بالرد الآلي",
+    unsupported_message: "الرسالة ليست نصية أو غير مدعومة",
+    ai_provider_error: "خطأ من خدمة الذكاء الاصطناعي",
+    omdaa_send_rejected: "Omdaa رفض إرسال الرد",
+    send_uncertain: "نتيجة إرسال الرد غير مؤكدة",
+    processing_error: "خطأ أثناء المعالجة",
+  } as Record<string, string>)[value ?? ""] ?? (value || "غير محدد");
+
+  async function refresh() {
+    setRefreshing(true);
+    try { await query.refetch(); }
+    finally { setRefreshing(false); }
+  }
+
+  return (
+    <div className="space-y-3 rounded-xl border border-primary/30 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="font-bold">تشخيص استقبال واتساب — الحساب التجريبي</h3>
+          <p className="text-xs text-muted-foreground">تحديث تلقائي كل 15 ثانية. لا يتم عرض نصوص الرسائل أو أرقام العملاء أو أسرار الربط.</p>
+        </div>
+        <Button size="sm" variant="outline" onClick={() => void refresh()} disabled={refreshing || query.isFetching}>
+          <RefreshCw className={refreshing || query.isFetching ? "animate-spin" : ""} /> تحديث
+        </Button>
+      </div>
+      {query.isLoading ? (
+        <p className="text-sm text-muted-foreground">جارٍ تحميل التشخيص...</p>
+      ) : query.error ? (
+        <p className="text-sm text-destructive">تعذر تحميل بيانات التشخيص. تأكد من تسجيل الدخول بالحساب التجريبي.</p>
+      ) : data ? (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-lg bg-muted/60 p-2 text-sm">
+              <span className="block text-xs text-muted-foreground">جلسة واتساب</span>
+              <b>{data.session.connected ? "متصلة" : data.session.exists ? "غير متصلة" : "غير موجودة"}</b>
+            </div>
+            <div className="rounded-lg bg-muted/60 p-2 text-sm">
+              <span className="block text-xs text-muted-foreground">الرد الآلي</span>
+              <b>{data.ai.enabled ? data.ai.paused ? "متوقف مؤقتًا" : "مفعّل" : "متوقف"}</b>
+            </div>
+            <div className="rounded-lg bg-muted/60 p-2 text-sm">
+              <span className="block text-xs text-muted-foreground">أهلية مزايا الرد</span>
+              <b>{data.subscription.allowed ? "متاحة" : "غير متاحة"}</b>
+            </div>
+            <div className="rounded-lg bg-muted/60 p-2 text-sm">
+              <span className="block text-xs text-muted-foreground">الرسائل المحفوظة</span>
+              <b>{data.incoming.count}</b>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="text-sm font-semibold">آخر محاولات الوصول إلى Webhook</h4>
+            {data.attempts.length ? data.attempts.slice(0, 10).map((attempt) => (
+              <div key={attempt.id} className="space-y-1 rounded-lg border p-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <b dir="ltr">{formatDateTime(attempt.receivedAt)}</b>
+                  <span>HTTP {attempt.responseStatus ?? "—"}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+                  <span>التوقيع: {label(attempt.signatureStatus)}</span>
+                  <span>الحدث: {attempt.eventName || "غير معروف"}</span>
+                  <span>صيغة البيانات: {label(attempt.payloadStatus)}</span>
+                  <span>الجلسة: {label(attempt.sessionMatchStatus)}</span>
+                  <span>الحفظ: {label(attempt.persistenceStatus)}</span>
+                  <span>الطابور: {label(attempt.queueStatus)}</span>
+                </div>
+                {attempt.errorCode && <p className="text-destructive" dir="ltr">{attempt.errorCode}</p>}
+              </div>
+            )) : <p className="text-xs text-muted-foreground">لا توجد محاولات مسجلة حتى الآن.</p>}
+            <p className="text-xs text-muted-foreground">
+              الطلبات التي لا تحمل sessionId أو لا تطابق جلسة مسجلة تظهر كطلبات غير منسوبة؛ ظهورها لا يثبت أنها تخص جلسة الحساب التجريبي.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="text-sm font-semibold">معالجة أحداث جلسة الحساب التجريبي</h4>
+            {data.events.length ? data.events.slice(0, 8).map((event, index) => (
+              <div key={index} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2 text-xs">
+                <span><b>{event.event}</b><span className="block text-muted-foreground">{formatDateTime(event.receivedAt)}</span></span>
+                <span className="text-end">{label(event.processingStatus)}{event.reasonCode ? <span className="block text-destructive">{label(event.reasonCode)}</span> : null}</span>
+              </div>
+            )) : <p className="text-xs text-muted-foreground">لم يُحفظ أي حدث مرتبط بجلسة الحساب التجريبي حتى الآن.</p>}
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="text-sm font-semibold">حفظ الرسائل الواردة</h4>
+            {data.incoming.recent.length ? data.incoming.recent.map((message, index) => (
+              <div key={index} className="flex items-center justify-between rounded-lg border p-2 text-xs">
+                <span>{formatDateTime(message.createdAt)}</span>
+                <span>{label(message.status)}{message.hasError ? " · يوجد خطأ" : ""}</span>
+              </div>
+            )) : <p className="text-xs text-muted-foreground">لم تُحفظ رسائل واردة للحساب التجريبي.</p>}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
 
 function decodeApplicationServerKey(value: string): Uint8Array {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
