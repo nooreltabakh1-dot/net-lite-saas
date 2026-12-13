@@ -143,12 +143,12 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           return json({ error: "HTTPS is required", code: "https_required" }, 400);
         }
         const contentLength = Number(request.headers.get("Content-Length") ?? 0);
-        const looksLikeOmdaa = request.headers.has("X-Webhook-Signature")
-          || request.headers.has("X-Omdaa-Signature")
-          || /omdaa/i.test(request.headers.get("User-Agent") ?? "");
-        const diagnosticId = looksLikeOmdaa
-          ? await createWebhookDiagnostic(Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null)
-          : null;
+        // This route is dedicated to Omdaa. Record every POST attempt, including
+        // requests missing both signature headers and an Omdaa User-Agent, so
+        // rejected deliveries cannot disappear from the diagnostics panel.
+        const diagnosticId = await createWebhookDiagnostic(
+          Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null,
+        );
         if (contentLength > MAX_BODY_BYTES) {
           await updateWebhookDiagnostic(diagnosticId, { response_status: 413, error_code: "payload_too_large" });
           return json({ error: "Payload too large" }, 413);
