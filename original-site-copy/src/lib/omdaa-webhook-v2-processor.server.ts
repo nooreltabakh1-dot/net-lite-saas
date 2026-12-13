@@ -18,7 +18,7 @@ export function extractOmdaaV2IncomingDetails(dataValue: unknown): IncomingDetai
   const nestedContent = objectValue(nestedMessage.content);
   const nestedKey = objectValue(nestedMessage.key);
   const nestedWireMessage = objectValue(nestedMessage.message);
-  const messageIdValue = data.id ?? data.messageId ?? nestedMessage.messageId ?? nestedKey.id;
+  const messageIdValue = data.id ?? data.messageId ?? nestedMessage.messageId ?? nestedMessage.id ?? nestedKey.id;
   // Omdaa's documented message.incoming example uses data.from and does not include fromMe.
   // Prefer the actual phone JID over a privacy-preserving @lid identifier when both exist.
   const fromValue = data.senderNumber ?? data.from ?? nestedMessage.senderNumber ??
@@ -28,7 +28,8 @@ export function extractOmdaaV2IncomingDetails(dataValue: unknown): IncomingDetai
   const messageValue = data.message;
   const textValue = typeof messageValue === "string"
     ? messageValue
-    : nestedContent.text ?? nestedMessage.conversation ??
+    : data.body ?? data.text ?? nestedMessage.text ?? nestedMessage.body ??
+      nestedContent.text ?? nestedMessage.conversation ??
       objectValue(nestedMessage.extendedTextMessage).text ??
       nestedWireMessage.conversation ?? objectValue(nestedWireMessage.extendedTextMessage).text;
   const fromMeValue = data.fromMe ?? nestedMessage.fromMe ?? nestedKey.fromMe;
