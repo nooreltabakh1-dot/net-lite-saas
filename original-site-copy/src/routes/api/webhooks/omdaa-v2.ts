@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
   omdaaWebhookV2PayloadFingerprint,
   parseOmdaaWebhookV2Payload,
-  verifyOmdaaWebhookV2Signature,
+  diagnoseOmdaaWebhookV2Signature,
   isOmdaaIncomingMessageEvent,
   getOmdaaWebhookV2PayloadDiagnostics,
 } from "@/lib/omdaa-webhook-v2.server";
@@ -41,17 +41,35 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
         if (contentLength > MAX_BODY_BYTES) return json({ error: "Payload too large" }, 413);
 
         const secret = process.env["OMDAA_WEBHOOK_SECRET"];
-        if (!secret) return json({ error: "Webhook is not configured" }, 503);
-
         const rawBody = await request.text();
-        if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+        const bodyBytes = new TextEncoder().encode(rawBody).byteLength;
+        if (bodyBytes > MAX_BODY_BYTES) {
           return json({ error: "Payload too large" }, 413);
         }
 
-        const signature = request.headers.get("X-Webhook-Signature")
-          ?? request.headers.get("X-Omdaa-Signature");
-        if (!(await verifyOmdaaWebhookV2Signature(rawBody, signature, secret))) {
-          return json({ error: "Invalid signature" }, 401);
+        const primarySignature = request.headers.get("X-Webhook-Signature");
+        const fallbackSignature = request.headers.get("X-Omdaa-Signature");
+        const signature = primarySignature ?? fallbackSignature;
+        const signatureHeader = primarySignature !== null
+          ? "X-Webhook-Signature"
+          : fallbackSignature !== null ? "X-Omdaa-Signature" : "none";
+        const signatureStatus = await diagnoseOmdaaWebhookV2Signature(rawBody, signature, secret ?? "");
+        if (signatureStatus !== "valid") {
+          console.warn("[Omdaa webhook v2] signature rejected", {
+            reason: signatureStatus,
+            signatureHeader,
+            signaturePresent: Boolean(signature?.trim()),
+            signatureLength: signature?.trim().length ?? 0,
+            bodyBytes,
+            contentType: request.headers.get("Content-Type")?.split(";")[0] ?? null,
+            omdaaTimestampPresent: request.headers.has("X-Omdaa-Timestamp"),
+            webhookTimestampPresent: request.headers.has("X-Webhook-Timestamp"),
+            algorithm: request.headers.get("X-Omdaa-Algorithm") === "sha256" ? "sha256" : "other_or_missing",
+          });
+          if (signatureStatus === "secret_missing") {
+            return json({ error: "Webhook is not configured" }, 503);
+          }
+          return json({ error: "Invalid signature", code: signatureStatus }, 401);
         }
 
         let parsedJson: unknown;

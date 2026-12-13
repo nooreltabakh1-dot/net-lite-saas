@@ -6,6 +6,7 @@ import {
   omdaaWebhookV2PayloadFingerprint,
   parseOmdaaWebhookV2Payload,
   verifyOmdaaWebhookV2Signature,
+  diagnoseOmdaaWebhookV2Signature,
   isOmdaaIncomingMessageEvent,
   getOmdaaWebhookV2PayloadDiagnostics,
   normalizeOmdaaWebhookV2Event,
@@ -21,6 +22,11 @@ describe("Omdaa webhook v2 contract", () => {
     expect(await verifyOmdaaWebhookV2Signature(rawBody + " ", "sha256=" + signature, secret)).toBe(false);
     expect(await verifyOmdaaWebhookV2Signature(rawBody, null, secret)).toBe(false);
     expect(await verifyOmdaaWebhookV2Signature(rawBody, "sha256=" + signature, "")).toBe(false);
+    expect(await diagnoseOmdaaWebhookV2Signature(rawBody, signature, secret)).toBe("valid");
+    expect(await diagnoseOmdaaWebhookV2Signature(rawBody, null, secret)).toBe("signature_missing");
+    expect(await diagnoseOmdaaWebhookV2Signature(rawBody, "not-a-signature", secret)).toBe("signature_format_invalid");
+    expect(await diagnoseOmdaaWebhookV2Signature(rawBody + " ", signature, secret)).toBe("signature_mismatch");
+    expect(await diagnoseOmdaaWebhookV2Signature(rawBody, signature, "")).toBe("secret_missing");
   });
 
   it("normalizes numeric millisecond and ISO timestamps", () => {
