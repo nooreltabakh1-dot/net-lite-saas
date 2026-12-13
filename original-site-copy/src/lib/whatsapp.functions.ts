@@ -178,9 +178,10 @@ export const whatsappConnect = createServerFn({ method: "POST" })
     } else {
       try {
         await registerOmdaaWebhookV2();
-      } catch {
-        // Keep QR setup usable, but report the integration failure to the settings UI.
-        webhookWarning = "تعذر تسجيل Webhook لدى Omdaa. اتصال QR متاح، لكن استقبال الرسائل والرد التلقائي قد لا يعملان.";
+      } catch (error) {
+        // Registration errors are sanitized in the helper before reaching this UI message.
+        const detail = error instanceof Error ? error.message : "سبب غير معروف";
+        webhookWarning = `تعذر تسجيل Webhook لدى Omdaa. ${detail}. اتصال QR متاح، لكن استقبال الرسائل والرد التلقائي قد لا يعملان.`;
       }
     }
     return { qr, webhookWarning };
