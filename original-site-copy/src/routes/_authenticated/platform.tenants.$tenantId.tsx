@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds } from "@/lib/platform-access";
 import { isMerchantOnline } from "@/lib/tenant-presence";
-import { getPlatformMerchantAccountInfo, getPlatformMerchantDetails, sendPlatformMerchantMessage } from "@/lib/platform-merchant.functions";
+import { getPlatformMerchantAccountInfo, getPlatformMerchantDetails, getPlatformMerchantOperationalDetails, sendPlatformMerchantMessage } from "@/lib/platform-merchant.functions";
 import { Card, EmptyState, ErrorBox, Loading, Pill, PageHeader } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -44,6 +44,7 @@ function PlatformMerchantDetails() {
   const qc = useQueryClient();
   const [message, setMessage] = useState("");
   const detailsFn = useServerFn(getPlatformMerchantDetails);
+  const operationalDetailsFn = useServerFn(getPlatformMerchantOperationalDetails);
   const accountInfoFn = useServerFn(getPlatformMerchantAccountInfo);
   const sendMessageFn = useServerFn(sendPlatformMerchantMessage);
   const details = useQuery({
@@ -54,6 +55,17 @@ function PlatformMerchantDetails() {
     // pending state when a mobile browser incorrectly reports itself offline.
     networkMode: "always",
     queryFn: () => detailsFn({ data: { tenantId } }),
+    retry: false,
+    staleTime: 10_000,
+  });
+
+  // Load operational metrics separately so the merchant identity page can
+  // render as soon as the owner-authorized tenant lookup succeeds.
+  const operational = useQuery({
+    queryKey: ["platform-merchant-operational-details", tenantId],
+    enabled: !!details.data,
+    networkMode: "always",
+    queryFn: () => operationalDetailsFn({ data: { tenantId } }),
     retry: false,
     staleTime: 10_000,
   });
@@ -115,22 +127,28 @@ function PlatformMerchantDetails() {
   if (details.error) return <ErrorBox error={details.error} onRetry={() => void details.refetch()} />;
   if (!details.data) return <EmptyState title="التاجر غير موجود" action={<Button asChild><Link to="/platform/tenants">العودة لإدارة التجار</Link></Button>} />;
   const base = details.data;
-  const capacity = Number(base.subscription?.customer_limit ?? 0);
-  const approvedRequests = base.requests.filter((row: any) => row.status === "approved" && row.request_type !== "upgrade");
-  const customerCount = base.customerCount ?? 0;
+  const operationalData = operational.data;
+  const capacity = Number(operationalData?.subscription?.customer_limit ?? 0);
+  const approvedRequests = (operationalData?.requests ?? []).filter((row: any) => row.status === "approved" && row.request_type !== "upgrade");
+  const customerCount = operationalData?.customerCount ?? 0;
   const now = Date.now();
   const subscribed = (base.subscription?.status === "active" && (!base.subscription.ends_at || new Date(base.subscription.ends_at).getTime() > now))
     || (!!base.subscription?.trial_ends_at && new Date(base.subscription.trial_ends_at).getTime() > now);
   const d = {
     ...base,
-    accountInfo: accountInfo.data ?? {
+    accountInfo: {
       tenantId: base.tenant.id,
       ownerUserId: base.accountInfo.ownerUserId,
-      email: null,
-      businessName: base.tenant.name,
-      businessPhone: null,
+      email: accountInfo.data?.email ?? null,
+      businessName: accountInfo.data?.businessName ?? operationalData?.businessName ?? base.tenant.name,
+      businessPhone: accountInfo.data?.businessPhone ?? operationalData?.businessPhone ?? null,
     },
-    online: isMerchantOnline(base.tenant.status, base.presence?.last_seen_at),
+    presence: operationalData?.presence ?? null,
+    subscription: operationalData?.subscription ?? null,
+    requests: operationalData?.requests ?? [],
+    audit: operationalData?.audit ?? [],
+    customerCount,
+    online: isMerchantOnline(base.tenant.status, operationalData?.presence?.last_seen_at),
     approvedRequests,
     capacity,
     remaining: Math.max(0, capacity - customerCount),
