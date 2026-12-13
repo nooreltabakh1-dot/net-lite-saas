@@ -158,12 +158,42 @@ describe("Omdaa webhook v2 contract", () => {
     })).toMatchObject({ messageId: "message-1", from: "201000000000", text: "مرحبا" });
   });
 
-  it("rejects outgoing and ambiguous messages to prevent reply loops", () => {
+  it("accepts Omdaa's documented incoming example when fromMe is omitted", () => {
+    expect(extractOmdaaV2IncomingDetails({
+      messageId: "msg_123",
+      from: "966501234567",
+      message: "مرحبا",
+      timestamp: "2025-01-15T12:00:00Z",
+    })).toEqual({
+      messageId: "msg_123",
+      from: "966501234567",
+      text: "مرحبا",
+      fromMe: false,
+    });
+  });
+
+  it("uses the phone JID and nested message text when Omdaa supplies a Baileys-style key", () => {
+    expect(extractOmdaaV2IncomingDetails({
+      message: {
+        key: {
+          id: "message-2",
+          remoteJid: "131653649318091@lid",
+          remoteJidAlt: "201112722809@s.whatsapp.net",
+          fromMe: false,
+        },
+        message: { conversation: "السلام عليكم" },
+      },
+    })).toMatchObject({
+      messageId: "message-2",
+      from: "201112722809",
+      text: "السلام عليكم",
+      fromMe: false,
+    });
+  });
+
+  it("rejects outgoing messages to prevent reply loops", () => {
     expect(extractOmdaaV2IncomingDetails({
       id: "outgoing-1", from: "201012345678", message: "hello", fromMe: true,
-    })).toBeNull();
-    expect(extractOmdaaV2IncomingDetails({
-      id: "unknown-direction", from: "201012345678", message: "hello",
     })).toBeNull();
   });
 
