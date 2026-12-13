@@ -297,7 +297,7 @@ const QR_NOT_READY_DELAYS_MS = [500, 750, 1_000, 1_500, 2_000, 2_500, 3_000] as 
 function isOmdaaQrNotReady(error: unknown): boolean {
   return error instanceof OmdaaApiError &&
     error.status === 400 &&
-    /qr\\s*code\\s*not\\s*generated\\s*yet/i.test(error.message);
+    /qr\s*code\s*not\s*generated\s*yet/i.test(error.message);
 }
 
 async function getQrImage(sessionId: string): Promise<string> {
