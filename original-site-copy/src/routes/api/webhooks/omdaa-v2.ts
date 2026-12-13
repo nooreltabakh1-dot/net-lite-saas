@@ -23,7 +23,7 @@ function providerMessageId(data: Record<string, unknown>): string | null {
     ? data.message as Record<string, unknown> : {};
   const nestedKey = nested.key && typeof nested.key === "object" && !Array.isArray(nested.key)
     ? nested.key as Record<string, unknown> : {};
-  const value = data.id ?? data.messageId ?? nested.messageId ?? nestedKey.id;
+  const value = data.id ?? data.messageId ?? nested.messageId ?? nested.id ?? nestedKey.id;
   return typeof value === "string" && value.trim() ? value.trim().slice(0, 200) : null;
 }
 
@@ -46,7 +46,7 @@ function payloadShapeDiagnostics(value: unknown): Record<string, unknown> {
     sender_present: Boolean(data.senderNumber ?? data.from ?? message.senderNumber ?? message.from ?? key.remoteJidAlt ?? key.remoteJid),
     message_text_present: hasText,
     from_me_status: fromMe === true ? "true" : fromMe === false ? "false" : fromMe == null ? "missing" : "other",
-    message_shape: typeof data.message === "string" ? "plain_text" : Object.keys(message).length ? "nested_object" : "other_or_missing",
+    message_shape: typeof data.message === "string" ? "plain_text" : Object.keys(wireMessage).length ? "baileys_wire" : Object.keys(message).length ? "nested_object" : "other_or_missing",
   };
 }
 
