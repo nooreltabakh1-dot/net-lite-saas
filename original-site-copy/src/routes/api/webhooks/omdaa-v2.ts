@@ -142,7 +142,8 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
             return json({ error: "Could not record event" }, 500);
           }
 
-          if (isOmdaaIncomingMessageEvent(payload.event) && eventRow
+          const isSessionLifecycleEvent = payload.event === "session.connected" || payload.event === "session.disconnected";
+          if ((isOmdaaIncomingMessageEvent(payload.event) || isSessionLifecycleEvent) && eventRow
             && !["replied", "ignored", "send_uncertain", "sending", "processing"].includes(eventRow.processing_status)) {
             const queue = getOmdaaWebhookEventsQueue();
             if (!queue) return json({ error: "Message processing queue is not configured" }, 503);

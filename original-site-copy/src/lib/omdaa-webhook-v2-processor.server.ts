@@ -3,6 +3,7 @@ import { decryptApiKey } from "@/lib/assistant/crypto.server";
 import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 import { normalizeEgyptPhone } from "@/lib/rules";
 import { isOmdaaIncomingMessageEvent } from "@/lib/omdaa-webhook-v2.server";
+import { getOmdaaWebhookEventsQueue } from "@/lib/push-queue-runtime.server";
 
 type IncomingDetails = { messageId: string; from: string; text: string; fromMe: boolean };
 
@@ -70,6 +71,36 @@ export async function processOmdaaWebhookV2Event(eventId: string): Promise<{ sta
   if (["replied", "ignored", "send_uncertain"].includes(event.processing_status)) {
     return { status: event.processing_status };
   }
+  if (event.event === "session.connected" || event.event === "session.disconnected") {
+    const sessionId = typeof event.session_id === "string" ? event.session_id : "";
+    if (!sessionId) {
+      await updateEvent(eventId, {
+        processing_status: "ignored",
+        last_error: "Lifecycle event is missing its outer sessionId.",
+        processed_at: new Date().toISOString(),
+      });
+      return { status: "ignored" };
+    }
+    const connected = event.event === "session.connected";
+    const { data: session, error: sessionError } = await db.from("tenant_whatsapp_sessions")
+      .update({
+        connection_status: connected ? "connected" : "disconnected",
+        ...(connected ? { last_connected_at: new Date().toISOString() } : {}),
+        ...(!connected ? { connected_phone: null, connected_name: null } : {}),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("omdaa_session_id", sessionId)
+      .select("tenant_id")
+      .maybeSingle();
+    if (sessionError) throw new Error("تعذر تحديث حالة جلسة واتساب");
+    await updateEvent(eventId, {
+      processing_status: session?.tenant_id ? "replied" : "ignored",
+      last_error: session?.tenant_id ? null : "Lifecycle event references an unknown session.",
+      processed_at: new Date().toISOString(),
+    });
+    return { status: session?.tenant_id ? "updated" : "ignored" };
+  }
+
   if (!isOmdaaIncomingMessageEvent(event.event)) {
     await updateEvent(eventId, { processing_status: "ignored", processed_at: new Date().toISOString() });
     return { status: "ignored" };
@@ -275,4 +306,48 @@ export async function processOmdaaWebhookV2Event(eventId: string): Promise<{ sta
     });
     throw error;
   }
+}
+
+
+/**
+ * Re-enqueues durable inbound events whose queue delivery may have exhausted
+ * its retry budget. Processing claims remain atomic in processOmdaaWebhookV2Event,
+ * so duplicate queue messages cannot produce concurrent AI replies.
+ */
+export async function requeueStaleOmdaaWebhookEvents(): Promise<{ scanned: number; enqueued: number }> {
+  const queue = getOmdaaWebhookEventsQueue();
+  if (!queue) return { scanned: 0, enqueued: 0 };
+
+  const db = supabaseAdmin as any;
+  const now = Date.now();
+  const receivedBefore = new Date(now - 60_000).toISOString();
+  const enqueueBefore = new Date(now - 5 * 60_000).toISOString();
+  const { data: rows, error } = await db.from("omdaa_webhook_events_v2")
+    .select("id,processing_status,queue_last_enqueued_at,processing_started_at")
+    .in("event", ["message.incoming", "message.received", "session.connected", "session.disconnected"])
+    .in("processing_status", ["received", "queued", "failed", "processing"])
+    .lte("received_at", receivedBefore)
+    .or(`queue_last_enqueued_at.is.null,queue_last_enqueued_at.lt.${enqueueBefore}`)
+    .order("received_at", { ascending: true })
+    .limit(100);
+  if (error) throw new Error("تعذر فحص رسائل Omdaa المتأخرة");
+
+  // Avoid chaining PostgREST .or() filters; repeated "or" parameters are not reliably composable.
+  const eligibleRows = (rows ?? []).filter((row: any) =>
+    row.processing_status !== "processing" ||
+    !row.processing_started_at ||
+    new Date(row.processing_started_at).getTime() < now - 5 * 60_000
+  ).slice(0, 50);
+
+  let enqueued = 0;
+  for (const row of eligibleRows) {
+    await queue.send({ eventId: row.id });
+    const { error: updateError } = await db.from("omdaa_webhook_events_v2")
+      .update({ queue_last_enqueued_at: new Date().toISOString() })
+      .eq("id", row.id)
+      .in("processing_status", ["received", "queued", "failed", "processing"]);
+    if (updateError) throw new Error("تعذر تسجيل إعادة إدراج رسالة Omdaa في الطابور");
+    enqueued++;
+  }
+  return { scanned: rows?.length ?? 0, enqueued };
 }

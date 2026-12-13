@@ -75,6 +75,18 @@ describe("Omdaa webhook v2 contract", () => {
     expect(isOmdaaIncomingMessageEvent("message.sent")).toBe(false);
   });
 
+  it("extracts the trusted outer session ID for lifecycle events", () => {
+    expect(parseOmdaaWebhookV2Payload({
+      event: "session.connected",
+      data: { sessionId: "session-from-data" },
+    })?.sessionId).toBe("session-from-data");
+    expect(parseOmdaaWebhookV2Payload({
+      event: "session.disconnected",
+      sessionId: "session-from-root",
+      data: {},
+    })?.sessionId).toBe("session-from-root");
+  });
+
   it("parses documented message.received envelope with the merchant session", () => {
     const parsed = parseOmdaaWebhookV2Payload({
       event: "message.received",
