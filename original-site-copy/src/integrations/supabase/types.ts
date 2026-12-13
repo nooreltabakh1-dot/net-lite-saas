@@ -45,8 +45,6 @@ export type Database = {
           whatsapp_auto_booking: boolean
           whatsapp_auto_paid: boolean
           whatsapp_direct: boolean
-          whatsapp_last_attempt_at: string | null
-          whatsapp_last_success_at: string | null
           whatsapp_test_number: string
         }
         ComputedFields: never
@@ -64,8 +62,6 @@ export type Database = {
           whatsapp_auto_booking?: boolean
           whatsapp_auto_paid?: boolean
           whatsapp_direct?: boolean
-          whatsapp_last_attempt_at?: string | null
-          whatsapp_last_success_at?: string | null
           whatsapp_test_number?: string
         }
         Update: {
@@ -864,57 +860,32 @@ export type Database = {
         }
         Relationships: []
       }
-      whatsapp_messages: {
+      whatsapp_booking_send_claims: {
         Row: {
-          body: string
+          body_hash: string
           created_at: string
-          customer_id: string | null
-          error: string | null
-          id: string
-          invoice_ids: string[]
-          kind: string
-          provider_message_id: string | null
-          status: string
+          customer_id: string
+          state: string
           tenant_id: string
-          to_number: string
         }
         ComputedFields: never
         Insert: {
-          body: string
+          body_hash: string
           created_at?: string
-          customer_id?: string | null
-          error?: string | null
-          id?: string
-          invoice_ids?: string[]
-          kind: string
-          provider_message_id?: string | null
-          status: string
+          customer_id: string
+          state?: string
           tenant_id?: string
-          to_number: string
         }
         Update: {
-          body?: string
+          body_hash?: string
           created_at?: string
-          customer_id?: string | null
-          error?: string | null
-          id?: string
-          invoice_ids?: string[]
-          kind?: string
-          provider_message_id?: string | null
-          status?: string
+          customer_id?: string
+          state?: string
           tenant_id?: string
-          to_number?: string
         }
         Relationships: [
           {
-            foreignKeyName: "whatsapp_messages_customer_id_fkey"
-            columns: ["customer_id"]
-            isOneToOne: false
-            referencedRelation: "customers"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "whatsapp_messages_tenant_customer_fkey"
+            foreignKeyName: "whatsapp_booking_send_claims_tenant_customer_fkey"
             columns: ["tenant_id", "customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
@@ -947,6 +918,10 @@ export type Database = {
         Returns: string
       }
       cairo_today: { Args: Record<PropertyKey, never>; Returns: string }
+      claim_whatsapp_booking_send: {
+        Args: { p_body_hash: string; p_customer_id: string }
+        Returns: boolean
+      }
       current_tenant_id: { Args: Record<PropertyKey, never>; Returns: string }
       current_user_tenant_status: { Args: Record<PropertyKey, never>; Returns: string | null }
       current_user_tenant_deletion_status: { Args: Record<PropertyKey, never>; Returns: string | null }
