@@ -170,8 +170,10 @@ export function sanitizeOmdaaWebhookDiagnostic(message: string, secrets: string[
   return safe.slice(0, 240);
 }
 
-/** Registers the account webhook and, when supplied, the tenant's documented per-session webhook. */
-export async function registerOmdaaWebhookV2(sessionId?: string): Promise<void> {
+/** Registers the account webhook, then reports per-session registration separately. */
+export async function registerOmdaaWebhookV2(sessionId?: string): Promise<{
+  sessionRegistration: { attempted: boolean; ok: boolean; httpStatus: number | null; message: string };
+}> {
   const apiKey = process.env["OMDAA_API_KEY"];
   const webhookUrl = process.env["OMDAA_WEBHOOK_URL"];
   const webhookSecret = process.env["OMDAA_WEBHOOK_SECRET"];
@@ -211,25 +213,32 @@ export async function registerOmdaaWebhookV2(sessionId?: string): Promise<void> 
   });
   const responseText = await response.text().catch(() => "");
   let result: { success?: boolean; message?: string; error?: string; code?: string } | null = null;
-  try { result = responseText ? JSON.parse(responseText) as typeof result : null; } catch { /* Keep bounded plain-text provider response for diagnostics. */ }
+  try { result = responseText ? JSON.parse(responseText) as typeof result : null; } catch { /* bounded diagnostic below */ }
   if (!response.ok || result?.success === false) {
     const providerMessage = typeof result?.message === "string" ? result.message
       : typeof result?.error === "string" ? result.error
       : typeof result?.code === "string" ? result.code
       : responseText;
     const safeMessage = sanitizeOmdaaWebhookDiagnostic(providerMessage || "", [apiKey, webhookSecret]);
-    throw new Error(`Omdaa webhook registration failed (HTTP ${response.status})${safeMessage ? `: ${safeMessage}` : ""}`);
+    throw new Error(`Omdaa account webhook registration failed (HTTP ${response.status})${safeMessage ? `: ${safeMessage}` : ""}`);
   }
 
-  // Account-level webhooks are useful for provider diagnostics, but Omdaa's documented
-  // account-level incoming-message sample omits sessionId. Register the tenant's own
-  // session endpoint too: its documented envelope carries the outer sessionId needed
-  // to route a message safely in a multi-tenant application.
-  if (sessionId) {
-    const sessionUrl = new URL(webhookUrl);
-    sessionUrl.searchParams.set("omdaa_session", sessionId);
-    sessionUrl.searchParams.set("omdaa_token", await omdaaWebhookV2SessionToken(webhookSecret, sessionId));
-    const sessionResponse = await fetch("https://omdaa.com/api/v1/webhooks", {
+  // Omdaa's public docs describe this per-session route, but the live API currently
+  // returns 404 for some accounts. Do not misreport account registration as failed:
+  // return the two outcomes separately and require a verified sessionId for routing.
+  if (!sessionId) {
+    return { sessionRegistration: {
+      attempted: false, ok: false, httpStatus: null,
+      message: "لم يتم تحديد جلسة لتسجيل Webhook الخاص بها",
+    } };
+  }
+
+  const sessionUrl = new URL(webhookUrl);
+  sessionUrl.searchParams.set("omdaa_session", sessionId);
+  sessionUrl.searchParams.set("omdaa_token", await omdaaWebhookV2SessionToken(webhookSecret, sessionId));
+  let sessionResponse: Response;
+  try {
+    sessionResponse = await fetch("https://omdaa.com/api/v1/webhooks", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -243,18 +252,31 @@ export async function registerOmdaaWebhookV2(sessionId?: string): Promise<void> 
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    const sessionText = await sessionResponse.text().catch(() => "");
-    let sessionResult: { success?: boolean; message?: string; error?: string; code?: string } | null = null;
-    try { sessionResult = sessionText ? JSON.parse(sessionText) as typeof sessionResult : null; } catch { /* sanitized below */ }
-    if (!sessionResponse.ok || sessionResult?.success === false) {
-      const providerMessage = typeof sessionResult?.message === "string" ? sessionResult.message
-        : typeof sessionResult?.error === "string" ? sessionResult.error
-        : typeof sessionResult?.code === "string" ? sessionResult.code
-        : sessionText;
-      const safeMessage = sanitizeOmdaaWebhookDiagnostic(providerMessage || "", [apiKey, webhookSecret]);
-      throw new Error(`Omdaa per-session webhook registration failed (HTTP ${sessionResponse.status})${safeMessage ? `: ${safeMessage}` : ""}`);
-    }
+  } catch {
+    return { sessionRegistration: {
+      attempted: true, ok: false, httpStatus: null,
+      message: "تعذر الوصول إلى مسار تسجيل Webhook الجلسة؛ يلزم ضبطه من لوحة Omdaa والتحقق من توقيع الطلبات.",
+    } };
   }
+
+  const sessionText = await sessionResponse.text().catch(() => "");
+  let sessionResult: { success?: boolean; message?: string; error?: string; code?: string } | null = null;
+  try { sessionResult = sessionText ? JSON.parse(sessionText) as typeof sessionResult : null; } catch { /* sanitized below */ }
+  if (!sessionResponse.ok || sessionResult?.success === false) {
+    const providerMessage = typeof sessionResult?.message === "string" ? sessionResult.message
+      : typeof sessionResult?.error === "string" ? sessionResult.error
+      : typeof sessionResult?.code === "string" ? sessionResult.code
+      : sessionText;
+    const safeMessage = sanitizeOmdaaWebhookDiagnostic(providerMessage || "", [apiKey, webhookSecret]);
+    return { sessionRegistration: {
+      attempted: true, ok: false, httpStatus: sessionResponse.status,
+      message: safeMessage || "رفض Omdaa تسجيل Webhook الجلسة",
+    } };
+  }
+  return { sessionRegistration: {
+    attempted: true, ok: true, httpStatus: sessionResponse.status,
+    message: "تم تسجيل Webhook الجلسة لدى Omdaa",
+  } };
 }
 
 export type OmdaaWebhookV2PayloadDiagnostics = {
