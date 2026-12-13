@@ -76,3 +76,18 @@ export const sendPlatformMerchantMessage = createServerFn({ method: "POST" })
     });
     return { notificationId: result.notificationId, pushAccepted: result.sent, pending: "pending" in result };
   });
+
+
+export const getPlatformMerchantDirectoryNames = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { tenantIds: string[] }) => z.object({
+    tenantIds: z.array(z.string().uuid()).max(1000),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requirePlatformOwner(context);
+    if (!data.tenantIds.length) return [];
+    const { data: rows, error } = await (supabaseAdmin as any).from("tenant_settings")
+      .select("tenant_id,business_name").in("tenant_id", data.tenantIds);
+    if (error) throw new Error("تعذر تحميل أسماء الأنشطة التجارية.");
+    return rows ?? [];
+  });
