@@ -45,21 +45,6 @@ export async function verifyOmdaaWebhookV2Signature(
   return (await diagnoseOmdaaWebhookV2Signature(rawBody, suppliedSignature, secret)) === "valid";
 }
 
-/** Derives a per-session callback capability without exposing the account webhook secret. */
-export async function omdaaWebhookV2SessionToken(secret: string, sessionId: string): Promise<string> {
-  return omdaaWebhookV2HmacHex(secret, `omdaa-session-webhook-v1:${sessionId}`);
-}
-
-export async function verifyOmdaaWebhookV2SessionToken(
-  suppliedToken: string | null,
-  sessionId: string | null,
-  secret: string,
-): Promise<boolean> {
-  if (!suppliedToken || !sessionId || !secret || !/^[A-Za-z0-9_-]{1,200}$/.test(sessionId)) return false;
-  const expected = await omdaaWebhookV2SessionToken(secret, sessionId);
-  return safeEqualHex(suppliedToken, expected);
-}
-
 export async function omdaaWebhookV2PayloadFingerprint(rawBody: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawBody));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
