@@ -43,7 +43,7 @@ function PlatformTenants() {
       for (const id of excludedTenantIds) tenantQuery = tenantQuery.neq("id", id);
       const [{ data: tenants, error: tenantError }, { data: subscriptions, error: subscriptionError }] = await Promise.all([
         tenantQuery,
-        (supabase as any).from("platform_subscriptions").select("tenant_id,status,starts_at,ends_at,trial_ends_at,customer_limit").limit(5000),
+        (supabase as any).from("platform_subscriptions").select("tenant_id,status,starts_at,ends_at,trial_started_at,trial_ends_at,customer_limit").limit(5000),
       ]);
       if (tenantError) throw tenantError;
       if (subscriptionError) throw subscriptionError;
