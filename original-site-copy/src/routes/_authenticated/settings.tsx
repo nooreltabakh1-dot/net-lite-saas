@@ -858,11 +858,6 @@ function OmdaaTestAccountDiagnostics() {
     timestamp_invalid: "صيغة التوقيت غير صحيحة",
     timestamp_stale: "الطلب أقدم من المسموح",
     timestamp_future: "توقيت الطلب في المستقبل",
-    valid: "سليم",
-    missing: "غير موجود",
-    invalid: "غير صالح",
-    stale: "قديم",
-    future: "مستقبلي",
     not_checked_untrusted: "لم يُفحص لأن التوقيع مرفوض",
     unverified: "محتوى غير موثّق — لا تتم معالجته",
     unverified_invalid_json: "محتوى غير موثّق وغير صالح",
@@ -963,7 +958,7 @@ function OmdaaTestAccountDiagnostics() {
                   <span>معرّف الرسالة: {attempt.messageIdPresent == null ? "غير مفحوص" : attempt.messageIdPresent ? "موجود" : "غير موجود"}</span>
                   <span>بيانات المرسل: {attempt.senderPresent == null ? "غير مفحوص" : attempt.senderPresent ? "موجودة" : "غير موجودة"}</span>
                   <span>نص الرسالة: {attempt.messageTextPresent == null ? "غير مفحوص" : attempt.messageTextPresent ? "موجود" : "غير موجود"}</span>
-                  <span>اتجاه الرسالة: {label(attempt.fromMeStatus)}</span>
+                  <span>اتجاه الرسالة: {attempt.fromMeStatus === "true" ? "صادرة من الحساب" : attempt.fromMeStatus === "false" ? "واردة من العميل" : attempt.fromMeStatus === "missing" ? "غير محدد في البيانات" : "قيمة غير متوقعة"}</span>
                   <span>شكل الرسالة: {attempt.messageShape || "غير محدد"}</span>
                 </div>
                 {(attempt.payloadRootKeys?.length || attempt.payloadDataKeys?.length) ? (
