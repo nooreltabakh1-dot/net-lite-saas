@@ -61,7 +61,7 @@ function PlatformOverview() {
       let merchantsQuery = supabase.from("tenants").select("id", { count: "exact", head: true });
       let activeMerchantsQuery = supabase.from("tenants").select("id,status").in("status", ["active", "trial"]);
       let customersQuery = supabase.from("customers").select("id", { count: "exact", head: true }).neq("status", "archived");
-      let requestsQuery = (supabase as any).from("platform_subscription_requests").select("id", { count: "exact", head: true });
+      let requestsQuery = (supabase as any).from("platform_subscription_requests").select("id", { count: "exact", head: true }).eq("status", "pending");
       let complaintsQuery = (supabase as any).from("merchant_issue_reports").select("id", { count: "exact", head: true });
       let revenueQuery = (supabase as any).from("platform_subscription_requests")
         .select("amount")
@@ -136,7 +136,7 @@ function PlatformOverview() {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <Metric title="إجمالي عدد التجار" value={data.merchants} icon={Building2} />
         <Metric title="التجار الناشطون حاليًا" value={data.activeMerchants} icon={Users} />
-        <Metric title="طلبات الاشتراكات" value={data.subscriptionRequests} icon={ClipboardList} />
+        <Metric title="طلبات الاشتراك قيد المراجعة" value={data.subscriptionRequests} icon={ClipboardList} />
         <Metric title="الشكاوى" value={data.complaints} icon={MessageSquareWarning} />
         <Metric
           title="إجمالي عدد العملاء"
