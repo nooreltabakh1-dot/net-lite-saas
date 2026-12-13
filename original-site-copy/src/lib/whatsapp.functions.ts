@@ -133,6 +133,8 @@ export const whatsappWebhookDiagnostics = createServerFn({ method: "POST" })
     if (sessionError || !saved?.omdaa_session_id) {
       throw new Error("اربط جلسة واتساب أولًا قبل فحص Webhook");
     }
+    // Read the provider's existing target before registration overwrites it.
+    const previousProviderConfig = await probeOmdaaWebhook("/webhooks");
     let registration: { ok: boolean; message: string };
     try {
       await registerOmdaaWebhookV2();
@@ -151,7 +153,7 @@ export const whatsappWebhookDiagnostics = createServerFn({ method: "POST" })
       probeOmdaaWebhook("/webhooks/circuit-breaker"),
       probeOmdaaWebhook("/webhooks/test"),
     ]);
-    return { registration, providerConfig, stats, circuitBreaker, testDelivery };
+    return { registration, previousProviderConfig, providerConfig, stats, circuitBreaker, testDelivery };
   });
 
 
