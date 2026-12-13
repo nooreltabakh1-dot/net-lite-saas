@@ -16,20 +16,26 @@ export function extractOmdaaV2IncomingDetails(dataValue: unknown): IncomingDetai
   const nestedMessage = objectValue(data.message);
   const nestedContent = objectValue(nestedMessage.content);
   const nestedKey = objectValue(nestedMessage.key);
+  const nestedWireMessage = objectValue(nestedMessage.message);
   const messageIdValue = data.id ?? data.messageId ?? nestedMessage.messageId ?? nestedKey.id;
-  const fromValue = data.senderNumber ?? data.from ?? nestedMessage.senderNumber ?? nestedMessage.from;
+  // Omdaa's documented message.incoming example uses data.from and does not include fromMe.
+  // Prefer the actual phone JID over a privacy-preserving @lid identifier when both exist.
+  const fromValue = data.senderNumber ?? data.from ?? nestedMessage.senderNumber ??
+    nestedMessage.from ?? nestedKey.remoteJidAlt ?? nestedKey.remoteJid;
   const rawFrom = typeof fromValue === "string" ? fromValue.split("@")[0].split(":")[0] : "";
   const normalizedFrom = rawFrom ? normalizeEgyptPhone(rawFrom) : "";
   const messageValue = data.message;
   const textValue = typeof messageValue === "string"
     ? messageValue
-    : nestedContent.text ?? nestedMessage.conversation ?? objectValue(nestedMessage.extendedTextMessage).text;
-  const fromMeValue = data.fromMe ?? nestedMessage.fromMe;
+    : nestedContent.text ?? nestedMessage.conversation ??
+      objectValue(nestedMessage.extendedTextMessage).text ??
+      nestedWireMessage.conversation ?? objectValue(nestedWireMessage.extendedTextMessage).text;
+  const fromMeValue = data.fromMe ?? nestedMessage.fromMe ?? nestedKey.fromMe;
   if (
     typeof messageIdValue !== "string" || !messageIdValue.trim() ||
     !normalizedFrom || normalizedFrom.length < 10 || normalizedFrom.length > 15 ||
     typeof textValue !== "string" || !textValue.trim() ||
-    fromMeValue !== false
+    (fromMeValue !== undefined && fromMeValue !== null && fromMeValue !== false)
   ) return null;
   return {
     messageId: messageIdValue.slice(0, 200),
