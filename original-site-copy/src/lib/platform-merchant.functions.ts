@@ -59,7 +59,7 @@ export const sendPlatformMerchantMessage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { tenantId: string; message: string }) => z.object({
     tenantId: z.string().uuid(),
-    message: z.string().trim().min(3).max(1000),
+    message: z.string().trim().min(3).max(500),
   }).parse(input))
   .handler(async ({ data, context }) => {
     await requirePlatformOwner(context);
