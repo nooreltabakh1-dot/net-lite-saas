@@ -100,15 +100,25 @@ Deno.serve(async (req: Request) => {
     if (body.targetTenantId === ownerTenantId || body.targetTenantId === releaseSettings?.test_tenant_id) {
       return response({ error: "لا يمكن حذف حساب مالك المنصة أو الحساب التجريبي." }, 403, corsOrigin);
     }
-    const { data: tenant, error: tenantError } = await admin.from("tenants").select("id,status").eq("id", body.targetTenantId).maybeSingle();
-    if (tenantError) return response({ error: "تعذر التحقق من النشاط المطلوب." }, 500, corsOrigin);
-    if (!tenant) return response({ error: "النشاط المطلوب غير موجود." }, 404, corsOrigin);
-    const { data: membership, error: membershipError } = await admin.from("tenant_memberships")
-      .select("user_id").eq("tenant_id", body.targetTenantId).eq("role", "owner").eq("status", "active").maybeSingle();
-    if (membershipError) return response({ error: "تعذر تحديد مالك النشاط." }, 500, corsOrigin);
-    if (!membership) return response({ error: "لا يوجد مالك نشط مرتبط بهذا النشاط؛ أوقفنا الحذف لحماية البيانات." }, 409, corsOrigin);
-    targetTenantId = tenant.id;
-    targetUserId = membership.user_id;
+    // A resumable deletion removes the tenant and membership before it
+    // removes the Auth user. Resolve an existing open job first so the owner
+    // can safely continue the final Auth cleanup after relational deletion.
+    const { data: openJob, error: openJobError } = await admin.from("tenant_account_deletion_jobs")
+      .select("user_id").eq("tenant_id", body.targetTenantId).neq("status", "completed").maybeSingle();
+    if (openJobError) return response({ error: "تعذر التحقق من عملية الحذف السابقة." }, 500, corsOrigin);
+    if (openJob?.user_id) {
+      targetUserId = openJob.user_id;
+    } else {
+      const { data: tenant, error: tenantError } = await admin.from("tenants").select("id,status").eq("id", body.targetTenantId).maybeSingle();
+      if (tenantError) return response({ error: "تعذر التحقق من النشاط المطلوب." }, 500, corsOrigin);
+      if (!tenant) return response({ error: "النشاط المطلوب غير موجود." }, 404, corsOrigin);
+      const { data: membership, error: membershipError } = await admin.from("tenant_memberships")
+        .select("user_id").eq("tenant_id", body.targetTenantId).eq("role", "owner").eq("status", "active").maybeSingle();
+      if (membershipError) return response({ error: "تعذر تحديد مالك النشاط." }, 500, corsOrigin);
+      if (!membership) return response({ error: "لا يوجد مالك نشط مرتبط بهذا النشاط؛ أوقفنا الحذف لحماية البيانات." }, 409, corsOrigin);
+      targetUserId = membership.user_id;
+    }
+    targetTenantId = body.targetTenantId;
   } else if (body.targetTenantId) {
     return response({ error: "غير مصرح بحذف نشاط تاجر آخر." }, 403, corsOrigin);
   }
