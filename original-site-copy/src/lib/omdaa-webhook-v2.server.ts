@@ -50,7 +50,7 @@ const SUPPORTED_EVENTS = new Set([
   "message.incoming", "message.sent", "message.delivered", "message.read",
   "session.connected", "session.disconnected", "group.created", "group.updated",
   // Backward compatibility for the three complete body samples previously supplied.
-  "chats.sync", "contacts.sync", "message.received", "webhook.test",
+  "chats.sync", "contacts.sync", "message.received", "webhook.test", "health.check",
 ]);
 
 // Normalize only known legacy aliases; unknown event names remain rejected.
