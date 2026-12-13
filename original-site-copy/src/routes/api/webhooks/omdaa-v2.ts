@@ -179,7 +179,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
             primary_signature_status: signatureCheck.primaryStatus,
             fallback_signature_status: signatureCheck.fallbackStatus,
             signature_header_used: null,
-            timestamp_status: timestampCheck.status === "missing" ? "missing" : "not_checked_untrusted",
+            timestamp_status: timestampCheck.status === "missing" ? "timestamp_missing" : "not_checked_untrusted",
             timestamp_source: timestampCheck.source,
             payload_status: unverifiedJsonParsed ? "unverified" : "unverified_invalid_json",
             event_name: unverifiedDiagnostics.eventName,
