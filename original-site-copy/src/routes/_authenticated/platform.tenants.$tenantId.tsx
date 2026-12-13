@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds } from "@/lib/platform-access";
 import { isMerchantOnline } from "@/lib/tenant-presence";
-import { getPlatformMerchantDetails, sendPlatformMerchantMessage } from "@/lib/platform-merchant.functions";
+import { getPlatformMerchantAccountInfo, getPlatformMerchantDetails, sendPlatformMerchantMessage } from "@/lib/platform-merchant.functions";
 import { Card, EmptyState, ErrorBox, Loading, Pill, PageHeader } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -44,6 +44,7 @@ function PlatformMerchantDetails() {
   const qc = useQueryClient();
   const [message, setMessage] = useState("");
   const detailsFn = useServerFn(getPlatformMerchantDetails);
+  const accountInfoFn = useServerFn(getPlatformMerchantAccountInfo);
   const sendMessageFn = useServerFn(sendPlatformMerchantMessage);
   const details = useQuery({
     queryKey: ["platform-merchant-details", tenantId],
@@ -55,6 +56,17 @@ function PlatformMerchantDetails() {
     queryFn: () => detailsFn({ data: { tenantId } }),
     retry: false,
     staleTime: 10_000,
+  });
+
+  // Load login/account metadata independently. A slow Auth Admin lookup must
+  // never keep the whole merchant profile on its loading screen.
+  const accountInfo = useQuery({
+    queryKey: ["platform-merchant-account-info", tenantId],
+    enabled: !!details.data,
+    networkMode: "always",
+    queryFn: () => accountInfoFn({ data: { tenantId } }),
+    retry: false,
+    staleTime: 60_000,
   });
 
   const toggle = useMutation({
@@ -111,6 +123,13 @@ function PlatformMerchantDetails() {
     || (!!base.subscription?.trial_ends_at && new Date(base.subscription.trial_ends_at).getTime() > now);
   const d = {
     ...base,
+    accountInfo: accountInfo.data ?? {
+      tenantId: base.tenant.id,
+      ownerUserId: base.accountInfo.ownerUserId,
+      email: null,
+      businessName: base.tenant.name,
+      businessPhone: null,
+    },
     online: isMerchantOnline(base.tenant.status, base.presence?.last_seen_at),
     approvedRequests,
     capacity,
