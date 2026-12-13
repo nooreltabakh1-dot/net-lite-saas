@@ -1,10 +1,12 @@
 import { useEffect } from "react";
+import { useRouterState } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformOwner } from "@/lib/platform-access";
 
 // Record workspace presence for merchants only. The RPC derives the tenant
 // from the authenticated membership; clients cannot report another tenant.
 export function TenantPresenceHeartbeat() {
+  const pathname = useRouterState({ select: state => state.location.pathname });
   useEffect(() => {
     let disposed = false;
     let inFlight = false;
@@ -38,7 +40,7 @@ export function TenantPresenceHeartbeat() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("online", beat);
     };
-  }, []);
+  }, [pathname]);
 
   return null;
 }
