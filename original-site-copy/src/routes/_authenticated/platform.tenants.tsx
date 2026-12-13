@@ -21,6 +21,9 @@ const PAGE_SIZE = 25;
 type MerchantTab = "all" | "subscribed" | "unsubscribed" | "expired";
 const date = (value?: string | null) => value ? new Date(value).toLocaleDateString("ar-EG") : "—";
 const dateTime = (value?: string | null) => value ? new Date(value).toLocaleString("ar-EG") : "—";
+const duration = (start?: string | null, end?: string | null) => start && end
+  ? Math.max(0, Math.ceil((new Date(end).getTime() - new Date(start).getTime()) / 86_400_000)) + " يوم"
+  : "—";
 
 function PlatformTenants() {
   const [search, setSearch] = useState("");
@@ -40,7 +43,7 @@ function PlatformTenants() {
       for (const id of excludedTenantIds) tenantQuery = tenantQuery.neq("id", id);
       const [{ data: tenants, error: tenantError }, { data: subscriptions, error: subscriptionError }] = await Promise.all([
         tenantQuery,
-        (supabase as any).from("platform_subscriptions").select("tenant_id,status,starts_at,ends_at,trial_ends_at").limit(5000),
+        (supabase as any).from("platform_subscriptions").select("tenant_id,status,starts_at,ends_at,trial_ends_at,customer_limit").limit(5000),
       ]);
       if (tenantError) throw tenantError;
       if (subscriptionError) throw subscriptionError;
@@ -149,7 +152,9 @@ function PlatformTenants() {
               <div className="flex items-center gap-2 text-muted-foreground"><CalendarDays className="size-4 shrink-0"/> التسجيل: {date(merchant.created_at)}</div>
               <div className="flex items-center gap-2 text-muted-foreground"><Users className="size-4 shrink-0"/> العملاء: <strong className="text-foreground">{merchant.customer_count}</strong></div>
               <div className="flex items-center gap-2 text-muted-foreground"><Clock3 className="size-4 shrink-0"/>{online ? "آخر ظهور: الآن" : "آخر ظهور: " + dateTime(merchant.last_seen_at)}</div>
+              <div className="text-muted-foreground">مدة الاشتراك: <strong className="text-foreground">{duration(subscription?.starts_at ?? subscription?.trial_started_at, subscription?.ends_at ?? subscription?.trial_ends_at)}</strong></div>
               <div className="text-muted-foreground">انتهاء الاشتراك: <strong className="text-foreground">{date(subscription?.ends_at ?? subscription?.trial_ends_at)}</strong></div>
+              <div className="text-muted-foreground">سعة الاشتراك: <strong className="text-foreground">{subscription?.customer_limit ? subscription.customer_limit + " عميل" : "—"}</strong></div>
             </div>
             <div className="border-t pt-3 text-xs text-primary">عرض تفاصيل التاجر ←</div>
           </Card>
