@@ -45,6 +45,21 @@ export async function verifyOmdaaWebhookV2Signature(
   return (await diagnoseOmdaaWebhookV2Signature(rawBody, suppliedSignature, secret)) === "valid";
 }
 
+/** Derives a per-session callback capability without exposing the account webhook secret. */
+export async function omdaaWebhookV2SessionToken(secret: string, sessionId: string): Promise<string> {
+  return omdaaWebhookV2HmacHex(secret, `omdaa-session-webhook-v1:${sessionId}`);
+}
+
+export async function verifyOmdaaWebhookV2SessionToken(
+  suppliedToken: string | null,
+  sessionId: string | null,
+  secret: string,
+): Promise<boolean> {
+  if (!suppliedToken || !sessionId || !secret || !/^[A-Za-z0-9_-]{1,200}$/.test(sessionId)) return false;
+  const expected = await omdaaWebhookV2SessionToken(secret, sessionId);
+  return safeEqualHex(suppliedToken, expected);
+}
+
 export async function omdaaWebhookV2PayloadFingerprint(rawBody: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawBody));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -74,6 +89,7 @@ const SUPPORTED_EVENTS = new Set([
 const LEGACY_EVENT_ALIASES: Record<string, string> = {
   "message:received": "message.received",
   "message:incoming": "message.incoming",
+  "message:send": "message.sent",
   "message:sent": "message.sent",
   "message:delivered": "message.delivered",
   "message:read": "message.read",
@@ -154,8 +170,8 @@ export function sanitizeOmdaaWebhookDiagnostic(message: string, secrets: string[
   return safe.slice(0, 240);
 }
 
-/** Registers only the documented account-level Omdaa webhook endpoint. */
-export async function registerOmdaaWebhookV2(): Promise<void> {
+/** Registers the account webhook and, when supplied, the tenant's documented per-session webhook. */
+export async function registerOmdaaWebhookV2(sessionId?: string): Promise<void> {
   const apiKey = process.env["OMDAA_API_KEY"];
   const webhookUrl = process.env["OMDAA_WEBHOOK_URL"];
   const webhookSecret = process.env["OMDAA_WEBHOOK_SECRET"];
@@ -203,6 +219,41 @@ export async function registerOmdaaWebhookV2(): Promise<void> {
       : responseText;
     const safeMessage = sanitizeOmdaaWebhookDiagnostic(providerMessage || "", [apiKey, webhookSecret]);
     throw new Error(`Omdaa webhook registration failed (HTTP ${response.status})${safeMessage ? `: ${safeMessage}` : ""}`);
+  }
+
+  // Account-level webhooks are useful for provider diagnostics, but Omdaa's documented
+  // account-level incoming-message sample omits sessionId. Register the tenant's own
+  // session endpoint too: its documented envelope carries the outer sessionId needed
+  // to route a message safely in a multi-tenant application.
+  if (sessionId) {
+    const sessionUrl = new URL(webhookUrl);
+    sessionUrl.searchParams.set("omdaa_session", sessionId);
+    sessionUrl.searchParams.set("omdaa_token", await omdaaWebhookV2SessionToken(webhookSecret, sessionId));
+    const sessionResponse = await fetch("https://omdaa.com/api/v1/webhooks", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        sessionId,
+        url: sessionUrl.toString(),
+        events: ["message:received", "message:send", "session:open", "session:close"],
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const sessionText = await sessionResponse.text().catch(() => "");
+    let sessionResult: { success?: boolean; message?: string; error?: string; code?: string } | null = null;
+    try { sessionResult = sessionText ? JSON.parse(sessionText) as typeof sessionResult : null; } catch { /* sanitized below */ }
+    if (!sessionResponse.ok || sessionResult?.success === false) {
+      const providerMessage = typeof sessionResult?.message === "string" ? sessionResult.message
+        : typeof sessionResult?.error === "string" ? sessionResult.error
+        : typeof sessionResult?.code === "string" ? sessionResult.code
+        : sessionText;
+      const safeMessage = sanitizeOmdaaWebhookDiagnostic(providerMessage || "", [apiKey, webhookSecret]);
+      throw new Error(`Omdaa per-session webhook registration failed (HTTP ${sessionResponse.status})${safeMessage ? `: ${safeMessage}` : ""}`);
+    }
   }
 }
 

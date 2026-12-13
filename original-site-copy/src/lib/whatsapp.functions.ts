@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { registerOmdaaWebhookV2 } from "@/lib/omdaa-webhook-v2.server";
+import { registerOmdaaWebhookV2, sanitizeOmdaaWebhookDiagnostic } from "@/lib/omdaa-webhook-v2.server";
 import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 
 const OMDAA = "https://omdaa.com/api/v1";
@@ -46,6 +46,103 @@ async function omdaaJson(path: string, init: RequestInit = {}) {
   if (!res.ok || body?.success === false) throw new OmdaaApiError(res.status, providerError(res.status, body));
   return body;
 }
+
+type WebhookProbe = {
+  ok: boolean;
+  httpStatus: number | null;
+  message: string;
+  configured?: boolean;
+  hasSecret?: boolean;
+  events?: string[];
+  state?: string;
+  circuitOpen?: boolean;
+  sent?: number;
+  delivered?: number;
+  failed?: number;
+  lastStatus?: number;
+};
+
+async function probeOmdaaWebhook(path: string): Promise<WebhookProbe> {
+  const key = process.env["OMDAA_API_KEY"];
+  if (!key) return { ok: false, httpStatus: null, message: "مفتاح Omdaa غير مضبوط على الخادم" };
+  try {
+    const response = await fetch(`${OMDAA}${path}`, {
+      headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+      signal: AbortSignal.timeout(8_000),
+    });
+    const body = await response.json().catch(() => null) as any;
+    const data = body?.data && typeof body.data === "object" ? body.data : body ?? {};
+    const message = typeof body?.message === "string"
+      ? sanitizeOmdaaWebhookDiagnostic(body.message, [key])
+      : response.ok ? "تم استلام استجابة من Omdaa" : "رفض Omdaa الطلب";
+    const result: WebhookProbe = { ok: response.ok && body?.success !== false, httpStatus: response.status, message };
+    if (path === "/webhooks") {
+      result.configured = Boolean(data.webhookUrl || data.url || data.configured);
+      result.hasSecret = data.hasSecret === true;
+      result.events = Array.isArray(data.events)
+        ? data.events.filter((event: unknown): event is string => typeof event === "string").slice(0, 20)
+        : [];
+    } else if (path === "/webhooks/circuit-breaker") {
+      const state = data.state ?? data.status ?? data.circuitState;
+      result.state = typeof state === "string" ? state.slice(0, 40) : "غير محدد";
+      result.circuitOpen = data.open === true || data.isOpen === true || data.circuitOpen === true ||
+        (typeof state === "string" && state.toLowerCase() === "open");
+    } else if (path === "/webhooks/stats") {
+      for (const [keyName, target] of [
+        ["sent", "sent"], ["totalSent", "sent"], ["delivered", "delivered"],
+        ["successCount", "delivered"], ["failed", "failed"], ["failureCount", "failed"],
+        ["lastStatus", "lastStatus"], ["lastStatusCode", "lastStatus"],
+      ] as const) {
+        const value = data[keyName];
+        if (typeof value === "number" && Number.isFinite(value)) result[target] = value;
+      }
+    } else if (!response.ok) {
+      result.message = message;
+    }
+    return result;
+  } catch (error) {
+    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    return {
+      ok: false,
+      httpStatus: null,
+      message: timedOut ? "انتهت مهلة الاتصال بـ Omdaa بعد 8 ثوانٍ" : "تعذر الوصول إلى Omdaa",
+    };
+  }
+}
+
+/** Re-registers the account webhook and runs safe provider-side delivery diagnostics. */
+export const whatsappWebhookDiagnostics = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const ctx = context as unknown as Ctx;
+    await assertOwner(ctx);
+    const tenantId = await assertPaidSubscription(ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: saved, error: sessionError } = await supabaseAdmin.from("tenant_whatsapp_sessions")
+      .select("omdaa_session_id").eq("tenant_id", tenantId).maybeSingle();
+    if (sessionError || !saved?.omdaa_session_id) {
+      throw new Error("اربط جلسة واتساب أولًا قبل فحص Webhook");
+    }
+    let registration: { ok: boolean; message: string };
+    try {
+      await registerOmdaaWebhookV2(saved.omdaa_session_id);
+      registration = { ok: true, message: "تم إرسال إعدادات Webhook إلى Omdaa" };
+    } catch (error) {
+      registration = {
+        ok: false,
+        message: error instanceof Error
+          ? sanitizeOmdaaWebhookDiagnostic(error.message, [process.env["OMDAA_API_KEY"] ?? "", process.env["OMDAA_WEBHOOK_SECRET"] ?? ""])
+          : "تعذر تسجيل Webhook لدى Omdaa",
+      };
+    }
+    const [providerConfig, stats, circuitBreaker, testDelivery] = await Promise.all([
+      probeOmdaaWebhook("/webhooks"),
+      probeOmdaaWebhook("/webhooks/stats"),
+      probeOmdaaWebhook("/webhooks/circuit-breaker"),
+      probeOmdaaWebhook("/webhooks/test"),
+    ]);
+    return { registration, providerConfig, stats, circuitBreaker, testDelivery };
+  });
 
 async function getQrImage(sessionId: string) {
   const key = process.env["OMDAA_API_KEY"];
@@ -111,7 +208,9 @@ export const whatsappStatus = createServerFn({ method: "GET" })
     if (!key) return { ...base, error: "مفتاح Omdaa غير مضبوط على الخادم" };
     if (!saved?.omdaa_session_id) return { ...base, error: "اربط رقم واتساب الخاص بنشاطك للبدء" };
     try {
-      const body = await omdaaJson(`/sessions/${encodeURIComponent(saved.omdaa_session_id)}/status`);
+      const body = await omdaaJson(`/sessions/${encodeURIComponent(saved.omdaa_session_id)}/status`, {
+        signal: AbortSignal.timeout(8_000),
+      });
       const d = body?.data ?? body ?? {};
       const connected = !!(d.connected ?? d.isConnected ?? (d.status === "connected"));
       const phone = String(d.user?.id ?? d.phoneNumber ?? saved.connected_phone ?? "").split(/[:@]/)[0];
@@ -126,6 +225,38 @@ export const whatsappStatus = createServerFn({ method: "GET" })
       return { ...base, connected, state: d.status ?? (connected ? "connected" : "disconnected"), phone, name, error: connected ? "" : "امسح رمز QR لربط واتساب" };
     } catch (e) {
       return { ...base, error: e instanceof Error ? e.message : "تعذر فحص حالة جلسة واتساب" };
+    }
+  });
+
+/** Resets Omdaa's webhook circuit breaker only after an explicit owner action. */
+export const resetWhatsappWebhookCircuitBreaker = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const ctx = context as unknown as Ctx;
+    await assertOwner(ctx);
+    await assertPaidSubscription(ctx);
+    const key = process.env["OMDAA_API_KEY"];
+    if (!key) throw new Error("مفتاح Omdaa غير مضبوط على الخادم");
+    try {
+      const response = await fetch(`${OMDAA}/webhooks/circuit-breaker/reset`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(8_000),
+      });
+      const body = await response.json().catch(() => null) as any;
+      if (!response.ok || body?.success === false) {
+        const message = typeof body?.message === "string"
+          ? sanitizeOmdaaWebhookDiagnostic(body.message, [key, process.env["OMDAA_WEBHOOK_SECRET"] ?? ""])
+          : "رفض Omdaa إعادة ضبط Circuit Breaker";
+        throw new Error(`تعذر إعادة ضبط حماية Webhook لدى Omdaa (HTTP ${response.status}): ${message}`);
+      }
+      return { ok: true };
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("تعذر إعادة ضبط")) throw error;
+      const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+      throw new Error(timedOut
+        ? "انتهت مهلة إعادة ضبط Webhook لدى Omdaa بعد 8 ثوانٍ"
+        : "تعذر الاتصال بخدمة Omdaa لإعادة ضبط Webhook");
     }
   });
 
@@ -179,7 +310,7 @@ export const whatsappConnect = createServerFn({ method: "POST" })
       webhookWarning = "عنوان استقبال Webhook غير مضبوط على الخادم؛ قد يتصل واتساب لكن الرد التلقائي لن يستقبل الرسائل.";
     } else {
       try {
-        await registerOmdaaWebhookV2();
+        await registerOmdaaWebhookV2(sessionId);
       } catch (error) {
         // Registration errors are sanitized in the helper before reaching this UI message.
         const detail = error instanceof Error ? error.message : "سبب غير معروف";
@@ -201,7 +332,30 @@ export const whatsappDisconnect = createServerFn({ method: "POST" })
       .select("omdaa_session_id").eq("tenant_id", tenantId).maybeSingle();
     if (error) throw new Error("تعذر قراءة جلسة واتساب");
     if (!saved?.omdaa_session_id) return { ok: true };
-    await omdaaJson(`/sessions/${encodeURIComponent(saved.omdaa_session_id)}/logout`, { method: "DELETE" });
+    const sessionPath = `/sessions/${encodeURIComponent(saved.omdaa_session_id)}`;
+    try {
+      await omdaaJson(`${sessionPath}/logout`, {
+        method: "DELETE",
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch (logoutError) {
+      const timedOut = logoutError instanceof Error &&
+        (logoutError.name === "TimeoutError" || logoutError.name === "AbortError");
+      if (!timedOut) throw logoutError;
+      // The provider may complete logout just as our request times out. Confirm the
+      // remote state before changing our local record; never claim disconnection blindly.
+      let remoteConnected = true;
+      try {
+        const statusBody = await omdaaJson(`${sessionPath}/status`, { signal: AbortSignal.timeout(5_000) });
+        const remote = statusBody?.data ?? statusBody ?? {};
+        remoteConnected = Boolean(remote.connected ?? remote.isConnected ?? remote.status === "connected");
+      } catch {
+        throw new Error("انتهت مهلة فصل واتساب ولم نتمكن من تأكيد حالة الجلسة. حدّث الحالة وحاول مرة أخرى.");
+      }
+      if (remoteConnected) {
+        throw new Error("Omdaa لم تؤكد فصل واتساب خلال 10 ثوانٍ؛ الجلسة ما زالت متصلة. حاول مرة أخرى.");
+      }
+    }
     const updated = await supabaseAdmin.from("tenant_whatsapp_sessions").update({
       connection_status: "disconnected", connected_phone: null, connected_name: null, updated_at: new Date().toISOString(),
     }).eq("tenant_id", tenantId);

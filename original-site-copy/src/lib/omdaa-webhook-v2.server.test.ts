@@ -11,6 +11,8 @@ import {
   isOmdaaIncomingMessageEvent,
   getOmdaaWebhookV2PayloadDiagnostics,
   normalizeOmdaaWebhookV2Event,
+  omdaaWebhookV2SessionToken,
+  verifyOmdaaWebhookV2SessionToken,
 } from "./omdaa-webhook-v2.server";
 
 describe("Omdaa webhook v2 contract", () => {
@@ -39,6 +41,16 @@ describe("Omdaa webhook v2 contract", () => {
     expect(await diagnoseOmdaaWebhookV2Signature(rawBody, signature, "")).toBe("secret_missing");
   });
 
+  it("derives and verifies a session-scoped callback token", async () => {
+    const secret = "local-test-secret";
+    const token = await omdaaWebhookV2SessionToken(secret, "sess_123");
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
+    expect(await verifyOmdaaWebhookV2SessionToken(token, "sess_123", secret)).toBe(true);
+    expect(await verifyOmdaaWebhookV2SessionToken(token, "sess_other", secret)).toBe(false);
+    expect(await verifyOmdaaWebhookV2SessionToken(token, "sess_123", "wrong-secret")).toBe(false);
+    expect(await verifyOmdaaWebhookV2SessionToken(null, "sess_123", secret)).toBe(false);
+  });
+
   it("normalizes numeric millisecond and ISO timestamps", () => {
     expect(normalizeOmdaaWebhookV2Timestamp(1797111265736)).toBe("2026-12-12T21:34:25.736Z");
     expect(normalizeOmdaaWebhookV2Timestamp("2026-12-12T21:34:27.500Z")).toBe("2026-12-12T21:34:27.500Z");
@@ -61,6 +73,7 @@ describe("Omdaa webhook v2 contract", () => {
     const aliases: Array<[string, string]> = [
       ["message:received", "message.received"],
       ["message:incoming", "message.incoming"],
+      ["message:send", "message.sent"],
       ["message:sent", "message.sent"],
       ["message:delivered", "message.delivered"],
       ["message:read", "message.read"],
@@ -178,6 +191,20 @@ describe("Omdaa webhook v2 contract", () => {
       from: "201000000000@s.whatsapp.net",
       type: "received",
     })).toMatchObject({ messageId: "message-1", from: "201000000000", text: "مرحبا" });
+  });
+
+  it("extracts legacy per-session webhook text from data.body", () => {
+    expect(extractOmdaaV2IncomingDetails({
+      id: "legacy-message-1",
+      from: "201012345678@s.whatsapp.net",
+      body: "رسالة من عميل",
+      type: "chat",
+    })).toEqual({
+      messageId: "legacy-message-1",
+      from: "201012345678",
+      text: "رسالة من عميل",
+      fromMe: false,
+    });
   });
 
   it("accepts Omdaa's documented incoming example when fromMe is omitted", () => {

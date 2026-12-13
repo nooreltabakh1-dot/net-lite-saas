@@ -3,6 +3,7 @@ import {
   omdaaWebhookV2PayloadFingerprint,
   parseOmdaaWebhookV2Payload,
   diagnoseOmdaaWebhookV2Signature,
+  verifyOmdaaWebhookV2SessionToken,
   isOmdaaIncomingMessageEvent,
   getOmdaaWebhookV2PayloadDiagnostics,
 } from "@/lib/omdaa-webhook-v2.server";
@@ -54,7 +55,12 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           ? "X-Webhook-Signature"
           : fallbackSignature !== null ? "X-Omdaa-Signature" : "none";
         const signatureStatus = await diagnoseOmdaaWebhookV2Signature(rawBody, signature, secret ?? "");
-        if (signatureStatus !== "valid") {
+        const callbackSessionId = new URL(request.url).searchParams.get("omdaa_session");
+        const callbackToken = new URL(request.url).searchParams.get("omdaa_token");
+        const perSessionTokenValid = await verifyOmdaaWebhookV2SessionToken(
+          callbackToken, callbackSessionId, secret ?? "",
+        );
+        if (signatureStatus !== "valid" && !perSessionTokenValid) {
           console.warn("[Omdaa webhook v2] signature rejected", {
             reason: signatureStatus,
             signatureHeader,
@@ -84,6 +90,13 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
         }
 
         const payload = parseOmdaaWebhookV2Payload(parsedJson);
+        if (payload && perSessionTokenValid && callbackSessionId) {
+          if (payload.sessionId && payload.sessionId !== callbackSessionId) {
+            console.warn("[Omdaa webhook v2] per-session callback session mismatch", { event: payload.event });
+            return json({ error: "Webhook session mismatch", code: "session_mismatch" }, 403);
+          }
+          payload.sessionId = callbackSessionId;
+        }
         if (!payload) {
           const diagnostics = getOmdaaWebhookV2PayloadDiagnostics(parsedJson);
           console.warn("[Omdaa webhook v2] rejected request", {
