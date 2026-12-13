@@ -172,6 +172,7 @@ export function sanitizeOmdaaWebhookDiagnostic(message: string, secrets: string[
 
 /** Registers the account webhook, then reports per-session registration separately. */
 export async function registerOmdaaWebhookV2(sessionId?: string): Promise<{
+  sessionWebhookUrl: string | null;
   sessionRegistration: { attempted: boolean; ok: boolean; httpStatus: number | null; message: string };
 }> {
   const apiKey = process.env["OMDAA_API_KEY"];
@@ -227,7 +228,7 @@ export async function registerOmdaaWebhookV2(sessionId?: string): Promise<{
   // returns 404 for some accounts. Do not misreport account registration as failed:
   // return the two outcomes separately and require a verified sessionId for routing.
   if (!sessionId) {
-    return { sessionRegistration: {
+    return { sessionWebhookUrl: null, sessionRegistration: {
       attempted: false, ok: false, httpStatus: null,
       message: "لم يتم تحديد جلسة لتسجيل Webhook الخاص بها",
     } };
@@ -236,6 +237,7 @@ export async function registerOmdaaWebhookV2(sessionId?: string): Promise<{
   const sessionUrl = new URL(webhookUrl);
   sessionUrl.searchParams.set("omdaa_session", sessionId);
   sessionUrl.searchParams.set("omdaa_token", await omdaaWebhookV2SessionToken(webhookSecret, sessionId));
+  const sessionWebhookUrl = sessionUrl.toString();
   let sessionResponse: Response;
   try {
     sessionResponse = await fetch("https://omdaa.com/api/v1/webhooks", {
@@ -247,13 +249,13 @@ export async function registerOmdaaWebhookV2(sessionId?: string): Promise<{
       },
       body: JSON.stringify({
         sessionId,
-        url: sessionUrl.toString(),
+        url: sessionWebhookUrl,
         events: ["message:received", "message:send", "session:open", "session:close"],
       }),
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
-    return { sessionRegistration: {
+    return { sessionWebhookUrl, sessionRegistration: {
       attempted: true, ok: false, httpStatus: null,
       message: "تعذر الوصول إلى مسار تسجيل Webhook الجلسة؛ يلزم ضبطه من لوحة Omdaa والتحقق من توقيع الطلبات.",
     } };
@@ -268,12 +270,12 @@ export async function registerOmdaaWebhookV2(sessionId?: string): Promise<{
       : typeof sessionResult?.code === "string" ? sessionResult.code
       : sessionText;
     const safeMessage = sanitizeOmdaaWebhookDiagnostic(providerMessage || "", [apiKey, webhookSecret]);
-    return { sessionRegistration: {
+    return { sessionWebhookUrl, sessionRegistration: {
       attempted: true, ok: false, httpStatus: sessionResponse.status,
       message: safeMessage || "رفض Omdaa تسجيل Webhook الجلسة",
     } };
   }
-  return { sessionRegistration: {
+  return { sessionWebhookUrl, sessionRegistration: {
     attempted: true, ok: true, httpStatus: sessionResponse.status,
     message: "تم تسجيل Webhook الجلسة لدى Omdaa",
   } };
