@@ -666,6 +666,9 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
           <p>Circuit Breaker: {webhookReport.circuitBreaker.ok
             ? webhookReport.circuitBreaker.circuitOpen ? "مفتوح — Omdaa قد توقف التسليم تلقائيًا" : webhookReport.circuitBreaker.state ?? "الحالة غير محددة"
             : webhookReport.circuitBreaker.message}</p>
+          <p>إحصائيات التسليم: {webhookReport.stats.ok
+            ? `مرسل ${webhookReport.stats.sent ?? "—"} · ناجح ${webhookReport.stats.delivered ?? "—"} · فاشل ${webhookReport.stats.failed ?? "—"}${webhookReport.stats.lastStatus !== undefined ? ` · آخر HTTP ${webhookReport.stats.lastStatus}` : ""}`
+            : webhookReport.stats.message}</p>
           {!webhookReport.testDelivery.ok && <p className="text-xs text-muted-foreground">فشل الاختبار لا يثبت وحده أن عنوان الاستقبال خطأ؛ راجع حالة Omdaa ورسالة الاختبار قبل أي تغيير.</p>}
         </div>
       )}
