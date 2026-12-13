@@ -142,3 +142,27 @@ export async function registerOmdaaWebhookV2(): Promise<void> {
     throw new Error(`Omdaa webhook registration failed (HTTP ${response.status})`);
   }
 }
+
+export type OmdaaWebhookV2PayloadDiagnostics = {
+  rootType: string;
+  rootKeys: string[];
+  dataKeys: string[];
+  eventName: string | null;
+};
+
+export function getOmdaaWebhookV2PayloadDiagnostics(value: unknown): OmdaaWebhookV2PayloadDiagnostics {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { rootType: value === null ? "null" : Array.isArray(value) ? "array" : typeof value, rootKeys: [], dataKeys: [], eventName: null };
+  }
+  const body = value as Record<string, unknown>;
+  const data = body["data"];
+  const event = body["event"];
+  return {
+    rootType: "object",
+    rootKeys: Object.keys(body).sort().slice(0, 30),
+    dataKeys: data && typeof data === "object" && !Array.isArray(data)
+      ? Object.keys(data as Record<string, unknown>).sort().slice(0, 30)
+      : [],
+    eventName: typeof event === "string" && /^[a-z][a-z0-9_.-]{0,63}$/i.test(event) ? event : null,
+  };
+}
