@@ -51,20 +51,14 @@ npm --workspace original-site-copy run format
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `ASSISTANT_KEY_ENCRYPTION_SECRET` — تشفير مفاتيح Gemini لكل تاجر
 - `OMDAA_API_KEY` — إرسال واتساب
-- `OMDAA_WEBHOOK_URL` — عنوان عام لـ `https://<دومين>/api/webhooks/omdaa-v2`
-- `OMDAA_WEBHOOK_SECRET` — توقيع HMAC للويبهوك ([توثيق Omdaa](https://omdaa.net/en/docs/webhooks))
 - `VAPID_*` — إشعارات الويب (اختياري)
 
 **Cron:** كل 5 دقائق (`wrangler.toml`) لإعادة محاولات Push واستعادة أحداث Omdaa العالقة، مع المهام اليومية عند 06:00 UTC.
 
 ## ويبهوك Omdaa (ردود واتساب الواردة)
 
-- **المسار:** `POST /api/webhooks/omdaa-v2`
-- **التحقق:** `X-Webhook-Signature: sha256=<hmac>` على جسم JSON الخام
-- **التسجيل:** عند طلب QR واتساب من الإعدادات، التطبيق يسجّل ويبهوك الحساب عبر `POST /api/v1/webhooks/set`؛ ويظهر تحذير واضح إذا فشل التسجيل
 - **الرد الآلي:** يحتاج تفعيل «الرد التلقائي بالذكاء الاصطناعي» + مفتاح Gemini للتاجر + اشتراك منصة نشط
 
-اختبار من Omdaa: `GET https://omdaa.com/api/v1/webhooks/test` مع `Authorization: Bearer <OMDAA_API_KEY>`.
 
 ## مبادئ التطوير
 
