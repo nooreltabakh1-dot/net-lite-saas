@@ -573,8 +573,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicAssistantChatRouteImport
       parentRoute: typeof rootRouteImport
     }
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
