@@ -66,6 +66,16 @@ describe("Omdaa webhook v2 contract", () => {
     expect(await diagnoseOmdaaWebhookV2Signature(rawBody, signature, "")).toBe("secret_missing");
   });
 
+  it("verifies HMAC over exact raw request bytes without text re-encoding", async () => {
+    const secret = "local-test-secret";
+    const text = '{"event":"health.check"}';
+    const bytes = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(text)]);
+    const signature = await omdaaWebhookV2HmacHex(secret, bytes);
+    expect(await verifyOmdaaWebhookV2Signature(bytes, signature, secret)).toBe(true);
+    expect(await verifyOmdaaWebhookV2Signature(text, signature, secret)).toBe(false);
+    expect(await omdaaWebhookV2PayloadFingerprint(bytes)).not.toBe(await omdaaWebhookV2PayloadFingerprint(text));
+  });
+
   it("accepts either valid Omdaa signature header and never accepts two invalid headers", async () => {
     const secret = "local-test-secret";
     const body = '{"event":"health.check"}';

@@ -7,12 +7,13 @@ function safeEqualHex(actual: string, expected: string): boolean {
   return difference === 0;
 }
 
-export async function omdaaWebhookV2HmacHex(secret: string, rawBody: string): Promise<string> {
+export async function omdaaWebhookV2HmacHex(secret: string, rawBody: string | Uint8Array): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw", new TextEncoder().encode(secret),
     { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
   );
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(rawBody));
+  const bodyBytes = typeof rawBody === "string" ? new TextEncoder().encode(rawBody) : rawBody;
+  const signature = await crypto.subtle.sign("HMAC", key, bodyBytes);
   return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -25,7 +26,7 @@ export type OmdaaWebhookV2SignatureStatus =
 
 /** Returns a safe reason code only; never returns or logs the secret or signature. */
 export async function diagnoseOmdaaWebhookV2Signature(
-  rawBody: string,
+  rawBody: string | Uint8Array,
   suppliedSignature: string | null,
   secret: string,
 ): Promise<OmdaaWebhookV2SignatureStatus> {
@@ -38,7 +39,7 @@ export async function diagnoseOmdaaWebhookV2Signature(
 }
 
 export async function verifyOmdaaWebhookV2Signature(
-  rawBody: string,
+  rawBody: string | Uint8Array,
   suppliedSignature: string | null,
   secret: string,
 ): Promise<boolean> {
@@ -72,7 +73,7 @@ export function diagnoseOmdaaWebhookV2Timestamp(
 }
 
 export async function diagnoseOmdaaWebhookV2Signatures(
-  rawBody: string,
+  rawBody: string | Uint8Array,
   primary: string | null,
   fallback: string | null,
   secret: string,
@@ -93,8 +94,9 @@ export async function diagnoseOmdaaWebhookV2Signatures(
   return { status, acceptedHeader: null, primaryStatus, fallbackStatus };
 }
 
-export async function omdaaWebhookV2PayloadFingerprint(rawBody: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawBody));
+export async function omdaaWebhookV2PayloadFingerprint(rawBody: string | Uint8Array): Promise<string> {
+  const bodyBytes = typeof rawBody === "string" ? new TextEncoder().encode(rawBody) : rawBody;
+  const digest = await crypto.subtle.digest("SHA-256", bodyBytes);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 

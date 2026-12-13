@@ -163,8 +163,10 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
         }
 
         const secret = process.env["OMDAA_WEBHOOK_SECRET"];
-        const rawBody = await request.text();
-        const bodyBytes = new TextEncoder().encode(rawBody).byteLength;
+        // Verify exact bytes received on the wire; decoding/re-encoding can change a UTF-8 BOM.
+        const rawBodyBytes = new Uint8Array(await request.arrayBuffer());
+        const bodyBytes = rawBodyBytes.byteLength;
+        const rawBody = new TextDecoder("utf-8").decode(rawBodyBytes);
         await updateWebhookDiagnostic(diagnosticId, { body_bytes: bodyBytes });
         if (bodyBytes > MAX_BODY_BYTES) {
           await updateWebhookDiagnostic(diagnosticId, { response_status: 413, error_code: "payload_too_large" });
@@ -173,7 +175,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
 
         const primarySignature = request.headers.get("X-Webhook-Signature");
         const fallbackSignature = request.headers.get("X-Omdaa-Signature");
-        const signatureCheck = await diagnoseOmdaaWebhookV2Signatures(rawBody, primarySignature, fallbackSignature, secret ?? "");
+        const signatureCheck = await diagnoseOmdaaWebhookV2Signatures(rawBodyBytes, primarySignature, fallbackSignature, secret ?? "");
         const signatureStatus = signatureCheck.status;
         const timestampCheck = diagnoseTimestampHeaders(request.headers);
         if (signatureStatus !== "valid") {
@@ -249,19 +251,21 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
         if (!payload) {
           const diagnostics = getOmdaaWebhookV2PayloadDiagnostics(parsedJson);
           const diagnosticSession = outerSessionId(parsedJson);
+          // Authenticated but unsupported events are acknowledged, never processed,
+          // so provider retries cannot escalate into a webhook circuit-breaker shutdown.
           await updateWebhookDiagnostic(diagnosticId, {
             signature_status: "valid",
             payload_status: "unsupported_payload",
             event_name: diagnostics.eventName,
-            response_status: 400,
-            error_code: "unsupported_payload",
+            response_status: 200,
+            error_code: "unsupported_payload_acknowledged",
           });
           await matchDiagnosticSession(diagnosticId, diagnosticSession);
-          console.warn("[Omdaa webhook v2] rejected request", {
+          console.warn("[Omdaa webhook v2] authenticated unsupported payload acknowledged", {
             reason: "unsupported_payload",
             ...diagnostics,
           });
-          return json({ error: "Invalid or unsupported Omdaa payload", code: "unsupported_payload" }, 400);
+          return json({ received: true, processed: false, reason: "unsupported_payload" });
         }
 
         await updateWebhookDiagnostic(diagnosticId, {
@@ -285,7 +289,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           return json({ received: true, healthCheck: true });
         }
 
-        const idempotencyKey = await omdaaWebhookV2PayloadFingerprint(rawBody);
+        const idempotencyKey = await omdaaWebhookV2PayloadFingerprint(rawBodyBytes);
         const messageId = isOmdaaIncomingMessageEvent(payload.event) ? providerMessageId(payload.data) : null;
         try {
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
