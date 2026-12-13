@@ -279,7 +279,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
             ? "platform-announcement:" + notificationPayload.announcementId
             : input.category),
         }),
-        options: { ttl: 3600 },
+        options: { ttl: 3600, urgency: "high" },
       }, subscription, vapid);
       const response = await fetch(row.endpoint, { ...request, redirect: "manual", signal: AbortSignal.timeout(30_000) });
       if (response.status === 404 || response.status === 410) {
@@ -703,7 +703,7 @@ export async function sendPushTestToUser(recipientUserId: string, tenantId: stri
         url: "/",
         tag: "net-lite-push-test",
       }),
-      options: { ttl: 300 },
+      options: { ttl: 300, urgency: "high" },
     }, {
       endpoint: row.endpoint,
       expirationTime: typeof row.expiration_time === "number" ? row.expiration_time : null,
