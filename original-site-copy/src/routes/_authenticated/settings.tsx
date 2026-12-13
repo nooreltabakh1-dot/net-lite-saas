@@ -660,6 +660,13 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
         <div className="space-y-2 rounded-xl border p-3 text-sm">
           <p className="font-semibold">نتيجة فحص استقبال رسائل واتساب</p>
           <p>تسجيل الإعدادات: {webhookReport.registration.ok ? "نجح" : "فشل"} — {webhookReport.registration.message}</p>
+          <p>تسجيل Webhook العام: {webhookReport.registration.ok ? "نجح" : "فشل"} — {webhookReport.registration.message}</p>
+          <p>تسجيل Webhook الجلسة: {webhookReport.sessionRegistration.ok ? "نجح" : webhookReport.sessionRegistration.attempted ? "لم يكتمل" : "لم يُنفذ"} — {webhookReport.sessionRegistration.httpStatus ?? "—"} — {webhookReport.sessionRegistration.message}</p>
+          {!webhookReport.sessionRegistration.ok && <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
+            <p className="font-semibold">مطلوب إعداد Webhook الجلسة من لوحة Omdaa</p>
+            <p className="mt-1">افتح لوحة Omdaa، ثم إعدادات الجلسة المتصلة وWebhook، واضبط عنوان الاستقبال على عنوان Webhook الخاص بالموقع الظاهر في إعدادات الربط. تأكد أن Omdaa يرسل sessionId الخارجي مع أحداث الرسائل وأن الطلبات موقعة بالسر المضبوط على الخادم. لا تفعّل الرد التلقائي قبل وصول رسالة اختبار والتحقق من تسجيل sessionId الصحيح.</p>
+            <a className="mt-2 inline-block underline" href="https://omdaa.net/guides/webhooks-ar.html" target="_blank" rel="noreferrer">دليل إعداد Webhook من Omdaa</a>
+          </div>}
           <p>إعداد Webhook لدى Omdaa: {webhookReport.providerConfig.ok
             ? webhookReport.providerConfig.configured ? "موجود" : "استجابة ناجحة؛ تفاصيل الإعداد غير متاحة"
             : webhookReport.providerConfig.message}</p>
