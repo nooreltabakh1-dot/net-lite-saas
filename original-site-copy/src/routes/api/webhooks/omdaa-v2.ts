@@ -4,6 +4,7 @@ import {
   parseOmdaaWebhookV2Payload,
   verifyOmdaaWebhookV2Signature,
   isOmdaaIncomingMessageEvent,
+  getOmdaaWebhookV2PayloadDiagnostics,
 } from "@/lib/omdaa-webhook-v2.server";
 import { getOmdaaWebhookEventsQueue } from "@/lib/push-queue-runtime.server";
 
@@ -32,7 +33,10 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
       GET: methodNotAllowed,
       HEAD: methodNotAllowed,
       POST: async ({ request }) => {
-        if (new URL(request.url).protocol !== "https:") return json({ error: "HTTPS is required" }, 400);
+        if (new URL(request.url).protocol !== "https:") {
+          console.warn("[Omdaa webhook v2] rejected request", { reason: "https_required" });
+          return json({ error: "HTTPS is required", code: "https_required" }, 400);
+        }
         const contentLength = Number(request.headers.get("Content-Length") ?? 0);
         if (contentLength > MAX_BODY_BYTES) return json({ error: "Payload too large" }, 413);
 
@@ -52,10 +56,24 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
 
         let parsedJson: unknown;
         try { parsedJson = JSON.parse(rawBody); }
-        catch { return json({ error: "Invalid JSON" }, 400); }
+        catch {
+          console.warn("[Omdaa webhook v2] rejected request", {
+            reason: "invalid_json",
+            contentType: request.headers.get("Content-Type")?.split(";")[0] ?? null,
+            bodyBytes: new TextEncoder().encode(rawBody).byteLength,
+          });
+          return json({ error: "Invalid JSON", code: "invalid_json" }, 400);
+        }
 
         const payload = parseOmdaaWebhookV2Payload(parsedJson);
-        if (!payload) return json({ error: "Invalid or unsupported Omdaa payload" }, 400);
+        if (!payload) {
+          const diagnostics = getOmdaaWebhookV2PayloadDiagnostics(parsedJson);
+          console.warn("[Omdaa webhook v2] rejected request", {
+            reason: "unsupported_payload",
+            ...diagnostics,
+          });
+          return json({ error: "Invalid or unsupported Omdaa payload", code: "unsupported_payload" }, 400);
+        }
 
         // Omdaa's dashboard test ping is signed like regular deliveries, but is not
         // a business event and must not be persisted or sent to the message queue.
