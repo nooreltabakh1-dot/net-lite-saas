@@ -61,6 +61,46 @@ function payloadShapeDiagnostics(value: unknown): Record<string, unknown> {
   };
 }
 
+function payloadMessageDiagnostics(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const body = value as Record<string, unknown>;
+  const data = body.data && typeof body.data === "object" && !Array.isArray(body.data)
+    ? body.data as Record<string, unknown> : body;
+  const message = data.message && typeof data.message === "object" && !Array.isArray(data.message)
+    ? data.message as Record<string, unknown> : {};
+  const key = message.key && typeof message.key === "object" && !Array.isArray(message.key)
+    ? message.key as Record<string, unknown> : {};
+  const content = message.content && typeof message.content === "object" && !Array.isArray(message.content)
+    ? message.content as Record<string, unknown> : {};
+  const wire = message.message && typeof message.message === "object" && !Array.isArray(message.message)
+    ? message.message as Record<string, unknown> : {};
+  const extended = wire.extendedTextMessage && typeof wire.extendedTextMessage === "object" && !Array.isArray(wire.extendedTextMessage)
+    ? wire.extendedTextMessage as Record<string, unknown> : {};
+  const candidates = [data.message, data.body, data.text, data.caption, message.text, message.body,
+    message.conversation, message.caption, content.text, content.caption, wire.conversation,
+    extended.text, wire.imageMessage && typeof wire.imageMessage === "object" ? (wire.imageMessage as Record<string, unknown>).caption : null];
+  const rawText = candidates.find((item) => typeof item === "string" && item.trim().length > 0);
+  const preview = typeof rawText === "string"
+    ? rawText.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 280)
+    : null;
+  const sender = [data.senderNumber, data.from, message.senderNumber, message.from, key.remoteJidAlt, key.remoteJid]
+    .find((item) => typeof item === "string" && item.trim());
+  const senderDigits = typeof sender === "string" ? sender.replace(/\D/g, "") : "";
+  const maskedSender = senderDigits.length >= 4 ? `••••${senderDigits.slice(-4)}` : null;
+  const messageType = typeof data.message === "string" || typeof data.text === "string" ||
+    typeof message.conversation === "string" || typeof extended.text === "string" ? "text"
+    : Object.keys(wire).length ? Object.keys(wire)[0]!
+    : Object.keys(content).length ? Object.keys(content)[0]!
+    : typeof message.type === "string" ? message.type
+    : typeof data.type === "string" ? data.type : "unknown";
+  return {
+    message_preview: preview,
+    message_type: messageType.slice(0, 80),
+    sender_masked: maskedSender,
+    provider_message_id: providerMessageId(data),
+  };
+}
+
 function diagnoseTimestampHeaders(headers: Headers) {
   const candidates = [
     { value: headers.get("X-Webhook-Timestamp"), source: "X-Webhook-Timestamp" },
@@ -246,6 +286,9 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           });
           return json({ error: "Invalid JSON", code: "invalid_json" }, 400);
         }
+
+        // Only expose a short message preview after signature and timestamp verification.
+        await updateWebhookDiagnostic(diagnosticId, payloadMessageDiagnostics(parsedJson));
 
         const payload = parseOmdaaWebhookV2Payload(parsedJson);
         if (!payload) {

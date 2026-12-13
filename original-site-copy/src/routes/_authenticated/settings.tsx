@@ -922,7 +922,7 @@ function OmdaaTestAccountDiagnostics() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="font-bold">تشخيص استقبال واتساب — الحساب التجريبي</h3>
-          <p className="text-xs text-muted-foreground">تحديث تلقائي كل 15 ثانية. يعرض مراحل التوقيع والتوقيت وبنية الحدث والجلسة والحفظ والطابور، من غير نصوص الرسائل أو أرقام العملاء أو أسرار الربط.</p>
+          <p className="text-xs text-muted-foreground">تحديث تلقائي كل 15 ثانية. يعرض مراحل التوقيع والتوقيت وبنية الحدث، ومعاينة قصيرة للرسالة الموثّقة ونوعها ومعرّفها وآخر 4 أرقام فقط من المرسل. لا يعرض أسرار الربط أو رقم العميل كاملًا.</p>
         </div>
         <Button size="sm" variant="outline" onClick={() => void refresh()} disabled={refreshing || query.isFetching}>
           <RefreshCw className={refreshing || query.isFetching ? "animate-spin" : ""} /> تحديث
@@ -981,10 +981,19 @@ function OmdaaTestAccountDiagnostics() {
                   <span>نص الرسالة: {attempt.messageTextPresent == null ? "غير مفحوص" : attempt.messageTextPresent ? "موجود" : "غير موجود"}</span>
                   <span>اتجاه الرسالة: {attempt.fromMeStatus === "true" ? "صادرة من الحساب" : attempt.fromMeStatus === "false" ? "واردة من العميل" : attempt.fromMeStatus === "missing" ? "غير محدد في البيانات" : "قيمة غير متوقعة"}</span>
                   <span>شكل الرسالة: {attempt.messageShape || "غير محدد"}</span>
+                  <span>نوع الرسالة: {attempt.messageType || "غير محدد"}</span>
+                  <span>معرّف الرسالة: {attempt.providerMessageId || (attempt.messageIdPresent ? "موجود لكن لم يُستخرج" : "غير موجود")}</span>
+                  <span>المرسل: {attempt.senderMasked || (attempt.senderPresent ? "موجود — تعذر إخفاؤه" : "غير موجود")}</span>
                 </div>
+                {attempt.messagePreview ? (
+                  <div className="rounded-md bg-muted/60 p-2">
+                    <p className="mb-1 font-semibold">معاينة محتوى الرسالة (بعد التحقق من التوقيع)</p>
+                    <p className="whitespace-pre-wrap break-words">{attempt.messagePreview}</p>
+                  </div>
+                ) : null}
                 {(attempt.payloadRootKeys?.length || attempt.payloadDataKeys?.length) ? (
                   <details className="pt-1">
-                    <summary className="cursor-pointer font-semibold">تفاصيل بنية البيانات (من غير محتوى الرسالة)</summary>
+                    <summary className="cursor-pointer font-semibold">تفاصيل بنية البيانات</summary>
                     <p className="mt-1 break-words text-muted-foreground">مفاتيح الطلب: {(attempt.payloadRootKeys ?? []).join(" · ") || "—"}</p>
                     <p className="mt-1 break-words text-muted-foreground">مفاتيح data: {(attempt.payloadDataKeys ?? []).join(" · ") || "—"}</p>
                   </details>
