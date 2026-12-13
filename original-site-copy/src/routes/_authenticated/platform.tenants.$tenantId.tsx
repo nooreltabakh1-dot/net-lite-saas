@@ -7,8 +7,8 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformOwner, getPlatformExcludedTenantIds } from "@/lib/platform-access";
 import { isMerchantOnline } from "@/lib/tenant-presence";
-import { getPlatformMerchantAccountInfo, sendPlatformMerchantMessage } from "@/lib/platform-merchant.functions";
-import { Card, EmptyState, ErrorBox, Loading, Pill } from "@/components/app/common";
+import { getPlatformMerchantDetails, sendPlatformMerchantMessage } from "@/lib/platform-merchant.functions";
+import { Card, EmptyState, ErrorBox, Loading, Pill, PageHeader } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -44,42 +44,15 @@ function PlatformMerchantDetails() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [message, setMessage] = useState("");
-  const accountInfoFn = useServerFn(getPlatformMerchantAccountInfo);
+  const detailsFn = useServerFn(getPlatformMerchantDetails);
   const sendMessageFn = useServerFn(sendPlatformMerchantMessage);
   const details = useQuery({
     queryKey: ["platform-merchant-details", tenantId],
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
-    queryFn: async () => {
-      const excluded = await getPlatformExcludedTenantIds();
-      if (excluded.includes(tenantId)) throw new Error("هذا الحساب مستثنى من إدارة التجار.");
-      const [{ data: tenant, error: tenantError }, { data: presence, error: presenceError }, { data: subscription, error: subscriptionError }, { count: customerCountValue, error: customersError }, { data: requests, error: requestsError }, { data: memberships, error: membershipsError }, accountInfo] = await Promise.all([
-        db.from("tenants").select("id,name,slug,status,created_at,updated_at").eq("id", tenantId).maybeSingle(),
-        db.from("platform_tenant_presence").select("last_seen_at,current_path").eq("tenant_id", tenantId).maybeSingle(),
-        db.from("platform_subscriptions").select("*").eq("tenant_id", tenantId).maybeSingle(),
-        db.from("customers").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).neq("status", "archived"),
-        db.from("platform_subscription_requests").select("id,request_type,requested_customer_limit,amount,status,created_at,reviewed_at,admin_note").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(50),
-        db.from("tenant_memberships").select("id").eq("tenant_id", tenantId),
-        accountInfoFn({ data: { tenantId } }),
-      ]);
-      for (const error of [tenantError, presenceError, subscriptionError, customersError, requestsError, membershipsError]) if (error) throw error;
-      if (!tenant) return null;
-      const relatedEntityIds = [tenantId, subscription?.id, ...(requests ?? []).map((row: any) => row.id), ...(memberships ?? []).map((row: any) => row.id)].filter(Boolean);
-      const { data: audit, error: auditError } = await db.from("platform_audit_log")
-        .select("id,action,entity_table,entity_id,old_status,new_status,created_at")
-        .in("entity_id", relatedEntityIds).order("created_at", { ascending: false }).limit(100);
-      if (auditError) throw auditError;
-      const customerCount = customerCountValue ?? 0;
-      const online = isMerchantOnline(tenant.status, presence?.last_seen_at);
-      const approvedRequests = (requests ?? []).filter((row: any) => row.status === "approved" && row.request_type !== "upgrade");
-      const remaining = Math.max(0, Number(subscription?.customer_limit ?? 0) - customerCount);
-      const capacity = Number(subscription?.customer_limit ?? 0);
-      const usage = capacity > 0 ? Math.min(100, Math.round(customerCount / capacity * 100)) : 0;
-      const now = Date.now();
-      const subscribed = (subscription?.status === "active" && (!subscription.ends_at || new Date(subscription.ends_at).getTime() > now))
-        || (!!subscription?.trial_ends_at && new Date(subscription.trial_ends_at).getTime() > now);
-      return { tenant, presence, subscription, customerCount, requests: requests ?? [], audit: audit ?? [], accountInfo, online, approvedRequests, remaining, capacity, usage, subscribed };
-    },
+    queryFn: () => detailsFn({ data: { tenantId } }),
+    retry: false,
+    staleTime: 10_000,
   });
 
   const toggle = useMutation({
@@ -127,7 +100,22 @@ function PlatformMerchantDetails() {
   if (details.isLoading) return <Loading label="جارٍ تحميل ملف التاجر..." />;
   if (details.error) return <ErrorBox error={details.error} onRetry={() => void details.refetch()} />;
   if (!details.data) return <EmptyState title="التاجر غير موجود" action={<Button asChild><Link to="/platform/tenants">العودة لإدارة التجار</Link></Button>} />;
-  const d = details.data;
+  const base = details.data;
+  const capacity = Number(base.subscription?.customer_limit ?? 0);
+  const approvedRequests = base.requests.filter((row: any) => row.status === "approved" && row.request_type !== "upgrade");
+  const customerCount = base.customerCount ?? 0;
+  const now = Date.now();
+  const subscribed = (base.subscription?.status === "active" && (!base.subscription.ends_at || new Date(base.subscription.ends_at).getTime() > now))
+    || (!!base.subscription?.trial_ends_at && new Date(base.subscription.trial_ends_at).getTime() > now);
+  const d = {
+    ...base,
+    online: isMerchantOnline(base.tenant.status, base.presence?.last_seen_at),
+    approvedRequests,
+    capacity,
+    remaining: Math.max(0, capacity - customerCount),
+    usage: capacity > 0 ? Math.min(100, Math.round(customerCount / capacity * 100)) : 0,
+    subscribed,
+  };
   const active = d.tenant.status === "active" || d.tenant.status === "trial";
   const currentPath = d.presence?.current_path ?? "";
   const currentSection = currentPath
@@ -140,7 +128,7 @@ function PlatformMerchantDetails() {
 
   return <div className="space-y-4" dir="rtl">
     <Link to="/platform/tenants" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowRight className="size-4"/> الرجوع لإدارة التجار</Link>
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">{d.accountInfo.businessName}</h1><p className="mt-1 text-xs text-muted-foreground">ملف التاجر · {d.tenant.slug}</p></div><div className="flex flex-wrap gap-2"><Pill tone={d.online ? "success" : "muted"}>{d.online ? "متصل" : "غير متصل"}</Pill><Pill tone={active ? "success" : "destructive"}>{active ? "النشاط فعال" : "النشاط موقوف"}</Pill></div></div>
+    <PageHeader title={d.accountInfo.businessName} subtitle={`ملف التاجر · ${d.tenant.slug}`} action={<div className="flex flex-wrap gap-2"><Pill tone={d.online ? "success" : "muted"}>{d.online ? "متصل" : "غير متصل"}</Pill><Pill tone={active ? "success" : "destructive"}>{active ? "النشاط فعال" : "النشاط موقوف"}</Pill></div>} />
 
     <div className="grid gap-3 sm:grid-cols-2">
       <Card className="space-y-2 p-4"><div className="flex items-center gap-2 font-bold"><Building2 className="size-5 text-primary"/> بيانات النشاط</div>
