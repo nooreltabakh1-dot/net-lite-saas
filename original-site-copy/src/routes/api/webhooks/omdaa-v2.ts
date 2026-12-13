@@ -339,16 +339,41 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
               await updateWebhookDiagnostic(diagnosticId, { queue_status: "failed", response_status: 503, error_code: "queue_not_configured" });
               return json({ error: "Message processing queue is not configured" }, 503);
             }
-            await queue.send({ eventId: eventRow.id });
+            // The event is already durable in Supabase. If queue delivery is temporarily
+            // unavailable, acknowledge the provider and let the scheduled recovery sweep
+            // enqueue this still-"received" row. Returning 5xx here can trip Omdaa's
+            // circuit breaker even though we have safely retained the event.
+            try {
+              await queue.send({ eventId: eventRow.id });
+            } catch (queueError) {
+              console.error("[Omdaa webhook v2] queue delivery deferred to recovery", {
+                errorName: queueError instanceof Error ? queueError.name : "UnknownError",
+              });
+              await updateWebhookDiagnostic(diagnosticId, {
+                queue_status: "deferred_recovery",
+                response_status: 200,
+                error_code: "queue_send_deferred",
+              });
+              return json({ received: true, queued: false, deferred: true, duplicate });
+            }
+
             await updateWebhookDiagnostic(diagnosticId, { queue_status: "queued" });
             const { error: queueStateError } = await db.from("omdaa_webhook_events_v2")
               .update({ processing_status: "queued" })
               .eq("id", eventRow.id)
               .in("processing_status", ["received", "failed", "queued"]);
             if (queueStateError) {
-              console.error("[Omdaa webhook v2] queue state update failed", { code: queueStateError.code || "unknown" });
-              await updateWebhookDiagnostic(diagnosticId, { queue_status: "state_update_failed", response_status: 500, error_code: "queue_state_update_failed" });
-              return json({ error: "Message queued but state update failed" }, 500);
+              // Queue delivery already succeeded. The consumer can process the durable
+              // row even if this bookkeeping update fails; do not provoke provider retries.
+              console.error("[Omdaa webhook v2] queue state update failed after enqueue", {
+                code: queueStateError.code || "unknown",
+              });
+              await updateWebhookDiagnostic(diagnosticId, {
+                queue_status: "queued_state_update_failed",
+                response_status: 200,
+                error_code: "queue_state_update_failed",
+              });
+              return json({ received: true, queued: true, duplicate });
             }
           }
           await updateWebhookDiagnostic(diagnosticId, {
