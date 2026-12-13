@@ -4,7 +4,7 @@ import { Building2, Users, ClipboardList, MessageSquareWarning, UserRound, Walle
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { isMerchantOnline } from "@/lib/tenant-presence";
-import { Card, ErrorBox, Loading, Num } from "@/components/app/common";
+import { Card, ErrorBox, Loading, Num, PageHeader } from "@/components/app/common";
 
 export const Route = createFileRoute("/_authenticated/platform/")({
   beforeLoad: async () => {
@@ -21,19 +21,15 @@ function Metric({ title, value, icon: Icon, hint }: {
   hint?: string;
 }) {
   return (
-    <Card className="p-4 sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm text-muted-foreground">{title}</p>
-          <p className="mt-2 text-3xl font-bold tabular-nums">
-            {typeof value === "number" ? <Num>{value}</Num> : value}
-          </p>
-          {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
-        </div>
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-          <Icon className="size-5" />
-        </span>
+    <Card className="h-full p-4">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Icon className="size-4 shrink-0" />
+        <span>{title}</span>
       </div>
+      <p className="mt-3 text-3xl font-bold tabular-nums">
+        {typeof value === "number" ? <Num>{value}</Num> : value}
+      </p>
+      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </Card>
   );
 }
@@ -132,8 +128,8 @@ function PlatformOverview() {
 
   return (
     <div className="space-y-5" dir="rtl">
-      <h1 className="text-2xl font-bold">الرئيسية</h1>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <PageHeader title="الرئيسية" subtitle="ملخص أداء المنصة وحسابات التجار" />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <Metric title="إجمالي عدد التجار" value={data.merchants} icon={Building2} />
         <Metric title="التجار الناشطون حاليًا" value={data.activeMerchants} icon={Users} />
         <Metric title="طلبات الاشتراك قيد المراجعة" value={data.subscriptionRequests} icon={ClipboardList} />
