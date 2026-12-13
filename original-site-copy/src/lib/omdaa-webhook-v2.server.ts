@@ -16,16 +16,33 @@ export async function omdaaWebhookV2HmacHex(secret: string, rawBody: string): Pr
   return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+export type OmdaaWebhookV2SignatureStatus =
+  | "valid"
+  | "secret_missing"
+  | "signature_missing"
+  | "signature_format_invalid"
+  | "signature_mismatch";
+
+/** Returns a safe reason code only; never returns or logs the secret or signature. */
+export async function diagnoseOmdaaWebhookV2Signature(
+  rawBody: string,
+  suppliedSignature: string | null,
+  secret: string,
+): Promise<OmdaaWebhookV2SignatureStatus> {
+  if (!secret) return "secret_missing";
+  if (!suppliedSignature?.trim()) return "signature_missing";
+  const normalized = suppliedSignature.trim().replace(/^sha256=/i, "");
+  if (!/^[0-9a-f]{64}$/i.test(normalized)) return "signature_format_invalid";
+  const expected = await omdaaWebhookV2HmacHex(secret, rawBody);
+  return safeEqualHex(normalized, expected) ? "valid" : "signature_mismatch";
+}
+
 export async function verifyOmdaaWebhookV2Signature(
   rawBody: string,
   suppliedSignature: string | null,
   secret: string,
 ): Promise<boolean> {
-  if (!secret || !suppliedSignature) return false;
-  const normalized = suppliedSignature.trim().replace(/^sha256=/i, "");
-  if (!/^[0-9a-f]{64}$/i.test(normalized)) return false;
-  const expected = await omdaaWebhookV2HmacHex(secret, rawBody);
-  return safeEqualHex(normalized, expected);
+  return (await diagnoseOmdaaWebhookV2Signature(rawBody, suppliedSignature, secret)) === "valid";
 }
 
 export async function omdaaWebhookV2PayloadFingerprint(rawBody: string): Promise<string> {
