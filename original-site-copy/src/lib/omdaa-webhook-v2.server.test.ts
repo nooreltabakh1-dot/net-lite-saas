@@ -73,6 +73,17 @@ describe("Omdaa webhook v2 contract", () => {
     expect(parsed?.timestamp).toBe("2025-01-15T12:00:00.000Z");
   });
 
+  it("recognizes the Omdaa API test delivery without treating it as a real event", () => {
+    const parsed = parseOmdaaWebhookV2Payload({
+      message: "This is a test webhook from Omdaa API",
+      timestamp: "2026-12-13T00:28:56.480Z",
+      note: "Test delivery does not require a connected WhatsApp session",
+    });
+    expect(parsed?.event).toBe("webhook.test");
+    expect(parsed?.timestamp).toBe("2026-12-13T00:28:56.480Z");
+    expect(parsed?.sessionId).toBeNull();
+  });
+
   it("continues accepting the three full body samples previously supplied", () => {
     const chats = { sessionId: "outer", userId: "provider-user", chats: [], timestamp: 1797111265727 };
     const contacts = { sessionId: "outer", userId: "provider-user", contacts: [], timestamp: 1797111265736 };
