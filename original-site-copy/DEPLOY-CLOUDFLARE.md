@@ -55,19 +55,14 @@
 | السر / المتغير | الاستخدام |
 |----------------|-----------|
 | `OMDAA_API_KEY` | إنشاء الجلسات، إرسال الرسائل، تسجيل الويبهوك |
-| `OMDAA_WEBHOOK_URL` | عنوان HTTPS عام، مثال: `https://<دومينك>/api/webhooks/omdaa-v2` |
-| `OMDAA_WEBHOOK_SECRET` | **Secret** — HMAC مع Omdaa ([التوثيق](https://omdaa.net/en/docs/webhooks)) |
 
-عند طلب QR من **الإعدادات → ربط واتساب**، التطبيق يسجّل ويبهوك الحساب عبر `POST /api/v1/webhooks/set`. أحداث مدعومة: `message.incoming` وحالة الجلسة. فشل التسجيل يظهر كتَحذير في واجهة الإعدادات ولا يمنع عرض QR.
 
 **اختبار من Omdaa:**
 
 ```bash
 curl -s -H "Authorization: Bearer $OMDAA_API_KEY" \
-  https://omdaa.com/api/v1/webhooks/test
 ```
 
-**تحقق توقيع الويبهوك:** `X-Webhook-Signature: sha256=<hmac>` على جسم JSON الخام؛ اختياريًا `X-Webhook-Timestamp`.
 
 ### إشعارات الويب (Web Push)
 
@@ -133,7 +128,6 @@ npm exec -- wrangler dev --local --config original-site-copy/dist/server/wrangle
 لتجربة الويبهوك محليًا مع توقيع HMAC، أنشئ ملف `original-site-copy/.dev.vars` (غير مُتتبّع في Git):
 
 ```env
-OMDAA_WEBHOOK_SECRET=your-local-test-secret
 SUPABASE_SERVICE_ROLE_KEY=...
 ```
 
@@ -142,7 +136,6 @@ SUPABASE_SERVICE_ROLE_KEY=...
 - [ ] تسجيل الدخول ومسارات `_authenticated`
 - [ ] عملاء، باقات، فواتير، تجديدات
 - [ ] مساعد ذكي + حفظ مفتاح Gemini
-- [ ] واتساب: QR، إرسال، ويبهوك `POST /api/webhooks/omdaa-v2` (401/503 بدون توقيع؛ GET → 405)
 - [ ] تفعيل «الرد التلقائي» للتاجر + رسالة واردة اختبار
 - [ ] إشعارات push (إن مُفعّلة)
 
@@ -154,7 +147,6 @@ GitHub Actions (`.github/workflows/build.yml`): `npm test` → `npm run build` �
 
 - [README الجذر](../README.md)
 - [README التطبيق](./README.md)
-- [Omdaa Webhooks](https://omdaa.net/en/docs/webhooks)
 
 ## بوابة أمان قاعدة البيانات قبل الدمج والنشر — 12 ديسمبر 2026
 

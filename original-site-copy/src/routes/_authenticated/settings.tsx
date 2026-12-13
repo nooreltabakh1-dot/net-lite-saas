@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Upload, User, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
-import { whatsappStatus, whatsappConnect, whatsappDisconnect, whatsappWebhookDiagnostics, resetWhatsappWebhookCircuitBreaker, whatsappAiAutoReplyStatus, setWhatsappAiAutoReply, getOmdaaTestAccountDiagnostics } from "@/lib/whatsapp.functions";
+import { whatsappStatus, whatsappConnect, whatsappDisconnect } from "@/lib/whatsapp.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification } from "@/lib/push.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { formatDateTime } from "@/lib/rules";
@@ -452,7 +452,7 @@ function SettingsPage() {
         </div>
       </Section>}
 
-      {activeSection === "whatsapp" && <WhatsAppSection f={f} setF={setF} isDiagnosticAccount={user.data?.id === "230cb8cb-b57b-4c6b-8672-e25396e44b2f"} />}
+      {activeSection === "whatsapp" && <WhatsAppSection f={f} setF={setF} />}
       {activeSection === "legal" && platformOwner.data === false && <MerchantLegalSection version={import.meta.env.VITE_APP_VERSION || "1.0.0"} />}
       {activeSection === "install" && <InstallSection />}
 
@@ -547,15 +547,11 @@ type WaForm = { whatsapp_direct: boolean; whatsapp_auto_booking: boolean; whatsa
 
 const KIND_LABEL: Record<string, string> = { payment_request: "طلب دفع", booking: "حجز", paid: "تأكيد دفع", test: "اختبار", custom: "رسالة" };
 
-function WhatsAppSection<T extends WaForm>({ f, setF, isDiagnosticAccount }: { f: T; setF: (v: T) => void; isDiagnosticAccount: boolean }) {
+function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => void }) {
   const getStatus = useServerFn(whatsappStatus);
   const connectWhatsapp = useServerFn(whatsappConnect);
   const disconnectWhatsapp = useServerFn(whatsappDisconnect);
-  const checkWebhook = useServerFn(whatsappWebhookDiagnostics);
-  const resetWebhookBreaker = useServerFn(resetWhatsappWebhookCircuitBreaker);
   const queryClient = useQueryClient();
-  const [webhookBusy, setWebhookBusy] = useState(false);
-  const [webhookReport, setWebhookReport] = useState<Awaited<ReturnType<typeof checkWebhook>> | null>(null);
   const [qrImage, setQrImage] = useState("");
   const [connectionBusy, setConnectionBusy] = useState(false);
   const status = useQuery({ queryKey: ["wa-status"], queryFn: () => getStatus(), staleTime: 60_000, retry: false });
@@ -586,7 +582,6 @@ function WhatsAppSection<T extends WaForm>({ f, setF, isDiagnosticAccount }: { f
 
   return (
     <Section icon={MessageCircle} title="ربط واتساب نت لايت">
-      {isDiagnosticAccount && <OmdaaTestAccountDiagnostics />}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/60 p-3 text-sm">
         {status.isLoading ? (
           <span className="flex items-center gap-2 text-muted-foreground">
@@ -611,8 +606,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF, isDiagnosticAccount }: { f
             try {
               const result = await connectWhatsapp();
               setQrImage(result.qr);
-              if (result.webhookWarning) toast.warning(result.webhookWarning);
-              else toast.success("تم تجهيز رمز QR وتسجيل Webhook بنجاح؛ امسحه من واتساب على هاتف التاجر");
+              toast.success("تم تجهيز رمز QR؛ امسحه من واتساب على هاتف التاجر");
               await status.refetch();
             } catch (error) {
               toast.error(arabicError(error));
@@ -638,76 +632,8 @@ function WhatsAppSection<T extends WaForm>({ f, setF, isDiagnosticAccount }: { f
               setConnectionBusy(false);
             }
           }} disabled={connectionBusy}><LogOut /> فصل واتساب</Button>}
-          <Button size="sm" variant="outline" disabled={webhookBusy || connectionBusy} onClick={async () => {
-            if (webhookBusy) return;
-            setWebhookBusy(true);
-            try {
-              const report = await checkWebhook();
-              setWebhookReport(report);
-              if (report.testDelivery.ok) toast.success("تم تنفيذ اختبار Webhook لدى Omdaa؛ راجع تفاصيل الفحص بالأسفل");
-              else toast.warning("تم الفحص، لكن Omdaa لم تؤكد نجاح اختبار التسليم؛ راجع التفاصيل بالأسفل");
-            } catch (error) {
-              toast.error(arabicError(error));
-            } finally {
-              setWebhookBusy(false);
-            }
-          }}>
-            {webhookBusy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-            إعادة تسجيل وفحص Webhook
-          </Button>
         </div>
       </div>
-      {webhookReport && (
-        <div className="space-y-2 rounded-xl border p-3 text-sm">
-          <p className="font-semibold">نتيجة فحص استقبال رسائل واتساب</p>
-          <p>تسجيل Webhook العام: {webhookReport.registration.ok ? "نجح" : "فشل"} — {webhookReport.registration.message}</p>
-          <p>نطاق الربط: Webhook واحد على مستوى حساب Omdaa، مشترك بين جميع جلسات التجار.</p>
-          <p>توجيه الرسائل: يعتمد على sessionId الموجود في جسم الحدث؛ أي رسالة لا تحتوي sessionId موثوقًا لن تُوجّه إلى أي تاجر.</p>
-          <p>إعداد Webhook لدى Omdaa: {webhookReport.providerConfig.ok
-            ? webhookReport.providerConfig.configured ? "موجود" : "استجابة ناجحة؛ تفاصيل الإعداد غير متاحة"
-            : webhookReport.providerConfig.message}</p>
-          <p>العنوان قبل إعادة التسجيل: {webhookReport.previousProviderConfig.ok
-            ? webhookReport.previousProviderConfig.urlStatus === "match" ? "كان مطابقًا"
-              : webhookReport.previousProviderConfig.urlStatus === "different" ? "كان مختلفًا عن عنوان الموقع"
-              : "Omdaa لم تُرجع العنوان السابق"
-            : webhookReport.previousProviderConfig.message}</p>
-          <p>مطابقة عنوان الاستقبال بعد التسجيل: {webhookReport.providerConfig.ok
-            ? webhookReport.providerConfig.urlStatus === "match" ? "العنوان المسجل لدى Omdaa يطابق عنوان الموقع"
-              : webhookReport.providerConfig.urlStatus === "different" ? "تحذير: عنوان Webhook المسجل لدى Omdaa مختلف عن عنوان الموقع"
-              : "Omdaa لم تُرجع عنوان Webhook في استجابة الفحص؛ لا يمكن تأكيد التطابق"
-            : "تعذر التحقق من عنوان الاستقبال"}</p>
-          <p>سر التوقيع: {webhookReport.providerConfig.hasSecret === true ? "موجود لدى Omdaa" : webhookReport.providerConfig.hasSecret === false ? "غير موجود لدى Omdaa" : "لم يمكن التحقق"}</p>
-          <p>اختبار التسليم: {webhookReport.testDelivery.ok
-            ? "استجاب Omdaa لطلب الاختبار بنجاح"
-            : webhookReport.testDelivery.message}</p>
-          <p>Circuit Breaker: {webhookReport.circuitBreaker.ok
-            ? webhookReport.circuitBreaker.circuitOpen ? "مفتوح — Omdaa قد توقف التسليم تلقائيًا" : webhookReport.circuitBreaker.state ?? "الحالة غير محددة"
-            : webhookReport.circuitBreaker.message}</p>
-          <p>إحصائيات التسليم: {webhookReport.stats.ok
-            ? `مرسل ${webhookReport.stats.sent ?? "—"} · ناجح ${webhookReport.stats.delivered ?? "—"} · فاشل ${webhookReport.stats.failed ?? "—"}${webhookReport.stats.lastStatus !== undefined ? ` · آخر HTTP ${webhookReport.stats.lastStatus}` : ""}`
-            : webhookReport.stats.message}</p>
-          {webhookReport.circuitBreaker.ok && webhookReport.circuitBreaker.circuitOpen && (
-            <Button size="sm" variant="destructive" disabled={webhookBusy} onClick={async () => {
-              if (webhookBusy) return;
-              setWebhookBusy(true);
-              try {
-                await resetWebhookBreaker();
-                const report = await checkWebhook();
-                setWebhookReport(report);
-                toast.success("تم طلب إعادة ضبط Circuit Breaker وإعادة فحص Webhook");
-              } catch (error) {
-                toast.error(arabicError(error));
-              } finally {
-                setWebhookBusy(false);
-              }
-            }}>
-              {webhookBusy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-              إعادة ضبط Circuit Breaker
-            </Button>
-          )}
-          {!webhookReport.testDelivery.ok && <p className="text-xs text-muted-foreground">فشل الاختبار لا يثبت وحده أن عنوان الاستقبال خطأ؛ راجع حالة Omdaa ورسالة الاختبار قبل أي تغيير.</p>}
-        </div>
-      )}
       {!!qrImage && !st?.connected && (
         <div className="flex flex-col items-center gap-3 rounded-xl border p-4 text-center">
           <p className="text-sm font-semibold">رمز QR — امسحه من واتساب على موبايلك</p>
@@ -717,7 +643,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF, isDiagnosticAccount }: { f
             try {
               const result = await connectWhatsapp();
               setQrImage(result.qr);
-              if (result.webhookWarning) toast.warning(result.webhookWarning);
+
             } catch (error) { toast.error(arabicError(error)); }
             finally { setConnectionBusy(false); }
           }} disabled={connectionBusy}><RefreshCw /> تحديث رمز QR</Button>
@@ -754,7 +680,6 @@ function WhatsAppSection<T extends WaForm>({ f, setF, isDiagnosticAccount }: { f
           <p className="text-xs text-muted-foreground">لو الرمز انتهت صلاحيته أو لم تتم قراءته، اضغط «تحديث رمز QR» لعرض رمز جديد. خليك فاتح صفحة الإعدادات لحد ما الاتصال يكتمل.</p>
         </div>
       )}
-      <WhatsAppAiAutoReplyControl connected={st?.connected === true} />
       {toggle("whatsapp_direct", "إرسال الرسائل مباشرة من التطبيق", "زر «إرسال طلب دفع» و«رسالة الحجز» يرسلان فورًا عبر Omdaa بدل فتح واتساب.")}
       {toggle("whatsapp_auto_booking", "إرسال رسالة الحجز تلقائيًا", "عند تسجيل حجز جديد تُرسل رسالة الحجز للعميل مباشرة.")}
       {toggle("whatsapp_auto_paid", "إرسال تأكيد استلام المبلغ تلقائيًا", "يكون مفعّلًا افتراضيًا في نافذة تأكيد الدفع، ويمكن إلغاؤه لكل فاتورة.")}
@@ -802,234 +727,6 @@ function WhatsAppSection<T extends WaForm>({ f, setF, isDiagnosticAccount }: { f
   );
 }
 
-
-function WhatsAppAiAutoReplyControl({ connected }: { connected: boolean }) {
-  const getStatus = useServerFn(whatsappAiAutoReplyStatus);
-  const setEnabled = useServerFn(setWhatsappAiAutoReply);
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const status = useQuery({ queryKey: ["wa-ai-auto-reply"], queryFn: () => getStatus(), staleTime: 30_000, retry: false });
-
-  return (
-    <div className="space-y-2 rounded-xl border p-3">
-      <label className="flex items-center justify-between gap-3">
-        <span className="text-sm font-semibold">
-          الرد التلقائي بالذكاء الاصطناعي
-          <span className="block text-xs font-normal text-muted-foreground">
-            يرد Gemini على الرسائل النصية الواردة من العملاء عبر رقم النشاط نفسه. لا ينفذ حجوزات أو تعديلات أو عمليات مالية.
-          </span>
-        </span>
-        <Switch
-          checked={status.data?.enabled === true}
-          disabled={!connected || status.isLoading || busy || !!status.error}
-          onCheckedChange={async (enabled) => {
-            setBusy(true);
-            try {
-              await setEnabled({ data: { enabled } });
-              await qc.invalidateQueries({ queryKey: ["wa-ai-auto-reply"] });
-              toast.success(enabled ? "تم تفعيل الرد التلقائي" : "تم إيقاف الرد التلقائي");
-            } catch (error) {
-              toast.error(arabicError(error));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        />
-      </label>
-      {!connected && <p className="text-xs text-muted-foreground">اربط رقم واتساب أولًا لتفعيل هذه الخاصية.</p>}
-      <p className="text-xs text-muted-foreground">
-        الخاصية متوقفة افتراضيًا. يمكنك إيقافها في أي وقت لإيقاف الردود الآلية والتولي اليدوي للمحادثات.
-      </p>
-      {status.error && <p className="text-xs text-destructive">تعذر قراءة حالة الرد التلقائي؛ حدّث الصفحة وحاول مرة أخرى.</p>}
-    </div>
-  );
-}
-
-
-
-function OmdaaTestAccountDiagnostics() {
-  const getDiagnostics = useServerFn(getOmdaaTestAccountDiagnostics);
-  const [refreshing, setRefreshing] = useState(false);
-  const query = useQuery({
-    queryKey: ["omdaa-test-account-diagnostics"],
-    queryFn: () => getDiagnostics(),
-    refetchInterval: 15_000,
-    retry: false,
-  });
-  const data = query.data;
-
-  const label = (value: string | null | undefined): string => ({
-    valid: "سليم",
-    secret_missing: "سر التوقيع غير مضبوط",
-    signature_missing: "التوقيع غير موجود",
-    signature_format_invalid: "صيغة التوقيع غير صحيحة",
-    signature_mismatch: "التوقيع لا يطابق محتوى الطلب",
-    timestamp_missing: "هيدر التوقيت غير موجود",
-    timestamp_invalid: "صيغة التوقيت غير صحيحة",
-    timestamp_stale: "الطلب أقدم من المسموح",
-    timestamp_future: "توقيت الطلب في المستقبل",
-    not_checked_untrusted: "لم يُفحص لأن التوقيع مرفوض",
-    unverified: "محتوى غير موثّق — لا تتم معالجته",
-    unverified_invalid_json: "محتوى غير موثّق وغير صالح",
-    parsed: "تم فهم الحدث",
-    unsupported_payload: "صيغة حدث غير مدعومة",
-    invalid_json: "JSON غير صالح",
-    matched: "جلسة معروفة",
-    unknown: "معرّف جلسة غير معروف",
-    missing: "الحدث لا يحتوي sessionId",
-    lookup_failed: "تعذر فحص ربط الجلسة",
-    unverified_matched: "معرّف الجلسة يطابق الحساب لكن التوقيع مرفوض",
-    unverified_unknown: "جلسة غير معروفة (البيانات غير موثّقة)",
-    unverified_missing: "لا يوجد sessionId في البيانات غير الموثّقة",
-    unverified_lookup_failed: "تعذر فحص الجلسة غير الموثّقة",
-    saved: "تم الحفظ",
-    duplicate: "حدث مكرر",
-    failed: "فشل",
-    queued: "دخل طابور المعالجة",
-    state_update_failed: "تعذر تحديث حالة الطابور",
-    not_required: "غير مطلوب",
-    not_attempted: "لم يبدأ",
-    ai_disabled: "الرد الآلي متوقف",
-    session_not_connected: "جلسة واتساب غير متصلة",
-    missing_session_id: "لا يوجد sessionId",
-    subscription_not_allowed: "الخطة لا تسمح بالرد الآلي",
-    unsupported_message: "الرسالة ليست نصية أو غير مدعومة",
-    ai_provider_error: "خطأ من خدمة الذكاء الاصطناعي",
-    ai_empty_reply: "خدمة الذكاء الاصطناعي لم تُرجع ردًا",
-    assistant_config_missing: "إعدادات مساعد الذكاء الاصطناعي ناقصة",
-    assistant_settings_failed: "تعذر تحميل إعدادات المساعد",
-    ai_settings_lookup_failed: "تعذر قراءة إعداد الرد الآلي",
-    session_lookup_failed: "تعذر تحديد التاجر من الجلسة",
-    incoming_persistence_failed: "تعذر حفظ رسالة العميل",
-    conversation_history_failed: "تعذر تحميل سياق المحادثة",
-    event_update_failed: "تعذر تحديث سجل الحدث",
-    event_claim_failed: "تعذر حجز الحدث للمعالجة",
-    event_load_failed: "تعذر تحميل الحدث من قاعدة البيانات",
-    already_processing: "الحدث قيد المعالجة بالفعل",
-    omdaa_send_rejected: "Omdaa رفض إرسال الرد",
-    send_uncertain: "نتيجة إرسال الرد غير مؤكدة",
-    processing_error: "خطأ أثناء المعالجة",
-  } as Record<string, string>)[value ?? ""] ?? (value || "غير محدد");
-
-  async function refresh() {
-    setRefreshing(true);
-    try { await query.refetch(); }
-    finally { setRefreshing(false); }
-  }
-
-  return (
-    <div className="space-y-3 rounded-xl border border-primary/30 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="font-bold">تشخيص استقبال واتساب — الحساب التجريبي</h3>
-          <p className="text-xs text-muted-foreground">تحديث تلقائي كل 15 ثانية. يعرض مراحل التوقيع والتوقيت وبنية الحدث، ومعاينة قصيرة للرسالة الموثّقة ونوعها ومعرّفها وآخر 4 أرقام فقط من المرسل. لا يعرض أسرار الربط أو رقم العميل كاملًا.</p>
-        </div>
-        <Button size="sm" variant="outline" onClick={() => void refresh()} disabled={refreshing || query.isFetching}>
-          <RefreshCw className={refreshing || query.isFetching ? "animate-spin" : ""} /> تحديث
-        </Button>
-      </div>
-      {query.isLoading ? (
-        <p className="text-sm text-muted-foreground">جارٍ تحميل التشخيص...</p>
-      ) : query.error ? (
-        <p className="text-sm text-destructive">تعذر تحميل بيانات التشخيص. تأكد من تسجيل الدخول بالحساب التجريبي.</p>
-      ) : data ? (
-        <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <div className="rounded-lg bg-muted/60 p-2 text-sm">
-              <span className="block text-xs text-muted-foreground">جلسة واتساب</span>
-              <b>{data.session.connected ? "متصلة" : data.session.exists ? "غير متصلة" : "غير موجودة"}</b>
-            </div>
-            <div className="rounded-lg bg-muted/60 p-2 text-sm">
-              <span className="block text-xs text-muted-foreground">الرد الآلي</span>
-              <b>{data.ai.enabled ? data.ai.paused ? "متوقف مؤقتًا" : "مفعّل" : "متوقف"}</b>
-            </div>
-            <div className="rounded-lg bg-muted/60 p-2 text-sm">
-              <span className="block text-xs text-muted-foreground">أهلية مزايا الرد</span>
-              <b>{data.subscription.allowed ? "متاحة" : "غير متاحة"}</b>
-            </div>
-            <div className="rounded-lg bg-muted/60 p-2 text-sm">
-              <span className="block text-xs text-muted-foreground">الرسائل المحفوظة</span>
-              <b>{data.incoming.count}</b>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <h4 className="text-sm font-semibold">آخر محاولات الوصول إلى Webhook</h4>
-            {data.attempts.length ? data.attempts.slice(0, 10).map((attempt) => (
-              <div key={attempt.id} className="space-y-1 rounded-lg border p-2 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <b dir="ltr">{formatDateTime(attempt.receivedAt)}</b>
-                  <span>HTTP {attempt.responseStatus ?? "—"}</span>
-                </div>
-                <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
-                  <span>التوقيع العام: {label(attempt.signatureStatus)}</span>
-                  <span>الهيدر الأساسي: {label(attempt.primarySignatureStatus)}</span>
-                  <span>الهيدر البديل: {label(attempt.fallbackSignatureStatus)}</span>
-                  <span>الهيدر المقبول: {attempt.signatureHeaderUsed || "لا يوجد"}</span>
-                  <span>فحص التوقيت: {label(attempt.timestampStatus)}</span>
-                  <span>مصدر التوقيت: {attempt.timestampSource || "غير موجود"}</span>
-                  <span>عمر الطلب: {attempt.timestampAgeSeconds == null ? "غير متاح" : Math.abs(attempt.timestampAgeSeconds) + " ثانية"}</span>
-                  <span>الحدث: {attempt.eventName || "غير معروف"}</span>
-                  <span>صيغة البيانات: {label(attempt.payloadStatus)}</span>
-                  <span>الجلسة: {label(attempt.sessionMatchStatus)}</span>
-                  <span>الحفظ: {label(attempt.persistenceStatus)}</span>
-                  <span>الطابور: {label(attempt.queueStatus)}</span>
-                  <span>حجم الطلب: {attempt.bodyBytes ?? "غير معروف"} بايت</span>
-                  <span>مصدر sessionId: {attempt.sessionIdSource || "غير محدد"}</span>
-                  <span>معرّف الرسالة: {attempt.messageIdPresent == null ? "غير مفحوص" : attempt.messageIdPresent ? "موجود" : "غير موجود"}</span>
-                  <span>بيانات المرسل: {attempt.senderPresent == null ? "غير مفحوص" : attempt.senderPresent ? "موجودة" : "غير موجودة"}</span>
-                  <span>نص الرسالة: {attempt.messageTextPresent == null ? "غير مفحوص" : attempt.messageTextPresent ? "موجود" : "غير موجود"}</span>
-                  <span>اتجاه الرسالة: {attempt.fromMeStatus === "true" ? "صادرة من الحساب" : attempt.fromMeStatus === "false" ? "واردة من العميل" : attempt.fromMeStatus === "missing" ? "غير محدد في البيانات" : "قيمة غير متوقعة"}</span>
-                  <span>شكل الرسالة: {attempt.messageShape || "غير محدد"}</span>
-                  <span>نوع الرسالة: {attempt.messageType || "غير محدد"}</span>
-                  <span>معرّف الرسالة: {attempt.providerMessageId || (attempt.messageIdPresent ? "موجود لكن لم يُستخرج" : "غير موجود")}</span>
-                  <span>المرسل: {attempt.senderMasked || (attempt.senderPresent ? "موجود — تعذر إخفاؤه" : "غير موجود")}</span>
-                </div>
-                {attempt.messagePreview ? (
-                  <div className="rounded-md bg-muted/60 p-2">
-                    <p className="mb-1 font-semibold">معاينة محتوى الرسالة (بعد التحقق من التوقيع)</p>
-                    <p className="whitespace-pre-wrap break-words">{attempt.messagePreview}</p>
-                  </div>
-                ) : null}
-                {(attempt.payloadRootKeys?.length || attempt.payloadDataKeys?.length) ? (
-                  <details className="pt-1">
-                    <summary className="cursor-pointer font-semibold">تفاصيل بنية البيانات</summary>
-                    <p className="mt-1 break-words text-muted-foreground">مفاتيح الطلب: {(attempt.payloadRootKeys ?? []).join(" · ") || "—"}</p>
-                    <p className="mt-1 break-words text-muted-foreground">مفاتيح data: {(attempt.payloadDataKeys ?? []).join(" · ") || "—"}</p>
-                  </details>
-                ) : null}
-                {attempt.errorCode && <p className="text-destructive" dir="ltr">رمز المشكلة: {attempt.errorCode}</p>}
-              </div>
-            )) : <p className="text-xs text-muted-foreground">لا توجد محاولات مسجلة حتى الآن.</p>}
-            <p className="text-xs text-muted-foreground">
-              الطلبات التي لا تحمل sessionId أو لا تطابق جلسة مسجلة تظهر كطلبات غير منسوبة؛ ظهورها لا يثبت أنها تخص جلسة الحساب التجريبي.
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <h4 className="text-sm font-semibold">معالجة أحداث جلسة الحساب التجريبي</h4>
-            {data.events.length ? data.events.slice(0, 8).map((event, index) => (
-              <div key={index} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2 text-xs">
-                <span><b>{event.event}</b><span className="block text-muted-foreground">{formatDateTime(event.receivedAt)}</span></span>
-                <span className="text-end">{label(event.processingStatus)}{event.reasonCode ? <span className="block text-destructive">{label(event.reasonCode)}</span> : null}<span className="block text-muted-foreground">محاولات المعالجة: {event.processingAttempts ?? 0}</span>{event.processedAt ? <span className="block text-muted-foreground">انتهت المعالجة: {formatDateTime(event.processedAt)}</span> : null}</span>
-              </div>
-            )) : <p className="text-xs text-muted-foreground">لم يُحفظ أي حدث مرتبط بجلسة الحساب التجريبي حتى الآن.</p>}
-          </div>
-
-          <div className="space-y-2">
-            <h4 className="text-sm font-semibold">حفظ الرسائل الواردة</h4>
-            {data.incoming.recent.length ? data.incoming.recent.map((message, index) => (
-              <div key={index} className="flex items-center justify-between rounded-lg border p-2 text-xs">
-                <span>{formatDateTime(message.createdAt)}</span>
-                <span>{label(message.status)}{message.hasError ? " · يوجد خطأ" : ""}</span>
-              </div>
-            )) : <p className="text-xs text-muted-foreground">لم تُحفظ رسائل واردة للحساب التجريبي.</p>}
-          </div>
-        </>
-      ) : null}
-    </div>
-  );
-}
 
 function decodeApplicationServerKey(value: string): Uint8Array {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
