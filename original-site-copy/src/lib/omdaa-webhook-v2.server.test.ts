@@ -13,7 +13,8 @@ import {
   normalizeOmdaaWebhookV2Event,
 } from "./omdaa-webhook-v2.server";
 
-describe("Omdaa webhook v2 contract", () => {\n  it("sanitizes provider registration diagnostics without leaking credentials", () => {
+describe("Omdaa webhook v2 contract", () => {
+  it("sanitizes provider registration diagnostics without leaking credentials", () => {
     expect(sanitizeOmdaaWebhookDiagnostic(
       "Invalid secret=top-secret Bearer abc123 https://omdaa.com/path?token=private",
       ["top-secret", "api-key-value"],
