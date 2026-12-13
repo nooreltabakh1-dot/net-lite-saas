@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Upload, User, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
-import { whatsappStatus, whatsappConnect, whatsappDisconnect, whatsappWebhookDiagnostics, whatsappAiAutoReplyStatus, setWhatsappAiAutoReply } from "@/lib/whatsapp.functions";
+import { whatsappStatus, whatsappConnect, whatsappDisconnect, whatsappWebhookDiagnostics, resetWhatsappWebhookCircuitBreaker, whatsappAiAutoReplyStatus, setWhatsappAiAutoReply } from "@/lib/whatsapp.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification } from "@/lib/push.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { formatDateTime } from "@/lib/rules";
@@ -552,6 +552,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
   const connectWhatsapp = useServerFn(whatsappConnect);
   const disconnectWhatsapp = useServerFn(whatsappDisconnect);
   const checkWebhook = useServerFn(whatsappWebhookDiagnostics);
+  const resetWebhookBreaker = useServerFn(resetWhatsappWebhookCircuitBreaker);
   const queryClient = useQueryClient();
   const [webhookBusy, setWebhookBusy] = useState(false);
   const [webhookReport, setWebhookReport] = useState<Awaited<ReturnType<typeof checkWebhook>> | null>(null);
@@ -672,6 +673,25 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
           <p>إحصائيات التسليم: {webhookReport.stats.ok
             ? `مرسل ${webhookReport.stats.sent ?? "—"} · ناجح ${webhookReport.stats.delivered ?? "—"} · فاشل ${webhookReport.stats.failed ?? "—"}${webhookReport.stats.lastStatus !== undefined ? ` · آخر HTTP ${webhookReport.stats.lastStatus}` : ""}`
             : webhookReport.stats.message}</p>
+          {webhookReport.circuitBreaker.ok && webhookReport.circuitBreaker.circuitOpen && (
+            <Button size="sm" variant="destructive" disabled={webhookBusy} onClick={async () => {
+              if (webhookBusy) return;
+              setWebhookBusy(true);
+              try {
+                await resetWebhookBreaker();
+                const report = await checkWebhook();
+                setWebhookReport(report);
+                toast.success("تم طلب إعادة ضبط Circuit Breaker وإعادة فحص Webhook");
+              } catch (error) {
+                toast.error(arabicError(error));
+              } finally {
+                setWebhookBusy(false);
+              }
+            }}>
+              {webhookBusy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+              إعادة ضبط Circuit Breaker
+            </Button>
+          )}
           {!webhookReport.testDelivery.ok && <p className="text-xs text-muted-foreground">فشل الاختبار لا يثبت وحده أن عنوان الاستقبال خطأ؛ راجع حالة Omdaa ورسالة الاختبار قبل أي تغيير.</p>}
         </div>
       )}
