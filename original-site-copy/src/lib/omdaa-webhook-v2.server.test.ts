@@ -152,6 +152,43 @@ describe("Omdaa webhook v2 contract", () => {
     })?.sessionId).toBe("session-from-root");
   });
 
+  it("recognizes Omdaa root-level connection close lifecycle payload without event", () => {
+    const parsed = parseOmdaaWebhookV2Payload({
+      sessionId: "sess_lifecycle_123",
+      userId: "provider-user",
+      connection: "close",
+      lastDisconnect: {
+        error: {
+          output: {
+            statusCode: 428,
+            payload: {
+              statusCode: 428,
+              error: "Precondition Required",
+              message: "Connection Terminated by Server",
+            },
+          },
+        },
+        date: "2026-12-13T16:52:42.896Z",
+      },
+      timestamp: 1797180762896,
+    });
+    expect(parsed?.event).toBe("session.disconnected");
+    expect(parsed?.sessionId).toBe("sess_lifecycle_123");
+    expect(parsed?.userId).toBe("provider-user");
+    expect(parsed?.timestamp).toBe(new Date(1797180762896).toISOString());
+    expect(parsed?.data.connection).toBe("close");
+  });
+
+  it("recognizes root-level connection open lifecycle payload without event", () => {
+    const parsed = parseOmdaaWebhookV2Payload({
+      sessionId: "sess_lifecycle_123",
+      connection: "open",
+      timestamp: 1797180762896,
+    });
+    expect(parsed?.event).toBe("session.connected");
+    expect(parsed?.sessionId).toBe("sess_lifecycle_123");
+  });
+
   it("parses documented message.received envelope with the merchant session", () => {
     const parsed = parseOmdaaWebhookV2Payload({
       event: "message.received",
