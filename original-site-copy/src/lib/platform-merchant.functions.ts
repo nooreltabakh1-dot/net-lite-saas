@@ -35,6 +35,27 @@ async function getEligibleMerchant(tenantId: string) {
   return { tenant, ownerUserId: membership.user_id as string };
 }
 
+
+async function getEligibleMerchantForRead(tenantId: string) {
+  const db = supabaseAdmin as any;
+  const [{ data: tenant, error: tenantError }, { data: membership, error: membershipError }] = await Promise.all([
+    db.from("tenants").select("id,name,slug,status,created_at,updated_at").eq("id", tenantId).maybeSingle(),
+    db.from("tenant_memberships").select("user_id,role,status").eq("tenant_id", tenantId).eq("role", "owner").eq("status", "active").maybeSingle(),
+  ]);
+  if (tenantError || membershipError) throw new Error("تعذر تحميل بيانات التاجر.");
+  if (!tenant) throw new Error("التاجر غير موجود.");
+  const { data: ownerTenantId, error: ownerError } = await db.rpc("platform_owner_tenant_id");
+  if (ownerError) throw new Error("تعذر التحقق من حساب مالك المنصة.");
+  const { data: releaseSettings, error: settingsError } = await db.from("platform_release_settings").select("test_tenant_id").eq("id", true).maybeSingle();
+  if (settingsError) throw new Error("تعذر التحقق من حساب الاختبار.");
+  if (tenant.id === ownerTenantId || tenant.id === releaseSettings?.test_tenant_id) {
+    throw new Error("هذا الحساب مستثنى من ملفات التجار.");
+  }
+  // Reading the tenant profile must not depend on an active owner membership.
+  // Some legacy tenants remain visible in the directory while membership data is incomplete.
+  return { tenant, ownerUserId: (membership?.user_id as string | undefined) ?? null };
+}
+
 export const getPlatformMerchantAccountInfo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { tenantId: string }) => z.object({ tenantId: z.string().uuid() }).parse(input))
@@ -97,7 +118,7 @@ export const getPlatformMerchantDetails = createServerFn({ method: "POST" })
   .inputValidator((input: { tenantId: string }) => z.object({ tenantId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     await requirePlatformOwner(context);
-    const { tenant, ownerUserId } = await getEligibleMerchant(data.tenantId);
+    const { tenant, ownerUserId } = await getEligibleMerchantForRead(data.tenantId);
     return {
       tenant,
       accountInfo: {
@@ -118,7 +139,7 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
   .handler(async ({ data, context }) => {
     await requirePlatformOwner(context);
     const db = supabaseAdmin as any;
-    const { tenant, ownerUserId } = await getEligibleMerchant(data.tenantId);
+    const { tenant, ownerUserId } = await getEligibleMerchantForRead(data.tenantId);
 
     const [
       { data: presence, error: presenceError },
