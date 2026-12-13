@@ -57,7 +57,7 @@ export function diagnoseOmdaaWebhookV2Timestamp(
   if (!suppliedTimestamp?.trim()) return { status: "missing", ageSeconds: null };
   const value = suppliedTimestamp.trim();
   let timestampMs: number;
-  if (/^\\d+(?:\\.\\d+)?$/.test(value)) {
+  if (/^\d+(?:\.\d+)?$/.test(value)) {
     const numeric = Number(value);
     timestampMs = numeric > 1_000_000_000_000 ? numeric : numeric * 1000;
   } else {
