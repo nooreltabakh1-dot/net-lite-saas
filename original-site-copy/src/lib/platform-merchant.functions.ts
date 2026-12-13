@@ -107,18 +107,15 @@ export const getPlatformMerchantDetails = createServerFn({ method: "POST" })
       { data: requests, error: requestsError },
       { data: memberships, error: membershipsError },
       { data: settings, error: settingsError },
-      { data: authUser, error: authError },
     ] = await Promise.all([
       db.from("platform_tenant_presence").select("last_seen_at,current_path").eq("tenant_id", data.tenantId).maybeSingle(),
       db.from("platform_subscriptions").select("*").eq("tenant_id", data.tenantId).maybeSingle(),
       db.from("customers").select("id", { count: "exact", head: true }).eq("tenant_id", data.tenantId).neq("status", "archived"),
       db.from("platform_subscription_requests").select("id,request_type,requested_customer_limit,amount,status,created_at,reviewed_at,admin_note").eq("tenant_id", data.tenantId).order("created_at", { ascending: false }).limit(50),
       db.from("tenant_memberships").select("id").eq("tenant_id", data.tenantId),
-      db.from("tenant_settings").select("business_name,business_phone").eq("tenant_id", data.tenantId).maybeSingle(),
-      db.auth.admin.getUserById(ownerUserId),
     ]);
 
-    for (const error of [presenceError, subscriptionError, customersError, requestsError, membershipsError, settingsError, authError]) {
+    for (const error of [presenceError, subscriptionError, customersError, requestsError, membershipsError]) {
       if (error) throw new Error("تعذر تحميل جميع بيانات ملف التاجر: " + error.message);
     }
 
@@ -143,9 +140,6 @@ export const getPlatformMerchantDetails = createServerFn({ method: "POST" })
       accountInfo: {
         tenantId: tenant.id,
         ownerUserId,
-        email: authUser?.user?.email ?? null,
-        businessName: settings?.business_name ?? tenant.name,
-        businessPhone: settings?.business_phone ?? null,
       },
     };
   });
