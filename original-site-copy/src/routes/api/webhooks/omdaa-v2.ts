@@ -205,7 +205,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           primary_signature_status: signatureCheck.primaryStatus,
           fallback_signature_status: signatureCheck.fallbackStatus,
           signature_header_used: signatureCheck.acceptedHeader,
-          timestamp_status: timestampCheck.status,
+          timestamp_status: "timestamp_" + timestampCheck.status,
           timestamp_source: timestampHeader.source,
           timestamp_age_seconds: timestampCheck.ageSeconds,
         });
