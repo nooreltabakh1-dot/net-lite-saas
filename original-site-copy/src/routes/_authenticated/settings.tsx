@@ -854,6 +854,11 @@ function OmdaaTestAccountDiagnostics() {
     signature_missing: "التوقيع غير موجود",
     signature_format_invalid: "صيغة التوقيع غير صحيحة",
     signature_mismatch: "التوقيع لا يطابق محتوى الطلب",
+    timestamp_missing: "هيدر التوقيت غير موجود",
+    timestamp_invalid: "صيغة التوقيت غير صحيحة",
+    timestamp_stale: "الطلب أقدم من المسموح",
+    timestamp_future: "توقيت الطلب في المستقبل",
+    not_checked_untrusted: "لم يُفحص لأن التوقيع مرفوض",
     unverified: "محتوى غير موثّق — لا تتم معالجته",
     unverified_invalid_json: "محتوى غير موثّق وغير صالح",
     parsed: "تم فهم الحدث",
@@ -880,6 +885,17 @@ function OmdaaTestAccountDiagnostics() {
     subscription_not_allowed: "الخطة لا تسمح بالرد الآلي",
     unsupported_message: "الرسالة ليست نصية أو غير مدعومة",
     ai_provider_error: "خطأ من خدمة الذكاء الاصطناعي",
+    ai_empty_reply: "خدمة الذكاء الاصطناعي لم تُرجع ردًا",
+    assistant_config_missing: "إعدادات مساعد الذكاء الاصطناعي ناقصة",
+    assistant_settings_failed: "تعذر تحميل إعدادات المساعد",
+    ai_settings_lookup_failed: "تعذر قراءة إعداد الرد الآلي",
+    session_lookup_failed: "تعذر تحديد التاجر من الجلسة",
+    incoming_persistence_failed: "تعذر حفظ رسالة العميل",
+    conversation_history_failed: "تعذر تحميل سياق المحادثة",
+    event_update_failed: "تعذر تحديث سجل الحدث",
+    event_claim_failed: "تعذر حجز الحدث للمعالجة",
+    event_load_failed: "تعذر تحميل الحدث من قاعدة البيانات",
+    already_processing: "الحدث قيد المعالجة بالفعل",
     omdaa_send_rejected: "Omdaa رفض إرسال الرد",
     send_uncertain: "نتيجة إرسال الرد غير مؤكدة",
     processing_error: "خطأ أثناء المعالجة",
@@ -896,7 +912,7 @@ function OmdaaTestAccountDiagnostics() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="font-bold">تشخيص استقبال واتساب — الحساب التجريبي</h3>
-          <p className="text-xs text-muted-foreground">تحديث تلقائي كل 15 ثانية. لا يتم عرض نصوص الرسائل أو أرقام العملاء أو أسرار الربط.</p>
+          <p className="text-xs text-muted-foreground">تحديث تلقائي كل 15 ثانية. يعرض مراحل التوقيع والتوقيت وبنية الحدث والجلسة والحفظ والطابور، من غير نصوص الرسائل أو أرقام العملاء أو أسرار الربط.</p>
         </div>
         <Button size="sm" variant="outline" onClick={() => void refresh()} disabled={refreshing || query.isFetching}>
           <RefreshCw className={refreshing || query.isFetching ? "animate-spin" : ""} /> تحديث
@@ -936,14 +952,34 @@ function OmdaaTestAccountDiagnostics() {
                   <span>HTTP {attempt.responseStatus ?? "—"}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
-                  <span>التوقيع: {label(attempt.signatureStatus)}</span>
+                  <span>التوقيع العام: {label(attempt.signatureStatus)}</span>
+                  <span>الهيدر الأساسي: {label(attempt.primarySignatureStatus)}</span>
+                  <span>الهيدر البديل: {label(attempt.fallbackSignatureStatus)}</span>
+                  <span>الهيدر المقبول: {attempt.signatureHeaderUsed || "لا يوجد"}</span>
+                  <span>فحص التوقيت: {label(attempt.timestampStatus)}</span>
+                  <span>مصدر التوقيت: {attempt.timestampSource || "غير موجود"}</span>
+                  <span>عمر الطلب: {attempt.timestampAgeSeconds == null ? "غير متاح" : Math.abs(attempt.timestampAgeSeconds) + " ثانية"}</span>
                   <span>الحدث: {attempt.eventName || "غير معروف"}</span>
                   <span>صيغة البيانات: {label(attempt.payloadStatus)}</span>
                   <span>الجلسة: {label(attempt.sessionMatchStatus)}</span>
                   <span>الحفظ: {label(attempt.persistenceStatus)}</span>
                   <span>الطابور: {label(attempt.queueStatus)}</span>
+                  <span>حجم الطلب: {attempt.bodyBytes ?? "غير معروف"} بايت</span>
+                  <span>مصدر sessionId: {attempt.sessionIdSource || "غير محدد"}</span>
+                  <span>معرّف الرسالة: {attempt.messageIdPresent == null ? "غير مفحوص" : attempt.messageIdPresent ? "موجود" : "غير موجود"}</span>
+                  <span>بيانات المرسل: {attempt.senderPresent == null ? "غير مفحوص" : attempt.senderPresent ? "موجودة" : "غير موجودة"}</span>
+                  <span>نص الرسالة: {attempt.messageTextPresent == null ? "غير مفحوص" : attempt.messageTextPresent ? "موجود" : "غير موجود"}</span>
+                  <span>اتجاه الرسالة: {attempt.fromMeStatus === "true" ? "صادرة من الحساب" : attempt.fromMeStatus === "false" ? "واردة من العميل" : attempt.fromMeStatus === "missing" ? "غير محدد في البيانات" : "قيمة غير متوقعة"}</span>
+                  <span>شكل الرسالة: {attempt.messageShape || "غير محدد"}</span>
                 </div>
-                {attempt.errorCode && <p className="text-destructive" dir="ltr">{attempt.errorCode}</p>}
+                {(attempt.payloadRootKeys?.length || attempt.payloadDataKeys?.length) ? (
+                  <details className="pt-1">
+                    <summary className="cursor-pointer font-semibold">تفاصيل بنية البيانات (من غير محتوى الرسالة)</summary>
+                    <p className="mt-1 break-words text-muted-foreground">مفاتيح الطلب: {(attempt.payloadRootKeys ?? []).join(" · ") || "—"}</p>
+                    <p className="mt-1 break-words text-muted-foreground">مفاتيح data: {(attempt.payloadDataKeys ?? []).join(" · ") || "—"}</p>
+                  </details>
+                ) : null}
+                {attempt.errorCode && <p className="text-destructive" dir="ltr">رمز المشكلة: {attempt.errorCode}</p>}
               </div>
             )) : <p className="text-xs text-muted-foreground">لا توجد محاولات مسجلة حتى الآن.</p>}
             <p className="text-xs text-muted-foreground">
@@ -956,7 +992,7 @@ function OmdaaTestAccountDiagnostics() {
             {data.events.length ? data.events.slice(0, 8).map((event, index) => (
               <div key={index} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2 text-xs">
                 <span><b>{event.event}</b><span className="block text-muted-foreground">{formatDateTime(event.receivedAt)}</span></span>
-                <span className="text-end">{label(event.processingStatus)}{event.reasonCode ? <span className="block text-destructive">{label(event.reasonCode)}</span> : null}</span>
+                <span className="text-end">{label(event.processingStatus)}{event.reasonCode ? <span className="block text-destructive">{label(event.reasonCode)}</span> : null}<span className="block text-muted-foreground">محاولات المعالجة: {event.processingAttempts ?? 0}</span>{event.processedAt ? <span className="block text-muted-foreground">انتهت المعالجة: {formatDateTime(event.processedAt)}</span> : null}</span>
               </div>
             )) : <p className="text-xs text-muted-foreground">لم يُحفظ أي حدث مرتبط بجلسة الحساب التجريبي حتى الآن.</p>}
           </div>

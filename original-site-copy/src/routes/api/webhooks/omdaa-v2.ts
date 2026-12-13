@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
   omdaaWebhookV2PayloadFingerprint,
   parseOmdaaWebhookV2Payload,
-  diagnoseOmdaaWebhookV2Signature,
+  diagnoseOmdaaWebhookV2Signatures,
+  diagnoseOmdaaWebhookV2Timestamp,
   isOmdaaIncomingMessageEvent,
   getOmdaaWebhookV2PayloadDiagnostics,
 } from "@/lib/omdaa-webhook-v2.server";
@@ -23,10 +24,46 @@ function providerMessageId(data: Record<string, unknown>): string | null {
     ? data.message as Record<string, unknown> : {};
   const nestedKey = nested.key && typeof nested.key === "object" && !Array.isArray(nested.key)
     ? nested.key as Record<string, unknown> : {};
-  const value = data.id ?? data.messageId ?? nested.messageId ?? nestedKey.id;
+  const value = data.id ?? data.messageId ?? nested.messageId ?? nested.id ?? nestedKey.id;
   return typeof value === "string" && value.trim() ? value.trim().slice(0, 200) : null;
 }
 
+
+function payloadShapeDiagnostics(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const body = value as Record<string, unknown>;
+  const data = body.data && typeof body.data === "object" && !Array.isArray(body.data) ? body.data as Record<string, unknown> : body;
+  const message = data.message && typeof data.message === "object" && !Array.isArray(data.message) ? data.message as Record<string, unknown> : {};
+  const key = message.key && typeof message.key === "object" && !Array.isArray(message.key) ? message.key as Record<string, unknown> : {};
+  const content = message.content && typeof message.content === "object" && !Array.isArray(message.content) ? message.content as Record<string, unknown> : {};
+  const wireMessage = message.message && typeof message.message === "object" && !Array.isArray(message.message) ? message.message as Record<string, unknown> : {};
+  const extendedText = wireMessage.extendedTextMessage && typeof wireMessage.extendedTextMessage === "object" && !Array.isArray(wireMessage.extendedTextMessage) ? wireMessage.extendedTextMessage as Record<string, unknown> : {};
+  const hasText = [data.message, data.body, data.text, message.text, message.body, message.conversation, content.text, wireMessage.conversation, extendedText.text].some((item) => typeof item === "string" && item.trim().length > 0);
+  const fromMe = data.fromMe ?? message.fromMe ?? key.fromMe;
+  const sessionSource = typeof body.sessionId === "string" && body.sessionId.trim() ? "root" : typeof data.sessionId === "string" && data.sessionId.trim() ? "data" : "missing";
+  return {
+    payload_root_keys: Object.keys(body).sort().slice(0, 40),
+    payload_data_keys: Object.keys(data).sort().slice(0, 40),
+    session_id_source: sessionSource,
+    message_id_present: Boolean(data.id ?? data.messageId ?? message.messageId ?? message.id ?? key.id),
+    sender_present: Boolean(data.senderNumber ?? data.from ?? message.senderNumber ?? message.from ?? key.remoteJidAlt ?? key.remoteJid),
+    message_text_present: hasText,
+    from_me_status: fromMe === true ? "true" : fromMe === false ? "false" : fromMe == null ? "missing" : "other",
+    message_shape: typeof data.message === "string" ? "plain_text" : Object.keys(wireMessage).length ? "baileys_wire" : Object.keys(message).length ? "nested_object" : "other_or_missing",
+  };
+}
+
+function diagnoseTimestampHeaders(headers: Headers) {
+  const candidates = [
+    { value: headers.get("X-Webhook-Timestamp"), source: "X-Webhook-Timestamp" },
+    { value: headers.get("X-Omdaa-Timestamp"), source: "X-Omdaa-Timestamp" },
+  ].filter((item) => Boolean(item.value?.trim()));
+  if (!candidates.length) return { status: "missing" as const, source: null, ageSeconds: null };
+  const checked = candidates.map((item) => ({ ...item, result: diagnoseOmdaaWebhookV2Timestamp(item.value) }));
+  const accepted = checked.find((item) => item.result.status === "valid");
+  const chosen = accepted ?? checked[0]!;
+  return { status: chosen.result.status, source: chosen.source, ageSeconds: chosen.result.ageSeconds };
+}
 
 async function createWebhookDiagnostic(bodyBytes: number | null): Promise<number | null> {
   try {
@@ -128,11 +165,9 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
 
         const primarySignature = request.headers.get("X-Webhook-Signature");
         const fallbackSignature = request.headers.get("X-Omdaa-Signature");
-        const signature = primarySignature ?? fallbackSignature;
-        const signatureHeader = primarySignature !== null
-          ? "X-Webhook-Signature"
-          : fallbackSignature !== null ? "X-Omdaa-Signature" : "none";
-        const signatureStatus = await diagnoseOmdaaWebhookV2Signature(rawBody, signature, secret ?? "");
+        const signatureCheck = await diagnoseOmdaaWebhookV2Signatures(rawBody, primarySignature, fallbackSignature, secret ?? "");
+        const signatureStatus = signatureCheck.status;
+        const timestampCheck = diagnoseTimestampHeaders(request.headers);
         if (signatureStatus !== "valid") {
           let unverifiedJson: unknown = null;
           let unverifiedJsonParsed = false;
@@ -141,29 +176,52 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           const unverifiedSessionId = outerSessionId(unverifiedJson);
           await updateWebhookDiagnostic(diagnosticId, {
             signature_status: signatureStatus,
+            primary_signature_status: signatureCheck.primaryStatus,
+            fallback_signature_status: signatureCheck.fallbackStatus,
+            signature_header_used: null,
+            timestamp_status: timestampCheck.status === "missing" ? "timestamp_missing" : "not_checked_untrusted",
+            timestamp_source: timestampCheck.source,
             payload_status: unverifiedJsonParsed ? "unverified" : "unverified_invalid_json",
             event_name: unverifiedDiagnostics.eventName,
             response_status: signatureStatus === "secret_missing" ? 503 : 401,
             error_code: signatureStatus,
+            ...payloadShapeDiagnostics(unverifiedJson),
           });
           await matchDiagnosticSession(diagnosticId, unverifiedSessionId, false);
           console.warn("[Omdaa webhook v2] signature rejected", {
             reason: signatureStatus,
-            signatureHeader,
-            signaturePresent: Boolean(signature?.trim()),
-            signatureLength: signature?.trim().length ?? 0,
+            primarySignatureStatus: signatureCheck.primaryStatus,
+            fallbackSignatureStatus: signatureCheck.fallbackStatus,
+            primarySignaturePresent: Boolean(primarySignature?.trim()),
+            fallbackSignaturePresent: Boolean(fallbackSignature?.trim()),
             bodyBytes,
             contentType: request.headers.get("Content-Type")?.split(";")[0] ?? null,
-            omdaaTimestampPresent: request.headers.has("X-Omdaa-Timestamp"),
-            webhookTimestampPresent: request.headers.has("X-Webhook-Timestamp"),
+            timestampHeaderPresent: timestampCheck.status !== "missing",
             algorithm: request.headers.get("X-Omdaa-Algorithm") === "sha256" ? "sha256" : "other_or_missing",
           });
-          if (signatureStatus === "secret_missing") {
-            return json({ error: "Webhook is not configured" }, 503);
-          }
+          if (signatureStatus === "secret_missing") return json({ error: "Webhook is not configured" }, 503);
           return json({ error: "Invalid signature", code: signatureStatus }, 401);
         }
 
+        await updateWebhookDiagnostic(diagnosticId, {
+          signature_status: "valid",
+          primary_signature_status: signatureCheck.primaryStatus,
+          fallback_signature_status: signatureCheck.fallbackStatus,
+          signature_header_used: signatureCheck.acceptedHeader,
+          timestamp_status: "timestamp_" + timestampCheck.status,
+          timestamp_source: timestampCheck.source,
+          timestamp_age_seconds: timestampCheck.ageSeconds,
+        });
+        if (timestampCheck.status !== "valid") {
+          const timestampError = "timestamp_" + timestampCheck.status;
+          await updateWebhookDiagnostic(diagnosticId, { response_status: 401, error_code: timestampError });
+          console.warn("[Omdaa webhook v2] timestamp rejected", {
+            reason: timestampCheck.status,
+            timestampSource: timestampCheck.source,
+            timestampAgeSeconds: timestampCheck.ageSeconds,
+          });
+          return json({ error: "Invalid or expired webhook timestamp", code: timestampError }, 401);
+        }
         let parsedJson: unknown;
         try { parsedJson = JSON.parse(rawBody); }
         catch {
@@ -203,6 +261,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           payload_status: "parsed",
           event_name: payload.event,
           is_test_event: payload.event === "webhook.test" || payload.event === "health.check",
+          ...payloadShapeDiagnostics(parsedJson),
         });
         await matchDiagnosticSession(diagnosticId, payload.sessionId);
 

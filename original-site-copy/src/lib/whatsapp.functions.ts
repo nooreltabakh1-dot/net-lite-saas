@@ -152,12 +152,23 @@ function webhookProcessingReason(value: unknown): string | null {
   if (typeof value !== "string" || !value) return null;
   if (value.includes("Missing outer Omdaa sessionId")) return "missing_session_id";
   if (value.includes("Unknown or disconnected Omdaa session")) return "session_not_connected";
+  if (value.includes("تعذر تحديد التاجر المرتبط")) return "session_lookup_failed";
   if (value.includes("AI auto-reply is disabled or paused")) return "ai_disabled";
   if (value.includes("subscription does not allow")) return "subscription_not_allowed";
   if (value.includes("Unsupported, non-text, or outgoing")) return "unsupported_message";
+  if (value.includes("تعذر حفظ رسالة العميل")) return "incoming_persistence_failed";
+  if (value.includes("تعذر تحميل سياق المحادثة")) return "conversation_history_failed";
+  if (value.includes("تعذر قراءة إعداد الرد التلقائي")) return "ai_settings_lookup_failed";
+  if (value.includes("تعذر تحميل إعدادات مساعد النشاط")) return "assistant_settings_failed";
+  if (value.includes("إعدادات مساعد الذكاء الاصطناعي غير مكتملة")) return "assistant_config_missing";
   if (value.includes("AI provider failed")) return "ai_provider_error";
+  if (value.includes("AI provider returned an empty")) return "ai_empty_reply";
   if (value.includes("Omdaa send rejected")) return "omdaa_send_rejected";
-  if (value.includes("outcome is uncertain") || value.includes("send_uncertain")) return "send_uncertain";
+  if (value.includes("تعذر تحديث حالة رسالة واتساب")) return "event_update_failed";
+  if (value.includes("تعذر حجز رسالة واتساب")) return "event_claim_failed";
+  if (value.includes("تعذر تحميل رسالة Omdaa")) return "event_load_failed";
+  if (value.includes("نتيجة إرسال رد واتساب") || value.includes("outcome is uncertain") || value.includes("send_uncertain")) return "send_uncertain";
+  if (value.includes("رسالة واتساب قيد المعالجة بالفعل")) return "already_processing";
   return "processing_error";
 }
 
@@ -186,7 +197,7 @@ export const getOmdaaTestAccountDiagnostics = createServerFn({ method: "GET" })
     if (sessionError) throw new Error("تعذر قراءة جلسة الاختبار");
 
     let attemptsQuery = db.from("omdaa_webhook_diagnostics")
-      .select("id,received_at,body_bytes,signature_status,event_name,payload_status,has_session_id,session_match_status,persistence_status,queue_status,response_status,error_code,is_test_event")
+      .select("id,received_at,body_bytes,signature_status,primary_signature_status,fallback_signature_status,signature_header_used,timestamp_status,timestamp_source,timestamp_age_seconds,payload_root_keys,payload_data_keys,session_id_source,message_id_present,sender_present,message_text_present,from_me_status,message_shape,event_name,payload_status,has_session_id,session_match_status,persistence_status,queue_status,response_status,error_code,is_test_event")
       .order("received_at", { ascending: false }).limit(20);
     attemptsQuery = attemptsQuery.or(`session_tenant_id.eq.${OMDAA_DIAGNOSTIC_TEST_TENANT_ID},session_tenant_id.is.null`);
     const [{ data: attempts, error: attemptsError }, { data: events, error: eventsError },
@@ -224,6 +235,20 @@ export const getOmdaaTestAccountDiagnostics = createServerFn({ method: "GET" })
         receivedAt: row.received_at,
         bodyBytes: row.body_bytes,
         signatureStatus: row.signature_status,
+        primarySignatureStatus: row.primary_signature_status,
+        fallbackSignatureStatus: row.fallback_signature_status,
+        signatureHeaderUsed: row.signature_header_used,
+        timestampStatus: row.timestamp_status,
+        timestampSource: row.timestamp_source,
+        timestampAgeSeconds: row.timestamp_age_seconds,
+        payloadRootKeys: row.payload_root_keys ?? [],
+        payloadDataKeys: row.payload_data_keys ?? [],
+        sessionIdSource: row.session_id_source,
+        messageIdPresent: row.message_id_present,
+        senderPresent: row.sender_present,
+        messageTextPresent: row.message_text_present,
+        fromMeStatus: row.from_me_status,
+        messageShape: row.message_shape,
         eventName: row.event_name,
         payloadStatus: row.payload_status,
         hasSessionId: row.has_session_id,
