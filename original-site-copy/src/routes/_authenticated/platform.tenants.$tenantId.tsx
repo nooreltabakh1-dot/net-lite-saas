@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowRight, Building2, CalendarDays, Clock3, Mail, MessageSquare, Phone, Power, RefreshCw, ShieldAlert, Trash2, Users, Wallet, Activity, History, Send, Gauge } from "lucide-react";
+import { ArrowRight, Building2, MessageSquare, Power, ShieldAlert, Trash2, Wallet, Activity, History, Send, Gauge } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformOwner, getPlatformExcludedTenantIds } from "@/lib/platform-access";
