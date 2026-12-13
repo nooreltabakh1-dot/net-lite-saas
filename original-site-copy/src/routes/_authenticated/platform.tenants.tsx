@@ -35,14 +35,23 @@ function PlatformTenants() {
         .order("created_at", { ascending: false })
         .limit(5000);
       for (const id of excludedTenantIds) tenantQuery = tenantQuery.neq("id", id);
-      const [{ data: tenants, error: tenantError }, { data: subscriptions, error: subscriptionError }, { data: customers, error: customerError }] = await Promise.all([
+      const [{ data: tenants, error: tenantError }, { data: subscriptions, error: subscriptionError }] = await Promise.all([
         tenantQuery,
         (supabase as any).from("platform_subscriptions").select("tenant_id,status,starts_at,ends_at,trial_ends_at").limit(5000),
-        (supabase as any).from("customers").select("tenant_id,status").neq("status", "archived").limit(10000),
       ]);
       if (tenantError) throw tenantError;
       if (subscriptionError) throw subscriptionError;
-      if (customerError) throw customerError;
+      // Read all non-archived customer tenant IDs in bounded pages so the
+      // directory count does not silently stop at the Data API row limit.
+      const customers: Array<{ tenant_id: string }> = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data: batch, error: customerError } = await (supabase as any).from("customers")
+          .select("tenant_id").neq("status", "archived").order("created_at", { ascending: true })
+          .range(offset, offset + 999);
+        if (customerError) throw customerError;
+        customers.push(...(batch ?? []));
+        if (!batch || batch.length < 1000) break;
+      }
       const ids = (tenants ?? []).map((tenant: any) => tenant.id);
       const { data: presence, error: presenceError } = ids.length
         ? await (supabase as any).from("platform_tenant_presence").select("tenant_id,last_seen_at").in("tenant_id", ids)
