@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { extractOmdaaV2IncomingDetails } from "./omdaa-webhook-v2-processor.server";
 import {
   normalizeOmdaaWebhookV2Timestamp,
@@ -13,9 +13,39 @@ import {
   normalizeOmdaaWebhookV2Event,
   omdaaWebhookV2SessionToken,
   verifyOmdaaWebhookV2SessionToken,
+  registerOmdaaWebhookV2,
 } from "./omdaa-webhook-v2.server";
 
 describe("Omdaa webhook v2 contract", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("keeps account webhook success separate when Omdaa per-session route returns 404", async () => {
+    vi.stubEnv("OMDAA_API_KEY", "test-api-key");
+    vi.stubEnv("OMDAA_WEBHOOK_URL", "https://example.test/api/webhooks/omdaa-v2");
+    vi.stubEnv("OMDAA_WEBHOOK_SECRET", "test-webhook-secret");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: false, message: "Route not found" }), { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await registerOmdaaWebhookV2("sess_test_123");
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0][0])).toBe("https://omdaa.com/api/v1/webhooks/set");
+    expect(String(fetchMock.mock.calls[1][0])).toBe("https://omdaa.com/api/v1/webhooks");
+    expect(result.sessionRegistration).toMatchObject({
+      attempted: true,
+      ok: false,
+      httpStatus: 404,
+      message: "Route not found",
+    });
+  });
+
+
   it("sanitizes provider registration diagnostics without leaking credentials", () => {
     expect(sanitizeOmdaaWebhookDiagnostic(
       "Invalid secret=top-secret Bearer abc123 https://omdaa.com/path?token=private",
