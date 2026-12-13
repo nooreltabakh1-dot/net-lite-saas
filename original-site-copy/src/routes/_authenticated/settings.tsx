@@ -661,10 +661,24 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
           <p className="font-semibold">نتيجة فحص استقبال رسائل واتساب</p>
           <p>تسجيل Webhook العام: {webhookReport.registration.ok ? "نجح" : "فشل"} — {webhookReport.registration.message}</p>
           <p>تسجيل Webhook الجلسة: {webhookReport.sessionRegistration.ok ? "نجح" : webhookReport.sessionRegistration.attempted ? "لم يكتمل" : "لم يُنفذ"} — {webhookReport.sessionRegistration.httpStatus ?? "—"} — {webhookReport.sessionRegistration.message}</p>
-          {!webhookReport.sessionRegistration.ok && <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
+          {!webhookReport.sessionRegistration.ok && <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-xs space-y-2">
             <p className="font-semibold">مطلوب إعداد Webhook الجلسة من لوحة Omdaa</p>
-            <p className="mt-1">افتح لوحة Omdaa، ثم إعدادات الجلسة المتصلة وWebhook، واضبط عنوان الاستقبال على عنوان Webhook الخاص بالموقع الظاهر في إعدادات الربط. تأكد أن Omdaa يرسل sessionId الخارجي مع أحداث الرسائل وأن الطلبات موقعة بالسر المضبوط على الخادم. لا تفعّل الرد التلقائي قبل وصول رسالة اختبار والتحقق من تسجيل sessionId الصحيح.</p>
-            <a className="mt-2 inline-block underline" href="https://omdaa.net/guides/webhooks-ar.html" target="_blank" rel="noreferrer">دليل إعداد Webhook من Omdaa</a>
+            <p>انسخ عنوان الجلسة الخاص أدناه والصقه في إعداد Webhook للجلسة المتصلة داخل لوحة Omdaa. هذا العنوان يتضمن رمز تحقق خاصًا بهذه الجلسة؛ استخدمه داخل لوحة Omdaa فقط ولا تشاركه مع أي شخص.</p>
+            {webhookReport.sessionWebhookUrl ? (
+              <div className="space-y-2">
+                <Input readOnly dir="ltr" value={webhookReport.sessionWebhookUrl} className="text-left text-xs" />
+                <Button size="sm" variant="outline" onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(webhookReport.sessionWebhookUrl!);
+                    toast.success("تم نسخ عنوان Webhook الخاص بالجلسة");
+                  } catch {
+                    toast.error("تعذر النسخ تلقائيًا؛ حدد العنوان وانسخه يدويًا");
+                  }
+                }}>نسخ عنوان Webhook للجلسة</Button>
+              </div>
+            ) : <p>عنوان الجلسة غير متاح لأن إعدادات Webhook العامة لم تكتمل.</p>}
+            <p>تأكد أن Omdaa يرسل sessionId الخارجي مع أحداث الرسائل، وأن الطلبات موقعة بالسر المضبوط على الخادم. لا تعتمد على الرد التلقائي قبل وصول رسالة اختبار والتحقق من تسجيل sessionId الصحيح.</p>
+            <a className="inline-block underline" href="https://omdaa.net/guides/webhooks-ar.html" target="_blank" rel="noreferrer">دليل إعداد Webhook من Omdaa</a>
           </div>}
           <p>إعداد Webhook لدى Omdaa: {webhookReport.providerConfig.ok
             ? webhookReport.providerConfig.configured ? "موجود" : "استجابة ناجحة؛ تفاصيل الإعداد غير متاحة"
