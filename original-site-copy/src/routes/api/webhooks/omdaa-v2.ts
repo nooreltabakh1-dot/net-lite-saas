@@ -202,7 +202,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           return json({ error: "Payload too large" }, 413);
         }
 
-        const secret = process.env["OMDAA_WEBHOOK_SECRET"];
+        const secret = process.env["OMDAA_WEBHOOK_SECRET"]?.trim();
         // Verify exact bytes received on the wire; decoding/re-encoding can change a UTF-8 BOM.
         const rawBodyBytes = new Uint8Array(await request.arrayBuffer());
         const bodyBytes = rawBodyBytes.byteLength;

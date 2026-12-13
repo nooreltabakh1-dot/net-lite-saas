@@ -8,8 +8,9 @@ function safeEqualHex(actual: string, expected: string): boolean {
 }
 
 export async function omdaaWebhookV2HmacHex(secret: string, rawBody: string | Uint8Array): Promise<string> {
+  const normalizedSecret = secret.trim();
   const key = await crypto.subtle.importKey(
-    "raw", new TextEncoder().encode(secret),
+    "raw", new TextEncoder().encode(normalizedSecret),
     { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
   );
   const bodyBytes = typeof rawBody === "string" ? new TextEncoder().encode(rawBody) : rawBody;
@@ -30,7 +31,7 @@ export async function diagnoseOmdaaWebhookV2Signature(
   suppliedSignature: string | null,
   secret: string,
 ): Promise<OmdaaWebhookV2SignatureStatus> {
-  if (!secret) return "secret_missing";
+  if (!secret.trim()) return "secret_missing";
   if (!suppliedSignature?.trim()) return "signature_missing";
   const normalized = suppliedSignature.trim().replace(/^sha256=/i, "");
   if (!/^[0-9a-f]{64}$/i.test(normalized)) return "signature_format_invalid";
@@ -222,7 +223,7 @@ export function sanitizeOmdaaWebhookDiagnostic(message: string, secrets: string[
 export async function registerOmdaaWebhookV2(): Promise<void> {
   const apiKey = process.env["OMDAA_API_KEY"];
   const webhookUrl = process.env["OMDAA_WEBHOOK_URL"];
-  const webhookSecret = process.env["OMDAA_WEBHOOK_SECRET"];
+  const webhookSecret = process.env["OMDAA_WEBHOOK_SECRET"]?.trim();
   if (!apiKey) throw new Error("OMDAA_API_KEY is not configured");
   if (!webhookUrl) throw new Error("OMDAA_WEBHOOK_URL is not configured");
   if (!webhookSecret) throw new Error("OMDAA_WEBHOOK_SECRET is not configured");

@@ -26,7 +26,7 @@ describe("Omdaa webhook v2 contract", () => {
   it("registers exactly one account-wide webhook for all merchant sessions", async () => {
     vi.stubEnv("OMDAA_API_KEY", "test-api-key");
     vi.stubEnv("OMDAA_WEBHOOK_URL", "https://example.test/api/webhooks/omdaa-v2");
-    vi.stubEnv("OMDAA_WEBHOOK_SECRET", "test-webhook-secret");
+    vi.stubEnv("OMDAA_WEBHOOK_SECRET", "  test-webhook-secret \n");
     const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
       .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
@@ -51,7 +51,7 @@ describe("Omdaa webhook v2 contract", () => {
 
 
   it("validates documented sha256-prefixed signature header", async () => {
-    const secret = "local-test-secret";
+    const secret = " local-test-secret \n";
     const rawBody = '{"event":"message.incoming","data":{"message":"hello"}}';
     const signature = await omdaaWebhookV2HmacHex(secret, rawBody);
     expect(await verifyOmdaaWebhookV2Signature(rawBody, signature, secret)).toBe(true);
