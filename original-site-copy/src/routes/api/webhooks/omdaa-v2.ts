@@ -40,7 +40,15 @@ function payloadShapeDiagnostics(value: unknown): Record<string, unknown> {
   const extendedText = wireMessage.extendedTextMessage && typeof wireMessage.extendedTextMessage === "object" && !Array.isArray(wireMessage.extendedTextMessage) ? wireMessage.extendedTextMessage as Record<string, unknown> : {};
   const hasText = [data.message, data.body, data.text, message.text, message.body, message.conversation, content.text, wireMessage.conversation, extendedText.text].some((item) => typeof item === "string" && item.trim().length > 0);
   const fromMe = data.fromMe ?? message.fromMe ?? key.fromMe;
-  const sessionSource = typeof body.sessionId === "string" && body.sessionId.trim() ? "root" : typeof data.sessionId === "string" && data.sessionId.trim() ? "data" : "missing";
+  const sessionSource = typeof body.sessionId === "string" && body.sessionId.trim()
+    ? "root"
+    : typeof data.sessionId === "string" && data.sessionId.trim()
+      ? "data"
+      : typeof body.instance === "string" && body.instance.trim()
+        ? "root_instance"
+        : typeof data.instance === "string" && data.instance.trim()
+          ? "data_instance"
+          : "missing";
   return {
     payload_root_keys: Object.keys(body).sort().slice(0, 40),
     payload_data_keys: Object.keys(data).sort().slice(0, 40),
@@ -104,7 +112,7 @@ function outerSessionId(value: unknown): string | null {
   const body = value as Record<string, unknown>;
   const data = body.data && typeof body.data === "object" && !Array.isArray(body.data)
     ? body.data as Record<string, unknown> : {};
-  const candidate = body.sessionId ?? data.sessionId;
+  const candidate = body.sessionId ?? data.sessionId ?? body.instance ?? data.instance;
   return typeof candidate === "string" && candidate.trim() ? candidate.trim().slice(0, 200) : null;
 }
 
