@@ -73,6 +73,7 @@ describe("Omdaa webhook v2 contract", () => {
     const aliases: Array<[string, string]> = [
       ["message:received", "message.received"],
       ["message:incoming", "message.incoming"],
+      ["message:send", "message.sent"],
       ["message:sent", "message.sent"],
       ["message:delivered", "message.delivered"],
       ["message:read", "message.read"],
