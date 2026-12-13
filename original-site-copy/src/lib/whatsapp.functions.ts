@@ -52,6 +52,7 @@ type WebhookProbe = {
   httpStatus: number | null;
   message: string;
   configured?: boolean;
+  urlStatus?: "match" | "different" | "not_returned";
   hasSecret?: boolean;
   events?: string[];
   state?: string;
@@ -77,7 +78,16 @@ async function probeOmdaaWebhook(path: string): Promise<WebhookProbe> {
       : response.ok ? "تم استلام استجابة من Omdaa" : "رفض Omdaa الطلب";
     const result: WebhookProbe = { ok: response.ok && body?.success !== false, httpStatus: response.status, message };
     if (path === "/webhooks") {
-      result.configured = Boolean(data.webhookUrl || data.url || data.configured);
+      const webhook = data.webhook && typeof data.webhook === "object" ? data.webhook : {};
+      const configuredUrlValue = data.webhookUrl ?? data.url ?? webhook.webhookUrl ?? webhook.url;
+      const configuredUrl = typeof configuredUrlValue === "string" && configuredUrlValue.trim()
+        ? configuredUrlValue.trim()
+        : null;
+      const expectedUrl = process.env["OMDAA_WEBHOOK_URL"]?.trim() ?? "";
+      result.configured = Boolean(configuredUrl || data.configured === true);
+      result.urlStatus = !configuredUrl
+        ? "not_returned"
+        : configuredUrl === expectedUrl ? "match" : "different";
       result.hasSecret = data.hasSecret === true;
       result.events = Array.isArray(data.events)
         ? data.events.filter((event: unknown): event is string => typeof event === "string").slice(0, 20)
@@ -123,6 +133,8 @@ export const whatsappWebhookDiagnostics = createServerFn({ method: "POST" })
     if (sessionError || !saved?.omdaa_session_id) {
       throw new Error("اربط جلسة واتساب أولًا قبل فحص Webhook");
     }
+    // Read the provider's existing target before registration overwrites it.
+    const previousProviderConfig = await probeOmdaaWebhook("/webhooks");
     let registration: { ok: boolean; message: string };
     try {
       await registerOmdaaWebhookV2();
@@ -141,7 +153,7 @@ export const whatsappWebhookDiagnostics = createServerFn({ method: "POST" })
       probeOmdaaWebhook("/webhooks/circuit-breaker"),
       probeOmdaaWebhook("/webhooks/test"),
     ]);
-    return { registration, providerConfig, stats, circuitBreaker, testDelivery };
+    return { registration, previousProviderConfig, providerConfig, stats, circuitBreaker, testDelivery };
   });
 
 
