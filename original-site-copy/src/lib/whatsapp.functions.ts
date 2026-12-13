@@ -145,7 +145,9 @@ export const whatsappConnect = createServerFn({ method: "POST" })
     let sessionId = saved?.omdaa_session_id as string | undefined;
     if (!sessionId) {
       sessionId = await createOmdaaSession(tenantId, supabaseAdmin);
-    } else if (saved?.connection_status === "disconnected") {
+    } else if (saved?.connection_status !== "connected") {
+      // A QR can expire while the local state remains qr_pending. Always request a fresh
+      // QR for an existing, not-yet-connected session instead of reusing an old code.
       try {
         await omdaaJson(`/sessions/${encodeURIComponent(sessionId)}/qr/regenerate`, {
           method: "POST",
