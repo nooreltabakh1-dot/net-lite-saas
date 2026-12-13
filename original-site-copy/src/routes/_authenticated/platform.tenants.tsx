@@ -134,8 +134,8 @@ function PlatformTenants() {
       {visible.map((merchant: any) => {
         const subscription = merchant.subscription;
         const online = merchant.online;
-        return <Link key={merchant.id} to="/platform/tenants/$tenantId" params={{ tenantId: merchant.id }} className="block w-full rounded-xl text-start outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`فتح ملف ${merchant.business_name}`}>
-          <Card className="h-full space-y-3 p-4 text-start transition-colors hover:border-primary/50">
+        return <Card key={merchant.id} className="h-full p-0">
+          <Link to="/platform/tenants/$tenantId" params={{ tenantId: merchant.id }} className="block h-full space-y-3 rounded-xl p-4 text-start outline-none transition-colors hover:bg-accent/30 focus-visible:ring-2 focus-visible:ring-ring" aria-label={`فتح ملف ${merchant.business_name}`}>
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.business_name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{merchant.slug}</p></div></div>
               <Pill tone={online ? "success" : "muted"}>{online ? "متصل" : "غير متصل"}</Pill>
@@ -150,8 +150,8 @@ function PlatformTenants() {
               <div className="text-muted-foreground">سعة الاشتراك: <strong className="text-foreground">{subscription?.customer_limit ? subscription.customer_limit + " عميل" : "—"}</strong></div>
             </div>
             <div className="border-t pt-3 text-xs text-primary">عرض تفاصيل التاجر ←</div>
-          </Card>
-        </Link>;
+          </Link>
+        </Card>;
       })}
     </div>}
     {more}
