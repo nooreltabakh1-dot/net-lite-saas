@@ -57,7 +57,7 @@ function PlatformMerchantDetails() {
         db.from("tenants").select("id,name,slug,status,created_at,updated_at").eq("id", tenantId).maybeSingle(),
         db.from("platform_tenant_presence").select("last_seen_at,current_path").eq("tenant_id", tenantId).maybeSingle(),
         db.from("platform_subscriptions").select("*").eq("tenant_id", tenantId).maybeSingle(),
-        db.from("customers").select("id,status").eq("tenant_id", tenantId).neq("status", "archived"),
+        db.from("customers").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).neq("status", "archived"),
         db.from("platform_subscription_requests").select("id,request_type,requested_customer_limit,amount,status,created_at,reviewed_at,admin_note").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(50),
         db.from("tenant_memberships").select("id").eq("tenant_id", tenantId),
         accountInfoFn({ data: { tenantId } }),
@@ -69,7 +69,7 @@ function PlatformMerchantDetails() {
         .select("id,action,entity_table,entity_id,old_status,new_status,created_at")
         .in("entity_id", relatedEntityIds).order("created_at", { ascending: false }).limit(100);
       if (auditError) throw auditError;
-      const customerCount = customerRows?.length ?? 0;
+      const customerCount = customerRows?.count ?? 0;
       const online = isMerchantOnline(tenant.status, presence?.last_seen_at);
       const approvedRequests = (requests ?? []).filter((row: any) => row.status === "approved" && row.request_type !== "upgrade");
       const remaining = Math.max(0, Number(subscription?.customer_limit ?? 0) - customerCount);
@@ -129,7 +129,14 @@ function PlatformMerchantDetails() {
   if (!details.data) return <EmptyState title="التاجر غير موجود" action={<Button asChild><Link to="/platform/tenants">العودة لإدارة التجار</Link></Button>} />;
   const d = details.data;
   const active = d.tenant.status === "active" || d.tenant.status === "trial";
-  const currentSection = d.presence?.current_path ? pathLabels[d.presence.current_path] ?? d.presence.current_path : "غير متاح حاليًا";
+  const currentPath = d.presence?.current_path ?? "";
+  const currentSection = currentPath
+    ? pathLabels[currentPath]
+      ?? (currentPath.startsWith("/customers/") ? "العملاء"
+        : currentPath.startsWith("/groups/") ? "خطوط العائلة"
+          : currentPath.startsWith("/settings/") ? "الإعدادات"
+            : currentPath)
+    : "غير متاح حاليًا";
 
   return <div className="space-y-4" dir="rtl">
     <Link to="/platform/tenants" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowRight className="size-4"/> الرجوع لإدارة التجار</Link>
