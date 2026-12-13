@@ -180,6 +180,20 @@ describe("Omdaa webhook v2 contract", () => {
     })).toMatchObject({ messageId: "message-1", from: "201000000000", text: "مرحبا" });
   });
 
+  it("extracts legacy per-session webhook text from data.body", () => {
+    expect(extractOmdaaV2IncomingDetails({
+      id: "legacy-message-1",
+      from: "201012345678@s.whatsapp.net",
+      body: "رسالة من عميل",
+      type: "chat",
+    })).toEqual({
+      messageId: "legacy-message-1",
+      from: "201012345678",
+      text: "رسالة من عميل",
+      fromMe: false,
+    });
+  });
+
   it("accepts Omdaa's documented incoming example when fromMe is omitted", () => {
     expect(extractOmdaaV2IncomingDetails({
       messageId: "msg_123",
