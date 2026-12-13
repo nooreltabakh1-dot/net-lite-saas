@@ -132,8 +132,8 @@ function PlatformMerchantDetails() {
   const approvedRequests = (operationalData?.requests ?? []).filter((row: any) => row.status === "approved" && row.request_type !== "upgrade");
   const customerCount = operationalData?.customerCount ?? 0;
   const now = Date.now();
-  const subscribed = (base.subscription?.status === "active" && (!base.subscription.ends_at || new Date(base.subscription.ends_at).getTime() > now))
-    || (!!base.subscription?.trial_ends_at && new Date(base.subscription.trial_ends_at).getTime() > now);
+  const subscribed = (operationalData?.subscription?.status === "active" && (!operationalData.subscription.ends_at || new Date(operationalData.subscription.ends_at).getTime() > now))
+    || (!!operationalData?.subscription?.trial_ends_at && new Date(operationalData.subscription.trial_ends_at).getTime() > now);
   const d = {
     ...base,
     accountInfo: {
@@ -168,6 +168,8 @@ function PlatformMerchantDetails() {
   return <div className="space-y-4" dir="rtl">
     <Link to="/platform/tenants" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowRight className="size-4"/> الرجوع لإدارة التجار</Link>
     <PageHeader title={d.accountInfo.businessName} subtitle={`ملف التاجر · ${d.tenant.slug}`} action={<div className="flex flex-wrap gap-2"><Pill tone={d.online ? "success" : "muted"}>{d.online ? "متصل" : "غير متصل"}</Pill><Pill tone={active ? "success" : "destructive"}>{active ? "النشاط فعال" : "النشاط موقوف"}</Pill></div>} />
+    {operational.isLoading && <p className="text-xs text-muted-foreground">جارٍ تحميل إحصائيات وبيانات النشاط...</p>}
+    {operational.error && <ErrorBox error={operational.error} onRetry={() => void operational.refetch()} />}
 
     <div className="grid gap-3 sm:grid-cols-2">
       <Card className="space-y-2 p-4"><div className="flex items-center gap-2 font-bold"><Building2 className="size-5 text-primary"/> بيانات النشاط</div>
