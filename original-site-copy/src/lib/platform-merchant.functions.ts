@@ -106,7 +106,6 @@ export const getPlatformMerchantDetails = createServerFn({ method: "POST" })
       { count: customerCount, error: customersError },
       { data: requests, error: requestsError },
       { data: memberships, error: membershipsError },
-      { data: settings, error: settingsError },
     ] = await Promise.all([
       db.from("platform_tenant_presence").select("last_seen_at,current_path").eq("tenant_id", data.tenantId).maybeSingle(),
       db.from("platform_subscriptions").select("*").eq("tenant_id", data.tenantId).maybeSingle(),
