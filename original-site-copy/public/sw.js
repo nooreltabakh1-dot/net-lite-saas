@@ -1,4 +1,4 @@
-const STATIC_CACHE = "net-lite-static-v3";
+const STATIC_CACHE = "net-lite-static-v4";
 const APP_SHELL_CACHE = "net-lite-app-shell-v1";
 const APP_ROUTE = /^\/(?:dashboard|customers|subscriptions|bookings|renewals|invoices|debts|groups|search|archive|packages|settings|subscription|assistant|report-issue|platform)(?:\/|$)/;
 const OFFLINE_URL = "/offline.html";
@@ -30,11 +30,6 @@ self.addEventListener("activate", (event) => {
 
     await self.clients.claim();
 
-    // A previous app build may still be running in already-open tabs. In
-    // particular, old linked-account code could revoke a session during
-    // temporary-client cleanup. Once a replacement worker is active, reload
-    // those existing app windows so they stop executing the obsolete bundle.
-    // Do this only when upgrading an existing cached app, not on first install.
     if (hasPreviousAppCache) {
       const windows = await self.clients.matchAll({
         type: "window",
@@ -67,8 +62,6 @@ self.addEventListener("fetch", (event) => {
     event.respondWith((async () => {
       try {
         const response = await fetch(request);
-        // The authenticated TanStack route is ssr:false: this document is the
-        // generic app shell, not customer or account data.
         if (response.ok && APP_ROUTE.test(url.pathname) &&
             (response.headers.get("content-type") || "").includes("text/html") &&
             !/no-store/i.test(response.headers.get("cache-control") || "")) {
@@ -125,8 +118,8 @@ self.addEventListener("push", (event) => {
   const safeUrl = target.origin === self.location.origin ? target.pathname + target.search + target.hash : "/";
   event.waitUntil(self.registration.showNotification(title, {
     body,
-    icon: "/icons/icon-192.png",
-    badge: "/icons/icon-192.png",
+    icon: "/icons/net-lite-icon.svg",
+    badge: "/icons/net-lite-badge.svg",
     tag: typeof payload.tag === "string" ? payload.tag : undefined,
     data: { url: safeUrl },
     dir: "rtl",
