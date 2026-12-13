@@ -125,10 +125,12 @@ export const whatsappWebhookDiagnostics = createServerFn({ method: "POST" })
     }
     let registration: { ok: boolean; message: string };
     let sessionRegistration: { attempted: boolean; ok: boolean; httpStatus: number | null; message: string };
+    let sessionWebhookUrl: string | null = null;
     try {
       const result = await registerOmdaaWebhookV2(saved.omdaa_session_id);
       registration = { ok: true, message: "تم تسجيل Webhook العام لدى Omdaa" };
       sessionRegistration = result.sessionRegistration;
+      sessionWebhookUrl = result.sessionWebhookUrl;
     } catch (error) {
       registration = {
         ok: false,
@@ -147,7 +149,7 @@ export const whatsappWebhookDiagnostics = createServerFn({ method: "POST" })
       probeOmdaaWebhook("/webhooks/circuit-breaker"),
       probeOmdaaWebhook("/webhooks/test"),
     ]);
-    return { registration, sessionRegistration, providerConfig, stats, circuitBreaker, testDelivery };
+    return { registration, sessionRegistration, sessionWebhookUrl, providerConfig, stats, circuitBreaker, testDelivery };
   });
 
 async function getQrImage(sessionId: string) {
