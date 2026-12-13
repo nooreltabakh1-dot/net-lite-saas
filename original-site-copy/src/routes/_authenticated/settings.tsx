@@ -6,7 +6,6 @@ import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus, whatsappConnect, whatsappDisconnect } from "@/lib/whatsapp.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification } from "@/lib/push.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
-import { formatDateTime } from "@/lib/rules";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -340,7 +339,7 @@ function SettingsPage() {
         <div className="flex flex-col gap-1.5">
           <button type="button" onClick={() => setActiveSection("account")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><User className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">الحساب والأمان</b><small className="block truncate text-xs leading-4 text-muted-foreground">البريد الإلكتروني وكلمة المرور وتسجيل الخروج</small></span></button>
           {!platformOwner.data && <button type="button" onClick={() => setActiveSection("business")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Building2 className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">بيانات النشاط والفواتير</b><small className="block truncate text-xs leading-4 text-muted-foreground">بيانات النشاط وطرق الدفع وإعدادات الفواتير</small></span></button>}
-          {!platformOwner.data && <button type="button" onClick={() => setActiveSection("whatsapp")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><MessageCircle className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إعدادات واتساب</b><small className="block truncate text-xs leading-4 text-muted-foreground">الاتصال والإرسال التلقائي والاختبار وسجل الرسائل</small></span></button>}
+          {!platformOwner.data && <button type="button" onClick={() => setActiveSection("whatsapp")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><MessageCircle className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إعدادات واتساب</b><small className="block truncate text-xs leading-4 text-muted-foreground">الاتصال والإرسال التلقائي وإعدادات الاختبار</small></span></button>}
           {!platformOwner.data && <button type="button" onClick={() => setActiveSection("templates")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><MessageSquare className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">قوالب الرسائل</b><small className="block truncate text-xs leading-4 text-muted-foreground">رسائل الدفع والحجز وتأكيد استلام المبلغ</small></span></button>}
           <button type="button" onClick={() => setActiveSection("install")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Smartphone className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">تثبيت التطبيق</b><small className="block truncate text-xs leading-4 text-muted-foreground">تثبيت Net Lite على الهاتف</small></span></button>
           <button type="button" onClick={() => setActiveSection("notifications")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Bell className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إشعارات الموبايل</b><small className="block truncate text-xs leading-4 text-muted-foreground">تفعيل الإشعارات والتحكم في أنواعها وسجل آخر 5 إشعارات</small></span></button>
@@ -474,7 +473,7 @@ function SettingsPage() {
         </Field>
       </Section>}
 
-      {(activeSection === "business" || activeSection === "templates" || activeSection === "whatsapp") && <Button size="lg" className="w-full" disabled={busy} onClick={() => run(() => saveSettings(f), "تم حفظ الإعدادات", ["settings"])}>
+      {(activeSection === "business" || activeSection === "templates") && <Button size="lg" className="w-full" disabled={busy} onClick={() => run(() => saveSettings(f), "تم حفظ الإعدادات", ["settings"])}>
         {busy && <Loader2 className="animate-spin" />} حفظ الإعدادات
       </Button>}
 
@@ -545,8 +544,6 @@ function SettingsPage() {
 
 type WaForm = { whatsapp_direct: boolean; whatsapp_auto_booking: boolean; whatsapp_auto_paid: boolean; whatsapp_test_number: string };
 
-const KIND_LABEL: Record<string, string> = { payment_request: "طلب دفع", booking: "حجز", paid: "تأكيد دفع", test: "اختبار", custom: "رسالة" };
-
 function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => void }) {
   const getStatus = useServerFn(whatsappStatus);
   const connectWhatsapp = useServerFn(whatsappConnect);
@@ -554,31 +551,52 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
   const queryClient = useQueryClient();
   const [qrImage, setQrImage] = useState("");
   const [connectionBusy, setConnectionBusy] = useState(false);
+  const [savingSetting, setSavingSetting] = useState<string | null>(null);
+  const [savingTestNumber, setSavingTestNumber] = useState(false);
   const status = useQuery({ queryKey: ["wa-status"], queryFn: () => getStatus(), staleTime: 60_000, retry: false });
-  const log = useQuery({
-    queryKey: ["wa-log"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("whatsapp_messages")
-        .select("id,created_at,to_number,kind,status,error")
-        .order("created_at", { ascending: false })
-        .limit(8);
-      if (error) throw new Error(arabicError(error));
-      return data;
-    },
-  });
-  const { data: settings } = useQuery(settingsQuery());
   const wa = useWhatsApp();
   const st = status.data;
-  const toggle = (k: keyof WaForm, label: string, hint: string) => (
+  const toggle = (k: Exclude<keyof WaForm, "whatsapp_test_number">, label: string, hint: string) => (
     <label className="flex items-center justify-between gap-3 rounded-xl border p-3">
       <span className="text-sm">
         {label}
         <span className="block text-xs text-muted-foreground">{hint}</span>
       </span>
-      <Switch checked={f[k] as boolean} onCheckedChange={(v) => setF({ ...f, [k]: v })} />
+      <Switch
+        checked={f[k] as boolean}
+        disabled={savingSetting === k}
+        onCheckedChange={async (v) => {
+          const previous = f[k];
+          setF({ ...f, [k]: v });
+          setSavingSetting(k);
+          try {
+            await saveSettings({ [k]: v } as Parameters<typeof saveSettings>[0]);
+            await refreshData(queryClient, ["settings"]);
+            toast.success("تم حفظ الإعداد تلقائيًا");
+          } catch (error) {
+            setF({ ...f, [k]: previous });
+            toast.error(arabicError(error));
+          } finally {
+            setSavingSetting(null);
+          }
+        }}
+      />
     </label>
   );
+
+  async function saveTestNumber() {
+    if (savingTestNumber) return;
+    setSavingTestNumber(true);
+    try {
+      await saveSettings({ whatsapp_test_number: f.whatsapp_test_number.trim() });
+      await refreshData(queryClient, ["settings"]);
+      toast.success("تم حفظ رقم الاختبار");
+    } catch (error) {
+      toast.error(arabicError(error));
+    } finally {
+      setSavingTestNumber(false);
+    }
+  }
 
   return (
     <Section icon={MessageCircle} title="ربط واتساب نت لايت">
@@ -695,34 +713,18 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
             void wa.sendMessage(
               { phone: f.whatsapp_test_number, text: "رسالة اختبار من تطبيق Net Lite – نت لايت ✅", kind: "test" },
               { forceDirect: true },
-            ).then(() => log.refetch());
+            );
           }}
         >
           {wa.sending ? <Loader2 className="animate-spin" /> : <Send />} إرسال رسالة اختبار
         </Button>
       </div>
-      <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
-        <span>آخر محاولة: {settings?.whatsapp_last_attempt_at ? formatDateTime(settings.whatsapp_last_attempt_at) : "—"}</span>
-        <span>آخر نجاح: {settings?.whatsapp_last_success_at ? formatDateTime(settings.whatsapp_last_success_at) : "—"}</span>
+      <div className="flex justify-end">
+        <Button type="button" variant="outline" onClick={() => void saveTestNumber()} disabled={savingTestNumber}>
+          {savingTestNumber ? <Loader2 className="animate-spin" /> : null} حفظ رقم الاختبار
+        </Button>
       </div>
-      {!!log.data?.length && (
-        <div className="space-y-1.5">
-          <p className="text-sm font-semibold">آخر الرسائل المرسلة</p>
-          {log.data.map((m) => (
-            <div key={m.id} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs">
-              <span className="min-w-0 truncate">
-                {KIND_LABEL[m.kind] ?? m.kind} · <span dir="ltr">{m.to_number}</span>
-                {m.error && !["BOOKING_SENDING", "BOOKING_DUPLICATE"].includes(m.error) && <span className="block truncate text-destructive">{m.error}</span>}
-              </span>
-              <span className="shrink-0 text-end">
-                {m.status === "sent" ? <Pill tone="success">أُرسلت</Pill> : m.status === "duplicate" || m.error === "BOOKING_DUPLICATE" ? <Pill>لم تتكرر</Pill> : m.status === "sending" || m.error === "BOOKING_SENDING" ? <Pill tone="info">قيد الإرسال</Pill> : <Pill tone="destructive">فشلت</Pill>}
-                <span className="mt-0.5 block text-muted-foreground">{formatDateTime(m.created_at)}</span>
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-      <p className="text-xs text-muted-foreground">اضغط «حفظ الإعدادات» بالأسفل بعد تغيير أي اختيار.</p>
+      <p className="text-xs text-muted-foreground">تُحفظ مفاتيح الإرسال تلقائيًا عند تغييرها، ورقم الاختبار يُحفظ من الزر المجاور له.</p>
     </Section>
   );
 }
