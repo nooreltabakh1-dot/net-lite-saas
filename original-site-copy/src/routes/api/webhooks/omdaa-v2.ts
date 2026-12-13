@@ -3,6 +3,7 @@ import {
   omdaaWebhookV2PayloadFingerprint,
   parseOmdaaWebhookV2Payload,
   diagnoseOmdaaWebhookV2Signatures,
+  diagnoseOmdaaWebhookV2Timestamp,
   isOmdaaIncomingMessageEvent,
   getOmdaaWebhookV2PayloadDiagnostics,
 } from "@/lib/omdaa-webhook-v2.server";
@@ -35,7 +36,9 @@ function payloadShapeDiagnostics(value: unknown): Record<string, unknown> {
   const message = data.message && typeof data.message === "object" && !Array.isArray(data.message) ? data.message as Record<string, unknown> : {};
   const key = message.key && typeof message.key === "object" && !Array.isArray(message.key) ? message.key as Record<string, unknown> : {};
   const content = message.content && typeof message.content === "object" && !Array.isArray(message.content) ? message.content as Record<string, unknown> : {};
-  const hasText = [data.message, data.body, data.text, message.text, message.body, message.conversation, content.text].some((item) => typeof item === "string" && item.trim().length > 0);
+  const wireMessage = message.message && typeof message.message === "object" && !Array.isArray(message.message) ? message.message as Record<string, unknown> : {};
+  const extendedText = wireMessage.extendedTextMessage && typeof wireMessage.extendedTextMessage === "object" && !Array.isArray(wireMessage.extendedTextMessage) ? wireMessage.extendedTextMessage as Record<string, unknown> : {};
+  const hasText = [data.message, data.body, data.text, message.text, message.body, message.conversation, content.text, wireMessage.conversation, extendedText.text].some((item) => typeof item === "string" && item.trim().length > 0);
   const fromMe = data.fromMe ?? message.fromMe ?? key.fromMe;
   const sessionSource = typeof body.sessionId === "string" && body.sessionId.trim() ? "root" : typeof data.sessionId === "string" && data.sessionId.trim() ? "data" : "missing";
   return {
@@ -206,7 +209,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           fallback_signature_status: signatureCheck.fallbackStatus,
           signature_header_used: signatureCheck.acceptedHeader,
           timestamp_status: "timestamp_" + timestampCheck.status,
-          timestamp_source: timestampHeader.source,
+          timestamp_source: timestampCheck.source,
           timestamp_age_seconds: timestampCheck.ageSeconds,
         });
         if (timestampCheck.status !== "valid") {
