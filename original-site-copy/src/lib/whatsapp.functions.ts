@@ -228,6 +228,38 @@ export const whatsappStatus = createServerFn({ method: "GET" })
     }
   });
 
+/** Resets Omdaa's webhook circuit breaker only after an explicit owner action. */
+export const resetWhatsappWebhookCircuitBreaker = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const ctx = context as unknown as Ctx;
+    await assertOwner(ctx);
+    await assertPaidSubscription(ctx);
+    const key = process.env["OMDAA_API_KEY"];
+    if (!key) throw new Error("مفتاح Omdaa غير مضبوط على الخادم");
+    try {
+      const response = await fetch(`${OMDAA}/webhooks/circuit-breaker/reset`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(8_000),
+      });
+      const body = await response.json().catch(() => null) as any;
+      if (!response.ok || body?.success === false) {
+        const message = typeof body?.message === "string"
+          ? sanitizeOmdaaWebhookDiagnostic(body.message, [key, process.env["OMDAA_WEBHOOK_SECRET"] ?? ""])
+          : "رفض Omdaa إعادة ضبط Circuit Breaker";
+        throw new Error(`تعذر إعادة ضبط حماية Webhook لدى Omdaa (HTTP ${response.status}): ${message}`);
+      }
+      return { ok: true };
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("تعذر إعادة ضبط")) throw error;
+      const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+      throw new Error(timedOut
+        ? "انتهت مهلة إعادة ضبط Webhook لدى Omdaa بعد 8 ثوانٍ"
+        : "تعذر الاتصال بخدمة Omdaa لإعادة ضبط Webhook");
+    }
+  });
+
 /** Creates or reuses this tenant's own Omdaa session and returns its QR image. */
 export const whatsappConnect = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
