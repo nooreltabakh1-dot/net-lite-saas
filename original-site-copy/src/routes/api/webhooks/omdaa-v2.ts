@@ -233,6 +233,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
             const existing = await lookup.maybeSingle();
             if (existing.error || !existing.data) {
               console.error("[Omdaa webhook v2] duplicate lookup failed", { code: existing.error?.code || "not_found" });
+              await updateWebhookDiagnostic(diagnosticId, { persistence_status: "failed", response_status: 500, error_code: "duplicate_lookup_failed" });
               return json({ error: "Could not recover duplicate event" }, 500);
             }
             eventRow = existing.data;
@@ -271,7 +272,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
           });
           return json({ received: true, duplicate });
         } catch (error) {
-          await updateWebhookDiagnostic(diagnosticId, { response_status: 500, error_code: "receiver_failed" });
+          await updateWebhookDiagnostic(diagnosticId, { queue_status: "failed", response_status: 500, error_code: "receiver_failed" });
           console.error("[Omdaa webhook v2] receiver failed", {
             message: error instanceof Error ? error.message : "unknown",
           });
