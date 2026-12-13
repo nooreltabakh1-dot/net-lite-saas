@@ -141,6 +141,19 @@ export function parseOmdaaWebhookV2Payload(value: unknown): OmdaaWebhookV2Payloa
 }
 
 
+/** Redacts credentials and bounds provider diagnostics before they reach logs or the UI. */
+export function sanitizeOmdaaWebhookDiagnostic(message: string, secrets: string[] = []): string {
+  let safe = message.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim();
+  for (const secret of secrets) {
+    if (secret) safe = safe.split(secret).join("[redacted]");
+  }
+  safe = safe
+    .replace(/Bearer\\s+[^\\s,;"']+/gi, "Bearer [redacted]")
+    .replace(/(api[_-]?key|secret|token)(\\s*[:=]\\s*)[^\\s,;"']+/gi, "$1$2[redacted]")
+    .replace(/https?:\\/\\/[^\\s"'<>]+/gi, "[provider URL]");
+  return safe.slice(0, 240);
+}
+
 /** Registers only the documented account-level Omdaa webhook endpoint. */
 export async function registerOmdaaWebhookV2(): Promise<void> {
   const apiKey = process.env["OMDAA_API_KEY"];
@@ -180,9 +193,16 @@ export async function registerOmdaaWebhookV2(): Promise<void> {
       ],
     }),
   });
-  const result = await response.json().catch(() => null) as { success?: boolean; message?: string } | null;
+  const responseText = await response.text().catch(() => "");
+  let result: { success?: boolean; message?: string; error?: string; code?: string } | null = null;
+  try { result = responseText ? JSON.parse(responseText) as typeof result : null; } catch { /* Keep bounded plain-text provider response for diagnostics. */ }
   if (!response.ok || result?.success === false) {
-    throw new Error(`Omdaa webhook registration failed (HTTP ${response.status})`);
+    const providerMessage = typeof result?.message === "string" ? result.message
+      : typeof result?.error === "string" ? result.error
+      : typeof result?.code === "string" ? result.code
+      : responseText;
+    const safeMessage = sanitizeOmdaaWebhookDiagnostic(providerMessage || "", [apiKey, webhookSecret]);
+    throw new Error(`Omdaa webhook registration failed (HTTP ${response.status})${safeMessage ? `: ${safeMessage}` : ""}`);
   }
 }
 
