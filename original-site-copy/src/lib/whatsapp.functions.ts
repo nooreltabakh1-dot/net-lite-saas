@@ -208,7 +208,9 @@ export const whatsappStatus = createServerFn({ method: "GET" })
     if (!key) return { ...base, error: "مفتاح Omdaa غير مضبوط على الخادم" };
     if (!saved?.omdaa_session_id) return { ...base, error: "اربط رقم واتساب الخاص بنشاطك للبدء" };
     try {
-      const body = await omdaaJson(`/sessions/${encodeURIComponent(saved.omdaa_session_id)}/status`);
+      const body = await omdaaJson(`/sessions/${encodeURIComponent(saved.omdaa_session_id)}/status`, {
+        signal: AbortSignal.timeout(8_000),
+      });
       const d = body?.data ?? body ?? {};
       const connected = !!(d.connected ?? d.isConnected ?? (d.status === "connected"));
       const phone = String(d.user?.id ?? d.phoneNumber ?? saved.connected_phone ?? "").split(/[:@]/)[0];
