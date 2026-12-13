@@ -144,6 +144,116 @@ export const whatsappWebhookDiagnostics = createServerFn({ method: "POST" })
     return { registration, providerConfig, stats, circuitBreaker, testDelivery };
   });
 
+
+const OMDAA_DIAGNOSTIC_TEST_USER_ID = "230cb8cb-b57b-4c6b-8672-e25396e44b2f";
+const OMDAA_DIAGNOSTIC_TEST_TENANT_ID = "2a72a75a-1205-465a-a4f1-c2cdc5011449";
+
+function webhookProcessingReason(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  if (value.includes("Missing outer Omdaa sessionId")) return "missing_session_id";
+  if (value.includes("Unknown or disconnected Omdaa session")) return "session_not_connected";
+  if (value.includes("AI auto-reply is disabled or paused")) return "ai_disabled";
+  if (value.includes("subscription does not allow")) return "subscription_not_allowed";
+  if (value.includes("Unsupported, non-text, or outgoing")) return "unsupported_message";
+  if (value.includes("AI provider failed")) return "ai_provider_error";
+  if (value.includes("Omdaa send rejected")) return "omdaa_send_rejected";
+  if (value.includes("outcome is uncertain") || value.includes("send_uncertain")) return "send_uncertain";
+  return "processing_error";
+}
+
+/** Private diagnostics for the single platform test merchant; deliberately bypasses billing gates. */
+export const getOmdaaTestAccountDiagnostics = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const ctx = context as unknown as Ctx & { userId?: string };
+    if (ctx.userId !== OMDAA_DIAGNOSTIC_TEST_USER_ID) throw new Error("غير مسموح");
+    const currentTenant = await ctx.supabase.rpc("current_tenant_id");
+    if (currentTenant.error || currentTenant.data !== OMDAA_DIAGNOSTIC_TEST_TENANT_ID) {
+      throw new Error("تعذر التحقق من حساب الاختبار");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as any;
+    const { data: membership, error: membershipError } = await db.from("tenant_memberships")
+      .select("role,status").eq("user_id", OMDAA_DIAGNOSTIC_TEST_USER_ID)
+      .eq("tenant_id", OMDAA_DIAGNOSTIC_TEST_TENANT_ID).maybeSingle();
+    if (membershipError || membership?.status !== "active" || membership?.role !== "owner") {
+      throw new Error("الحساب غير مؤهل لعرض تشخيص واتساب");
+    }
+
+    const { data: session, error: sessionError } = await db.from("tenant_whatsapp_sessions")
+      .select("omdaa_session_id,connection_status").eq("tenant_id", OMDAA_DIAGNOSTIC_TEST_TENANT_ID).maybeSingle();
+    if (sessionError) throw new Error("تعذر قراءة جلسة الاختبار");
+
+    let attemptsQuery = db.from("omdaa_webhook_diagnostics")
+      .select("id,received_at,body_bytes,signature_status,event_name,payload_status,has_session_id,session_match_status,persistence_status,queue_status,response_status,error_code,is_test_event")
+      .order("received_at", { ascending: false }).limit(20);
+    attemptsQuery = attemptsQuery.or(`session_tenant_id.eq.${OMDAA_DIAGNOSTIC_TEST_TENANT_ID},session_tenant_id.is.null`);
+    const [{ data: attempts, error: attemptsError }, { data: events, error: eventsError },
+      { data: incoming, error: incomingError, count: incomingCount },
+      { data: aiSettings, error: aiError }, premiumAccess] = await Promise.all([
+      attemptsQuery,
+      session?.omdaa_session_id
+        ? db.from("omdaa_webhook_events_v2")
+            .select("event,received_at,processing_status,processing_attempts,processed_at,last_error")
+            .eq("session_id", session.omdaa_session_id).order("received_at", { ascending: false }).limit(12)
+        : Promise.resolve({ data: [], error: null }),
+      db.from("whatsapp_incoming_messages")
+        .select("id,status,error,created_at,processed_at", { count: "exact" })
+        .eq("tenant_id", OMDAA_DIAGNOSTIC_TEST_TENANT_ID).order("created_at", { ascending: false }).limit(8),
+      db.from("tenant_whatsapp_ai_settings").select("enabled,paused_until")
+        .eq("tenant_id", OMDAA_DIAGNOSTIC_TEST_TENANT_ID).maybeSingle(),
+      getTenantPremiumAccess(db, OMDAA_DIAGNOSTIC_TEST_TENANT_ID),
+    ]);
+    if (attemptsError || eventsError || incomingError || aiError) {
+      throw new Error("تعذر تحميل بيانات تشخيص واتساب");
+    }
+
+    return {
+      session: {
+        exists: Boolean(session?.omdaa_session_id),
+        connected: session?.connection_status === "connected",
+      },
+      ai: {
+        enabled: aiSettings?.enabled === true,
+        paused: Boolean(aiSettings?.paused_until && new Date(aiSettings.paused_until).getTime() > Date.now()),
+      },
+      subscription: { allowed: premiumAccess.allowed, isTrial: premiumAccess.isTrial, trialEndsAt: premiumAccess.trialEndsAt },
+      attempts: (attempts ?? []).map((row: any) => ({
+        id: row.id,
+        receivedAt: row.received_at,
+        bodyBytes: row.body_bytes,
+        signatureStatus: row.signature_status,
+        eventName: row.event_name,
+        payloadStatus: row.payload_status,
+        hasSessionId: row.has_session_id,
+        sessionMatchStatus: row.session_match_status,
+        persistenceStatus: row.persistence_status,
+        queueStatus: row.queue_status,
+        responseStatus: row.response_status,
+        errorCode: row.error_code,
+        isTestEvent: row.is_test_event,
+      })),
+      events: (events ?? []).map((row: any) => ({
+        event: row.event,
+        receivedAt: row.received_at,
+        processingStatus: row.processing_status,
+        processingAttempts: row.processing_attempts,
+        processedAt: row.processed_at,
+        reasonCode: webhookProcessingReason(row.last_error),
+      })),
+      incoming: {
+        count: incomingCount ?? 0,
+        recent: (incoming ?? []).map((row: any) => ({
+          status: row.status,
+          hasError: Boolean(row.error),
+          createdAt: row.created_at,
+          processedAt: row.processed_at,
+        })),
+      },
+    };
+  });
+
 async function getQrImage(sessionId: string) {
   const key = process.env["OMDAA_API_KEY"];
   const res = await fetch(`${OMDAA}/sessions/${encodeURIComponent(sessionId)}/qr?format=image`, {
