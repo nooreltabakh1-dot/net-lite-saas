@@ -6,6 +6,7 @@ import {
   omdaaWebhookV2PayloadFingerprint,
   parseOmdaaWebhookV2Payload,
   verifyOmdaaWebhookV2Signature,
+  isOmdaaIncomingMessageEvent,
 } from "./omdaa-webhook-v2.server";
 
 describe("Omdaa webhook v2 contract", () => {
@@ -34,6 +35,12 @@ describe("Omdaa webhook v2 contract", () => {
       expect(parseOmdaaWebhookV2Payload({ event, data: { timestamp: "2025-01-15T12:00:00Z" } })?.event).toBe(event);
     }
     expect(parseOmdaaWebhookV2Payload({ event: "not.real", data: {} })).toBeNull();
+  });
+
+  it("routes both current and legacy incoming message event names to processing", () => {
+    expect(isOmdaaIncomingMessageEvent("message.incoming")).toBe(true);
+    expect(isOmdaaIncomingMessageEvent("message.received")).toBe(true);
+    expect(isOmdaaIncomingMessageEvent("message.sent")).toBe(false);
   });
 
   it("parses documented message.received envelope with the merchant session", () => {

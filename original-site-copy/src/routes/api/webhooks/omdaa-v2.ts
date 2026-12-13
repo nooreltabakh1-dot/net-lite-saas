@@ -3,6 +3,7 @@ import {
   omdaaWebhookV2PayloadFingerprint,
   parseOmdaaWebhookV2Payload,
   verifyOmdaaWebhookV2Signature,
+  isOmdaaIncomingMessageEvent,
 } from "@/lib/omdaa-webhook-v2.server";
 import { getOmdaaWebhookEventsQueue } from "@/lib/push-queue-runtime.server";
 
@@ -57,7 +58,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
         if (!payload) return json({ error: "Invalid or unsupported Omdaa payload" }, 400);
 
         const idempotencyKey = await omdaaWebhookV2PayloadFingerprint(rawBody);
-        const messageId = payload.event === "message.received" ? providerMessageId(payload.data) : null;
+        const messageId = isOmdaaIncomingMessageEvent(payload.event) ? providerMessageId(payload.data) : null;
         try {
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const db = supabaseAdmin as any;
@@ -82,7 +83,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
             if (messageId && payload.sessionId) {
               lookup = db.from("omdaa_webhook_events_v2")
                 .select("id,processing_status")
-                .eq("event", "message.received")
+                .in("event", ["message.incoming", "message.received"])
                 .eq("session_id", payload.sessionId)
                 .eq("provider_message_id", messageId);
             }
@@ -99,7 +100,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa-v2")({
             return json({ error: "Could not record event" }, 500);
           }
 
-          if (payload.event === "message.received" && eventRow
+          if (isOmdaaIncomingMessageEvent(payload.event) && eventRow
             && !["replied", "ignored", "send_uncertain", "sending", "processing"].includes(eventRow.processing_status)) {
             const queue = getOmdaaWebhookEventsQueue();
             if (!queue) return json({ error: "Message processing queue is not configured" }, 503);
