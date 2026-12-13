@@ -3,6 +3,7 @@ import { decryptApiKey } from "@/lib/assistant/crypto.server";
 import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 import { normalizeEgyptPhone } from "@/lib/rules";
 import { isOmdaaIncomingMessageEvent } from "@/lib/omdaa-webhook-v2.server";
+import { getOmdaaWebhookEventsQueue } from "@/lib/push-queue-runtime.server";
 
 type IncomingDetails = { messageId: string; from: string; text: string; fromMe: boolean };
 
@@ -305,4 +306,41 @@ export async function processOmdaaWebhookV2Event(eventId: string): Promise<{ sta
     });
     throw error;
   }
+}
+
+
+/**
+ * Re-enqueues durable inbound events whose queue delivery may have exhausted
+ * its retry budget. Processing claims remain atomic in processOmdaaWebhookV2Event,
+ * so duplicate queue messages cannot produce concurrent AI replies.
+ */
+export async function requeueStaleOmdaaWebhookEvents(): Promise<{ scanned: number; enqueued: number }> {
+  const queue = getOmdaaWebhookEventsQueue();
+  if (!queue) return { scanned: 0, enqueued: 0 };
+
+  const db = supabaseAdmin as any;
+  const now = Date.now();
+  const receivedBefore = new Date(now - 60_000).toISOString();
+  const enqueueBefore = new Date(now - 5 * 60_000).toISOString();
+  const { data: rows, error } = await db.from("omdaa_webhook_events_v2")
+    .select("id,processing_status,queue_last_enqueued_at")
+    .in("event", ["message.incoming", "message.received"])
+    .in("processing_status", ["received", "queued", "failed"])
+    .lte("received_at", receivedBefore)
+    .or(`queue_last_enqueued_at.is.null,queue_last_enqueued_at.lt.${enqueueBefore}`)
+    .order("received_at", { ascending: true })
+    .limit(50);
+  if (error) throw new Error("تعذر فحص رسائل Omdaa المتأخرة");
+
+  let enqueued = 0;
+  for (const row of rows ?? []) {
+    await queue.send({ eventId: row.id });
+    const { error: updateError } = await db.from("omdaa_webhook_events_v2")
+      .update({ queue_last_enqueued_at: new Date().toISOString() })
+      .eq("id", row.id)
+      .in("processing_status", ["received", "queued", "failed"]);
+    if (updateError) throw new Error("تعذر تسجيل إعادة إدراج رسالة Omdaa في الطابور");
+    enqueued++;
+  }
+  return { scanned: rows?.length ?? 0, enqueued };
 }
