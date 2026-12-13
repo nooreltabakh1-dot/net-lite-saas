@@ -1,0 +1,93 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { createAndSendUserNotification } from "@/lib/push.server";
+
+type OwnerContext = {
+  supabase: { rpc: (name: "is_owner") => PromiseLike<{ data: boolean | null; error: { message: string } | null }> };
+  userId: string;
+};
+
+async function requirePlatformOwner(context: unknown) {
+  const ctx = context as OwnerContext;
+  const { data, error } = await ctx.supabase.rpc("is_owner");
+  if (error) throw new Error("تعذر التحقق من صلاحيات مالك المنصة.");
+  if (data !== true) throw new Error("غير مصرح بهذا الإجراء.");
+  return ctx.userId;
+}
+
+async function getEligibleMerchant(tenantId: string) {
+  const db = supabaseAdmin as any;
+  const [{ data: tenant, error: tenantError }, { data: membership, error: membershipError }] = await Promise.all([
+    db.from("tenants").select("id,name,status,created_at").eq("id", tenantId).maybeSingle(),
+    db.from("tenant_memberships").select("user_id,role,status").eq("tenant_id", tenantId).eq("role", "owner").eq("status", "active").maybeSingle(),
+  ]);
+  if (tenantError || membershipError) throw new Error("تعذر تحميل بيانات التاجر.");
+  if (!tenant || !membership) throw new Error("التاجر أو حساب مالكه غير موجود.");
+  const { data: ownerTenantId, error: ownerError } = await db.rpc("platform_owner_tenant_id");
+  if (ownerError) throw new Error("تعذر التحقق من حساب مالك المنصة.");
+  const { data: releaseSettings, error: settingsError } = await db.from("platform_release_settings").select("test_tenant_id").eq("id", true).maybeSingle();
+  if (settingsError) throw new Error("تعذر التحقق من حساب الاختبار.");
+  if (tenant.id === ownerTenantId || tenant.id === releaseSettings?.test_tenant_id) {
+    throw new Error("لا يمكن تنفيذ هذا الإجراء على حساب المالك أو الحساب التجريبي.");
+  }
+  return { tenant, ownerUserId: membership.user_id as string };
+}
+
+export const getPlatformMerchantAccountInfo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { tenantId: string }) => z.object({ tenantId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requirePlatformOwner(context);
+    const { tenant, ownerUserId } = await getEligibleMerchant(data.tenantId);
+    const { data: authUser, error: authError } = await (supabaseAdmin as any).auth.admin.getUserById(ownerUserId);
+    if (authError) throw new Error("تعذر تحميل بريد التاجر الإلكتروني.");
+    const { data: settings, error: settingsError } = await (supabaseAdmin as any).from("tenant_settings")
+      .select("business_name,business_phone").eq("tenant_id", data.tenantId).maybeSingle();
+    if (settingsError) throw new Error("تعذر تحميل بيانات النشاط.");
+    return {
+      tenantId: tenant.id,
+      ownerUserId,
+      email: authUser?.user?.email ?? null,
+      businessName: settings?.business_name ?? tenant.name,
+      businessPhone: settings?.business_phone ?? null,
+    };
+  });
+
+export const sendPlatformMerchantMessage = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { tenantId: string; message: string }) => z.object({
+    tenantId: z.string().uuid(),
+    message: z.string().trim().min(3).max(500),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requirePlatformOwner(context);
+    const { tenant, ownerUserId } = await getEligibleMerchant(data.tenantId);
+    const result = await createAndSendUserNotification({
+      recipientUserId: ownerUserId,
+      tenantId: tenant.id,
+      audience: "merchant",
+      category: "platform_announcement",
+      title: "رسالة خاصة من إدارة المنصة",
+      body: data.message.trim(),
+      url: "/settings",
+      eventId: "owner-message:" + crypto.randomUUID(),
+    });
+    return { notificationId: result.notificationId, pushAccepted: result.sent, pending: "pending" in result };
+  });
+
+
+export const getPlatformMerchantDirectoryNames = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { tenantIds: string[] }) => z.object({
+    tenantIds: z.array(z.string().uuid()).max(5000),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requirePlatformOwner(context);
+    if (!data.tenantIds.length) return [];
+    const { data: rows, error } = await (supabaseAdmin as any).from("tenant_settings")
+      .select("tenant_id,business_name").in("tenant_id", data.tenantIds);
+    if (error) throw new Error("تعذر تحميل أسماء الأنشطة التجارية.");
+    return rows ?? [];
+  });
