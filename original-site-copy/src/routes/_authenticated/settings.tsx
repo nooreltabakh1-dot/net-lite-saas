@@ -659,7 +659,6 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
       {webhookReport && (
         <div className="space-y-2 rounded-xl border p-3 text-sm">
           <p className="font-semibold">نتيجة فحص استقبال رسائل واتساب</p>
-          <p>تسجيل الإعدادات: {webhookReport.registration.ok ? "نجح" : "فشل"} — {webhookReport.registration.message}</p>
           <p>تسجيل Webhook العام: {webhookReport.registration.ok ? "نجح" : "فشل"} — {webhookReport.registration.message}</p>
           <p>تسجيل Webhook الجلسة: {webhookReport.sessionRegistration.ok ? "نجح" : webhookReport.sessionRegistration.attempted ? "لم يكتمل" : "لم يُنفذ"} — {webhookReport.sessionRegistration.httpStatus ?? "—"} — {webhookReport.sessionRegistration.message}</p>
           {!webhookReport.sessionRegistration.ok && <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
