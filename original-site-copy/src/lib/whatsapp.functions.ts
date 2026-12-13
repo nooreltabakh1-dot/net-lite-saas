@@ -6,6 +6,13 @@ import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 
 const OMDAA = "https://omdaa.com/api/v1";
 
+class OmdaaApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+    this.name = "OmdaaApiError";
+  }
+}
+
 type Ctx = { supabase: { rpc: (fn: "is_tenant_admin" | "current_tenant_id") => PromiseLike<{ data: any; error?: any }>; from: (table: string) => any } };
 
 async function assertOwner(context: Ctx) {
@@ -36,7 +43,7 @@ async function omdaaJson(path: string, init: RequestInit = {}) {
     headers: { Authorization: `Bearer ${key}`, Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...init.headers },
   });
   const body = await res.json().catch(() => null) as any;
-  if (!res.ok || body?.success === false) throw new Error(providerError(res.status, body));
+  if (!res.ok || body?.success === false) throw new OmdaaApiError(res.status, providerError(res.status, body));
   return body;
 }
 
@@ -47,7 +54,7 @@ async function getQrImage(sessionId: string) {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    throw new Error(providerError(res.status, body));
+    throw new OmdaaApiError(res.status, providerError(res.status, body));
   }
   const type = res.headers.get("content-type") || "";
   if (type.includes("image/")) {
@@ -60,6 +67,31 @@ async function getQrImage(sessionId: string) {
   const qr = body?.data?.qr ?? body?.data?.qrCode ?? body?.qr ?? body?.qrCode;
   if (typeof qr === "string" && qr.startsWith("data:image/")) return qr;
   throw new Error("Omdaa لم تُرجع صورة QR صالحة؛ حاول تحديث الرمز");
+}
+
+/** Creates a replacement Omdaa session and persists it for this tenant. */
+async function createOmdaaSession(tenantId: string, supabaseAdmin: any): Promise<string> {
+  const created = await omdaaJson("/sessions/create", {
+    method: "POST",
+    body: JSON.stringify({
+      deviceName: `Net Lite ${tenantId.slice(0, 8)}`,
+      name: `Net Lite ${tenantId.slice(0, 8)}`,
+    }),
+  });
+  const data = created?.data ?? created;
+  const sessionId = data.sessionId ?? data.id ?? data.session?.id;
+  if (typeof sessionId !== "string" || !sessionId) {
+    throw new Error("Omdaa لم تُرجع رقم الجلسة بعد الإنشاء");
+  }
+
+  const saved = await supabaseAdmin.from("tenant_whatsapp_sessions").upsert({
+    tenant_id: tenantId,
+    omdaa_session_id: sessionId,
+    connection_status: "qr_pending",
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "tenant_id" });
+  if (saved.error) throw new Error("تم إنشاء جلسة Omdaa لكن تعذر حفظ ربطها بالنشاط");
+  return sessionId;
 }
 
 /** Returns the current merchant's own Omdaa session status. */
@@ -112,19 +144,30 @@ export const whatsappConnect = createServerFn({ method: "POST" })
     if (error) throw new Error("تعذر قراءة جلسة واتساب الحالية");
     let sessionId = saved?.omdaa_session_id as string | undefined;
     if (!sessionId) {
-      const created = await omdaaJson("/sessions/create", { method: "POST", body: JSON.stringify({ deviceName: `Net Lite ${tenantId.slice(0, 8)}`, name: `Net Lite ${tenantId.slice(0, 8)}` }) });
-      const d = created?.data ?? created;
-      sessionId = d.sessionId ?? d.id ?? d.session?.id;
-      if (typeof sessionId !== "string" || !sessionId) throw new Error("Omdaa لم تُرجع رقم الجلسة بعد الإنشاء");
-      const inserted = await supabaseAdmin.from("tenant_whatsapp_sessions").upsert({
-        tenant_id: tenantId, omdaa_session_id: sessionId, connection_status: "qr_pending", updated_at: new Date().toISOString(),
-      }, { onConflict: "tenant_id" });
-      if (inserted.error) throw new Error("تم إنشاء جلسة Omdaa لكن تعذر حفظ ربطها بالنشاط");
+      sessionId = await createOmdaaSession(tenantId, supabaseAdmin);
     } else if (saved?.connection_status === "disconnected") {
-      await omdaaJson(`/sessions/${encodeURIComponent(sessionId)}/qr/regenerate`, { method: "POST", body: JSON.stringify({}) });
+      try {
+        await omdaaJson(`/sessions/${encodeURIComponent(sessionId)}/qr/regenerate`, {
+          method: "POST",
+          body: JSON.stringify({}),
+        });
+      } catch (error) {
+        if (!(error instanceof OmdaaApiError) || error.status !== 404) throw error;
+        // The saved session was deleted at Omdaa; replace it instead of blocking reconnection.
+        sessionId = await createOmdaaSession(tenantId, supabaseAdmin);
+      }
     }
-    const qr = await getQrImage(sessionId);
-    await supabaseAdmin.from("tenant_whatsapp_sessions").update({ connection_status: "qr_pending", updated_at: new Date().toISOString() }).eq("tenant_id", tenantId);
+
+    let qr: string;
+    try {
+      qr = await getQrImage(sessionId);
+    } catch (error) {
+      if (!(error instanceof OmdaaApiError) || error.status !== 404) throw error;
+      // A stale session ID can survive locally after it has been removed by Omdaa.
+      sessionId = await createOmdaaSession(tenantId, supabaseAdmin);
+      qr = await getQrImage(sessionId);
+    }
+
     let webhookWarning: string | null = null;
     if (!process.env["OMDAA_WEBHOOK_URL"]) {
       webhookWarning = "عنوان استقبال Webhook غير مضبوط على الخادم؛ قد يتصل واتساب لكن الرد التلقائي لن يستقبل الرسائل.";
