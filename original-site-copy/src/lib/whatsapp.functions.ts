@@ -125,14 +125,18 @@ export const whatsappConnect = createServerFn({ method: "POST" })
     }
     const qr = await getQrImage(sessionId);
     await supabaseAdmin.from("tenant_whatsapp_sessions").update({ connection_status: "qr_pending", updated_at: new Date().toISOString() }).eq("tenant_id", tenantId);
-    if (process.env["OMDAA_WEBHOOK_URL"]) {
+    let webhookWarning: string | null = null;
+    if (!process.env["OMDAA_WEBHOOK_URL"]) {
+      webhookWarning = "عنوان استقبال Webhook غير مضبوط على الخادم؛ قد يتصل واتساب لكن الرد التلقائي لن يستقبل الرسائل.";
+    } else {
       try {
         await registerOmdaaWebhookV2();
-      } catch (error) {
-        console.warn("Omdaa webhook configuration failed; QR connection remains available", error);
+      } catch {
+        // Keep QR setup usable, but report the integration failure to the settings UI.
+        webhookWarning = "تعذر تسجيل Webhook لدى Omdaa. اتصال QR متاح، لكن استقبال الرسائل والرد التلقائي قد لا يعملان.";
       }
     }
-    return { qr };
+    return { qr, webhookWarning };
   });
 
 /** Logs out only the current tenant's WhatsApp session; it does not delete other sessions. */
