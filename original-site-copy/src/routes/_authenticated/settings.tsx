@@ -666,7 +666,12 @@ function WhatsAppSection<T extends WaForm>({ f, setF, isDiagnosticAccount }: { f
           <p>إعداد Webhook لدى Omdaa: {webhookReport.providerConfig.ok
             ? webhookReport.providerConfig.configured ? "موجود" : "استجابة ناجحة؛ تفاصيل الإعداد غير متاحة"
             : webhookReport.providerConfig.message}</p>
-          <p>مطابقة عنوان الاستقبال: {webhookReport.providerConfig.ok
+          <p>العنوان قبل إعادة التسجيل: {webhookReport.previousProviderConfig.ok
+            ? webhookReport.previousProviderConfig.urlStatus === "match" ? "كان مطابقًا"
+              : webhookReport.previousProviderConfig.urlStatus === "different" ? "كان مختلفًا عن عنوان الموقع"
+              : "Omdaa لم تُرجع العنوان السابق"
+            : webhookReport.previousProviderConfig.message}</p>
+          <p>مطابقة عنوان الاستقبال بعد التسجيل: {webhookReport.providerConfig.ok
             ? webhookReport.providerConfig.urlStatus === "match" ? "العنوان المسجل لدى Omdaa يطابق عنوان الموقع"
               : webhookReport.providerConfig.urlStatus === "different" ? "تحذير: عنوان Webhook المسجل لدى Omdaa مختلف عن عنوان الموقع"
               : "Omdaa لم تُرجع عنوان Webhook في استجابة الفحص؛ لا يمكن تأكيد التطابق"
