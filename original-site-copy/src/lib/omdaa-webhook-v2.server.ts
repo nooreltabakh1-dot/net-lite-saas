@@ -50,7 +50,7 @@ const SUPPORTED_EVENTS = new Set([
   "message.incoming", "message.sent", "message.delivered", "message.read",
   "session.connected", "session.disconnected", "group.created", "group.updated",
   // Backward compatibility for the three complete body samples previously supplied.
-  "chats.sync", "contacts.sync", "message.received",
+  "chats.sync", "contacts.sync", "message.received", "webhook.test",
 ]);
 
 export function isOmdaaIncomingMessageEvent(event: string): boolean {
@@ -78,6 +78,11 @@ export function parseOmdaaWebhookV2Payload(value: unknown): OmdaaWebhookV2Payloa
   if (!event) {
     if (Array.isArray(body["chats"])) event = "chats.sync";
     else if (Array.isArray(body["contacts"])) event = "contacts.sync";
+    else if (
+      body["message"] === "This is a test webhook from Omdaa API" &&
+      typeof body["note"] === "string" &&
+      body["note"].includes("Test delivery does not require a connected WhatsApp session")
+    ) event = "webhook.test";
     else if (
       body["message"] && typeof body["message"] === "object" &&
       !Array.isArray(body["message"]) && body["type"] === "received"
