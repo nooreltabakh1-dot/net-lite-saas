@@ -1,3 +1,5 @@
+DROP FUNCTION IF EXISTS public.record_tenant_presence(text);
+
 CREATE OR REPLACE FUNCTION public.record_tenant_presence(p_current_path text)
 RETURNS void
 LANGUAGE plpgsql
