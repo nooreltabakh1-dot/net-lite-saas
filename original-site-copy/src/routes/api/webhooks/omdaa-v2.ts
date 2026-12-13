@@ -81,11 +81,11 @@ function payloadMessageDiagnostics(value: unknown): Record<string, unknown> {
     extended.text, wire.imageMessage && typeof wire.imageMessage === "object" ? (wire.imageMessage as Record<string, unknown>).caption : null];
   const rawText = candidates.find((item) => typeof item === "string" && item.trim().length > 0);
   const preview = typeof rawText === "string"
-    ? rawText.replace(/[\\u0000-\\u001F\\u007F]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 280)
+    ? rawText.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 280)
     : null;
   const sender = [data.senderNumber, data.from, message.senderNumber, message.from, key.remoteJidAlt, key.remoteJid]
     .find((item) => typeof item === "string" && item.trim());
-  const senderDigits = typeof sender === "string" ? sender.replace(/\\D/g, "") : "";
+  const senderDigits = typeof sender === "string" ? sender.replace(/\D/g, "") : "";
   const maskedSender = senderDigits.length >= 4 ? `••••${senderDigits.slice(-4)}` : null;
   const messageType = typeof data.message === "string" || typeof data.text === "string" ||
     typeof message.conversation === "string" || typeof extended.text === "string" ? "text"
