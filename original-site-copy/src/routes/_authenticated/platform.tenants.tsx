@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { beginMerchantNavigationDiagnostic, recordMerchantNavigationStage } from "@/lib/merchant-navigation-diagnostics";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, redirect, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowRight, Store, RefreshCw, Users, CalendarDays, Clock3 } from "lucide-react";
@@ -26,6 +26,7 @@ const duration = (start?: string | null, end?: string | null) => start && end
   : "—";
 
 function PlatformTenants() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<MerchantTab>("all");
   const [navigationDiagnostic, setNavigationDiagnostic] = useState("");
@@ -110,6 +111,10 @@ function PlatformTenants() {
     };
   }, [merchants.data]);
   const { visible, more } = useShowMore(rows, `${tab}|${search}`);
+
+  // This file route is the parent of /platform/tenants/$tenantId.
+  // Render its child route instead of leaving the directory visible above it.
+  if (pathname.startsWith("/platform/tenants/")) return <Outlet />;
 
   if (merchants.isLoading) return <Loading label="جارٍ تحميل بيانات التجار..." />;
   if (merchants.error) return <ErrorBox error={merchants.error} onRetry={() => void merchants.refetch()} />;
