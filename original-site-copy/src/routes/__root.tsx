@@ -8,11 +8,11 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { DirectionProvider } from "@radix-ui/react-direction";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { subscribeToAppReady } from "@/lib/app-ready";
+import { AppReadyOverlay } from "@/components/app/app-ready-overlay";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -144,15 +144,6 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
-  const [bootVisible, setBootVisible] = useState(true);
-
-  // Keep a lightweight, server-rendered startup screen visible while the
-  // installed PWA downloads its client bundle and restores the saved session.
-  // AuthenticatedApp/AppShell dismiss it only after account checks complete.
-  useEffect(() => {
-    return subscribeToAppReady(() => setBootVisible(false));
-  }, []);
-
   // TanStack Router restores scroll for in-app history navigation. This small
   // supplement restores the last position after a browser refresh as well.
   useEffect(() => {
@@ -272,29 +263,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <DirectionProvider dir="rtl">
-        {bootVisible && (
-          <div
-            role="status"
-            aria-live="polite"
-            aria-label="جارٍ تشغيل Net Lite"
-            style={{
-              position: "fixed",
-              inset: 0,
-              zIndex: 9999,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 14,
-              background: "var(--background, #fff)",
-              color: "var(--foreground, #171717)",
-            }}
-          >
-            <div style={{ width: 38, height: 38, border: "3px solid currentColor", borderTopColor: "transparent", borderRadius: "50%" }} />
-            <strong style={{ fontSize: 18 }}>Net Lite – نت لايت</strong>
-            <span style={{ fontSize: 13, opacity: 0.7 }}>جارٍ تجهيز حسابك بأمان...</span>
-          </div>
-        )}
+        <AppReadyOverlay />
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
         <Toaster position="top-center" richColors dir="rtl" />
