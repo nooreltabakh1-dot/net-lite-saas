@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { PUSH_RETRY_CATEGORIES, shouldSendPush } from "./push-policy";
 
-const allCategories = [
-  "invoice_created",
+const pushCategories = [
   "subscription_status",
   "subscription_reminder",
-  "customer_activity",
-  "line_activity",
   "whatsapp_status",
   "merchant_application",
   "subscription_request",
@@ -17,14 +14,24 @@ const allCategories = [
   "scheduled_invoice_batch",
 ] as const;
 
+const inAppOnlyCategories = [
+  "invoice_created",
+  "customer_activity",
+  "line_activity",
+] as const;
+
 describe("Push notification policy", () => {
-  it.each(allCategories)("allows %s to use Push when its preference is enabled", category => {
+  it.each(pushCategories)("allows important category %s to use Push", category => {
     expect(shouldSendPush(category)).toBe(true);
+  });
+
+  it.each(inAppOnlyCategories)("keeps routine category %s in-app only", category => {
+    expect(shouldSendPush(category)).toBe(false);
   });
 });
 
 describe("scheduled Push retry categories", () => {
-  it("retries every supported notification category", () => {
-    expect(PUSH_RETRY_CATEGORIES).toEqual(allCategories);
+  it("retries only categories allowed to use Push", () => {
+    expect(PUSH_RETRY_CATEGORIES).toEqual(pushCategories);
   });
 });
