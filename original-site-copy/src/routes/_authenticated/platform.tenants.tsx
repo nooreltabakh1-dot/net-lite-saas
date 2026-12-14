@@ -127,11 +127,7 @@ function PlatformTenants() {
       ]}
     />
     {!visible.length ? <EmptyState title="لا يوجد تجار في هذا القسم" hint={search ? "جرّب كلمة بحث مختلفة." : "سيظهر التجار هنا حسب حالة اشتراكهم."}/> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {visible.map((merchant: any) => {
-        const subscription = merchant.subscription;
-        const online = merchant.online;
-        return <PlatformMerchantCard key={merchant.id} merchant={merchant} />;
-      })}
+      {visible.map((merchant: any) => <PlatformMerchantCard key={merchant.id} merchant={merchant} />)}
     </div>}
     {more}
   </div>;
