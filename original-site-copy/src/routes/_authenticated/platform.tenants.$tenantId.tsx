@@ -1,4 +1,4 @@
-import { createFileRoute, Link, type ErrorComponentProps } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -84,7 +84,6 @@ function PlatformMerchantProfile() {
       await queryClient.invalidateQueries({ queryKey: ["platform-merchant-profile-operational", tenantId] });
     },
   });
-
 
   if (profile.isLoading || operational.isLoading) return <Loading label="جارٍ تحميل ملف التاجر وبيانات الاشتراك..." />;
   if (profile.error) return <ErrorBox error={profile.error} onRetry={() => void profile.refetch()} />;
