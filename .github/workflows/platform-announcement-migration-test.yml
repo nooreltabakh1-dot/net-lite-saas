@@ -40,7 +40,7 @@ jobs:
       - name: Prepare isolated Supabase-like schema
         run: psql --set ON_ERROR_STOP=1 --file tests/platform-announcement-migration-setup.sql
       - name: Apply platform announcement migration
-        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261214010000_idempotent_platform_announcement_requests.sql
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261214035138_idempotent_platform_announcement_requests.sql
       - name: Verify idempotency, access control, recipient edge cases, and legacy RPC
         run: psql --set ON_ERROR_STOP=1 --file tests/platform-announcement-migration-assertions.sql
       - name: Prepare concurrent retry race
