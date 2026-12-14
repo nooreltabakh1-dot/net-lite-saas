@@ -35,7 +35,6 @@ async function getEligibleMerchant(tenantId: string) {
   return { tenant, ownerUserId: membership.user_id as string };
 }
 
-
 async function getEligibleMerchantForRead(tenantId: string) {
   const db = supabaseAdmin as any;
   const [{ data: tenant, error: tenantError }, { data: membership, error: membershipError }] = await Promise.all([
@@ -98,7 +97,6 @@ export const sendPlatformMerchantMessage = createServerFn({ method: "POST" })
     return { notificationId: result.notificationId, pushAccepted: result.sent, pending: "pending" in result };
   });
 
-
 export const getPlatformMerchantDirectoryNames = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { tenantIds: string[] }) => z.object({
@@ -119,19 +117,25 @@ export const getPlatformMerchantDetails = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await requirePlatformOwner(context);
     const { tenant, ownerUserId } = await getEligibleMerchantForRead(data.tenantId);
+    let email: string | null = null;
+    if (ownerUserId) {
+      const { data: authUser, error: authError } = await (supabaseAdmin as any).auth.admin.getUserById(ownerUserId);
+      if (authError) throw new Error("تعذر تحميل بريد التاجر الإلكتروني.");
+      email = authUser?.user?.email ?? null;
+    }
     return {
       tenant,
       accountInfo: {
         tenantId: tenant.id,
         ownerUserId,
+        email,
       },
     };
   });
 
 /**
- * Operational data is intentionally loaded separately from the merchant's
- * identity/profile. A slow count, audit query, or Auth Admin request must not
- * keep the entire platform merchant page on its initial loading screen.
+ * Operational data is loaded separately so the merchant identity can render
+ * independently. Every read remains behind the server-side platform-owner check.
  */
 export const getPlatformMerchantOperationalDetails = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -143,27 +147,35 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
 
     const [
       { data: presence, error: presenceError },
-      { data: subscription, error: subscriptionError },
+      { data: subscriptions, count: subscriptionRecordCount, error: subscriptionError },
       { count: customerCount, error: customersError },
       { data: requests, error: requestsError },
       { data: memberships, error: membershipsError },
       { data: settings, error: settingsError },
+      { data: issues, error: issuesError },
+      { data: notifications, error: notificationsError },
     ] = await Promise.all([
       db.from("platform_tenant_presence").select("last_seen_at,current_path").eq("tenant_id", data.tenantId).maybeSingle(),
-      db.from("platform_subscriptions").select("*").eq("tenant_id", data.tenantId).maybeSingle(),
+      db.from("platform_subscriptions").select("*", { count: "exact" }).eq("tenant_id", data.tenantId).order("created_at", { ascending: false }).limit(50),
       db.from("customers").select("id", { count: "exact", head: true }).eq("tenant_id", data.tenantId).neq("status", "archived"),
-      db.from("platform_subscription_requests").select("id,request_type,requested_customer_limit,amount,status,created_at,reviewed_at,admin_note").eq("tenant_id", data.tenantId).order("created_at", { ascending: false }).limit(50),
+      db.from("platform_subscription_requests").select("id,request_type,requested_customer_limit,amount,status,created_at,reviewed_at,admin_note,merchant_note,payment_method_name_snapshot").eq("tenant_id", data.tenantId).order("created_at", { ascending: false }).limit(50),
       db.from("tenant_memberships").select("id").eq("tenant_id", data.tenantId),
       db.from("tenant_settings").select("business_name,business_phone").eq("tenant_id", data.tenantId).maybeSingle(),
+      db.from("merchant_issue_reports").select("id,issue_description,issue_location,status,created_at").eq("tenant_id", data.tenantId).order("created_at", { ascending: false }).limit(50),
+      ownerUserId
+        ? db.from("user_notifications").select("id,category,title,body,read_at,created_at").eq("tenant_id", data.tenantId).eq("recipient_user_id", ownerUserId).order("created_at", { ascending: false }).limit(50)
+        : Promise.resolve({ data: [], error: null }),
     ]);
 
-    for (const error of [presenceError, subscriptionError, customersError, requestsError, membershipsError, settingsError]) {
+    for (const error of [presenceError, subscriptionError, customersError, requestsError, membershipsError, settingsError, issuesError, notificationsError]) {
       if (error) throw new Error("تعذر تحميل بيانات نشاط التاجر: " + error.message);
     }
 
+    const subscriptionHistory = subscriptions ?? [];
+    const subscription = subscriptionHistory[0] ?? null;
     const relatedEntityIds = [
       data.tenantId,
-      subscription?.id,
+      ...subscriptionHistory.map((row: any) => row.id),
       ...(requests ?? []).map((row: any) => row.id),
       ...(memberships ?? []).map((row: any) => row.id),
     ].filter(Boolean);
@@ -175,9 +187,13 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
     return {
       presence,
       subscription,
+      subscriptionHistory,
+      subscriptionRecordCount: subscriptionRecordCount ?? subscriptionHistory.length,
       customerCount: customerCount ?? 0,
       requests: requests ?? [],
       audit: audit ?? [],
+      issues: issues ?? [],
+      notifications: notifications ?? [],
       businessName: settings?.business_name ?? tenant.name,
       businessPhone: settings?.business_phone ?? null,
       ownerUserId,
