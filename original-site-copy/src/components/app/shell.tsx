@@ -22,6 +22,7 @@ import { todayCairo } from "@/lib/rules";
 import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from "@/lib/offline-app-state";
 import { isPlatformOwner } from "@/lib/platform-access";
 import { LinkedAccountSwitcher } from "@/components/app/linked-account-switcher";
+import { markAppReady } from "@/lib/app-ready";
 
 const items = [
   { to: "/platform", label: "الرئيسية", icon: LayoutDashboard, ready: true },
@@ -170,7 +171,7 @@ export function AppShell() {
   });
   useEffect(() => {
     if (authReady && !owner.isLoading) {
-      window.dispatchEvent(new Event("net-lite-app-ready"));
+      markAppReady();
     }
   }, [authReady, owner.isLoading]);
 
