@@ -9,14 +9,15 @@ export const Route = createFileRoute("/_authenticated/platform/tenants/$tenantId
   // Keep the same owner-only protection as the merchant directory.
   beforeLoad: async () => {
     recordMerchantNavigationStage("profile_route_before_load_started");
+    let isOwner: boolean;
     try {
-      const isOwner = await isPlatformOwner();
-      recordMerchantNavigationStage(isOwner ? "owner_permission_check_passed" : "owner_permission_check_denied");
-      if (!isOwner) throw redirect({ to: "/dashboard" });
+      isOwner = await isPlatformOwner();
     } catch (error) {
       recordMerchantNavigationStage("owner_permission_check_failed", describeMerchantNavigationError(error));
       throw error;
     }
+    recordMerchantNavigationStage(isOwner ? "owner_permission_check_passed" : "owner_permission_check_denied");
+    if (!isOwner) throw redirect({ to: "/dashboard" });
   },
   head: () => ({ meta: [{ title: "ملف التاجر | إدارة المنصة" }] }),
   component: PlatformMerchantProfile,
@@ -42,6 +43,16 @@ function PlatformMerchantProfileError({ error, reset }: ErrorComponentProps) {
       <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-xs" dir="ltr">
         {message}
       </pre>
+      <div className="space-y-2 rounded-lg border p-3">
+        <h2 className="text-sm font-bold">سجل مراحل فتح البطاقة</h2>
+        {diagnosticEvents.length ? diagnosticEvents.map((event, index) => (
+          <div key={index} className="border-b pb-2 text-xs last:border-0" dir="ltr">
+            <div>{new Date(event.at).toLocaleTimeString()}</div>
+            <strong>{event.stage}</strong>
+            {event.details ? <p className="break-all text-muted-foreground">{event.details}</p> : null}
+          </div>
+        )) : <p className="text-xs text-muted-foreground">لا يوجد سجل ضغط محفوظ.</p>}
+      </div>
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -68,6 +79,9 @@ function PlatformMerchantProfileError({ error, reset }: ErrorComponentProps) {
  */
 function PlatformMerchantProfile() {
   const { tenantId } = Route.useParams();
+  useEffect(() => {
+    recordMerchantNavigationStage("profile_page_component_mounted", `tenantId=${tenantId}`);
+  }, [tenantId]);
 
   return (
     <div className="space-y-4" dir="rtl">
