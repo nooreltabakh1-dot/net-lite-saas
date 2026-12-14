@@ -1,0 +1,45 @@
+name: Test invoice image cleanup migration
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  invoice-image-cleanup:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: netlite_invoice_cleanup_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d netlite_invoice_cleanup_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: netlite_invoice_cleanup_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Prepare invoice cleanup fixture
+        run: psql --set ON_ERROR_STOP=1 --file tests/invoice-image-cleanup-setup.sql
+      - name: Apply invoice image cleanup migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261214060000_queue_invoice_images_on_delete.sql
+      - name: Verify explicit deletes, customer cascades, and retention behavior
+        run: psql --set ON_ERROR_STOP=1 --file tests/invoice-image-cleanup-assertions.sql
