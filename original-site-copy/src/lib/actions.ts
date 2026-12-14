@@ -215,7 +215,8 @@ export async function createInvoice(i: InvoiceInput) {
         .eq("id", i.id)
         .maybeSingle(),
     );
-    if (!existing || !invoiceCreationPayloadMatches(existing, payload)) {
+    if (!existing) throw new Error(arabicError(inserted.error));
+    if (!invoiceCreationPayloadMatches(existing, payload)) {
       throw new Error("مفتاح محاولة إنشاء الفاتورة مستخدم لبيانات مختلفة؛ ابدأ محاولة جديدة.");
     }
     id = existing.id;
