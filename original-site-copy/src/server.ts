@@ -124,9 +124,7 @@ export default {
         } else if (name === "Push delivery retries") {
           const value = result.value && typeof result.value === "object"
             ? result.value as Record<string, unknown> : {};
-          console.info("[Scheduled Push delivery retries]", {
-            cron: controller.cron,
-            scheduledAt: scheduledAt.toISOString(),
+          const metrics = {
             scanned: Number(value.scanned ?? 0),
             attempted: Number(value.attempted ?? 0),
             sent: Number(value.sent ?? 0),
@@ -134,7 +132,25 @@ export default {
             failed: Number(value.failed ?? 0),
             recovered: Number(value.recovered ?? 0),
             hasMore: value.hasMore === true,
-          });
+          };
+
+          // Keep idle five-minute sweeps out of routine logs; failures above
+          // are still logged, and any sweep that finds work remains observable.
+          const hasActivity = metrics.scanned > 0
+            || metrics.attempted > 0
+            || metrics.sent > 0
+            || metrics.pending > 0
+            || metrics.failed > 0
+            || metrics.recovered > 0
+            || metrics.hasMore;
+
+          if (hasActivity) {
+            console.info("[Scheduled Push delivery retries]", {
+              cron: controller.cron,
+              scheduledAt: scheduledAt.toISOString(),
+              ...metrics,
+            });
+          }
         } else {
           console.info(`[Scheduled ${name}]`, result.value);
         }
