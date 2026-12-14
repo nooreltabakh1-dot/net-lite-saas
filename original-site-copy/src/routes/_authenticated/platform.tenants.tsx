@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { isMerchantOnline } from "@/lib/tenant-presence";
 import { getPlatformMerchantDirectoryNames } from "@/lib/platform-merchant.functions";
-import { Card, ErrorBox, Loading, EmptyState, Pill, PageHeader, SearchBox, Segmented } from "@/components/app/common";
+import { Button, Card, ErrorBox, Loading, EmptyState, Pill, PageHeader, SearchBox, Segmented } from "@/components/app/common";
 import { useShowMore } from "@/components/app/show-more";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants")({
