@@ -43,57 +43,15 @@ jobs:
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261214010000_idempotent_platform_announcement_requests.sql
       - name: Verify idempotency, access control, recipient edge cases, and legacy RPC
         run: psql --set ON_ERROR_STOP=1 --file tests/platform-announcement-migration-assertions.sql
+      - name: Prepare concurrent retry race
+        run: psql --set ON_ERROR_STOP=1 --file tests/platform-announcement-concurrency-setup.sql
       - name: Verify concurrent retries create one campaign and one notification
         shell: bash
         run: |
-          psql --set ON_ERROR_STOP=1 <<'SQL'
-          CREATE FUNCTION public.delay_test_announcement_insert()
-          RETURNS trigger
-          LANGUAGE plpgsql
-          AS $
-          BEGIN
-            IF NEW.request_id = '30000000-0000-0000-0000-000000000003'::uuid THEN
-              PERFORM pg_sleep(1);
-            END IF;
-            RETURN NEW;
-          END;
-          $;
-          CREATE TRIGGER delay_test_announcement_insert
-          BEFORE INSERT ON public.platform_announcements
-          FOR EACH ROW EXECUTE FUNCTION public.delay_test_announcement_insert();
-          SQL
-
           psql --set ON_ERROR_STOP=1 --no-align --tuples-only --command="SET request.jwt.claim.sub='20000000-0000-0000-0000-000000000001'; SET test.is_owner='true'; SELECT created FROM public.send_platform_announcement('طلب متزامن','اختبار إعادة المحاولة المتزامنة','30000000-0000-0000-0000-000000000003');" > /tmp/announcement-first.out &
           first_pid=$!
           psql --set ON_ERROR_STOP=1 --no-align --tuples-only --command="SET request.jwt.claim.sub='20000000-0000-0000-0000-000000000001'; SET test.is_owner='true'; SELECT created FROM public.send_platform_announcement('طلب متزامن','اختبار إعادة المحاولة المتزامنة','30000000-0000-0000-0000-000000000003');" > /tmp/announcement-second.out &
           second_pid=$!
           wait "$first_pid"
           wait "$second_pid"
-
-          psql --set ON_ERROR_STOP=1 <<'SQL'
-          DO $
-          DECLARE
-            campaign_count integer;
-            notification_count integer;
-            campaign_id uuid;
-          BEGIN
-            SELECT count(*)::integer, min(id)
-              INTO campaign_count, campaign_id
-            FROM public.platform_announcements
-            WHERE request_id = '30000000-0000-0000-0000-000000000003'::uuid;
-
-            IF campaign_count <> 1 THEN
-              RAISE EXCEPTION 'Concurrent retries created % campaigns instead of one', campaign_count;
-            END IF;
-
-            SELECT count(*)::integer
-              INTO notification_count
-            FROM public.user_notifications
-            WHERE payload ->> 'announcementId' = campaign_id::text;
-
-            IF notification_count <> 1 THEN
-              RAISE EXCEPTION 'Concurrent retries created % notifications instead of one', notification_count;
-            END IF;
-          END;
-          $;
-          SQL
+          psql --set ON_ERROR_STOP=1 --file tests/platform-announcement-concurrency-assertions.sql
