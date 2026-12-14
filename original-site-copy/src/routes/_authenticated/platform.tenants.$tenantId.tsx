@@ -1,23 +1,16 @@
 import { createFileRoute, Link, redirect, type ErrorComponentProps } from "@tanstack/react-router";
 import { ArrowRight, Building2 } from "lucide-react";
 import { Card, PageHeader } from "@/components/app/common";
-import { isPlatformOwner } from "@/lib/platform-access";
 import { useEffect, useState } from "react";
 import { describeMerchantNavigationError, getMerchantNavigationDiagnostics, recordMerchantNavigationStage } from "@/lib/merchant-navigation-diagnostics";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants/$tenantId")({
-  // Keep the same owner-only protection as the merchant directory.
+  // Diagnostic isolation only: skip the duplicate client-side owner RPC on
+  // this data-free checkpoint route to determine whether it blocks navigation.
+  // All merchant data server functions continue to enforce requirePlatformOwner.
   beforeLoad: async () => {
     recordMerchantNavigationStage("profile_route_before_load_started");
-    let isOwner: boolean;
-    try {
-      isOwner = await isPlatformOwner();
-    } catch (error) {
-      recordMerchantNavigationStage("owner_permission_check_failed", describeMerchantNavigationError(error));
-      throw error;
-    }
-    recordMerchantNavigationStage(isOwner ? "owner_permission_check_passed" : "owner_permission_check_denied");
-    if (!isOwner) throw redirect({ to: "/dashboard" });
+    recordMerchantNavigationStage("client_owner_guard_skipped_for_diagnostic");
   },
   head: () => ({ meta: [{ title: "ملف التاجر | إدارة المنصة" }] }),
   component: PlatformMerchantProfile,
