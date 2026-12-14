@@ -39,7 +39,7 @@ const dateTime = (value?: string | null) =>
   value ? new Date(value).toLocaleString("ar-EG") : "—";
 const money = (value?: number | string | null) =>
   value == null ? "—" : Number(value).toLocaleString("ar-EG", { style: "currency", currency: "EGP", maximumFractionDigits: 2 });
-const statusLabel = (value?: string | null) => ({
+const STATUS_LABELS: Record<string, string> = {
   active: "نشط",
   free: "مجاني",
   trial: "تجريبي",
@@ -50,12 +50,14 @@ const statusLabel = (value?: string | null) => ({
   suspended: "موقوف",
   paid: "مدفوع",
   read: "مقروء",
-}[value ?? ""] ?? value ?? "غير محدد");
-const requestLabel = (value?: string | null) => ({
+};
+const REQUEST_LABELS: Record<string, string> = {
   new_subscription: "اشتراك جديد",
   renewal: "تجديد اشتراك",
   increase_capacity: "زيادة سعة العملاء",
-}[value ?? ""] ?? value ?? "طلب اشتراك");
+};
+const statusLabel = (value?: string | null) => STATUS_LABELS[value ?? ""] ?? value ?? "غير محدد";
+const requestLabel = (value?: string | null) => REQUEST_LABELS[value ?? ""] ?? value ?? "طلب اشتراك";
 
 function Metric({ label, value, icon: Icon }: { label: string; value: string | number; icon: typeof Users }) {
   return (
