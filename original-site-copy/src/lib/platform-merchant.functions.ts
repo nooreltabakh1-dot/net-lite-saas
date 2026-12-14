@@ -71,7 +71,7 @@ export const getPlatformMerchantAccountInfo = createServerFn({ method: "POST" })
       ownerUserId,
       email: authUser?.user?.email ?? null,
       businessName: settings?.business_name ?? tenant.name,
-      businessPhone: settings?.business_phone ?? null,
+      businessPhone: settings?.business_phone?.trim() || application?.phone?.trim() || null,
     };
   });
 
@@ -145,6 +145,12 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
     const db = supabaseAdmin as any;
     const { tenant, ownerUserId } = await getEligibleMerchantForRead(data.tenantId);
 
+    const { data: ownerAuth, error: ownerAuthError } = ownerUserId
+      ? await db.auth.admin.getUserById(ownerUserId)
+      : { data: null, error: null };
+    if (ownerAuthError) throw new Error("تعذر تحميل بيانات اتصال التاجر.");
+    const ownerEmail = ownerAuth?.user?.email ?? null;
+
     const [
       { data: presence, error: presenceError },
       { data: subscriptions, count: subscriptionRecordCount, error: subscriptionError },
@@ -152,6 +158,7 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
       { data: requests, error: requestsError },
       { data: memberships, error: membershipsError },
       { data: settings, error: settingsError },
+      { data: application, error: applicationError },
       { data: issues, error: issuesError },
       { data: notifications, error: notificationsError },
     ] = await Promise.all([
@@ -161,13 +168,16 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
       db.from("platform_subscription_requests").select("id,request_type,requested_customer_limit,amount,status,created_at,reviewed_at,admin_note,merchant_note,payment_method_name_snapshot").eq("tenant_id", data.tenantId).order("created_at", { ascending: false }).limit(50),
       db.from("tenant_memberships").select("id").eq("tenant_id", data.tenantId),
       db.from("tenant_settings").select("business_name,business_phone").eq("tenant_id", data.tenantId).maybeSingle(),
+      ownerEmail
+        ? db.from("tenant_applications").select("phone").ilike("email", ownerEmail).eq("status", "approved").order("reviewed_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
       db.from("merchant_issue_reports").select("id,issue_description,issue_location,status,created_at").eq("tenant_id", data.tenantId).order("created_at", { ascending: false }).limit(50),
       ownerUserId
         ? db.from("user_notifications").select("id,category,title,body,read_at,created_at").eq("tenant_id", data.tenantId).eq("recipient_user_id", ownerUserId).order("created_at", { ascending: false }).limit(50)
         : Promise.resolve({ data: [], error: null }),
     ]);
 
-    for (const error of [presenceError, subscriptionError, customersError, requestsError, membershipsError, settingsError, issuesError, notificationsError]) {
+    for (const error of [presenceError, subscriptionError, customersError, requestsError, membershipsError, settingsError, applicationError, issuesError, notificationsError]) {
       if (error) throw new Error("تعذر تحميل بيانات نشاط التاجر: " + error.message);
     }
 
@@ -195,7 +205,44 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
       issues: issues ?? [],
       notifications: notifications ?? [],
       businessName: settings?.business_name ?? tenant.name,
-      businessPhone: settings?.business_phone ?? null,
+      businessPhone: settings?.business_phone?.trim() || application?.phone?.trim() || null,
       ownerUserId,
     };
+  });
+
+
+/** Change a merchant tenant's access state from the platform-owner console. */
+export const setPlatformMerchantStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { tenantId: string; status: "active" | "suspended" }) => z.object({
+    tenantId: z.string().uuid(),
+    status: z.enum(["active", "suspended"]),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const actorUserId = await requirePlatformOwner(context);
+    const { tenant } = await getEligibleMerchant(data.tenantId);
+    if (tenant.status === data.status) return { tenantId: tenant.id, status: tenant.status };
+
+    const db = supabaseAdmin as any;
+    const { data: updated, error: updateError } = await db.from("tenants")
+      .update({ status: data.status, updated_at: new Date().toISOString() })
+      .eq("id", tenant.id)
+      .select("id,status")
+      .maybeSingle();
+    if (updateError || !updated) {
+      throw new Error("تعذر تغيير حالة نشاط التاجر" + (updateError?.message ? ": " + updateError.message : "."));
+    }
+
+    const { error: auditError } = await db.from("platform_audit_log").insert({
+      actor_user_id: actorUserId,
+      action: "UPDATE",
+      entity_table: "tenants",
+      entity_id: tenant.id,
+      old_status: tenant.status,
+      new_status: data.status,
+    });
+    if (auditError) {
+      throw new Error("تم تغيير حالة النشاط، لكن تعذر حفظ سجل الإجراء الإداري: " + auditError.message);
+    }
+    return { tenantId: updated.id, status: updated.status };
   });

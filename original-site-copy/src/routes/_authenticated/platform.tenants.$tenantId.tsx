@@ -1,17 +1,19 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import {
-  Activity, ArrowRight, Building2, CalendarDays, Clock3, CreditCard,
-  Mail, MessageSquare, Phone, Users,
+  Activity, ArrowRight, Archive, ArchiveRestore, Building2, CalendarDays, Clock3, CreditCard,
+  History, Mail, MessageSquare, Phone, Trash2, Users,
 } from "lucide-react";
-import { Card, ErrorBox, Loading, PageHeader, Pill } from "@/components/app/common";
+import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
 import {
   getPlatformMerchantDetails,
   getPlatformMerchantOperationalDetails,
   sendPlatformMerchantMessage,
+  setPlatformMerchantStatus,
 } from "@/lib/platform-merchant.functions";
 import { isMerchantOnline } from "@/lib/tenant-presence";
 
@@ -63,11 +65,16 @@ function Metric({ label, value, icon: Icon }: { label: string; value: string | n
 
 function PlatformMerchantProfile() {
   const { tenantId } = Route.useParams();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const detailsFn = useServerFn(getPlatformMerchantDetails);
   const operationalFn = useServerFn(getPlatformMerchantOperationalDetails);
   const messageFn = useServerFn(sendPlatformMerchantMessage);
+  const statusFn = useServerFn(setPlatformMerchantStatus);
   const [message, setMessage] = useState("");
+  const [deletePending, setDeletePending] = useState(false);
+  const [deleteMessage, setDeleteMessage] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const profile = useQuery({
     queryKey: ["platform-merchant-profile", tenantId],
@@ -84,6 +91,57 @@ function PlatformMerchantProfile() {
       await queryClient.invalidateQueries({ queryKey: ["platform-merchant-profile-operational", tenantId] });
     },
   });
+
+  const changeStatus = useMutation({
+    mutationFn: (status: "active" | "suspended") => statusFn({ data: { tenantId, status } }),
+    onSuccess: async (result) => {
+      await Promise.all([
+        profile.refetch(),
+        operational.refetch(),
+        queryClient.invalidateQueries({ queryKey: ["platform-tenants-directory"] }),
+      ]);
+      window.alert(result.status === "suspended" ? "تم إيقاف نشاط التاجر ومنعه من الدخول لمساحة النشاط." : "تمت إعادة تفعيل نشاط التاجر.");
+    },
+    onError: (error) => window.alert(error instanceof Error ? error.message : "تعذر تغيير حالة النشاط."),
+  });
+
+  const handleMerchantDeletion = async () => {
+    if (!deletePending) {
+      const confirmed = window.confirm(
+        "تحذير: الحذف النهائي سيمسح مساحة النشاط وبياناته وملفاته وحساب تسجيل الدخول المرتبط به. لا يمكن التراجع عن الحذف. هل تريد المتابعة؟",
+      );
+      if (!confirmed) return;
+      const typed = window.prompt("لتأكيد الحذف النهائي، اكتب DELETE بالحروف الإنجليزية الكبيرة:");
+      if (typed !== "DELETE") {
+        window.alert("لم يتم الحذف؛ كلمة التأكيد غير مطابقة.");
+        return;
+      }
+    }
+
+    setDeleteBusy(true);
+    try {
+      const { data: result, error } = await supabase.functions.invoke("delete-tenant-account", {
+        body: { confirmation: "DELETE", targetTenantId: tenantId },
+      });
+      if (error) throw error;
+      if (result?.success) {
+        window.alert("اكتملت عملية حذف التاجر وبيانات النشاط.");
+        await navigate({ to: "/platform/tenants", replace: true });
+        return;
+      }
+      if (result?.pending) {
+        setDeletePending(true);
+        setDeleteMessage(result.message ?? "عملية الحذف لم تكتمل بعد؛ يمكنك متابعة الخطوات المتبقية بأمان.");
+        window.alert(result.message ?? "الحذف ما زال قيد التنفيذ. اضغط متابعة الحذف بعد قليل.");
+        return;
+      }
+      throw new Error(result?.error ?? "لم يصل تأكيد اكتمال الحذف.");
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "تعذر تنفيذ الحذف.");
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
 
   if (profile.isLoading || operational.isLoading) return <Loading label="جارٍ تحميل ملف التاجر وبيانات الاشتراك..." />;
   if (profile.error) return <ErrorBox error={profile.error} onRetry={() => void profile.refetch()} />;
@@ -105,11 +163,6 @@ function PlatformMerchantProfile() {
       <Link to="/platform/tenants" className="inline-flex items-center gap-1 text-xs text-muted-foreground">
         <ArrowRight className="size-3" /> العودة لإدارة التجار
       </Link>
-      <PageHeader
-        title={data.businessName}
-        subtitle="ملف التاجر وبيانات حسابه واشتراكه ونشاطه داخل المنصة"
-      />
-
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
@@ -119,9 +172,33 @@ function PlatformMerchantProfile() {
               <p className="break-all text-xs text-muted-foreground" dir="ltr">{account.email ?? "لا يوجد بريد مسجل"}</p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Pill tone={online ? "success" : "muted"}>{online ? "متصل الآن" : "غير متصل"}</Pill>
             <Pill tone={tenant.status === "active" ? "success" : tenant.status === "suspended" ? "destructive" : "warning"}>{tenant.status === "active" ? "النشاط فعال" : statusLabel(tenant.status)}</Pill>
+            <Button
+              size="sm"
+              variant={tenant.status === "suspended" ? "default" : "outline"}
+              disabled={changeStatus.isPending || deleteBusy}
+              onClick={() => {
+                const nextStatus = tenant.status === "suspended" ? "active" : "suspended";
+                const prompt = nextStatus === "suspended"
+                  ? "سيتم منع التاجر من الدخول إلى مساحة نشاطه حتى إعادة تفعيله. هل تريد إيقافه؟"
+                  : "سيتم السماح للتاجر بالدخول إلى مساحة نشاطه مرة أخرى. هل تريد إعادة تفعيله؟";
+                if (window.confirm(prompt)) changeStatus.mutate(nextStatus);
+              }}
+            >
+              {tenant.status === "suspended" ? <ArchiveRestore className="ms-1 size-4" /> : <Archive className="ms-1 size-4" />}
+              {changeStatus.isPending ? "جارٍ التحديث..." : tenant.status === "suspended" ? "إعادة تفعيل" : "إيقاف النشاط"}
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={deleteBusy || changeStatus.isPending}
+              onClick={() => void handleMerchantDeletion()}
+            >
+              <Trash2 className="ms-1 size-4" />
+              {deleteBusy ? "جارٍ الحذف..." : deletePending ? "متابعة الحذف" : "حذف نهائي"}
+            </Button>
           </div>
         </div>
         <div className="grid gap-3 text-sm sm:grid-cols-2">
@@ -141,7 +218,7 @@ function PlatformMerchantProfile() {
       </div>
 
       <Card className="space-y-3 p-4">
-        <h2 className="font-bold">الباقة والاشتراك الحالي</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold"><CreditCard className="size-5" /> الباقة والاشتراك الحالي</h2>
         <div className="flex flex-wrap items-center gap-2">
           <Pill tone={trialActive || subscription?.status === "active" ? "success" : "muted"}>{subscriptionState}</Pill>
           <Pill tone="info">{subscription?.customer_limit ? `السعة ${subscription.customer_limit} عميل` : "لا توجد سعة محددة"}</Pill>
@@ -157,7 +234,7 @@ function PlatformMerchantProfile() {
       </Card>
 
       <Card className="space-y-3 p-4">
-        <h2 className="font-bold">سجل الاشتراكات المسجل</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold"><History className="size-5" /> سجل الاشتراكات المسجل</h2>
         {data.subscriptionHistory.length ? data.subscriptionHistory.map((item: any) => (
           <div key={item.id} className="space-y-1 rounded-lg border p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2"><b>{statusLabel(item.status)}</b><span className="text-xs text-muted-foreground">{date(item.created_at)}</span></div>
@@ -168,7 +245,7 @@ function PlatformMerchantProfile() {
       </Card>
 
       <Card className="space-y-3 p-4">
-        <h2 className="font-bold">طلبات الاشتراك والتجديد وزيادة السعة</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold"><CalendarDays className="size-5" /> طلبات الاشتراك والتجديد وزيادة السعة</h2>
         {data.requests.length ? data.requests.map((item: any) => (
           <div key={item.id} className="space-y-1 rounded-lg border p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2"><b>{requestLabel(item.request_type)}</b><Pill tone={item.status === "approved" ? "success" : item.status === "rejected" ? "destructive" : "warning"}>{statusLabel(item.status)}</Pill></div>
@@ -181,7 +258,7 @@ function PlatformMerchantProfile() {
       </Card>
 
       <Card className="space-y-3 p-4">
-        <h2 className="font-bold">الشكاوى والبلاغات</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold"><MessageSquare className="size-5" /> الشكاوى والبلاغات</h2>
         {data.issues.length ? data.issues.map((item: any) => (
           <div key={item.id} className="space-y-1 rounded-lg border p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2"><Pill tone={item.status === "resolved" ? "success" : "warning"}>{statusLabel(item.status)}</Pill><span className="text-xs text-muted-foreground">{dateTime(item.created_at)}</span></div>
@@ -233,9 +310,9 @@ function PlatformMerchantProfile() {
       </Card>
 
       <Card className="space-y-2 p-4">
-        <h2 className="font-bold">حالة الحساب</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold"><Activity className="size-5" /> حالة الحساب</h2>
         <p className="text-sm">حالة نشاط التاجر الحالية: <b>{statusLabel(tenant.status)}</b></p>
-        <p className="text-xs text-muted-foreground">بيانات الملف للعرض والإدارة. لا يتم تنفيذ إيقاف الحساب أو الحذف النهائي من هذه الصفحة قبل ربط إجراءات إدارية محمية ومراجعتها.</p>
+        <p className="text-xs text-muted-foreground">إيقاف النشاط يمنع الوصول لمساحة التاجر مع الاحتفاظ ببياناته. الحذف النهائي يمسح بيانات النشاط وملفاته وحساب الدخول المرتبط به بعد تأكيد صريح، ويمكن استكماله على دفعات إذا استغرق وقتًا.</p>
       </Card>
     </main>
   );
