@@ -2,11 +2,21 @@ import { createFileRoute, Link, redirect, type ErrorComponentProps } from "@tans
 import { ArrowRight, Building2 } from "lucide-react";
 import { Card, PageHeader } from "@/components/app/common";
 import { isPlatformOwner } from "@/lib/platform-access";
+import { useEffect } from "react";
+import { describeMerchantNavigationError, getMerchantNavigationDiagnostics, recordMerchantNavigationStage } from "@/lib/merchant-navigation-diagnostics";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants/$tenantId")({
   // Keep the same owner-only protection as the merchant directory.
   beforeLoad: async () => {
-    if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" });
+    recordMerchantNavigationStage("profile_route_before_load_started");
+    try {
+      const isOwner = await isPlatformOwner();
+      recordMerchantNavigationStage(isOwner ? "owner_permission_check_passed" : "owner_permission_check_denied");
+      if (!isOwner) throw redirect({ to: "/dashboard" });
+    } catch (error) {
+      recordMerchantNavigationStage("owner_permission_check_failed", describeMerchantNavigationError(error));
+      throw error;
+    }
   },
   head: () => ({ meta: [{ title: "ملف التاجر | إدارة المنصة" }] }),
   component: PlatformMerchantProfile,
@@ -19,7 +29,9 @@ export const Route = createFileRoute("/_authenticated/platform/tenants/$tenantId
  */
 function PlatformMerchantProfileError({ error, reset }: ErrorComponentProps) {
   console.error("Platform merchant profile route failed:", error);
-  const message = error instanceof Error ? error.message : String(error);
+  recordMerchantNavigationStage("profile_route_error_boundary_shown", describeMerchantNavigationError(error));
+  const message = describeMerchantNavigationError(error);
+  const diagnosticEvents = getMerchantNavigationDiagnostics();
 
   return (
     <div className="space-y-4 rounded-xl border border-destructive/30 p-5 text-right" dir="rtl">
