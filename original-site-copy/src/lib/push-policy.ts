@@ -1,13 +1,10 @@
 import type { NotificationCategory } from "./push.server";
 
-// Every notification category can use Web Push. The recipient's saved
-// category preference and enabled device subscription decide delivery.
+// Keep routine activity in the in-app history, but reserve Web Push for
+// events that need timely attention from the merchant or platform owner.
 export const PUSH_RETRY_CATEGORIES = [
-  "invoice_created",
   "subscription_status",
   "subscription_reminder",
-  "customer_activity",
-  "line_activity",
   "whatsapp_status",
   "merchant_application",
   "subscription_request",
@@ -18,6 +15,8 @@ export const PUSH_RETRY_CATEGORIES = [
   "scheduled_invoice_batch",
 ] as const satisfies readonly NotificationCategory[];
 
-export function shouldSendPush(_category: NotificationCategory): boolean {
-  return true;
+const pushCategorySet: ReadonlySet<NotificationCategory> = new Set(PUSH_RETRY_CATEGORIES);
+
+export function shouldSendPush(category: NotificationCategory): boolean {
+  return pushCategorySet.has(category);
 }
