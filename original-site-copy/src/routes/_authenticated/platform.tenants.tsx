@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { beginMerchantNavigationDiagnostic, recordMerchantNavigationStage } from "@/lib/merchant-navigation-diagnostics";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -27,6 +28,7 @@ const duration = (start?: string | null, end?: string | null) => start && end
 function PlatformTenants() {
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<MerchantTab>("all");
+  const [navigationDiagnostic, setNavigationDiagnostic] = useState("");
   const directoryNamesFn = useServerFn(getPlatformMerchantDirectoryNames);
   const merchants = useQuery({
     queryKey: ["platform-tenants-directory"],
@@ -116,6 +118,7 @@ function PlatformTenants() {
     <Link to="/platform" className="inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرئيسية</Link>
     <PageHeader title="إدارة التجار" subtitle="إدارة حسابات الأنشطة التجارية واشتراكاتها" action={<Button variant="outline" size="icon" onClick={() => void merchants.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button>} />
     <SearchBox value={search} onChange={setSearch} placeholder="ابحث باسم النشاط أو رابطه"/>
+    {navigationDiagnostic ? <Card className="border border-amber-500/40 bg-amber-500/5 p-3 text-sm" role="status">{navigationDiagnostic}</Card> : null}
     <Card className="flex items-center justify-between gap-3 p-4">
       <span className="text-sm text-muted-foreground">إجمالي عدد التجار الكلي</span>
       <strong className="text-2xl tabular-nums">{counts.all.toLocaleString("ar-EG")}</strong>
@@ -135,7 +138,7 @@ function PlatformTenants() {
         const subscription = merchant.subscription;
         const online = merchant.online;
         return <Card key={merchant.id} className="h-full p-0">
-          <Link to="/platform/tenants/$tenantId" params={{ tenantId: merchant.id }} className="block space-y-3 rounded-xl p-4 text-start">
+          <Link to="/platform/tenants/$tenantId" params={{ tenantId: merchant.id }} onClick={() => { beginMerchantNavigationDiagnostic(merchant.id); setNavigationDiagnostic("تم تسجيل ضغطة البطاقة. نراقب الآن هل بدأ مسار صفحة التاجر ووصل لفحص الصلاحيات."); window.setTimeout(() => { if (window.location.pathname === "/platform/tenants") { recordMerchantNavigationStage("navigation_not_reached_profile_route", "لم يتغير المسار بعد 4 ثوانٍ من الضغط"); setNavigationDiagnostic("تم التقاط الضغط، لكن الصفحة لم تنتقل إلى مسار ملف التاجر خلال 4 ثوانٍ. سجل التشخيص محفوظ لتحديد المرحلة التي توقفت عندها العملية."); } }, 4000); }} className="block space-y-3 rounded-xl p-4 text-start">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.business_name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{merchant.slug}</p></div></div>
               <Pill tone={online ? "success" : "muted"}>{online ? "متصل" : "غير متصل"}</Pill>
