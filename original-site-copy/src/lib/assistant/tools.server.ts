@@ -81,10 +81,10 @@ export async function readRecords(context:OwnerContext,input:unknown){
   const p=recordSchema.parse(input);const sb=context.supabase;const from=p.page*50;const to=from+49;
   if(p.entity==='tenant_settings')return checked(await sb.from('tenant_settings').select('business_name,business_phone,payment_numbers,auto_generate_invoices,whatsapp_direct,whatsapp_auto_booking,whatsapp_auto_paid').single());
   let query=sb.from(p.entity).select('*',{count:'exact'});
-  const columns:Record<string,string>={customers:'name',packages:'name',family_groups:'group_number',subscriptions:'activation_number',invoices:'invoice_number',whatsapp_messages:'to_number',package_history:'package_name'};
+  const columns:Record<string,string>={customers:'name',packages:'name',family_groups:'group_number',subscriptions:'activation_number',invoices:'invoice_number',package_history:'package_name'};
   if(p.id&&p.entity!=='invoice_skips')query=query.filter('id','eq',p.id);
-  if(p.customer_id&&['subscriptions','invoices','package_history','whatsapp_messages'].includes(p.entity))query=query.filter('customer_id','eq',p.customer_id);
-  if(p.status&&['customers','subscriptions','invoices','whatsapp_messages'].includes(p.entity))query=query.filter('status','eq',p.status);
+  if(p.customer_id&&['subscriptions','invoices','package_history'].includes(p.entity))query=query.filter('customer_id','eq',p.customer_id);
+  if(p.status&&['customers','subscriptions','invoices'].includes(p.entity))query=query.filter('status','eq',p.status);
   if(p.search){const col=columns[p.entity];if(!col)throw new Error('البحث النصي غير متاح لهذا القسم');query=query.ilike(col,`%${p.search.replace(/[%_]/g,'')}%`);}
   if(p.month&&p.entity==='invoices'){const start=`${p.month}-01`;const end=new Date(`${start}T00:00:00Z`);end.setUTCMonth(end.getUTCMonth()+1);query=query.gte('due_date',start).lt('due_date',end.toISOString().slice(0,10));}
   if(p.entity==='assistant_actions')query=query.filter('owner_id','eq',context.userId);
