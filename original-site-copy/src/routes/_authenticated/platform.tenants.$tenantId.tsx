@@ -6,7 +6,7 @@ import {
   Activity, ArrowRight, Archive, ArchiveRestore, Building2, CalendarDays, Clock3, CreditCard,
   Mail, MessageSquare, Phone, Trash2, Users,
 } from "lucide-react";
-import { Card, ErrorBox, Loading, PageHeader, Pill } from "@/components/app/common";
+import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -163,23 +163,18 @@ function PlatformMerchantProfile() {
       <Link to="/platform/tenants" className="inline-flex items-center gap-1 text-xs text-muted-foreground">
         <ArrowRight className="size-3" /> العودة لإدارة التجار
       </Link>
-      <PageHeader
-        title={data.businessName}
-        subtitle="ملف التاجر وإدارة حسابه واشتراكه ونشاطه داخل المنصة"
-      />
-
       <Card className="space-y-3 p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold">{data.businessName}</h2>
-              <Pill tone={tenant.status === "active" ? "success" : tenant.status === "suspended" ? "destructive" : "warning"}>
-                {tenant.status === "active" ? "النشاط فعال" : statusLabel(tenant.status)}
-              </Pill>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Building2 className="size-6" /></span>
+            <div className="min-w-0">
+              <h2 className="font-bold">{data.businessName}</h2>
+              <p className="break-all text-xs text-muted-foreground" dir="ltr">{account.email ?? "لا يوجد بريد مسجل"}</p>
             </div>
-            <p className="mt-1 break-all text-xs text-muted-foreground" dir="ltr">{account.email ?? "لا يوجد بريد مسجل"}</p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Pill tone={online ? "success" : "muted"}>{online ? "متصل الآن" : "غير متصل"}</Pill>
+            <Pill tone={tenant.status === "active" ? "success" : tenant.status === "suspended" ? "destructive" : "warning"}>{tenant.status === "active" ? "النشاط فعال" : statusLabel(tenant.status)}</Pill>
             <Button
               size="sm"
               variant={tenant.status === "suspended" ? "default" : "outline"}
@@ -193,7 +188,7 @@ function PlatformMerchantProfile() {
               }}
             >
               {tenant.status === "suspended" ? <ArchiveRestore className="ms-1 size-4" /> : <Archive className="ms-1 size-4" />}
-              {changeStatus.isPending ? "جارٍ التحديث..." : tenant.status === "suspended" ? "إعادة تفعيل النشاط" : "إيقاف النشاط"}
+              {changeStatus.isPending ? "جارٍ التحديث..." : tenant.status === "suspended" ? "إعادة تفعيل" : "إيقاف النشاط"}
             </Button>
             <Button
               size="sm"
@@ -204,27 +199,6 @@ function PlatformMerchantProfile() {
               <Trash2 className="ms-1 size-4" />
               {deleteBusy ? "جارٍ الحذف..." : deletePending ? "متابعة الحذف" : "حذف نهائي"}
             </Button>
-          </div>
-        </div>
-        {deletePending && (
-          <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-6 text-amber-800">
-            {deleteMessage || "عملية الحذف بدأت وما زالت تحتاج استكمالًا. استخدم زر متابعة الحذف لإكمالها."}
-          </p>
-        )}
-      </Card>
-
-      <Card className="space-y-3 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Building2 className="size-6" /></span>
-            <div className="min-w-0">
-              <h2 className="font-bold">{data.businessName}</h2>
-              <p className="break-all text-xs text-muted-foreground" dir="ltr">{account.email ?? "لا يوجد بريد مسجل"}</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Pill tone={online ? "success" : "muted"}>{online ? "متصل الآن" : "غير متصل"}</Pill>
-            <Pill tone={tenant.status === "active" ? "success" : tenant.status === "suspended" ? "destructive" : "warning"}>{tenant.status === "active" ? "النشاط فعال" : statusLabel(tenant.status)}</Pill>
           </div>
         </div>
         <div className="grid gap-3 text-sm sm:grid-cols-2">
