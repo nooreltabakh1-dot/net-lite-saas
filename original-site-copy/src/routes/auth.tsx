@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/app/common";
 import { Logo } from "@/components/app/logo";
 import { getPushPublicKey, notifyOwnerOfNewApplication } from "@/lib/push.functions";
+import { markAppReady } from "@/lib/app-ready";
 
 const search = z.object({ redirect: z.string().optional() });
 
@@ -51,7 +52,7 @@ function safeRedirect(r?: string) {
 
 function AuthPage() {
   useEffect(() => {
-    window.dispatchEvent(new Event("net-lite-app-ready"));
+    markAppReady();
   }, []);
 
   const { redirect } = Route.useSearch();

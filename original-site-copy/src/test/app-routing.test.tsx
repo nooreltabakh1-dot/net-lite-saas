@@ -14,4 +14,14 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+  it("matches a merchant profile URL and preserves its tenant ID", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    const matches = router.matchRoutes("/platform/tenants/example-tenant");
+    const profileMatch = matches.at(-1);
+
+    expect(profileMatch?.routeId).toBe("/_authenticated/platform/tenants/$tenantId");
+    expect(profileMatch?.params.tenantId).toBe("example-tenant");
+  });
+
 });

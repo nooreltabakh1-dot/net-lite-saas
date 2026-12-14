@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/app/common";
 import { Logo } from "@/components/app/logo";
+import { markAppReady } from "@/lib/app-ready";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
@@ -31,7 +32,7 @@ function ResetPassword() {
 
   useEffect(() => {
     // This public route must not remain covered by the global startup screen.
-    window.dispatchEvent(new Event("net-lite-app-ready"));
+    markAppReady();
   }, []);
 
   async function submit(e: React.FormEvent) {
