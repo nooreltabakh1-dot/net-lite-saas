@@ -4,6 +4,7 @@ import { arabicError, type CustomerWithLines } from "./data";
 import { todayCairo } from "./rules";
 import { notifyMerchantOfInvoiceCreated } from "./push.functions";
 import { queueOfflineCustomerMutation, resolveOfflineCustomerScope } from "./offline-customer-cache";
+import { invoiceCreationPayloadMatches, normalizeInvoiceCreationPayload, type InvoiceCreationPayload } from "./invoice-idempotency";
 
 function ok<T>(res: { data: T; error: unknown }): T {
   if (res.error) throw new Error(arabicError(res.error));
@@ -186,31 +187,42 @@ export async function deleteLine(id: string) {
 }
 
 // ---------- Invoices ----------
-export type InvoiceInput = {
-  customer_id: string;
-  subscription_id: string | null;
-  amount: number;
-  due_date: string;
-  billing_period: string | null;
-  payment_notes: string;
-};
+export type InvoiceInput = InvoiceCreationPayload & { id: string };
 
 export async function createInvoice(i: InvoiceInput) {
-  const id = ok(
-    await supabase
-      .from("invoices")
-      .insert({
-        invoice_number: "",
-        customer_id: i.customer_id,
-        subscription_id: i.subscription_id,
-        amount: Number(i.amount) || 0,
-        due_date: i.due_date,
-        billing_period: i.billing_period,
-        payment_notes: clean(i.payment_notes),
-      })
-      .select("id")
-      .single(),
-  )!.id;
+  const payload = normalizeInvoiceCreationPayload(i);
+  const inserted = await supabase
+    .from("invoices")
+    .insert({
+      id: i.id,
+      invoice_number: "",
+      ...payload,
+    })
+    .select("id")
+    .single();
+
+  let id: string;
+  if (!inserted.error) {
+    id = inserted.data.id;
+  } else if (inserted.error.code === "23505") {
+    // The client-supplied primary key is the idempotency key. If the first
+    // request committed but its response was lost, the retry resolves to the
+    // original invoice instead of creating a second one.
+    const existing = ok(
+      await supabase
+        .from("invoices")
+        .select("id,customer_id,subscription_id,amount,due_date,billing_period,payment_notes")
+        .eq("id", i.id)
+        .maybeSingle(),
+    );
+    if (!existing || !invoiceCreationPayloadMatches(existing, payload)) {
+      throw new Error("مفتاح محاولة إنشاء الفاتورة مستخدم لبيانات مختلفة؛ ابدأ محاولة جديدة.");
+    }
+    id = existing.id;
+  } else {
+    throw new Error(arabicError(inserted.error));
+  }
+
   await notifyMerchantOfInvoiceCreated({ data: { invoiceId: id } })
     .catch((error) => console.warn("Could not notify merchant about invoice creation", error));
   return id;
