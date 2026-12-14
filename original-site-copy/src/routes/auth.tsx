@@ -121,10 +121,10 @@ function AuthPage() {
         script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
         script.async = true;
         script.defer = true;
-        document.head.appendChild(script);
       }
       script.addEventListener("load", handleLoad);
       script.addEventListener("error", handleError);
+      if (!script.isConnected) document.head.appendChild(script);
     }
 
     return () => {
