@@ -408,10 +408,11 @@ export const notifyMerchantOfApplicationApproval = createServerFn({ method: "POS
 /** Save an owner announcement and enqueue immediate Push delivery for active merchants. */
 export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { title: string; body: string }) =>
+  .inputValidator((input: { title: string; body: string; requestId: string }) =>
     z.object({
       title: z.string().trim().min(3).max(160),
       body: z.string().trim().min(5).max(3000),
+      requestId: z.string().uuid(),
     }).parse(input))
   .handler(async ({ data, context }) => {
     const owner = await context.supabase.rpc("is_owner");
@@ -419,7 +420,7 @@ export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
     if (owner.data !== true) throw new Error("هذه العملية متاحة لمالك المنصة فقط.");
 
     const db = context.supabase as unknown as {
-      rpc: (name: string, args: { p_title: string; p_body: string }) => PromiseLike<{
+      rpc: (name: string, args: { p_title: string; p_body: string; p_request_id: string }) => PromiseLike<{
         data: unknown;
         error: { message: string } | null;
       }>;
@@ -427,21 +428,33 @@ export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
     const { data: result, error } = await db.rpc("send_platform_announcement", {
       p_title: data.title,
       p_body: data.body,
+      p_request_id: data.requestId,
     });
     if (error) throw new Error(error.message);
     const row = (Array.isArray(result) ? result[0] : result) as {
       announcement_id?: string;
       recipient_count?: number;
+      created?: boolean;
     } | null;
-    if (!row?.announcement_id || typeof row.recipient_count !== "number") {
+    if (!row?.announcement_id || typeof row.recipient_count !== "number" || typeof row.created !== "boolean") {
       throw new Error("لم يرجع الخادم نتيجة إرسال صالحة. حدّث الصفحة وتحقق من سجل الإعلانات.");
     }
 
-    // The SQL RPC atomically saves the campaign and each merchant notification.
-    // Fan out only notification IDs to Cloudflare Queues; the consumer sends Push
-    // independently, while the scheduled retry worker remains the recovery path.
+    // A replay returns the committed campaign and must not fan out a second queue batch.
+    // The scheduled retry worker remains the recovery path for any first-attempt enqueue failure.
     let queuedRecipients = 0;
     try {
+      if (!row.created) {
+        return {
+          announcementId: row.announcement_id,
+          recipientCount: row.recipient_count,
+          created: false,
+          pushAcceptedDevices: 0,
+          pushPendingRecipients: 0,
+          pushSkippedRecipients: 0,
+          pushFailedRecipients: 0,
+        };
+      }
       const [{ getPlatformAnnouncementPushQueue }, { supabaseAdmin }] = await Promise.all([
         import("./push-queue-runtime.server"),
         import("@/integrations/supabase/client.server"),
@@ -475,6 +488,7 @@ export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
     return {
       announcementId: row.announcement_id,
       recipientCount: row.recipient_count,
+      created: true,
       pushAcceptedDevices: 0,
       // Queue acceptance is not provider delivery; all recipients remain pending until the consumer records delivery.
       pushPendingRecipients: row.recipient_count,
