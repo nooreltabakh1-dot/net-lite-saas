@@ -59,8 +59,6 @@ jobs:
       - name: Upgrade npm to avoid Node 22 bundled npm resolver bug
         run: npm install --global npm@11.6.0
       - run: npm install --no-audit --no-fund
-      - name: Run application tests
-        run: npm --workspace original-site-copy run test
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
@@ -78,6 +76,8 @@ jobs:
             deno check "${function_file}"
           done
       - run: npm run build
+      - name: Run application tests
+        run: npm --workspace original-site-copy run test
       - name: Validate generated Worker deployment package
         run: |
           test -f original-site-copy/dist/server/wrangler.json
