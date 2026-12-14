@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import {
 } from "@/lib/actions";
 import type { Invoice, InvoiceWithRefs, Subscription } from "@/lib/data";
 import { cycleLabel, deadlineLabel, formatDateTime, invoiceIssueDate, isOverdue, isValidCycleDate, money, packageLabel, paymentDeadlineDate, renewalPeriodForIssue, todayCairo } from "@/lib/rules";
+import { invoiceCreationSignature, normalizeInvoiceCreationPayload } from "@/lib/invoice-idempotency";
 
 
 export function InvoiceFormDialog({
@@ -43,7 +44,39 @@ export function InvoiceFormDialog({
   const [due, setDue] = useState(todayCairo());
   const [period, setPeriod] = useState("");
   const [notes, setNotes] = useState("");
+  const fallbackRequestIds = useRef<Record<string, string>>({});
   const { run, busy } = useRun();
+
+  function invoiceRequestId(payload: ReturnType<typeof normalizeInvoiceCreationPayload>) {
+    const signature = invoiceCreationSignature(payload);
+    const storageKey = `net-lite-invoice-create:${customerId}`;
+    try {
+      const raw = window.sessionStorage.getItem(storageKey);
+      const parsed: unknown = raw ? JSON.parse(raw) : {};
+      const requests = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? parsed as Record<string, unknown>
+        : {};
+      const existing = requests[signature];
+      if (typeof existing === "string" && /^[0-9a-f-]{36}$/i.test(existing)) return existing;
+      const id = crypto.randomUUID();
+      const retained = Object.fromEntries(
+        Object.entries(requests).filter(([, value]) => typeof value === "string").slice(-7),
+      );
+      window.sessionStorage.setItem(storageKey, JSON.stringify({ ...retained, [signature]: id }));
+      return id;
+    } catch {
+      return fallbackRequestIds.current[signature] ??= crypto.randomUUID();
+    }
+  }
+
+  function clearInvoiceRequestIds() {
+    try {
+      window.sessionStorage.removeItem(`net-lite-invoice-create:${customerId}`);
+    } catch {
+      // The in-memory fallback is still cleared after a confirmed save.
+    }
+    fallbackRequestIds.current = {};
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -80,13 +113,25 @@ export function InvoiceFormDialog({
             billing_period: subId ? (period || null) : null,
             payment_notes: notes.trim(),
           });
-        else
-          await createInvoice({ customer_id: customerId, subscription_id: subId || null, amount, due_date: due, billing_period: period || null, payment_notes: notes });
+        else {
+          const payload = normalizeInvoiceCreationPayload({
+            customer_id: customerId,
+            subscription_id: subId || null,
+            amount,
+            due_date: due,
+            billing_period: period || null,
+            payment_notes: notes,
+          });
+          await createInvoice({ ...payload, id: invoiceRequestId(payload) });
+        }
         return true;
       },
       invoice ? "تم تعديل الفاتورة" : "تم إصدار الفاتورة",
     );
-    if (r !== undefined) onOpenChange(false);
+    if (r !== undefined) {
+      if (!invoice) clearInvoiceRequestIds();
+      onOpenChange(false);
+    }
   }
 
   return (
