@@ -116,6 +116,15 @@ function PlatformTenants() {
 
   return <div className="space-y-4" dir="rtl">
     <Link to="/platform" className="inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرئيسية</Link>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <a
+        href="/platform/page-test"
+        className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+      >
+        اختبار فتح صفحة جديدة
+      </a>
+      <span className="text-xs text-muted-foreground">صفحة اختبار مستقلة بدون بيانات</span>
+    </div>
     <PageHeader title="إدارة التجار" subtitle="إدارة حسابات الأنشطة التجارية واشتراكاتها" action={<Button variant="outline" size="icon" onClick={() => void merchants.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button>} />
     <SearchBox value={search} onChange={setSearch} placeholder="ابحث باسم النشاط أو رابطه"/>
     {navigationDiagnostic ? <Card className="border border-amber-500/40 bg-amber-500/5 p-3 text-sm" role="status">{navigationDiagnostic}</Card> : null}
