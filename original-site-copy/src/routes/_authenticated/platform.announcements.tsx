@@ -40,7 +40,20 @@ function PlatformAnnouncements() {
   const [announcementBody,setAnnouncementBody] = useState("");
   const [announcementRequestId,setAnnouncementRequestId] = useState<string | null>(null);
   useEffect(() => {
-    setAnnouncementRequestId(window.sessionStorage.getItem("net-lite-platform-announcement-request-id"));
+    try {
+      const saved = window.sessionStorage.getItem("net-lite-platform-announcement-draft");
+      if (!saved) return;
+      const draft = JSON.parse(saved) as { requestId?: unknown; title?: unknown; body?: unknown };
+      if (typeof draft.requestId === "string" && typeof draft.title === "string" && typeof draft.body === "string") {
+        setAnnouncementRequestId(draft.requestId);
+        setAnnouncementTitle(draft.title);
+        setAnnouncementBody(draft.body);
+      } else {
+        window.sessionStorage.removeItem("net-lite-platform-announcement-draft");
+      }
+    } catch {
+      window.sessionStorage.removeItem("net-lite-platform-announcement-draft");
+    }
   }, []);
   const sendAnnouncement = useServerFn(sendPlatformAnnouncement);
   const qc = useQueryClient();
@@ -95,13 +108,12 @@ function PlatformAnnouncements() {
   const sendCampaign = useMutation({
     mutationFn: async () => {
       const requestId = announcementRequestId ?? crypto.randomUUID();
-      if (!announcementRequestId) {
-        setAnnouncementRequestId(requestId);
-        window.sessionStorage.setItem("net-lite-platform-announcement-request-id", requestId);
-      }
-      return sendAnnouncement({
-        data: { title: announcementTitle.trim(), body: announcementBody.trim(), requestId },
-      });
+      const draft = { title: announcementTitle.trim(), body: announcementBody.trim(), requestId };
+      if (!announcementRequestId) setAnnouncementRequestId(requestId);
+      // Persist the exact payload as well as its key so a reload after a lost
+      // response can safely retry the same database request.
+      window.sessionStorage.setItem("net-lite-platform-announcement-draft", JSON.stringify(draft));
+      return sendAnnouncement({ data: draft });
     },
     onSuccess: async (result) => {
       const deliveryDetails = result.pushPendingRecipients
@@ -113,7 +125,7 @@ function PlatformAnnouncements() {
         toast.info("الإعلان ده كان اتسجل بالفعل؛ رجعنا نفس نتيجة الإرسال من غير إنشاء حملة أو إشعارات مكررة.");
       }
       setAnnouncementRequestId(null);
-      window.sessionStorage.removeItem("net-lite-platform-announcement-request-id");
+      window.sessionStorage.removeItem("net-lite-platform-announcement-draft");
       setAnnouncementTitle("");
       setAnnouncementBody("");
       await qc.invalidateQueries({ queryKey: ["platform-owner-announcement-campaigns"] });
@@ -158,7 +170,7 @@ function PlatformAnnouncements() {
         <Input id="platform-announcement-title" value={announcementTitle} maxLength={160} disabled={sendCampaign.isPending} onChange={event => {
           setAnnouncementTitle(event.target.value);
           setAnnouncementRequestId(null);
-          window.sessionStorage.removeItem("net-lite-platform-announcement-request-id");
+          window.sessionStorage.removeItem("net-lite-platform-announcement-draft");
         }} placeholder="مثال: تحديث جديد في NET LITE" />
         <p className="text-end text-[11px] text-muted-foreground">{announcementTitle.length}/160</p>
       </div>
@@ -167,7 +179,7 @@ function PlatformAnnouncements() {
         <Textarea id="platform-announcement-body" value={announcementBody} maxLength={3000} rows={5} disabled={sendCampaign.isPending} onChange={event => {
           setAnnouncementBody(event.target.value);
           setAnnouncementRequestId(null);
-          window.sessionStorage.removeItem("net-lite-platform-announcement-request-id");
+          window.sessionStorage.removeItem("net-lite-platform-announcement-draft");
         }} placeholder="اكتب الرسالة التي تريد إظهارها للتجار..." />
         <p className="text-end text-[11px] text-muted-foreground">{announcementBody.length}/3000</p>
       </div>
