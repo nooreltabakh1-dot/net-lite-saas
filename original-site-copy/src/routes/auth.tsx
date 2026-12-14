@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -10,7 +10,25 @@ import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/app/common";
 import { Logo } from "@/components/app/logo";
 import { getPushPublicKey, notifyOwnerOfNewApplication } from "@/lib/push.functions";
+import { submitTenantApplication } from "@/lib/tenant-application.functions";
+import { TURNSTILE_ACTION, TURNSTILE_SITE_KEY } from "@/lib/tenant-application-security";
 import { markAppReady } from "@/lib/app-ready";
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (container: HTMLElement, options: {
+        sitekey: string;
+        action: string;
+        callback: (token: string) => void;
+        "expired-callback": () => void;
+        "error-callback": () => void;
+      }) => string;
+      remove: (widgetId: string) => void;
+      reset: (widgetId?: string) => void;
+    };
+  }
+}
 
 const search = z.object({ redirect: z.string().optional() });
 
@@ -69,11 +87,64 @@ function AuthPage() {
   const [pendingApplicationId, setPendingApplicationId] = useState<string | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (mode !== "request" || sent) {
+      setTurnstileToken("");
+      return;
+    }
+
+    let disposed = false;
+    let script: HTMLScriptElement | null = document.getElementById("cf-turnstile-api") as HTMLScriptElement | null;
+    const renderWidget = () => {
+      if (disposed || !window.turnstile || !turnstileContainerRef.current || turnstileWidgetIdRef.current) return;
+      turnstileWidgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
+        sitekey: TURNSTILE_SITE_KEY,
+        action: TURNSTILE_ACTION,
+        callback: (token) => setTurnstileToken(token),
+        "expired-callback": () => setTurnstileToken(""),
+        "error-callback": () => setTurnstileToken(""),
+      });
+    };
+    const handleLoad = () => renderWidget();
+    const handleError = () => toast.error("تعذر تحميل اختبار الحماية. حدّث الصفحة وحاول مرة أخرى.");
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      if (!script) {
+        script = document.createElement("script");
+        script.id = "cf-turnstile-api";
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.defer = true;
+        document.head.appendChild(script);
+      }
+      script.addEventListener("load", handleLoad);
+      script.addEventListener("error", handleError);
+    }
+
+    return () => {
+      disposed = true;
+      script?.removeEventListener("load", handleLoad);
+      script?.removeEventListener("error", handleError);
+      if (turnstileWidgetIdRef.current) {
+        window.turnstile?.remove(turnstileWidgetIdRef.current);
+        turnstileWidgetIdRef.current = null;
+      }
+    };
+  }, [mode, sent]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const em = email.trim().toLowerCase();
     if (!z.string().email().safeParse(em).success) return void toast.error("اكتب بريدًا إلكترونيًا صحيحًا");
+    if (mode === "request" && !turnstileToken) {
+      return void toast.error("أكد اختبار الحماية قبل إرسال طلب الانضمام.");
+    }
     setBusy(true);
     try {
       if (mode === "login") {
@@ -84,15 +155,29 @@ function AuthPage() {
       } else if (mode === "request") {
         if (contactName.trim().length < 2) return void toast.error("اكتب اسمك بشكل صحيح");
         if (businessName.trim().length < 2) return void toast.error("اكتب اسم النشاط");
-        const { data: applicationId, error } = await supabase.rpc("submit_tenant_application", {
-          p_contact_name: contactName.trim(),
-          p_business_name: businessName.trim(),
-          p_email: em,
-          p_phone: phone.trim(),
-          p_notes: notes.trim(),
-        });
-        if (error) throw error;
-        if (!applicationId) throw new Error("لم يتم استلام رقم الطلب من الخادم.");
+        const result = await submitTenantApplication({ data: {
+          contactName: contactName.trim(),
+          businessName: businessName.trim(),
+          email: em,
+          phone: phone.trim(),
+          notes: notes.trim(),
+          turnstileToken,
+        } });
+        if (!result.ok) {
+          const messages = {
+            rate_limited: "وصلت للحد المسموح من المحاولات. استنى 15 دقيقة وجرب تاني.",
+            verification_failed: "اختبار الحماية لم يكتمل بشكل صحيح. أعد المحاولة.",
+            verification_unavailable: "خدمة الحماية غير متاحة مؤقتًا. حاول بعد قليل.",
+            service_unavailable: "خدمة طلبات الانضمام غير متاحة مؤقتًا. حاول بعد قليل.",
+            duplicate: "البريد الإلكتروني ده سبق تقديم طلب انضمام به. مسموح بطلب واحد فقط لكل بريد.",
+            invalid_data: "راجع البيانات المدخلة وحاول مرة أخرى.",
+            submission_failed: "تعذر حفظ الطلب حاليًا. حاول مرة أخرى بعد قليل.",
+          } as const;
+          setTurnstileToken("");
+          if (turnstileWidgetIdRef.current) window.turnstile?.reset(turnstileWidgetIdRef.current);
+          return void toast.error(messages[result.code]);
+        }
+        const applicationId = result.applicationId;
         try { await notifyOwnerOfNewApplication({ data: { applicationId } }); }
         catch (notificationError) { console.warn("Could not notify platform owner about application", notificationError); }
         setPendingApplicationId(applicationId);
@@ -256,6 +341,7 @@ function AuthPage() {
                   <Field label="ملاحظات إضافية (اختياري)">
                     <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="عرفنا باختصار طبيعة نشاطك..." />
                   </Field>
+                  <div ref={turnstileContainerRef} className="flex min-h-[65px] justify-center" />
                   <p className="text-xs text-muted-foreground">إرسال الطلب لا ينشئ حسابًا تلقائيًا. دخول المنصة متاح بعد مراجعة الطلب والموافقة عليه.</p>
                 </>
               )}
