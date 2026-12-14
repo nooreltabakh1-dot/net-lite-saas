@@ -2,7 +2,7 @@ import { createFileRoute, Link, redirect, type ErrorComponentProps } from "@tans
 import { ArrowRight, Building2 } from "lucide-react";
 import { Card, PageHeader } from "@/components/app/common";
 import { isPlatformOwner } from "@/lib/platform-access";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { describeMerchantNavigationError, getMerchantNavigationDiagnostics, recordMerchantNavigationStage } from "@/lib/merchant-navigation-diagnostics";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants/$tenantId")({
@@ -79,8 +79,10 @@ function PlatformMerchantProfileError({ error, reset }: ErrorComponentProps) {
  */
 function PlatformMerchantProfile() {
   const { tenantId } = Route.useParams();
+  const [diagnosticEvents, setDiagnosticEvents] = useState(getMerchantNavigationDiagnostics());
   useEffect(() => {
     recordMerchantNavigationStage("profile_page_component_mounted", `tenantId=${tenantId}`);
+    setDiagnosticEvents(getMerchantNavigationDiagnostics());
   }, [tenantId]);
 
   return (
@@ -100,6 +102,16 @@ function PlatformMerchantProfile() {
           </div>
         </div>
         <p className="break-all text-xs text-muted-foreground" dir="ltr">معرّف الملف: {tenantId}</p>
+      </Card>
+      <Card className="space-y-2 p-4">
+        <h2 className="text-sm font-bold">سجل تشخيص فتح البطاقة</h2>
+        {diagnosticEvents.map((event, index) => (
+          <div key={index} className="border-b pb-2 text-xs last:border-0" dir="ltr">
+            <div>{new Date(event.at).toLocaleTimeString()}</div>
+            <strong>{event.stage}</strong>
+            {event.details ? <p className="break-all text-muted-foreground">{event.details}</p> : null}
+          </div>
+        ))}
       </Card>
     </div>
   );
