@@ -205,7 +205,7 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
       issues: issues ?? [],
       notifications: notifications ?? [],
       businessName: settings?.business_name ?? tenant.name,
-      businessPhone: settings?.business_phone ?? null,
+      businessPhone: settings?.business_phone?.trim() || application?.phone?.trim() || null,
       ownerUserId,
     };
   });
