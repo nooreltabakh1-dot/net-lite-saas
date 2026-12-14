@@ -9,6 +9,7 @@ import { isMerchantOnline } from "@/lib/tenant-presence";
 import { getPlatformMerchantDirectoryNames } from "@/lib/platform-merchant.functions";
 import { Card, ErrorBox, Loading, EmptyState, Pill, PageHeader, SearchBox, Segmented } from "@/components/app/common";
 import { useShowMore } from "@/components/app/show-more";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants")({
   beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
