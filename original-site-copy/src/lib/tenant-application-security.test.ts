@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
   APPLICATION_RATE_LIMIT_MAX_ATTEMPTS,
