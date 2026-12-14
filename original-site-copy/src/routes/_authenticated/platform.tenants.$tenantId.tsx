@@ -1,14 +1,8 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { ArrowRight, Building2 } from "lucide-react";
 import { Card, PageHeader } from "@/components/app/common";
-import { isPlatformOwner } from "@/lib/platform-access";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants/$tenantId")({
-  // Match the owner-only protection used by the platform merchant directory.
-  // The authenticated parent route checks sign-in, not platform-owner status.
-  beforeLoad: async () => {
-    if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" });
-  },
   head: () => ({ meta: [{ title: "ملف التاجر | إدارة المنصة" }] }),
   component: PlatformMerchantProfile,
 });
