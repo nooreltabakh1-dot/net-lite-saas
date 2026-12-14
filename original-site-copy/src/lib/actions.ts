@@ -148,10 +148,9 @@ export async function restoreCustomer(id: string, previous: string | null) {
 export async function deleteCustomer(id: string) {
   if (shouldQueueOffline()) return queueCustomerChange(id, "delete", {});
   try {
-    const { data: imgs } = await supabase.from("invoices").select("image_path").eq("customer_id", id).not("image_path", "is", null);
+    // Invoice-delete triggers enqueue image paths transactionally before the
+    // customer cascade completes; the existing cleanup worker removes them.
     ok(await supabase.from("customers").delete().eq("id", id));
-    const paths = (imgs ?? []).map((i) => i.image_path).filter(Boolean) as string[];
-    if (paths.length) await supabase.storage.from("invoice-images").remove(paths);
   } catch (error) {
     if (isNetworkFailure(error)) return queueCustomerChange(id, "delete", {});
     throw error;
@@ -248,9 +247,10 @@ export async function markPaid(id: string, opts: { notes?: string; transfer_from
   if (!updated) throw new Error("الفاتورة لم تعد معلقة أو تم تأكيد دفعها بالفعل.");
 }
 
-export async function deleteInvoice(id: string, imagePath?: string | null) {
+export async function deleteInvoice(id: string) {
+  // The database trigger enqueues the image path in the same transaction as
+  // the invoice deletion, so a failed Storage request remains retryable.
   ok(await supabase.from("invoices").delete().eq("id", id));
-  if (imagePath) await supabase.storage.from("invoice-images").remove([imagePath]);
 }
 
 export async function markRequestSent(ids: string[]) {
