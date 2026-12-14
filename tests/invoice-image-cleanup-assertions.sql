@@ -1,5 +1,9 @@
 \set ON_ERROR_STOP on
 
+create trigger invoices_remember_delete_trg
+after delete on public.invoices
+for each row execute function public.invoices_remember_delete();
+
 do $$
 declare
   queued integer;
