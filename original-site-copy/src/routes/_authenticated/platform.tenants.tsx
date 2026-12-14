@@ -118,12 +118,12 @@ function PlatformTenants() {
     <Link to="/platform" className="inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرئيسية</Link>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <a
-        href="/platform/page-test"
+        href="/platform/tenants/5f076ed7-ddf4-4266-8f87-c44ddf30e0b3"
         className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
       >
-        اختبار فتح صفحة جديدة
+        فتح ملف التاجر: باقة اتصلات
       </a>
-      <span className="text-xs text-muted-foreground">صفحة اختبار مستقلة بدون بيانات</span>
+      <span className="text-xs text-muted-foreground">عرض بيانات واشتراك التاجر المحدد</span>
     </div>
     <PageHeader title="إدارة التجار" subtitle="إدارة حسابات الأنشطة التجارية واشتراكاتها" action={<Button variant="outline" size="icon" onClick={() => void merchants.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button>} />
     <SearchBox value={search} onChange={setSearch} placeholder="ابحث باسم النشاط أو رابطه"/>
