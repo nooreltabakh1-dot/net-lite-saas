@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import {
   Activity, ArrowRight, Archive, ArchiveRestore, Building2, CalendarDays, Clock3, CreditCard,
-  Mail, MessageSquare, Phone, Trash2, Users,
+  History, Mail, MessageSquare, Phone, Trash2, Users,
 } from "lucide-react";
 import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
@@ -218,7 +218,7 @@ function PlatformMerchantProfile() {
       </div>
 
       <Card className="space-y-3 p-4">
-        <h2 className="font-bold">الباقة والاشتراك الحالي</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold"><CreditCard className="size-5" /> الباقة والاشتراك الحالي</h2>
         <div className="flex flex-wrap items-center gap-2">
           <Pill tone={trialActive || subscription?.status === "active" ? "success" : "muted"}>{subscriptionState}</Pill>
           <Pill tone="info">{subscription?.customer_limit ? `السعة ${subscription.customer_limit} عميل` : "لا توجد سعة محددة"}</Pill>
@@ -234,7 +234,7 @@ function PlatformMerchantProfile() {
       </Card>
 
       <Card className="space-y-3 p-4">
-        <h2 className="font-bold">سجل الاشتراكات المسجل</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold"><History className="size-5" /> سجل الاشتراكات المسجل</h2>
         {data.subscriptionHistory.length ? data.subscriptionHistory.map((item: any) => (
           <div key={item.id} className="space-y-1 rounded-lg border p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2"><b>{statusLabel(item.status)}</b><span className="text-xs text-muted-foreground">{date(item.created_at)}</span></div>
@@ -245,7 +245,7 @@ function PlatformMerchantProfile() {
       </Card>
 
       <Card className="space-y-3 p-4">
-        <h2 className="font-bold">طلبات الاشتراك والتجديد وزيادة السعة</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold"><CalendarDays className="size-5" /> طلبات الاشتراك والتجديد وزيادة السعة</h2>
         {data.requests.length ? data.requests.map((item: any) => (
           <div key={item.id} className="space-y-1 rounded-lg border p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2"><b>{requestLabel(item.request_type)}</b><Pill tone={item.status === "approved" ? "success" : item.status === "rejected" ? "destructive" : "warning"}>{statusLabel(item.status)}</Pill></div>
@@ -258,7 +258,7 @@ function PlatformMerchantProfile() {
       </Card>
 
       <Card className="space-y-3 p-4">
-        <h2 className="font-bold">الشكاوى والبلاغات</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold"><MessageSquare className="size-5" /> الشكاوى والبلاغات</h2>
         {data.issues.length ? data.issues.map((item: any) => (
           <div key={item.id} className="space-y-1 rounded-lg border p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2"><Pill tone={item.status === "resolved" ? "success" : "warning"}>{statusLabel(item.status)}</Pill><span className="text-xs text-muted-foreground">{dateTime(item.created_at)}</span></div>
@@ -310,7 +310,7 @@ function PlatformMerchantProfile() {
       </Card>
 
       <Card className="space-y-2 p-4">
-        <h2 className="font-bold">حالة الحساب</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold"><Activity className="size-5" /> حالة الحساب</h2>
         <p className="text-sm">حالة نشاط التاجر الحالية: <b>{statusLabel(tenant.status)}</b></p>
         <p className="text-xs text-muted-foreground">إيقاف النشاط يمنع الوصول لمساحة التاجر مع الاحتفاظ ببياناته. الحذف النهائي يمسح بيانات النشاط وملفاته وحساب الدخول المرتبط به بعد تأكيد صريح، ويمكن استكماله على دفعات إذا استغرق وقتًا.</p>
       </Card>
