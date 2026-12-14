@@ -45,8 +45,6 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
-  -- Return an already committed request before checking today's recipient set.
-  -- A retry must remain successful even if all target tenants became inactive.
   SELECT *
     INTO v_existing
   FROM public.platform_announcements
@@ -93,8 +91,6 @@ BEGIN
   RETURNING id INTO v_announcement_id;
 
   IF v_announcement_id IS NULL THEN
-    -- A concurrent request with the same key waits for the first transaction.
-    -- Once it commits, this returns that campaign instead of creating another.
     SELECT *
       INTO v_existing
     FROM public.platform_announcements
