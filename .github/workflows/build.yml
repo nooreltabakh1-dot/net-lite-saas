@@ -61,6 +61,8 @@ jobs:
       - run: npm install --no-audit --no-fund
       - name: Run application tests
         run: npm --workspace original-site-copy run test
+      - name: Type-check application TypeScript
+        run: npm run typecheck
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
