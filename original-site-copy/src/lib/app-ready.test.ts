@@ -4,7 +4,7 @@ import { markAppReady, subscribeToAppReady } from "@/lib/app-ready";
 
 describe("app readiness handshake", () => {
   beforeEach(() => {
-    delete document.documentElement.dataset.netLiteAppReady;
+    delete document.documentElement.dataset["netLiteAppReady"];
   });
 
   it("observes readiness when the child signals before the root subscribes", () => {
