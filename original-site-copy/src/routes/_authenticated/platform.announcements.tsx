@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -38,6 +38,10 @@ function PlatformAnnouncements() {
   const [filter,setFilter] = useState<ReadFilter>("all");
   const [announcementTitle,setAnnouncementTitle] = useState("");
   const [announcementBody,setAnnouncementBody] = useState("");
+  const [announcementRequestId,setAnnouncementRequestId] = useState<string | null>(null);
+  useEffect(() => {
+    setAnnouncementRequestId(window.sessionStorage.getItem("net-lite-platform-announcement-request-id"));
+  }, []);
   const sendAnnouncement = useServerFn(sendPlatformAnnouncement);
   const qc = useQueryClient();
   const queryKey = ["platform-owner-notifications",page,filter];
@@ -89,17 +93,32 @@ function PlatformAnnouncements() {
     },
   });
   const sendCampaign = useMutation({
-    mutationFn: async () => sendAnnouncement({ data: { title: announcementTitle.trim(), body: announcementBody.trim() } }),
+    mutationFn: async () => {
+      const requestId = announcementRequestId ?? crypto.randomUUID();
+      if (!announcementRequestId) {
+        setAnnouncementRequestId(requestId);
+        window.sessionStorage.setItem("net-lite-platform-announcement-request-id", requestId);
+      }
+      return sendAnnouncement({
+        data: { title: announcementTitle.trim(), body: announcementBody.trim(), requestId },
+      });
+    },
     onSuccess: async (result) => {
       const deliveryDetails = result.pushPendingRecipients
         ? `تمت جدولة إشعارات الموبايل لـ ${result.pushPendingRecipients.toLocaleString("ar-EG")} نشاط، وسيتم إرسالها تلقائيًا في الخلفية.`
-        : "لا توجد أنشطة نشطة لإرسال إشعارات الموبايل إليها.";
-      toast.success(`تم حفظ الإعلان لـ ${result.recipientCount.toLocaleString("ar-EG")} نشاط نشط. ${deliveryDetails}`);
+        : "لا توجد إشعارات جديدة تحتاج إلى جدولة.";
+      if (result.created) {
+        toast.success(`تم حفظ الإعلان لـ ${result.recipientCount.toLocaleString("ar-EG")} نشاط نشط. ${deliveryDetails}`);
+      } else {
+        toast.info("الإعلان ده كان اتسجل بالفعل؛ رجعنا نفس نتيجة الإرسال من غير إنشاء حملة أو إشعارات مكررة.");
+      }
+      setAnnouncementRequestId(null);
+      window.sessionStorage.removeItem("net-lite-platform-announcement-request-id");
       setAnnouncementTitle("");
       setAnnouncementBody("");
       await qc.invalidateQueries({ queryKey: ["platform-owner-announcement-campaigns"] });
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر إرسال الإعلان."),
+    onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر إرسال الإعلان. يمكنك إعادة المحاولة بأمان."),
   });
   const markAllRead = useMutation({
     mutationFn: async () => {
@@ -136,12 +155,20 @@ function PlatformAnnouncements() {
       <div className="flex items-center gap-2"><Megaphone className="size-5 text-primary" /><div><h2 className="font-bold">إرسال إعلان للتجار النشطين</h2><p className="text-xs text-muted-foreground">رسالة داخل سجل الإشعارات، مع إرسال Push إلى أجهزة مالكي الأنشطة النشطة التي فعّلت الإشعارات.</p></div></div>
       <div className="space-y-2">
         <label className="text-sm font-medium" htmlFor="platform-announcement-title">عنوان الإعلان</label>
-        <Input id="platform-announcement-title" value={announcementTitle} maxLength={160} disabled={sendCampaign.isPending} onChange={event => setAnnouncementTitle(event.target.value)} placeholder="مثال: تحديث جديد في NET LITE" />
+        <Input id="platform-announcement-title" value={announcementTitle} maxLength={160} disabled={sendCampaign.isPending} onChange={event => {
+          setAnnouncementTitle(event.target.value);
+          setAnnouncementRequestId(null);
+          window.sessionStorage.removeItem("net-lite-platform-announcement-request-id");
+        }} placeholder="مثال: تحديث جديد في NET LITE" />
         <p className="text-end text-[11px] text-muted-foreground">{announcementTitle.length}/160</p>
       </div>
       <div className="space-y-2">
         <label className="text-sm font-medium" htmlFor="platform-announcement-body">نص الإعلان</label>
-        <Textarea id="platform-announcement-body" value={announcementBody} maxLength={3000} rows={5} disabled={sendCampaign.isPending} onChange={event => setAnnouncementBody(event.target.value)} placeholder="اكتب الرسالة التي تريد إظهارها للتجار..." />
+        <Textarea id="platform-announcement-body" value={announcementBody} maxLength={3000} rows={5} disabled={sendCampaign.isPending} onChange={event => {
+          setAnnouncementBody(event.target.value);
+          setAnnouncementRequestId(null);
+          window.sessionStorage.removeItem("net-lite-platform-announcement-request-id");
+        }} placeholder="اكتب الرسالة التي تريد إظهارها للتجار..." />
         <p className="text-end text-[11px] text-muted-foreground">{announcementBody.length}/3000</p>
       </div>
       <div className="rounded-lg bg-muted/60 p-3 text-xs leading-5 text-muted-foreground">يصل الإعلان إلى مالكي الأنشطة النشطة فقط: يُحفظ في سجل الإشعارات ويُرسل كإشعار منبثق للأجهزة المسجلة والمفعّلة. الأجهزة التي لا تملك اشتراك Push نشطًا لن تستقبل إشعارًا منبثقًا. لا يتم إرسال واتساب أو بريد إلكتروني، ولا يتم استهداف حساب مالك المنصة أو الأنشطة الموقوفة.</div>
