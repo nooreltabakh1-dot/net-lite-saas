@@ -1,111 +1,274 @@
-import { createFileRoute, Link, redirect, type ErrorComponentProps } from "@tanstack/react-router";
-import { ArrowRight, Building2 } from "lucide-react";
-import { Card, PageHeader } from "@/components/app/common";
+import { createFileRoute, Link, type ErrorComponentProps } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
-import { describeMerchantNavigationError, getMerchantNavigationDiagnostics, recordMerchantNavigationStage } from "@/lib/merchant-navigation-diagnostics";
+import {
+  Activity, ArrowRight, Building2, CalendarDays, Clock3, CreditCard,
+  Mail, MessageSquare, Phone, Users,
+} from "lucide-react";
+import { Card, ErrorBox, Loading, PageHeader, Pill } from "@/components/app/common";
+import { Button } from "@/components/ui/button";
+import {
+  getPlatformMerchantDetails,
+  getPlatformMerchantOperationalDetails,
+  sendPlatformMerchantMessage,
+} from "@/lib/platform-merchant.functions";
+import { isMerchantOnline } from "@/lib/tenant-presence";
+import {
+  describeMerchantNavigationError,
+  recordMerchantNavigationStage,
+} from "@/lib/merchant-navigation-diagnostics";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants/$tenantId")({
-  // Diagnostic isolation only: skip the duplicate client-side owner RPC on
-  // this data-free checkpoint route to determine whether it blocks navigation.
-  // All merchant data server functions continue to enforce requirePlatformOwner.
+  // The route shell is reachable after normal authentication. All merchant
+  // data is fetched only through server functions that enforce platform-owner
+  // authorization; this avoids the duplicate client-side owner RPC that broke
+  // the previous client navigation attempt.
   beforeLoad: async () => {
     recordMerchantNavigationStage("profile_route_before_load_started");
-    recordMerchantNavigationStage("client_owner_guard_skipped_for_diagnostic");
+    recordMerchantNavigationStage("profile_data_requires_server_owner_authorization");
   },
   head: () => ({ meta: [{ title: "ملف التاجر | إدارة المنصة" }] }),
   component: PlatformMerchantProfile,
   errorComponent: PlatformMerchantProfileError,
 });
 
-/**
- * Route-scoped diagnostics: the global error screen hides the thrown error.
- * Keep this page data-free until navigation and route rendering are confirmed.
- */
-function PlatformMerchantProfileError({ error, reset }: ErrorComponentProps) {
-  console.error("Platform merchant profile route failed:", error);
-  recordMerchantNavigationStage("profile_route_error_boundary_shown", describeMerchantNavigationError(error));
-  const message = describeMerchantNavigationError(error);
-  const diagnosticEvents = getMerchantNavigationDiagnostics();
+const date = (value?: string | null) =>
+  value ? new Date(value).toLocaleDateString("ar-EG") : "—";
+const dateTime = (value?: string | null) =>
+  value ? new Date(value).toLocaleString("ar-EG") : "—";
+const money = (value?: number | string | null) =>
+  value == null ? "—" : Number(value).toLocaleString("ar-EG", { style: "currency", currency: "EGP", maximumFractionDigits: 2 });
+const STATUS_LABELS: Record<string, string> = {
+  active: "نشط",
+  free: "مجاني",
+  trial: "تجريبي",
+  pending: "قيد المراجعة",
+  approved: "مقبول",
+  rejected: "مرفوض",
+  expired: "منتهي",
+  suspended: "موقوف",
+  paid: "مدفوع",
+  read: "مقروء",
+};
+const REQUEST_LABELS: Record<string, string> = {
+  new_subscription: "اشتراك جديد",
+  renewal: "تجديد اشتراك",
+  increase_capacity: "زيادة سعة العملاء",
+};
+const statusLabel = (value?: string | null) => STATUS_LABELS[value ?? ""] ?? value ?? "غير محدد";
+const requestLabel = (value?: string | null) => REQUEST_LABELS[value ?? ""] ?? value ?? "طلب اشتراك";
 
+function Metric({ label, value, icon: Icon }: { label: string; value: string | number; icon: typeof Users }) {
   return (
-    <div className="space-y-4 rounded-xl border border-destructive/30 p-5 text-right" dir="rtl">
-      <h1 className="text-lg font-bold">تعذر فتح ملف التاجر</h1>
-      <p className="text-sm text-muted-foreground">
-        ظهر خطأ أثناء تحميل صفحة ملف التاجر. تفاصيل الخطأ للمساعدة في تحديد السبب:
-      </p>
-      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-xs" dir="ltr">
-        {message}
-      </pre>
-      <div className="space-y-2 rounded-lg border p-3">
-        <h2 className="text-sm font-bold">سجل مراحل فتح البطاقة</h2>
-        {diagnosticEvents.length ? diagnosticEvents.map((event, index) => (
-          <div key={index} className="border-b pb-2 text-xs last:border-0" dir="ltr">
-            <div>{new Date(event.at).toLocaleTimeString()}</div>
-            <strong>{event.stage}</strong>
-            {event.details ? <p className="break-all text-muted-foreground">{event.details}</p> : null}
-          </div>
-        )) : <p className="text-xs text-muted-foreground">لا يوجد سجل ضغط محفوظ.</p>}
+    <Card className="flex min-h-24 items-center justify-between gap-3 p-4">
+      <div className="min-w-0">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <strong className="mt-1 block text-2xl tabular-nums">{value}</strong>
       </div>
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <Icon className="size-5" />
+      </span>
+    </Card>
+  );
+}
+
+function PlatformMerchantProfileError({ error, reset }: ErrorComponentProps) {
+  const message = describeMerchantNavigationError(error);
+  console.error("Platform merchant profile route failed:", error);
+  recordMerchantNavigationStage("profile_route_error_boundary_shown", message);
+  return (
+    <div className="space-y-4 p-4 text-right" dir="rtl">
+      <h1 className="text-lg font-bold">تعذر فتح ملف التاجر</h1>
+      <pre className="overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-xs" dir="ltr">{message}</pre>
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => reset()}
-          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-        >
-          حاول مرة أخرى
-        </button>
-        <Link
-          to="/platform/tenants"
-          className="rounded-lg border px-4 py-2 text-sm"
-        >
-          العودة لإدارة التجار
-        </Link>
+        <Button onClick={() => reset()}>حاول مرة أخرى</Button>
+        <Link to="/platform/tenants" className="inline-flex items-center rounded-lg border px-4 py-2 text-sm">العودة لإدارة التجار</Link>
       </div>
     </div>
   );
 }
 
-/**
- * Minimal route checkpoint: intentionally renders no merchant data and makes
- * no tenant-scoped requests. This isolates card navigation from profile data
- * loading so the route itself can be verified first.
- */
 function PlatformMerchantProfile() {
   const { tenantId } = Route.useParams();
-  const [diagnosticEvents, setDiagnosticEvents] = useState(getMerchantNavigationDiagnostics());
+  const queryClient = useQueryClient();
+  const detailsFn = useServerFn(getPlatformMerchantDetails);
+  const operationalFn = useServerFn(getPlatformMerchantOperationalDetails);
+  const messageFn = useServerFn(sendPlatformMerchantMessage);
+  const [message, setMessage] = useState("");
+
+  const profile = useQuery({
+    queryKey: ["platform-merchant-profile", tenantId],
+    queryFn: () => detailsFn({ data: { tenantId } }),
+  });
+  const operational = useQuery({
+    queryKey: ["platform-merchant-profile-operational", tenantId],
+    queryFn: () => operationalFn({ data: { tenantId } }),
+  });
+  const sendMessage = useMutation({
+    mutationFn: (body: string) => messageFn({ data: { tenantId, message: body } }),
+    onSuccess: async () => {
+      setMessage("");
+      await queryClient.invalidateQueries({ queryKey: ["platform-merchant-profile-operational", tenantId] });
+    },
+  });
+
   useEffect(() => {
     recordMerchantNavigationStage("profile_page_component_mounted", `tenantId=${tenantId}`);
-    setDiagnosticEvents(getMerchantNavigationDiagnostics());
   }, [tenantId]);
 
+  if (profile.isLoading || operational.isLoading) return <Loading label="جارٍ تحميل ملف التاجر وبيانات الاشتراك..." />;
+  if (profile.error) return <ErrorBox error={profile.error} onRetry={() => void profile.refetch()} />;
+  if (operational.error) return <ErrorBox error={operational.error} onRetry={() => void operational.refetch()} />;
+  if (!profile.data || !operational.data) return <ErrorBox error={new Error("لم يتم العثور على بيانات التاجر.")} onRetry={() => { void profile.refetch(); void operational.refetch(); }} />;
+
+  const tenant = profile.data.tenant;
+  const account = profile.data.accountInfo;
+  const data = operational.data;
+  const subscription = data.subscription;
+  const online = isMerchantOnline(tenant.status, data.presence?.last_seen_at ?? null);
+  const trialActive = !!subscription?.trial_ends_at && new Date(subscription.trial_ends_at).getTime() > Date.now();
+  const subscriptionState = trialActive ? "تجربة مجانية" : statusLabel(subscription?.status);
+  const usedCapacity = data.customerCount;
+  const maxCapacity = subscription?.customer_limit ?? 0;
+
   return (
-    <div className="space-y-4" dir="rtl">
+    <main className="space-y-4 p-3 sm:p-4" dir="rtl">
       <Link to="/platform/tenants" className="inline-flex items-center gap-1 text-xs text-muted-foreground">
         <ArrowRight className="size-3" /> العودة لإدارة التجار
       </Link>
-      <PageHeader title="ملف التاجر" subtitle="تم فتح صفحة ملف التاجر بنجاح." />
-      <Card className="space-y-3 p-5">
-        <div className="flex items-center gap-3">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Building2 className="size-5" />
-          </span>
-          <div>
-            <h2 className="font-bold">صفحة التاجر جاهزة</h2>
-            <p className="text-sm text-muted-foreground">هنضيف بيانات التاجر ومعلوماته في الخطوة التالية بعد التأكد من فتح الصفحة.</p>
+      <PageHeader
+        title={data.businessName}
+        subtitle="ملف التاجر وبيانات حسابه واشتراكه ونشاطه داخل المنصة"
+      />
+
+      <Card className="space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Building2 className="size-6" /></span>
+            <div className="min-w-0">
+              <h2 className="font-bold">{data.businessName}</h2>
+              <p className="break-all text-xs text-muted-foreground" dir="ltr">{account.email ?? "لا يوجد بريد مسجل"}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Pill tone={online ? "success" : "muted"}>{online ? "متصل الآن" : "غير متصل"}</Pill>
+            <Pill tone={tenant.status === "active" ? "success" : tenant.status === "suspended" ? "destructive" : "warning"}>{tenant.status === "active" ? "النشاط فعال" : statusLabel(tenant.status)}</Pill>
           </div>
         </div>
-        <p className="break-all text-xs text-muted-foreground" dir="ltr">معرّف الملف: {tenantId}</p>
+        <div className="grid gap-3 text-sm sm:grid-cols-2">
+          <div className="flex items-center gap-2"><Mail className="size-4 text-muted-foreground" /><span className="text-muted-foreground">البريد:</span><b className="break-all" dir="ltr">{account.email ?? "—"}</b></div>
+          <div className="flex items-center gap-2"><Phone className="size-4 text-muted-foreground" /><span className="text-muted-foreground">هاتف النشاط:</span><b dir="ltr">{data.businessPhone || "غير مسجل"}</b></div>
+          <div className="flex items-center gap-2"><CalendarDays className="size-4 text-muted-foreground" /><span className="text-muted-foreground">تاريخ التسجيل:</span><b>{date(tenant.created_at)}</b></div>
+          <div className="flex items-center gap-2"><Clock3 className="size-4 text-muted-foreground" /><span className="text-muted-foreground">آخر ظهور:</span><b>{online ? "الآن" : dateTime(data.presence?.last_seen_at)}</b></div>
+        </div>
+        <p className="break-all text-xs text-muted-foreground" dir="ltr">Tenant ID: {tenant.id} · {tenant.slug}</p>
       </Card>
-      <Card className="space-y-2 p-4">
-        <h2 className="text-sm font-bold">سجل تشخيص فتح البطاقة</h2>
-        {diagnosticEvents.map((event, index) => (
-          <div key={index} className="border-b pb-2 text-xs last:border-0" dir="ltr">
-            <div>{new Date(event.at).toLocaleTimeString()}</div>
-            <strong>{event.stage}</strong>
-            {event.details ? <p className="break-all text-muted-foreground">{event.details}</p> : null}
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Metric label="عدد العملاء الحالي" value={usedCapacity.toLocaleString("ar-EG")} icon={Users} />
+        <Metric label="سجلات اشتراك المنصة" value={data.subscriptionRecordCount.toLocaleString("ar-EG")} icon={CreditCard} />
+        <Metric label="طلبات الاشتراك والتجديد" value={data.requests.length.toLocaleString("ar-EG")} icon={CalendarDays} />
+        <Metric label="الشكاوى المسجلة" value={data.issues.length.toLocaleString("ar-EG")} icon={MessageSquare} />
+      </div>
+
+      <Card className="space-y-3 p-4">
+        <h2 className="font-bold">الباقة والاشتراك الحالي</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <Pill tone={trialActive || subscription?.status === "active" ? "success" : "muted"}>{subscriptionState}</Pill>
+          <Pill tone="info">{subscription?.customer_limit ? `السعة ${subscription.customer_limit} عميل` : "لا توجد سعة محددة"}</Pill>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div><p className="text-xs text-muted-foreground">بداية الاشتراك المدفوع</p><b>{date(subscription?.starts_at)}</b></div>
+          <div><p className="text-xs text-muted-foreground">نهاية الاشتراك المدفوع</p><b>{date(subscription?.ends_at)}</b></div>
+          <div><p className="text-xs text-muted-foreground">بداية الفترة التجريبية</p><b>{date(subscription?.trial_started_at)}</b></div>
+          <div><p className="text-xs text-muted-foreground">نهاية الفترة التجريبية</p><b>{date(subscription?.trial_ends_at)}</b></div>
+          <div><p className="text-xs text-muted-foreground">العملاء المستخدمون من السعة</p><b>{usedCapacity.toLocaleString("ar-EG")} / {maxCapacity ? maxCapacity.toLocaleString("ar-EG") : "—"}</b></div>
+          <div><p className="text-xs text-muted-foreground">حالة سجل الاشتراك</p><b>{statusLabel(subscription?.status)}</b></div>
+        </div>
+      </Card>
+
+      <Card className="space-y-3 p-4">
+        <h2 className="font-bold">سجل الاشتراكات المسجل</h2>
+        {data.subscriptionHistory.length ? data.subscriptionHistory.map((item: any) => (
+          <div key={item.id} className="space-y-1 rounded-lg border p-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2"><b>{statusLabel(item.status)}</b><span className="text-xs text-muted-foreground">{date(item.created_at)}</span></div>
+            <p className="text-xs text-muted-foreground">السعة: {item.customer_limit ?? "—"} عميل · البداية: {date(item.starts_at ?? item.trial_started_at)} · النهاية: {date(item.ends_at ?? item.trial_ends_at)}</p>
           </div>
-        ))}
+        )) : <p className="text-sm text-muted-foreground">لا توجد سجلات اشتراك لهذا التاجر.</p>}
+        <p className="text-xs text-muted-foreground">المعروض هو السجلات المحفوظة فعليًا في قاعدة البيانات؛ لا يتم احتساب طلبات الاشتراك على أنها اشتراكات مفعّلة.</p>
       </Card>
-    </div>
+
+      <Card className="space-y-3 p-4">
+        <h2 className="font-bold">طلبات الاشتراك والتجديد وزيادة السعة</h2>
+        {data.requests.length ? data.requests.map((item: any) => (
+          <div key={item.id} className="space-y-1 rounded-lg border p-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2"><b>{requestLabel(item.request_type)}</b><Pill tone={item.status === "approved" ? "success" : item.status === "rejected" ? "destructive" : "warning"}>{statusLabel(item.status)}</Pill></div>
+            <p className="text-xs text-muted-foreground">التاريخ: {dateTime(item.created_at)} · السعة المطلوبة: {item.requested_customer_limit ?? "—"} · المبلغ: {money(item.amount)}</p>
+            {item.payment_method_name_snapshot ? <p className="text-xs">طريقة الدفع: {item.payment_method_name_snapshot}</p> : null}
+            {item.merchant_note ? <p className="text-xs">ملاحظة التاجر: {item.merchant_note}</p> : null}
+            {item.admin_note ? <p className="text-xs">ملاحظة الإدارة: {item.admin_note}</p> : null}
+          </div>
+        )) : <p className="text-sm text-muted-foreground">لا توجد طلبات اشتراك أو تجديد مسجلة.</p>}
+      </Card>
+
+      <Card className="space-y-3 p-4">
+        <h2 className="font-bold">الشكاوى والبلاغات</h2>
+        {data.issues.length ? data.issues.map((item: any) => (
+          <div key={item.id} className="space-y-1 rounded-lg border p-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2"><Pill tone={item.status === "resolved" ? "success" : "warning"}>{statusLabel(item.status)}</Pill><span className="text-xs text-muted-foreground">{dateTime(item.created_at)}</span></div>
+            <p>{item.issue_description}</p>
+            {item.issue_location ? <p className="text-xs text-muted-foreground">المكان: {item.issue_location}</p> : null}
+          </div>
+        )) : <p className="text-sm text-muted-foreground">لا توجد شكاوى مسجلة لهذا التاجر.</p>}
+      </Card>
+
+      <Card className="space-y-3 p-4">
+        <div className="flex items-center gap-2"><MessageSquare className="size-4 text-muted-foreground" /><h2 className="font-bold">الرسائل الخاصة والإشعارات المرسلة للتاجر</h2></div>
+        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (message.trim().length >= 3) sendMessage.mutate(message.trim()); }}>
+          <textarea
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            rows={3}
+            maxLength={500}
+            placeholder="اكتب رسالة خاصة للتاجر..."
+            className="w-full rounded-lg border bg-background p-3 text-sm outline-none focus:ring-2 focus:ring-primary"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">{message.length}/500</span>
+            <Button type="submit" disabled={message.trim().length < 3 || sendMessage.isPending}>
+              {sendMessage.isPending ? "جارٍ الإرسال..." : "إرسال رسالة للتاجر"}
+            </Button>
+          </div>
+          {sendMessage.error ? <p className="text-xs text-destructive">{sendMessage.error.message}</p> : null}
+          {sendMessage.isSuccess ? <p className="text-xs text-emerald-600">تم إرسال الرسالة للتاجر.</p> : null}
+        </form>
+        <div className="space-y-2">
+          {data.notifications.length ? data.notifications.map((item: any) => (
+            <div key={item.id} className="rounded-lg border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2"><b className="text-sm">{item.title}</b><span className="text-xs text-muted-foreground">{dateTime(item.created_at)}</span></div>
+              <p className="mt-1 whitespace-pre-wrap text-sm">{item.body}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{item.read_at ? "قرأها التاجر" : "لم تُقرأ بعد"}</p>
+            </div>
+          )) : <p className="text-sm text-muted-foreground">لا توجد رسائل أو إشعارات محفوظة لهذا التاجر.</p>}
+        </div>
+      </Card>
+
+      <Card className="space-y-3 p-4">
+        <div className="flex items-center gap-2"><Activity className="size-4 text-muted-foreground" /><h2 className="font-bold">سجل الإجراءات الإدارية</h2></div>
+        {data.audit.length ? data.audit.map((item: any) => (
+          <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 text-sm last:border-0">
+            <div><b>{item.action}</b><p className="text-xs text-muted-foreground">{item.entity_table} · {item.old_status ?? "—"} ← {item.new_status ?? "—"}</p></div>
+            <span className="text-xs text-muted-foreground">{dateTime(item.created_at)}</span>
+          </div>
+        )) : <p className="text-sm text-muted-foreground">لا توجد إجراءات إدارية مسجلة.</p>}
+      </Card>
+
+      <Card className="space-y-2 p-4">
+        <h2 className="font-bold">حالة الحساب</h2>
+        <p className="text-sm">حالة نشاط التاجر الحالية: <b>{statusLabel(tenant.status)}</b></p>
+        <p className="text-xs text-muted-foreground">بيانات الملف للعرض والإدارة. لا يتم تنفيذ إيقاف الحساب أو الحذف النهائي من هذه الصفحة قبل ربط إجراءات إدارية محمية ومراجعتها.</p>
+      </Card>
+    </main>
   );
 }
