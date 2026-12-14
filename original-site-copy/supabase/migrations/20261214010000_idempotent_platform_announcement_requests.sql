@@ -45,6 +45,27 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
+  -- Return an already committed request before checking today's recipient set.
+  -- A retry must remain successful even if all target tenants became inactive.
+  SELECT *
+    INTO v_existing
+  FROM public.platform_announcements
+  WHERE request_id = p_request_id
+  FOR UPDATE;
+
+  IF FOUND THEN
+    IF v_existing.created_by IS DISTINCT FROM v_actor
+      OR v_existing.title IS DISTINCT FROM v_title
+      OR v_existing.body IS DISTINCT FROM v_body THEN
+      RAISE EXCEPTION 'This request ID was already used for a different announcement.'
+        USING ERRCODE = '22023';
+    END IF;
+
+    RETURN QUERY
+    SELECT v_existing.id, v_existing.recipient_count, false;
+    RETURN;
+  END IF;
+
   SELECT count(*)::integer
     INTO v_recipient_count
   FROM (
