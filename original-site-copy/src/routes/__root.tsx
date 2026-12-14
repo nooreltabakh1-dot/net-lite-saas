@@ -149,9 +149,7 @@ function RootComponent() {
   // installed PWA downloads its client bundle and restores the saved session.
   // AuthenticatedApp/AppShell dismiss it only after account checks complete.
   useEffect(() => {
-    const hideBootScreen = () => setBootVisible(false);
-    window.addEventListener("net-lite-app-ready", hideBootScreen);
-    return () => window.removeEventListener("net-lite-app-ready", hideBootScreen);
+    return subscribeToAppReady(() => setBootVisible(false));
   }, []);
 
   // TanStack Router restores scroll for in-app history navigation. This small
