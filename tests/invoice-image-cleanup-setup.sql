@@ -28,6 +28,3 @@ create table public.invoices (
   billing_period text,
   image_path text
 );
-create trigger invoices_remember_delete_trg
-after delete on public.invoices
-for each row execute function public.invoices_remember_delete();
