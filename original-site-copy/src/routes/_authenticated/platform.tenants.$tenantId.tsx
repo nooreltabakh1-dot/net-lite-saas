@@ -1,7 +1,7 @@
-import { createFileRoute, Link, type ErrorComponentProps } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Activity, ArrowRight, Building2, CalendarDays, Clock3, CreditCard,
   Mail, MessageSquare, Phone, Users,
@@ -14,23 +14,11 @@ import {
   sendPlatformMerchantMessage,
 } from "@/lib/platform-merchant.functions";
 import { isMerchantOnline } from "@/lib/tenant-presence";
-import {
-  describeMerchantNavigationError,
-  recordMerchantNavigationStage,
-} from "@/lib/merchant-navigation-diagnostics";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants/$tenantId")({
-  // The route shell is reachable after normal authentication. All merchant
-  // data is fetched only through server functions that enforce platform-owner
-  // authorization; this avoids the duplicate client-side owner RPC that broke
-  // the previous client navigation attempt.
-  beforeLoad: async () => {
-    recordMerchantNavigationStage("profile_route_before_load_started");
-    recordMerchantNavigationStage("profile_data_requires_server_owner_authorization");
-  },
+  // This route inherits the platform-owner check from the authenticated parent route.
   head: () => ({ meta: [{ title: "ملف التاجر | إدارة المنصة" }] }),
   component: PlatformMerchantProfile,
-  errorComponent: PlatformMerchantProfileError,
 });
 
 const date = (value?: string | null) =>
@@ -73,22 +61,6 @@ function Metric({ label, value, icon: Icon }: { label: string; value: string | n
   );
 }
 
-function PlatformMerchantProfileError({ error, reset }: ErrorComponentProps) {
-  const message = describeMerchantNavigationError(error);
-  console.error("Platform merchant profile route failed:", error);
-  recordMerchantNavigationStage("profile_route_error_boundary_shown", message);
-  return (
-    <div className="space-y-4 p-4 text-right" dir="rtl">
-      <h1 className="text-lg font-bold">تعذر فتح ملف التاجر</h1>
-      <pre className="overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-xs" dir="ltr">{message}</pre>
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => reset()}>حاول مرة أخرى</Button>
-        <Link to="/platform/tenants" className="inline-flex items-center rounded-lg border px-4 py-2 text-sm">العودة لإدارة التجار</Link>
-      </div>
-    </div>
-  );
-}
-
 function PlatformMerchantProfile() {
   const { tenantId } = Route.useParams();
   const queryClient = useQueryClient();
@@ -112,10 +84,6 @@ function PlatformMerchantProfile() {
       await queryClient.invalidateQueries({ queryKey: ["platform-merchant-profile-operational", tenantId] });
     },
   });
-
-  useEffect(() => {
-    recordMerchantNavigationStage("profile_page_component_mounted", `tenantId=${tenantId}`);
-  }, [tenantId]);
 
   if (profile.isLoading || operational.isLoading) return <Loading label="جارٍ تحميل ملف التاجر وبيانات الاشتراك..." />;
   if (profile.error) return <ErrorBox error={profile.error} onRetry={() => void profile.refetch()} />;
