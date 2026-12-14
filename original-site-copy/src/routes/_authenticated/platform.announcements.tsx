@@ -218,7 +218,7 @@ function PlatformAnnouncements() {
         <Textarea id="platform-announcement-body" value={announcementBody} maxLength={3000} rows={5} disabled={sendCampaign.isPending} onChange={event => {
           setAnnouncementBody(event.target.value);
           setAnnouncementRequestId(null);
-          window.sessionStorage.removeItem("net-lite-platform-announcement-draft");
+          clearPlatformAnnouncementDraft();
         }} placeholder="اكتب الرسالة التي تريد إظهارها للتجار..." />
         <p className="text-end text-[11px] text-muted-foreground">{announcementBody.length}/3000</p>
       </div>
