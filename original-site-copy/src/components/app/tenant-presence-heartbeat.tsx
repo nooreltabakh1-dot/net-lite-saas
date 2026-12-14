@@ -17,7 +17,7 @@ export function TenantPresenceHeartbeat() {
       try {
         if (await isPlatformOwner()) return;
         if (disposed) return;
-        const { error } = await (supabase as any).rpc("record_tenant_presence");
+        const { error } = await (supabase as any).rpc("record_tenant_presence", { p_current_path: pathname });
         if (error) console.warn("Tenant presence heartbeat failed", error);
       } catch (error) {
         console.warn("Tenant presence heartbeat failed", error);
