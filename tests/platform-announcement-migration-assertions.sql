@@ -1,4 +1,6 @@
 \set ON_ERROR_STOP on
+SET request.jwt.claim.sub = '20000000-0000-0000-0000-000000000001';
+SET test.is_owner = 'true';
 
 DO $$
 DECLARE
