@@ -9,7 +9,6 @@ import { isMerchantOnline } from "@/lib/tenant-presence";
 import { getPlatformMerchantDirectoryNames } from "@/lib/platform-merchant.functions";
 import { Card, ErrorBox, Loading, EmptyState, Pill, PageHeader, SearchBox, Segmented } from "@/components/app/common";
 import { useShowMore } from "@/components/app/show-more";
-import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants")({
   beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
@@ -135,7 +134,7 @@ function PlatformTenants() {
         const subscription = merchant.subscription;
         const online = merchant.online;
         return <Card key={merchant.id} className="h-full p-0">
-          <div className="space-y-3 rounded-xl p-4 text-start">
+          <Link to="/platform/tenants/$tenantId" params={{ tenantId: merchant.id }} className="block space-y-3 rounded-xl p-4 text-start">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.business_name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{merchant.slug}</p></div></div>
               <Pill tone={online ? "success" : "muted"}>{online ? "متصل" : "غير متصل"}</Pill>
@@ -149,18 +148,7 @@ function PlatformTenants() {
               <div className="text-muted-foreground">انتهاء الاشتراك: <strong className="text-foreground">{date(subscription?.ends_at ?? subscription?.trial_ends_at)}</strong></div>
               <div className="text-muted-foreground">سعة الاشتراك: <strong className="text-foreground">{subscription?.customer_limit ? subscription.customer_limit + " عميل" : "—"}</strong></div>
             </div>
-            <div className="border-t pt-3">
-              <Button
-                type="button"
-                className="w-full"
-                onClick={() => window.location.assign(`/platform/tenants/${encodeURIComponent(merchant.id)}`)}
-                aria-label={`فتح ملف التاجر ${merchant.business_name}`}
-              >
-                فتح ملف التاجر
-                <ArrowRight className="ms-2 size-4" />
-              </Button>
-            </div>
-          </div>
+          </Link>
         </Card>;
       })}
     </div>}
