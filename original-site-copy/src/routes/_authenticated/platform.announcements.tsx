@@ -33,6 +33,52 @@ const categoryLabels: Record<string,string> = {
   whatsapp_status: "حالة واتساب",
 };
 
+const PLATFORM_ANNOUNCEMENT_DRAFT_KEY = "net-lite-platform-announcement-draft";
+
+type PlatformAnnouncementDraft = {
+  requestId: string;
+  title: string;
+  body: string;
+};
+
+function readPlatformAnnouncementDraft(): PlatformAnnouncementDraft | null {
+  try {
+    const saved = window.sessionStorage.getItem(PLATFORM_ANNOUNCEMENT_DRAFT_KEY);
+    if (!saved) return null;
+    const draft = JSON.parse(saved) as Partial<PlatformAnnouncementDraft>;
+    if (
+      typeof draft.requestId === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(draft.requestId) &&
+      typeof draft.title === "string" &&
+      typeof draft.body === "string"
+    ) {
+      return draft as PlatformAnnouncementDraft;
+    }
+  } catch {
+    // Storage can be unavailable in restricted browser contexts.
+  }
+
+  clearPlatformAnnouncementDraft();
+  return null;
+}
+
+function savePlatformAnnouncementDraft(draft: PlatformAnnouncementDraft): boolean {
+  try {
+    window.sessionStorage.setItem(PLATFORM_ANNOUNCEMENT_DRAFT_KEY, JSON.stringify(draft));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearPlatformAnnouncementDraft(): void {
+  try {
+    window.sessionStorage.removeItem(PLATFORM_ANNOUNCEMENT_DRAFT_KEY);
+  } catch {
+    // A failed cleanup must not turn a successful server response into a client error.
+  }
+}
+
 function PlatformAnnouncements() {
   const [page,setPage] = useState(0);
   const [filter,setFilter] = useState<ReadFilter>("all");
@@ -40,20 +86,11 @@ function PlatformAnnouncements() {
   const [announcementBody,setAnnouncementBody] = useState("");
   const [announcementRequestId,setAnnouncementRequestId] = useState<string | null>(null);
   useEffect(() => {
-    try {
-      const saved = window.sessionStorage.getItem("net-lite-platform-announcement-draft");
-      if (!saved) return;
-      const draft = JSON.parse(saved) as { requestId?: unknown; title?: unknown; body?: unknown };
-      if (typeof draft.requestId === "string" && typeof draft.title === "string" && typeof draft.body === "string") {
-        setAnnouncementRequestId(draft.requestId);
-        setAnnouncementTitle(draft.title);
-        setAnnouncementBody(draft.body);
-      } else {
-        window.sessionStorage.removeItem("net-lite-platform-announcement-draft");
-      }
-    } catch {
-      window.sessionStorage.removeItem("net-lite-platform-announcement-draft");
-    }
+    const draft = readPlatformAnnouncementDraft();
+    if (!draft) return;
+    setAnnouncementRequestId(draft.requestId);
+    setAnnouncementTitle(draft.title);
+    setAnnouncementBody(draft.body);
   }, []);
   const sendAnnouncement = useServerFn(sendPlatformAnnouncement);
   const qc = useQueryClient();
@@ -109,10 +146,12 @@ function PlatformAnnouncements() {
     mutationFn: async () => {
       const requestId = announcementRequestId ?? crypto.randomUUID();
       const draft = { title: announcementTitle.trim(), body: announcementBody.trim(), requestId };
-      if (!announcementRequestId) setAnnouncementRequestId(requestId);
-      // Persist the exact payload as well as its key so a reload after a lost
+      // Persist the exact payload before sending so a reload after a lost
       // response can safely retry the same database request.
-      window.sessionStorage.setItem("net-lite-platform-announcement-draft", JSON.stringify(draft));
+      if (!savePlatformAnnouncementDraft(draft)) {
+        throw new Error("تعذر حفظ مسودة الإعلان في تخزين الجلسة؛ لم يتم إرسال الإعلان. راجع إعدادات المتصفح وحاول مرة أخرى.");
+      }
+      if (!announcementRequestId) setAnnouncementRequestId(requestId);
       return sendAnnouncement({ data: draft });
     },
     onSuccess: async (result) => {
@@ -125,7 +164,7 @@ function PlatformAnnouncements() {
         toast.info("الإعلان ده كان اتسجل بالفعل؛ رجعنا نفس نتيجة الإرسال من غير إنشاء حملة أو إشعارات مكررة.");
       }
       setAnnouncementRequestId(null);
-      window.sessionStorage.removeItem("net-lite-platform-announcement-draft");
+      clearPlatformAnnouncementDraft();
       setAnnouncementTitle("");
       setAnnouncementBody("");
       await qc.invalidateQueries({ queryKey: ["platform-owner-announcement-campaigns"] });
@@ -170,7 +209,7 @@ function PlatformAnnouncements() {
         <Input id="platform-announcement-title" value={announcementTitle} maxLength={160} disabled={sendCampaign.isPending} onChange={event => {
           setAnnouncementTitle(event.target.value);
           setAnnouncementRequestId(null);
-          window.sessionStorage.removeItem("net-lite-platform-announcement-draft");
+          clearPlatformAnnouncementDraft();
         }} placeholder="مثال: تحديث جديد في NET LITE" />
         <p className="text-end text-[11px] text-muted-foreground">{announcementTitle.length}/160</p>
       </div>
