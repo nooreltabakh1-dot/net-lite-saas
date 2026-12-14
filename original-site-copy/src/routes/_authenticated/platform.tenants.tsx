@@ -147,7 +147,7 @@ function PlatformTenants() {
         const subscription = merchant.subscription;
         const online = merchant.online;
         return <Card key={merchant.id} className="h-full p-0">
-          <Link to="/platform/tenants/$tenantId" params={{ tenantId: merchant.id }} onClick={() => { beginMerchantNavigationDiagnostic(merchant.id); setNavigationDiagnostic("تم تسجيل ضغطة البطاقة. نراقب الآن هل بدأ مسار صفحة التاجر ووصل لفحص الصلاحيات."); window.setTimeout(() => { const expectedPath = `/platform/tenants/${merchant.id}`; const currentPath = window.location.pathname; const reachedProfilePath = currentPath === expectedPath || currentPath === `${expectedPath}/`; if (!reachedProfilePath) { recordMerchantNavigationStage("navigation_timeout_path_mismatch", `expected=${expectedPath}; actual=${currentPath}`); setNavigationDiagnostic(`تم التقاط الضغط، لكن مسار ملف التاجر المتوقع لم يظهر خلال 4 ثوانٍ. المسار الحالي: ${currentPath}. سجل التشخيص محفوظ.`); } else { recordMerchantNavigationStage("profile_path_reached_waiting_for_render", `path=${currentPath}`); setNavigationDiagnostic("وصل عنوان الصفحة إلى مسار ملف التاجر، وننتظر تأكيد ظهور محتوى الصفحة."); } }, 4000); }} className="block space-y-3 rounded-xl p-4 text-start">
+          <a href={`/platform/tenants/${merchant.id}`} onClick={() => { beginMerchantNavigationDiagnostic(merchant.id); recordMerchantNavigationStage("merchant_card_full_page_navigation_started", `target=/platform/tenants/${merchant.id}`); }} className="block space-y-3 rounded-xl p-4 text-start">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.business_name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{merchant.slug}</p></div></div>
               <Pill tone={online ? "success" : "muted"}>{online ? "متصل" : "غير متصل"}</Pill>
@@ -161,7 +161,7 @@ function PlatformTenants() {
               <div className="text-muted-foreground">انتهاء الاشتراك: <strong className="text-foreground">{date(subscription?.ends_at ?? subscription?.trial_ends_at)}</strong></div>
               <div className="text-muted-foreground">سعة الاشتراك: <strong className="text-foreground">{subscription?.customer_limit ? subscription.customer_limit + " عميل" : "—"}</strong></div>
             </div>
-          </Link>
+          </a>
         </Card>;
       })}
     </div>}
