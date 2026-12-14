@@ -1,8 +1,10 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { isPlatformOwner } from "@/lib/platform-access";
 import { ArrowRight, Building2 } from "lucide-react";
 import { Card, PageHeader } from "@/components/app/common";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants/$tenantId")({
+  beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
   head: () => ({ meta: [{ title: "ملف التاجر | إدارة المنصة" }] }),
   component: PlatformMerchantProfile,
 });
