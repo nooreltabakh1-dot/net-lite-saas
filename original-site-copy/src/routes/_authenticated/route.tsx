@@ -113,8 +113,10 @@ export const Route = createFileRoute("/_authenticated")({
           .select("role").eq("user_id", data.user.id).eq("role", "owner").maybeSingle();
         if (ownerRoleError) throw ownerRoleError;
         if (ownerRole) {
-          const { data: assurance, error: assuranceError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-          if (assuranceError || assurance.currentLevel !== "aal2" || assurance.nextLevel !== "aal2") {
+          // Require the same verified TOTP-backed owner check used by database
+          // policies; AAL2 from a different factor must not unlock the platform.
+          const { data: ownerVerified, error: ownerVerifyError } = await supabase.rpc("is_owner");
+          if (ownerVerifyError || ownerVerified !== true) {
             throw redirect({ to: "/auth", search: { redirect: location.href } });
           }
         }
