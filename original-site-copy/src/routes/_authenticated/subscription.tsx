@@ -96,8 +96,8 @@ export function MerchantPlatformSubscription() {
   const current = subscription.data;
   const expired = current?.status === "expired" || (current?.status === "active" && !!current?.ends_at && new Date(current.ends_at).getTime() <= Date.now());
   const active = current?.status === "active" && current.ends_at && new Date(current.ends_at).getTime() > Date.now();
-  const trialActive = !!current?.trial_ends_at && new Date(current.trial_ends_at).getTime() > Date.now();
-  const trialEnded = !active && !expired && !!current?.trial_ends_at && new Date(current.trial_ends_at).getTime() <= Date.now();
+  const trialActive = current?.status === "free" && !!current?.trial_ends_at && new Date(current.trial_ends_at).getTime() > Date.now();
+  const trialEnded = current?.status === "free" && !!current?.trial_ends_at && new Date(current.trial_ends_at).getTime() <= Date.now();
   const trialHoursLeft = trialActive ? Math.max(1, Math.ceil((new Date(current!.trial_ends_at!).getTime() - Date.now()) / 3600000)) : 0;
   const graceDaysLeft = expired && current?.ends_at ? Math.max(0, Math.ceil((new Date(current.ends_at).getTime() + 30 * 86400000 - Date.now()) / 86400000)) : 0;
   const graceRenewal = expired && graceDaysLeft > 0;
