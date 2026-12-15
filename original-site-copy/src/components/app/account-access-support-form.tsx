@@ -42,7 +42,7 @@ export function AccountAccessSupportForm({ accountStatus, onBack }: { accountSta
     setBusy(true);
     try {
       if (accountStatus === "suspended") {
-        const { data, error } = await (supabase as any).rpc("submit_suspended_merchant_issue_report", {
+        const { data, error } = await (supabase as any).rpc("submit_merchant_issue_report", {
           p_description: message.trim(),
           p_location: "طلب دعم بسبب إيقاف الحساب",
         });
