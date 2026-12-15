@@ -26,8 +26,6 @@ function PlatformApplications() {
   const [section, setSection] = useState<Section>("pending");
   const [page, setPage] = useState(0);
   const [inspected, setInspected] = useState<{ id: string; data: any } | null>(null);
-  const [rejectingId, setRejectingId] = useState<string | null>(null);
-  const [rejectReason, setRejectReason] = useState("");
 
   const assessmentLabels: Record<string, string> = {
     consistent_completed: "العملية مكتملة ومتسقة",
@@ -57,7 +55,7 @@ function PlatformApplications() {
       const excludedApplicationIds = await getPlatformExcludedApplicationIds();
       let query = supabase
         .from("tenant_applications")
-        .select("id,business_name,contact_name,email,phone,notes,status,created_at,reviewed_at,rejection_reason", { count: "exact" })
+        .select("id,business_name,contact_name,email,phone,notes,status,created_at,reviewed_at", { count: "exact" })
         .order("created_at", { ascending: false });
 
       if (excludedApplicationIds.length) {
@@ -118,11 +116,9 @@ function PlatformApplications() {
     mutationFn: async ({
       id,
       action,
-      reason,
     }: {
       id: string;
       action: "approve" | "reject";
-      reason?: string;
     }) => {
       if (action === "approve") {
         const { data, error } = await supabase.functions.invoke("approve-tenant-application", {
@@ -146,14 +142,12 @@ function PlatformApplications() {
       if (authError) throw authError;
       if (!authData.user) throw new Error("انتهت الجلسة؛ سجّل الدخول مرة أخرى.");
 
-      const trimmedReason = reason?.trim() || null;
       const { data, error } = await supabase
         .from("tenant_applications")
         .update({
           status: "rejected",
           reviewed_at: new Date().toISOString(),
           reviewed_by: authData.user.id,
-          rejection_reason: trimmedReason,
         })
         .eq("id", id)
         .eq("status", "pending")
@@ -165,8 +159,6 @@ function PlatformApplications() {
       return data;
     },
     onSuccess: (_, v) => {
-      setRejectingId(null);
-      setRejectReason("");
       toast.success(v.action === "approve" ? "تم قبول الطلب وإرسال الدعوة." : "تم رفض الطلب.");
       void qc.invalidateQueries({ queryKey: ["platform-applications"] });
       void qc.invalidateQueries({ queryKey: ["platform-dashboard-application-counts"] });
@@ -229,8 +221,6 @@ function PlatformApplications() {
             onClick={() => {
               setSection(f.value);
               setPage(0);
-              setRejectingId(null);
-              setRejectReason("");
             }}
             className={`flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold ${
               section === f.value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
@@ -289,13 +279,6 @@ function PlatformApplications() {
 
               {a.notes ? <p className="rounded-xl bg-muted/70 p-3 text-sm leading-6">{a.notes}</p> : null}
 
-              {a.status === "rejected" && a.rejection_reason ? (
-                <p className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm leading-6">
-                  <span className="font-semibold text-destructive">سبب الرفض: </span>
-                  {a.rejection_reason}
-                </p>
-              ) : null}
-
               {a.status === "inviting" && (
                 <div className="space-y-2">
                   <p className="rounded-xl bg-amber-500/10 p-3 text-xs text-amber-700">
@@ -349,70 +332,29 @@ function PlatformApplications() {
               )}
 
               {a.status === "pending" && (
-                <div className="space-y-3 border-t pt-3">
-                  {rejectingId === a.id ? (
-                    <div className="space-y-2">
-                      <label className="block text-sm font-medium">سبب الرفض (اختياري)</label>
-                      <textarea
-                        value={rejectReason}
-                        onChange={(e) => setRejectReason(e.target.value)}
-                        rows={2}
-                        maxLength={500}
-                        placeholder="اكتب سبب الرفض إن أردت..."
-                        className="w-full rounded-lg border bg-background p-3 text-sm outline-none focus:ring-2 focus:ring-primary"
-                      />
-                      <div className="flex flex-wrap justify-end gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={review.isPending}
-                          onClick={() => {
-                            setRejectingId(null);
-                            setRejectReason("");
-                          }}
-                        >
-                          إلغاء
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          disabled={review.isPending}
-                          onClick={() =>
-                            review.mutate({ id: a.id, action: "reject", reason: rejectReason })
-                          }
-                        >
-                          <CircleX className="ms-1 size-4" />
-                          {review.isPending ? "جارٍ الرفض..." : "تأكيد الرفض"}
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-                      <Button
-                        disabled={review.isPending}
-                        onClick={() => {
-                          if (
-                            window.confirm(`تأكيد قبول طلب ${a.business_name} وإنشاء مساحة وإرسال دعوة؟`)
-                          ) {
-                            review.mutate({ id: a.id, action: "approve" });
-                          }
-                        }}
-                      >
-                        <CircleCheck className="ms-1 size-4" /> قبول وإرسال دعوة
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="text-destructive hover:text-destructive"
-                        disabled={review.isPending}
-                        onClick={() => {
-                          setRejectingId(a.id);
-                          setRejectReason("");
-                        }}
-                      >
-                        <CircleX className="ms-1 size-4" /> رفض الطلب
-                      </Button>
-                    </div>
-                  )}
+                <div className="flex flex-col gap-2 border-t pt-3 sm:flex-row sm:justify-end">
+                  <Button
+                    disabled={review.isPending}
+                    onClick={() => {
+                      if (window.confirm(`تأكيد قبول طلب ${a.business_name} وإنشاء مساحة وإرسال دعوة؟`)) {
+                        review.mutate({ id: a.id, action: "approve" });
+                      }
+                    }}
+                  >
+                    <CircleCheck className="ms-1 size-4" /> قبول وإرسال دعوة
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="text-destructive hover:text-destructive"
+                    disabled={review.isPending}
+                    onClick={() => {
+                      if (window.confirm(`تأكيد رفض طلب ${a.business_name}؟`)) {
+                        review.mutate({ id: a.id, action: "reject" });
+                      }
+                    }}
+                  >
+                    <CircleX className="ms-1 size-4" /> رفض الطلب
+                  </Button>
                 </div>
               )}
             </Card>
