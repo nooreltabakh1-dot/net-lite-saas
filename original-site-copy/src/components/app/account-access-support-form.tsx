@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 
 type AccountStatus = "suspended" | "deleted";
 
-export function AccountAccessSupportForm({ accountStatus }: { accountStatus: AccountStatus }) {
+export function AccountAccessSupportForm({ accountStatus, onBack }: { accountStatus: AccountStatus; onBack: () => void }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
@@ -49,7 +49,13 @@ export function AccountAccessSupportForm({ accountStatus }: { accountStatus: Acc
       setMessage("");
       toast.success("تم إرسال رسالتك إلى إدارة Net Lite.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "تعذر إرسال الرسالة. حاول مرة أخرى.");
+      const code = typeof error === "object" && error !== null && "code" in error ? String((error as { code?: unknown }).code ?? "") : "";
+      const detail = error instanceof Error ? error.message : "تعذر إرسال الرسالة. حاول مرة أخرى.";
+      if (code === "PGRST202" || /submit_account_access_support/i.test(detail)) {
+        toast.error("خدمة الدعم الفني لم تُفعّل على الخادم بعد. حاول لاحقًا أو سجّل الخروج.");
+      } else {
+        toast.error(detail);
+      }
     } finally {
       setBusy(false);
     }
@@ -74,6 +80,7 @@ export function AccountAccessSupportForm({ accountStatus }: { accountStatus: Acc
         <Send className="ms-2 size-4" />{busy ? "جارٍ الإرسال..." : "إرسال رسالة للدعم"}
       </Button>
       <p className="text-xs leading-5 text-slate-500">هنستخدم البريد الإلكتروني ده للتواصل معاك بخصوص رسالتك فقط.</p>
+      <Button type="button" variant="outline" className="w-full" onClick={onBack}>رجوع</Button>
     </form>
   );
 }
