@@ -188,7 +188,7 @@ export function MerchantPlatformSubscription() {
   if (customers.error) return <ErrorBox error={customers.error} onRetry={() => void customers.refetch()} />;
   const pct = active ? Math.min(100, Math.max(0, Math.round((1 - left / totalDays) * 100))) : 0;
   return <div className="space-y-5" dir="rtl">
-    {!requestPage && <div className="mb-2 flex justify-start"><Link to="/dashboard" className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">← الرجوع للرئيسية</Link></div>}
+    {!requestPage && <div className="mb-2 flex justify-start"><Link to="/dashboard" className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">→ الرجوع للرئيسية</Link></div>}
     <div><h1 className="text-2xl font-bold">اشتراك المنصة</h1><p className="mt-1 text-sm text-muted-foreground">تابع عدد العملاء المسموح به وموعد انتهاء اشتراكك وطلبات الدفع.</p></div>
     {!requestPage && <Card className={`space-y-4 border p-4 sm:p-5 ${active ? "border-emerald-500/40 bg-emerald-500/[0.03]" : expired ? "border-destructive/40 bg-destructive/[0.03]" : trialActive ? "border-primary/40 bg-primary/[0.03]" : trialEnded ? "border-amber-500/40 bg-amber-500/[0.03]" : "border-muted-foreground/20 bg-muted/20"}`}>
       <div className="flex items-center justify-between gap-2"><h2 className="font-bold">حالة اشتراكك</h2><Pill tone={active ? "success" : expired ? "destructive" : "warning"}>{active ? "اشتراك مدفوع نشط" : expired ? "اشتراك منتهي" : trialActive ? "تجربة مجانية نشطة" : trialEnded ? "انتهت التجربة المجانية" : "الخطة المجانية"}</Pill></div>

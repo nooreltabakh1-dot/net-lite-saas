@@ -348,7 +348,7 @@ function SettingsPage() {
           {platformOwner.data === false && <button type="button" onClick={() => setActiveSection("legal")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><ShieldCheck className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">الشروط والخصوصية وحقوق المنصة</b><small className="block truncate text-xs leading-4 text-muted-foreground">حقوق Net Lite وحماية بيانات نشاطك وعملائك وسياسة واتساب</small></span></button>}
         </div>
       ) : <Button type="button" variant="outline" onClick={() => setActiveSection(activeSection === "password" ? "account" : null)}>
-        {activeSection === "password" ? "← رجوع إلى الحساب والأمان" : "← رجوع إلى أقسام الإعدادات"}
+        {activeSection === "password" ? "→ رجوع إلى الحساب والأمان" : "→ رجوع إلى أقسام الإعدادات"}
       </Button>}
 
       {activeSection === "account" && <Section icon={User} title="الحساب والأمان">
