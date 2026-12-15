@@ -22,6 +22,34 @@ export const Route = createFileRoute("/_authenticated/platform/applications")({
 type Section = "pending" | "approved" | "rejected";
 const PAGE_SIZE = 20;
 
+/** Return the current Cairo calendar day as an inclusive start and exclusive end. */
+function getCairoDayRange(now = new Date()) {
+  const parts = (date) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Cairo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(date);
+  const current = Object.fromEntries(parts(now).map(({ type, value }) => [type, value]));
+  const nextDate = new Date(Date.UTC(Number(current.year), Number(current.month) - 1, Number(current.day) + 1));
+  const next = Object.fromEntries(parts(nextDate).map(({ type, value }) => [type, value]));
+  const offsetFor = (date) => {
+    const reference = new Date(`${date}T12:00:00.000Z`);
+    const value = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Africa/Cairo",
+      timeZoneName: "longOffset",
+    }).formatToParts(reference).find((part) => part.type === "timeZoneName")?.value ?? "GMT";
+    return value === "GMT" ? "+00:00" : value.replace("GMT", "");
+  };
+  const currentDate = `${current.year}-${current.month}-${current.day}`;
+  const nextDay = `${next.year}-${next.month}-${next.day}`;
+  return {
+    start: new Date(`${currentDate}T00:00:00${offsetFor(currentDate)}`).toISOString(),
+    end: new Date(`${nextDay}T00:00:00${offsetFor(nextDay)}`).toISOString(),
+  };
+}
+
 function PlatformApplications() {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
@@ -57,6 +85,7 @@ function PlatformApplications() {
     queryKey: ["platform-applications", section, search, page],
     queryFn: async () => {
       const excludedApplicationIds = await getPlatformExcludedApplicationIds();
+      const today = getCairoDayRange();
       let query = supabase
         .from("tenant_applications")
         .select("id,business_name,contact_name,email,phone,notes,status,created_at,reviewed_at,rejection_reason", { count: "exact" })
@@ -69,7 +98,10 @@ function PlatformApplications() {
       if (section === "pending") {
         query = query.in("status", ["pending", "inviting"]);
       } else {
-        query = query.eq("status", section);
+        query = query
+          .eq("status", section)
+          .gte("reviewed_at", today.start)
+          .lt("reviewed_at", today.end);
       }
 
       const term = search.trim().replace(/[^\p{L}\p{N}\s@.+-]/gu, " ").replace(/\s+/g, " ").trim();
@@ -93,10 +125,16 @@ function PlatformApplications() {
           supabase.from("tenant_applications").select("id", { count: "exact", head: true }).in("status", ["pending", "inviting"]),
         ),
         excludedFilter(
-          supabase.from("tenant_applications").select("id", { count: "exact", head: true }).eq("status", "approved"),
+          supabase.from("tenant_applications").select("id", { count: "exact", head: true })
+            .eq("status", "approved")
+            .gte("reviewed_at", today.start)
+            .lt("reviewed_at", today.end),
         ),
         excludedFilter(
-          supabase.from("tenant_applications").select("id", { count: "exact", head: true }).eq("status", "rejected"),
+          supabase.from("tenant_applications").select("id", { count: "exact", head: true })
+            .eq("status", "rejected")
+            .gte("reviewed_at", today.start)
+            .lt("reviewed_at", today.end),
         ),
       ]);
 
@@ -265,7 +303,7 @@ function PlatformApplications() {
                   <p className="mt-1 text-sm text-muted-foreground">{a.contact_name}</p>
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  {formatDateTime(a.created_at)}
+                  {formatDateTime(section === "pending" ? a.created_at : a.reviewed_at)}
                 </span>
               </div>
 
