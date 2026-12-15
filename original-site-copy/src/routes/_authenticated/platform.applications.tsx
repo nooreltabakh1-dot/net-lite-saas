@@ -412,7 +412,7 @@ function PlatformApplications() {
         </div>
       )}
 
-      {allRows.length < count && <ScrollSentinel onLoadMore={() => { if (!applications.isFetching && allRows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
+      {allRows.length < count && <ScrollSentinel rearmKey={allRows.length} onLoadMore={() => { if (!applications.isFetching && allRows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
     </div>
   );
 }
