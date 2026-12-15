@@ -99,7 +99,7 @@ function PlatformSupport() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><p className="text-[11px] text-muted-foreground">رقم البلاغ: {row.id}</p><Button size="sm" variant={row.status === "resolved" ? "outline" : "default"} disabled={updateStatus.isPending} onClick={() => updateStatus.mutate({ id: row.id, currentStatus: row.status, nextStatus })}><ActionIcon className="ms-1 size-4" />{actionLabel}</Button></div>
         </Card>;
       })}
-      {rows.length < result.count && <ScrollSentinel onLoadMore={() => { if (!reports.isFetching && rows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
+      {rows.length < result.count && <ScrollSentinel rearmKey={rows.length} onLoadMore={() => { if (!reports.isFetching && rows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
     </div>}
   </div>;
 }
