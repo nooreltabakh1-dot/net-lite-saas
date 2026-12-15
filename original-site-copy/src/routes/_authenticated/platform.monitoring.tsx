@@ -34,7 +34,7 @@ function Metric({ label, value, icon: Icon, hint }: {
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm text-muted-foreground">{label}</p>
-          <p className="mt-2 text-3xl font-bold tabular-nums">{value.toLocaleString("ar-EG")}</p>
+          <p className="mt-2 text-3xl font-bold tabular-nums">{value.toLocaleString("ar-EG-u-nu-latn")}</p>
           <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
         </div>
         <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="size-5" /></span>
@@ -128,7 +128,7 @@ function PlatformMonitoring() {
           <span className="flex size-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600"><CheckCircle2 className="size-5" /></span>
           <div><p className="font-semibold">الاتصال بقاعدة البيانات يعمل</p><p className="text-xs text-muted-foreground">اكتملت استعلامات الفحص دون أخطاء.</p></div>
         </div>
-        <p className="text-xs text-muted-foreground">آخر فحص: {new Date(data.checkedAt).toLocaleString("ar-EG")}</p>
+        <p className="text-xs text-muted-foreground">آخر فحص: {new Date(data.checkedAt).toLocaleString("ar-EG-u-nu-latn")}</p>
       </Card>
 
       <section className="space-y-3">
