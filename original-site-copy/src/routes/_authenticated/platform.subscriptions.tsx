@@ -120,6 +120,8 @@ function PlatformSubscriptions() {
     },
   });
 
+  const accumulatedRequests = useAccumulatedPages(requestPage, requests.data?.rows);
+
   const expiredMerchants=useQuery({
     queryKey:["platform-expired-subscriptions",searchTerm],
     enabled:filter==="expired",
@@ -295,10 +297,10 @@ function PlatformSubscriptions() {
             </p>
           </Card>)}
         </div>
-    ) : !requests.data.rows.length
+    ) : !accumulatedRequests.length
       ? <EmptyState title={searchTerm?"مفيش طلبات مطابقة للبحث":"لا توجد طلبات في هذا القسم"} hint="جرّب تغيير كلمة البحث أو الانتقال لقسم آخر."/>
       : <div className="grid gap-3">
-        {requests.data.rows.map((r:any)=>{
+        {accumulatedRequests.map((r:any)=>{
           const isUpgrade=r.request_type==="upgrade";
           const isEarlyRenew=r.request_type==="early_renew";
           const isExpiredRenew=r.request_type==="renew";
