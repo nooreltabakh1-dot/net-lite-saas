@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogD
 import { Card, EmptyState, ErrorBox, Field, Loading, Num, PageHeader, Pill, Segmented } from "@/components/app/common";
 import { ConfirmDialog } from "@/components/app/confirm";
 import { useRun } from "@/components/app/use-run";
-import { customersQuery, packagesQuery, type Package } from "@/lib/data";
+import { customersByStatusQuery, packagesQuery, type Package } from "@/lib/data";
 import { deletePackage, savePackage, type PackageInput } from "@/lib/actions";
 import { money, packageLabel } from "@/lib/rules";
 
@@ -86,7 +86,7 @@ function PackageDialog({ open, onOpenChange, pkg, defaultType, subscribers }: { 
 
 function PackagesPage() {
   const pq = useQuery(packagesQuery());
-  const cq = useQuery(customersQuery());
+  const cq = useQuery(customersByStatusQuery(["active", "reserved"]));
   const [tab, setTab] = useState<"mobile" | "air">("mobile");
   const [dlg, setDlg] = useState<{ open: boolean; pkg: Package | null }>({ open: false, pkg: null });
   const [del, setDel] = useState<Package | null>(null);
