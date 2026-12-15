@@ -55,22 +55,6 @@ function check<T>(res: { data: T; error: unknown }): T {
   return res.data;
 }
 
-async function cleanupInvoiceImageQueue() {
-  try {
-    const { data, error } = await (supabase as any).rpc("get_invoice_image_cleanup_batch");
-    if (error || !data?.length) return;
-    const paths = [...new Set(data.map((item: { path: string }) => item.path).filter(Boolean))];
-    if (paths.length) {
-      const { error: storageError } = await supabase.storage.from("invoice-images").remove(paths);
-      if (storageError) return;
-    }
-    await (supabase as any).rpc("complete_invoice_image_cleanup", {
-      p_ids: data.map((item: { id: string }) => item.id),
-    });
-  } catch {
-    // Image cleanup is best-effort and must never block invoice viewing.
-  }
-}
 
 /** Read every row past the 1000-row API cap, page by page. */
 async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
@@ -117,14 +101,13 @@ export const customersQuery = () =>
         throw error;
       }
     },
-    staleTime: 30_000,
+    staleTime: 5 * 60_000,
   });
 
 export const openInvoicesQuery = () =>
   queryOptions({
     queryKey: ["invoices", "open"],
     queryFn: async () => {
-      await cleanupInvoiceImageQueue();
       return fetchAll<InvoiceWithRefs>((from, to) =>
         supabase
           .from("invoices")
@@ -146,7 +129,6 @@ export const invoicesQuery = (f: InvoiceFilters) =>
   queryOptions({
     queryKey: ["invoices", "list", f],
     queryFn: async () => {
-      await cleanupInvoiceImageQueue();
       return fetchAll<InvoiceWithRefs>((from, to) => {
         let q = supabase.from("invoices").select(INVOICE_SELECT);
         if (f.month) {
@@ -167,7 +149,6 @@ export const customerInvoicesQuery = (customerId: string) =>
   queryOptions({
     queryKey: ["invoices", "customer", customerId],
     queryFn: async () => {
-      await cleanupInvoiceImageQueue();
       return check(
         await supabase
           .from("invoices")
@@ -183,7 +164,6 @@ export const invoiceQuery = (id: string) =>
   queryOptions({
     queryKey: ["invoices", "one", id],
     queryFn: async () => {
-      await cleanupInvoiceImageQueue();
       return check(await supabase.from("invoices").select(INVOICE_SELECT).eq("id", id).maybeSingle()) as unknown as InvoiceWithRefs | null;
     },
   });
