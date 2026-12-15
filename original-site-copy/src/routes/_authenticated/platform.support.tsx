@@ -77,7 +77,7 @@ function PlatformSupport() {
   const tenants = new Map(rows.map((row: any) => [row.tenant_id, row.tenants]));
   return <div className="space-y-5" dir="rtl">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3" /> الرئيسية</Link><h1 className="text-2xl font-bold">الدعم الفني وبلاغات التجار</h1><p className="mt-1 text-sm text-muted-foreground">متابعة بلاغات التجار وتحديث حالتها من حساب مالك المنصة فقط. يتم تسجيل تغييرات الحالة في سجل عمليات المنصة بعد تفعيل ترحيل سجل العمليات.</p></div>
+      <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3" /> الرئيسية</Link><h1 className="text-2xl font-bold">الدعم الفني وبلاغات التجار</h1><p className="mt-1 text-sm text-muted-foreground">متابعة بلاغات التجار وتحديث حالتها من حساب مالك المنصة فقط.</p></div>
       <Button variant="outline" size="icon" onClick={() => void reports.refetch()} aria-label="تحديث"><RefreshCw className="size-4" /></Button>
     </div>
     <div className="grid grid-cols-2 gap-3"><Card className="p-4"><p className="text-xs text-muted-foreground">عدد البلاغات المطابقة</p><p className="mt-1 text-2xl font-bold">{result.count}</p></Card><Card className="p-4"><p className="text-xs text-muted-foreground">البلاغات المعروضة</p><p className="mt-1 text-2xl font-bold">{rows.length.toLocaleString("ar-EG-u-nu-latn")}</p></Card></div>
