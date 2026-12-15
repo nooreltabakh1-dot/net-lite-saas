@@ -127,6 +127,13 @@ export function PlatformShell() {
             <SheetTitle className="text-start">كل الأقسام</SheetTitle>
           </SheetHeader>
           {platformMoreNav}
+          <div className="mt-4 border-t p-4">
+            <p className="truncate text-sm font-semibold">{profile.name ?? "مالك المنصة"}</p>
+            <p className="truncate text-xs text-muted-foreground">{profile.email ?? ""}</p>
+            <Button className="mt-3 w-full" variant="outline" onClick={signOut}>
+              <LogOut className="ms-2 size-4" /> تسجيل الخروج
+            </Button>
+          </div>
         </SheetContent>
       </Sheet>
       <main className="pb-28 lg:ms-72 lg:pb-8">
