@@ -42,6 +42,7 @@ function Renewals() {
       if (error) throw new Error(arabicError(error));
       return data;
     },
+    staleTime: 30_000,
   });
 
   const rows = useMemo(() => {
