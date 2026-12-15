@@ -1,6 +1,6 @@
 # Net Lite SaaS
 
-منصة **Net Lite** متعددة المستأجرين: اشتراكات، فواتير، عملاء، واتساب (Omdaa)، ومساعد ذكي. الواجهة مبنية بـ **React 19** و **TanStack Start**، والبيانات والمصادقة عبر **Supabase**، والتشغيل على **Cloudflare Workers**.
+منصة **Net Lite** متعددة المستأجرين: اشتراكات، فواتير، عملاء، ومساعد ذكي. الواجهة مبنية بـ **React 19** و **TanStack Start**، والبيانات والمصادقة عبر **Supabase**، والتشغيل على **Cloudflare Workers**.
 
 ## هيكل المستودع
 
@@ -11,7 +11,7 @@
 | [`original-site-copy/src/integrations/supabase/`](./original-site-copy/src/integrations/supabase/) | عميل Supabase وأنواع قاعدة البيانات |
 | [`original-site-copy/supabase/`](./original-site-copy/supabase/) | ترحيلات SQL و Edge Functions (يُدار مخطط DB عبر Lovable عند الربط — راجع `AGENTS.md`) |
 | [`wrangler.toml`](./wrangler.toml) | اسم الـ Worker `net` ومتغيرات Supabase العامة |
-| [`.github/workflows/build.yml`](./.github/workflows/build.yml) | CI: اختبارات، بناء، تحقق Wrangler، و smoke للويبهوك |
+| [`.github/workflows/build.yml`](./.github/workflows/build.yml) | CI: فحوصات TypeScript و ESLint والاختبارات والبناء و Wrangler smoke |
 
 مخرجات البناء: `original-site-copy/dist/` (ملف النشر: `original-site-copy/dist/server/wrangler.json`).
 
@@ -50,14 +50,9 @@ npm --workspace original-site-copy run format
 
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `ASSISTANT_KEY_ENCRYPTION_SECRET` — تشفير مفاتيح Gemini لكل تاجر
-- `OMDAA_API_KEY` — إرسال واتساب
 - `VAPID_*` — إشعارات الويب (اختياري)
 
-**Cron:** كل 5 دقائق (`wrangler.toml`) لإعادة محاولات Push واستعادة أحداث Omdaa العالقة، مع المهام اليومية عند 06:00 UTC.
-
-## ويبهوك Omdaa (ردود واتساب الواردة)
-
-- **الرد الآلي:** يحتاج تفعيل «الرد التلقائي بالذكاء الاصطناعي» + مفتاح Gemini للتاجر + اشتراك منصة نشط
+**Cron:** يعمل Worker `net` كل 5 دقائق لإعادة محاولات إشعارات Push، وينفذ مهام الصيانة اليومية عند 06:00 UTC. لا يوجد مستقبل Webhook لـ Omdaa في النسخة الحالية.
 
 
 ## مبادئ التطوير
