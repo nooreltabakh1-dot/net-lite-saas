@@ -25,11 +25,9 @@ const money = (n:number) => new Intl.NumberFormat("ar-EG-u-nu-latn",{maximumFrac
 const date = (v?:string|null) => v ? formatDate(v) : "—";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 async function cleanupReviewedPaymentDetails(id:string, proofPath:string|null) {
-  if(proofPath) {
-    const {error:removeError}=await supabase.storage.from("platform-subscription-proofs").remove([proofPath]);
-    if(removeError) throw removeError;
-  }
-  const {error:clearError}=await db.from("platform_subscription_requests").update({
+  // Clear the reviewed request first. Never remove the Storage object while the row
+  // still points to it, and verify that RLS/filters actually updated the row.
+  const {data:clearedRow,error:clearError}=await db.from("platform_subscription_requests").update({
     proof_path:null,
     transfer_from:"",
     is_bank_transfer:false,
@@ -39,8 +37,15 @@ async function cleanupReviewedPaymentDetails(id:string, proofPath:string|null) {
     payment_method_type_snapshot:null,
     payment_account_snapshot:null,
     payment_instructions_snapshot:null,
-  }).eq("id",id).in("status",["approved","rejected"]);
+  }).eq("id",id).in("status",["approved","rejected"]).select("id").maybeSingle();
   if(clearError) throw clearError;
+  if(!clearedRow) throw new Error("لم يتم تحديث سجل الطلب. تأكد أن الطلب تمت الموافقة عليه أو رفضه وأن لديك صلاحية المالك.");
+
+  // The database no longer references the proof, so it is safe to remove the file.
+  if(proofPath) {
+    const {error:removeError}=await supabase.storage.from("platform-subscription-proofs").remove([proofPath]);
+    if(removeError) throw new Error("تم تنظيف بيانات الطلب، لكن تعذر حذف ملف الإثبات من التخزين. راجع سجل الخطأ لإعادة محاولة حذف الملف.");
+  }
 }
 
 
