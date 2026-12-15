@@ -46,6 +46,14 @@ BEGIN
   IF v_allowed IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'IP limiter did not block the fifth request';
   END IF;
+  SELECT public.consume_account_access_support_ip_rate_limit(repeat('a', 64))
+    INTO v_allowed;
+  SELECT attempts INTO v_count
+  FROM private.tenant_application_rate_limits
+  WHERE ip_fingerprint = repeat('a', 64);
+  IF v_allowed IS DISTINCT FROM false OR v_count <> 5 THEN
+    RAISE EXCEPTION 'Blocked IP counter did not saturate at the configured ceiling';
+  END IF;
 
   UPDATE private.tenant_application_rate_limits
   SET window_started_at = now() - interval '61 minutes', attempts = 4
