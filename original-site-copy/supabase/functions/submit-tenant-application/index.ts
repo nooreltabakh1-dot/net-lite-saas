@@ -163,12 +163,29 @@ Deno.serve(async (req: Request) => {
     return json({ error: "تم تجاوز عدد المحاولات المسموح. حاول مرة أخرى بعد 15 دقيقة." }, 429, corsOrigin);
   }
 
+  const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+  const pushRegistrationToken = btoa(String.fromCharCode(...tokenBytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+  const tokenDigest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(pushRegistrationToken),
+  );
+  const pushRegistrationTokenHash = Array.from(
+    new Uint8Array(tokenDigest),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const pushRegistrationTokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
   const { data: applicationId, error: submitError } = await admin.rpc("submit_tenant_application", {
     p_contact_name: contactName,
     p_business_name: businessName,
     p_email: email,
     p_phone: phone,
     p_notes: notes,
+    p_push_registration_token_hash: pushRegistrationTokenHash,
+    p_push_registration_token_expires_at: pushRegistrationTokenExpiresAt,
   });
   if (submitError) {
     if (submitError.code === "23505") {
@@ -184,5 +201,5 @@ Deno.serve(async (req: Request) => {
     return json({ error: "لم يتم استلام رقم الطلب من الخادم." }, 500, corsOrigin);
   }
 
-  return json({ applicationId }, 200, corsOrigin);
+  return json({ applicationId, pushRegistrationToken }, 200, corsOrigin);
 });

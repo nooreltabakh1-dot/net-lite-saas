@@ -93,6 +93,7 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
   const [pendingApplicationId, setPendingApplicationId] = useState<string | null>(null);
+  const [pendingApplicationToken, setPendingApplicationToken] = useState<string | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [ownerMfa, setOwnerMfa] = useState<OwnerMfaState | null>(null);
@@ -262,11 +263,13 @@ function AuthPage() {
           throw new Error(serverMessage || error.message);
         }
         const applicationId = data?.applicationId;
+        const pushRegistrationToken = data?.pushRegistrationToken;
         if (data?.error) throw new Error(String(data.error));
-        if (typeof applicationId !== "string") throw new Error("لم يتم استلام رقم الطلب من الخادم.");
+        if (typeof applicationId !== "string" || typeof pushRegistrationToken !== "string") throw new Error("لم يتم استلام بيانات الطلب من الخادم.");
         try { await notifyOwnerOfNewApplication({ data: { applicationId } }); }
         catch (notificationError) { console.warn("Could not notify platform owner about application", notificationError); }
         setPendingApplicationId(applicationId);
+        setPendingApplicationToken(pushRegistrationToken);
         setPushEnabled(false);
         setSent("وصل طلبك بنجاح. هنراجع بياناتك، ولو تمت الموافقة هنتواصل معاك على البريد الإلكتروني.");
       } else {
@@ -303,7 +306,7 @@ function AuthPage() {
   }
 
   async function enableApplicationPush() {
-    if (!pendingApplicationId || pushBusy || pushEnabled) return;
+    if (!pendingApplicationId || !pendingApplicationToken || pushBusy || pushEnabled) return;
     if (!("Notification" in window) || !("serviceWorker" in navigator) || !window.isSecureContext) {
       toast.error("الإشعارات غير مدعومة في المتصفح الحالي. تقدر تكمل طلبك عادي.");
       return;
@@ -347,7 +350,7 @@ function AuthPage() {
 
       pushStage = "حفظ اشتراك الإشعارات";
       const { data, error } = await supabase.functions.invoke("register-application-push", {
-        body: { applicationId: pendingApplicationId, subscription: payload },
+        body: { applicationId: pendingApplicationId, registrationToken: pendingApplicationToken, subscription: payload },
       });
       if (error) {
         const response = (error as { context?: Response }).context;
@@ -369,6 +372,7 @@ function AuthPage() {
       }
       if (data?.error) throw new Error(String(data.error));
       setPushEnabled(true);
+      setPendingApplicationToken(null);
       toast.success("تم تفعيل إشعارات قبول الطلب على هذا الجهاز.");
     } catch (error) {
       const detail = error instanceof Error ? error.message : "خطأ غير معروف";
@@ -456,7 +460,7 @@ function AuthPage() {
                   <p className="text-xs text-muted-foreground">اضغط للسماح بإشعارات الموقع. لو رفضت، هنفضل نتواصل معاك على البريد الإلكتروني.</p>
                 </div>
               )}
-              <Button className="w-full" variant="outline" onClick={() => { setSent(null); setPendingApplicationId(null); setPushEnabled(false); setMode("login"); }}>
+              <Button className="w-full" variant="outline" onClick={() => { setSent(null); setPendingApplicationId(null); setPendingApplicationToken(null); setPushEnabled(false); setMode("login"); }}>
                 العودة لتسجيل الدخول
               </Button>
             </div>

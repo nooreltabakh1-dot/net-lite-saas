@@ -58,6 +58,7 @@ Deno.serve(async (req: Request) => {
 
   let body: {
     applicationId?: unknown;
+    registrationToken?: unknown;
     subscription?: {
       endpoint?: unknown;
       expirationTime?: unknown;
@@ -71,9 +72,13 @@ Deno.serve(async (req: Request) => {
   }
 
   const applicationId = body.applicationId;
+  const registrationToken = body.registrationToken;
   const subscription = body.subscription;
   if (typeof applicationId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(applicationId)) {
     return response({ error: "Invalid application ID" }, 400, origin);
+  }
+  if (typeof registrationToken !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(registrationToken)) {
+    return response({ error: "Application registration authorization is invalid" }, 403, origin);
   }
   if (!subscription || !validEndpoint(subscription.endpoint)
     || typeof subscription.keys?.p256dh !== "string" || subscription.keys.p256dh.length < 40 || subscription.keys.p256dh.length > 200
@@ -86,14 +91,25 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(supabaseUrl, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const tokenDigest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(registrationToken),
+  );
+  const registrationTokenHash = Array.from(
+    new Uint8Array(tokenDigest),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
   const { data: application, error: applicationError } = await admin
     .from("tenant_applications")
-    .select("id,status")
+    .select("id,status,push_registration_token_hash,push_registration_token_expires_at")
     .eq("id", applicationId)
     .maybeSingle();
   if (applicationError) return response({ error: "Could not verify application" }, 500, origin);
-  if (!application || application.status !== "pending") {
-    return response({ error: "Application is not awaiting review" }, 404, origin);
+  if (!application || application.status !== "pending"
+    || application.push_registration_token_hash !== registrationTokenHash
+    || !application.push_registration_token_expires_at
+    || Date.parse(application.push_registration_token_expires_at) <= Date.now()) {
+    return response({ error: "Application registration authorization is invalid or expired" }, 403, origin);
   }
 
   const { error: saveError } = await admin.from("pending_application_push_subscriptions").upsert({
