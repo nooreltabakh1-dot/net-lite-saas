@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -55,7 +55,6 @@ function PlatformSubscriptions() {
   const [searchTerm,setSearchTerm]=useState("");
   const [note,setNote]=useState<Record<string,string>>({});
   const [requestPage,setRequestPage]=useState(0);
-  const autoCleanupAttempted=useRef(new Set<string>());
 
   const requests=useQuery({
     queryKey:["platform-subscription-requests-redesign",filter,searchTerm,requestPage],
