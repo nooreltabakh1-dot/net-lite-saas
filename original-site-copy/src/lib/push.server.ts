@@ -15,7 +15,7 @@ export type NotificationCategory =
   | "invoice_created" | "subscription_status" | "subscription_reminder"
   | "customer_activity" | "line_activity" | "whatsapp_status"
   | "merchant_application" | "subscription_request" | "capacity_request"
-  | "problem_report" | "payment_proof" | "platform_announcement"
+  | "problem_report" | "problem_report_update" | "payment_proof" | "platform_announcement"
   | "scheduled_invoice_batch";
 
 
