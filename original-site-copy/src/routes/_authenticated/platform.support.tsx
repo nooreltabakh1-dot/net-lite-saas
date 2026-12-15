@@ -44,7 +44,11 @@ function PlatformSupport() {
       }
       if (search.trim()) {
         const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
-        if (!term) return { rows: [], count: 0 };
+        if (!term) {
+          const { count: totalCount, error: totalError } = await totalQuery;
+          if (totalError) throw totalError;
+          return { rows: [], count: 0, totalCount: totalCount ?? 0 };
+        }
         // Filter through the tenant relation instead of fetching an arbitrary first 100 tenant IDs.
         query = query.or(`name.ilike.%${term}%,slug.ilike.%${term}%`, { referencedTable: "tenants" });
       }
