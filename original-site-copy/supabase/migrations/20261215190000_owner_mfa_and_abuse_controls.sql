@@ -69,7 +69,7 @@ AS $function$
     WHERE tm.user_id = auth.uid()
       AND tm.status = 'active'
       AND tm.role IN ('owner', 'admin')
-      AND t.status = 'active'
+      AND t.status IN ('active', 'trial')
       AND NOT public.has_role(auth.uid(), 'owner')
   )
 $function$;
