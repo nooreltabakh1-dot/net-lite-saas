@@ -8,6 +8,12 @@ type OwnerCache = { value: boolean; expiresAt: number };
 const ownerCache = new Map<string, OwnerCache>();
 const ownerRequests = new Map<string, Promise<boolean>>();
 
+export async function refreshPlatformOwnerAccess(userId: string): Promise<void> {
+  const pending = ownerRequests.get(userId);
+  if (pending) await pending.catch(() => false);
+  ownerCache.delete(userId);
+}
+
 export async function isPlatformOwner(): Promise<boolean> {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
