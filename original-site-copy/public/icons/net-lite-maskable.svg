@@ -1,8 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#ffffff"/>
-  <circle cx="256" cy="256" r="204" fill="#111111"/>
-  <g fill="#ffffff" font-family="Arial Black,Arial,Helvetica,sans-serif" font-size="160" font-weight="900" text-anchor="middle">
-    <text x="256" y="299" letter-spacing="-7">NL</text>
-  </g>
-  <rect x="181" y="321" width="150" height="18" rx="9" fill="#00d66b"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 1536 1536"><rect width="1536" height="1536" fill="#fff"/><g transform="translate(107.5 107.5) scale(.86)"><circle cx="624" cy="622" r="562" fill="#000"/><path d="M 872,531 872,769 976,769 976,531 Z M 686,531 686,768 788,769 787,531 Z M 393,531 393,769 496,769 497,669 500,670 509,683 513,691 566,769 673,769 582,632 578,628 512,531 Z" fill="#fff" fill-rule="evenodd"/><rect x="418" y="797" width="412" height="50" rx="25" fill="#00e65c"/></g></svg>
