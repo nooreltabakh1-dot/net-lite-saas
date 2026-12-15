@@ -22,11 +22,14 @@ export async function cleanupInvoiceImageQueue() {
   const { error: storageError } = await supabaseAdmin.storage.from("invoice-images").remove(paths);
   if (storageError) throw new Error(`Invoice image Storage cleanup failed: ${storageError.message}`);
 
-  const { error: completeError } = await (supabaseAdmin as any).rpc("complete_invoice_image_cleanup", {
+  const { data: completedCount, error: completeError } = await (supabaseAdmin as any).rpc("complete_invoice_image_cleanup", {
     p_ids: rows.map((row) => row.id),
     p_claim_token: claimToken,
   });
   if (completeError) throw new Error(`Invoice image cleanup queue completion failed: ${completeError.message}`);
+  if (completedCount !== rows.length) {
+    throw new Error(`Invoice image cleanup completed ${String(completedCount)} of ${rows.length} claimed queue rows`);
+  }
 
   return { claimed: rows.length, deleted: paths.length };
 }
