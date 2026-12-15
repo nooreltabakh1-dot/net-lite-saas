@@ -9,6 +9,7 @@ const pushCategories = [
   "subscription_request",
   "capacity_request",
   "problem_report",
+  "problem_report_update",
   "payment_proof",
   "platform_announcement",
   "scheduled_invoice_batch",
