@@ -18,8 +18,8 @@ export const Route = createFileRoute("/_authenticated/platform/payments")({
 const db = supabase as any;
 const PAGE_SIZE = 25;
 type PaymentFilter = "all" | "pending" | "approved" | "rejected";
-const money = (value: number) => new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 2 }).format(value) + " جنيه";
-const date = (value?: string | null) => value ? new Date(value).toLocaleString("ar-EG") : "—";
+const money = (value: number) => new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumFractionDigits: 2 }).format(value) + " جنيه";
+const date = (value?: string | null) => value ? new Date(value).toLocaleString("ar-EG-u-nu-latn") : "—";
 
 function PlatformPayments() {
   const [page, setPage] = useState(0);
