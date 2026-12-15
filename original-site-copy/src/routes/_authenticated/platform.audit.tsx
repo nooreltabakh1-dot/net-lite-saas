@@ -92,7 +92,7 @@ function PlatformAudit() {
         </div>
         {(row.old_status !== null || row.new_status !== null) && <p className="text-xs text-muted-foreground">قبل: {row.old_status ?? "—"} · بعد: {row.new_status ?? "—"}</p>}
       </Card>)}
-      {rows.length < result.count && <ScrollSentinel onLoadMore={() => { if (!audit.isFetching && rows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
+      {rows.length < result.count && <ScrollSentinel rearmKey={rows.length} onLoadMore={() => { if (!audit.isFetching && rows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
     </div>}
   </div>;
 }
