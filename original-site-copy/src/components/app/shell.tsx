@@ -15,8 +15,7 @@ import { Logo } from "@/components/app/logo";
 import { Loading } from "@/components/app/common";
 import { generateDueInvoices } from "@/lib/actions";
 import { refreshData } from "@/lib/data";
-import { OfflineConflictReview } from "@/components/app/offline-conflict-review";
-import { lockOfflineProtection, readOfflineCustomerMutations, resolveOfflineCustomerScope } from "@/lib/offline-customer-cache";
+import { lockOfflineProtection, resolveOfflineCustomerScope } from "@/lib/offline-customer-cache";
 import { syncOfflineCustomerMutations } from "@/lib/offline-customer-sync";
 import { todayCairo } from "@/lib/rules";
 import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from "@/lib/offline-app-state";
@@ -266,51 +265,37 @@ function isActive(path: string, to: string) {
 }
 
 function OfflineNotice() {
-  const [online, setOnline] = useState<boolean | null>(null);
-  const [pending, setPending] = useState(0);
-  const [conflicts, setConflicts] = useState(0);
+  const [online, setOnline] = useState(
+    () => typeof navigator === "undefined" || navigator.onLine,
+  );
 
   useEffect(() => {
-    let active = true;
-    const refreshQueue = async () => {
-      try {
-        const scope = await resolveOfflineCustomerScope();
-        if (!scope) return;
-        const queue = await readOfflineCustomerMutations(scope);
-        if (!active) return;
-        setPending(queue.filter((item) => item.state === "pending").length);
-        setConflicts(queue.filter((item) => item.state === "conflict").length);
-      } catch {
-        // Queue status is informational; it must not block the app shell.
-      }
-    };
-    const update = () => {
-      setOnline(navigator.onLine);
-      void refreshQueue();
-    };
-    update();
-    window.addEventListener("online", update);
-    window.addEventListener("offline", update);
-    window.addEventListener("nl:offline-unlocked", refreshQueue);
-    window.addEventListener("nl:offline-queue-updated", refreshQueue);
+    const handleOffline = () => setOnline(false);
+    const handleOnline = () => window.location.reload();
+
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
     return () => {
-      active = false;
-      window.removeEventListener("online", update);
-      window.removeEventListener("offline", update);
-      window.removeEventListener("nl:offline-unlocked", refreshQueue);
-      window.removeEventListener("nl:offline-queue-updated", refreshQueue);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
     };
   }, []);
 
-  if (online !== false && pending === 0 && conflicts === 0) return null;
+  if (online) return null;
 
   return (
-    <div role="status" className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm leading-6 text-amber-900 dark:text-amber-200">
-      {online === false
-        ? "أنت غير متصل بالإنترنت. يمكنك تعديل بيانات عميل سبق تحميله أو أرشفته أو استرجاعه أو حذفه؛ تُحفظ هذه العمليات مشفّرة على الجهاز. إضافة عميل أو خط أو فاتورة وخدمات واتساب تحتاج اتصالًا بالإنترنت."
-        : "اتصال الإنترنت متاح."}
-      {pending > 0 && <p className="mt-1 font-semibold">عمليات تنتظر المزامنة: {pending}</p>}
-      {conflicts > 0 && <p className="mt-1 font-semibold">عمليات متعارضة تحتاج مراجعة: {conflicts}. لم يتم استبدال بيانات الخادم.</p>}
+    <div
+      role="alert"
+      aria-live="assertive"
+      className="fixed inset-0 z-[100] grid min-h-dvh place-items-center bg-white px-6 text-center text-neutral-900"
+      dir="rtl"
+    >
+      <main className="w-full max-w-md">
+        <h1 className="mb-3 text-3xl font-bold">نت لايت</h1>
+        <p className="text-base leading-8">
+          أنت غير متصل بالإنترنت، حاول الاتصال وأعد المحاولة.
+        </p>
+      </main>
     </div>
   );
 }
@@ -761,8 +746,7 @@ function TenantAppShell() {
                   )}
                 </Link>
               )}
-              {!isAssistantScreen && <OfflineNotice />}
-              {!isAssistantScreen && <OfflineConflictReview />}
+              <OfflineNotice />
               <Outlet />
             </>
           )}
