@@ -259,9 +259,7 @@ function PlatformSubscriptions() {
       {searchTerm&&<><span className="mx-2">•</span>نتائج البحث في القسم الحالي: <strong className="text-foreground">{filter==="expired"?(expiredMerchants.data?.count??0):requests.data.count}</strong></>}
     </p>
 
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {requestFilters.map(item=><Button key={item.id} type="button" size="sm" variant={filter===item.id?"default":"outline"} className="w-full" onClick={()=>{setFilter(item.id);setRequestPage(0);}}>{item.label}</Button>)}
-    </div>
+    <Segmented value={filter} onChange={(value) => {setFilter(value);setRequestPage(0);}} options={requestFilters.map((item) => ({value:item.id,label:item.label}))} />
 
     <div className="flex items-center justify-between gap-2">
       <div><h2 className="font-bold">{requestFilters.find(x=>x.id===filter)?.label}</h2><p className="text-xs text-muted-foreground">{filter==="expired"?"التجار داخل مهلة الاحتفاظ البالغة 30 يومًا من تاريخ انتهاء الاشتراك.":"الطلبات مرتبة من الأحدث إلى الأقدم."}</p></div>
