@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Loader2, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,6 +51,20 @@ function safeRedirect(r?: string) {
   }
 }
 
+type OwnerMfaState = {
+  mode: "enroll" | "challenge";
+  factorId: string;
+  qrCode?: string;
+  secret?: string;
+};
+
+async function isOwnerAccount(userId: string): Promise<boolean> {
+  const { data, error } = await supabase.from("user_roles")
+    .select("role").eq("user_id", userId).eq("role", "owner").maybeSingle();
+  if (error) throw error;
+  return !!data;
+}
+
 function AuthPage() {
   const [deletedAccountNotice, setDeletedAccountNotice] = useState<string | null>(null);
   const [showDeletedSupport, setShowDeletedSupport] = useState(false);
@@ -76,6 +90,116 @@ function AuthPage() {
   const [pendingApplicationId, setPendingApplicationId] = useState<string | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
+  const [ownerMfa, setOwnerMfa] = useState<OwnerMfaState | null>(null);
+  const [ownerMfaCode, setOwnerMfaCode] = useState("");
+  const [ownerMfaBusy, setOwnerMfaBusy] = useState(false);
+  const [ownerMfaError, setOwnerMfaError] = useState("");
+
+  async function beginOwnerMfa() {
+    setOwnerMfaError("");
+    setOwnerMfaCode("");
+    const { data, error } = await supabase.auth.mfa.listFactors();
+    if (error) throw error;
+    const verifiedFactor = data.totp.find((factor) => factor.status === "verified");
+    if (verifiedFactor) {
+      setOwnerMfa({ mode: "challenge", factorId: verifiedFactor.id });
+      return;
+    }
+
+    const pendingFactors = data.all.filter((factor) => factor.factor_type === "totp" && factor.status !== "verified");
+    for (const factor of pendingFactors) {
+      const { error: removeError } = await supabase.auth.mfa.unenroll({ factorId: factor.id });
+      if (removeError) throw removeError;
+    }
+
+    const { data: enrollment, error: enrollmentError } = await supabase.auth.mfa.enroll({
+      factorType: "totp",
+      friendlyName: "Net Lite Platform Owner",
+    });
+    if (enrollmentError) throw enrollmentError;
+    setOwnerMfa({
+      mode: "enroll",
+      factorId: enrollment.id,
+      qrCode: enrollment.totp.qr_code,
+      secret: enrollment.totp.secret,
+    });
+  }
+
+  async function verifyOwnerMfa(e: React.FormEvent) {
+    e.preventDefault();
+    if (!ownerMfa || !/^\\d{6}$/.test(ownerMfaCode.trim())) {
+      setOwnerMfaError("اكتب الرمز المكوّن من 6 أرقام من تطبيق المصادقة.");
+      return;
+    }
+    setOwnerMfaBusy(true);
+    setOwnerMfaError("");
+    try {
+      const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({
+        factorId: ownerMfa.factorId,
+      });
+      if (challengeError) throw challengeError;
+      const { error: verifyError } = await supabase.auth.mfa.verify({
+        factorId: ownerMfa.factorId,
+        challengeId: challenge.id,
+        code: ownerMfaCode.trim(),
+      });
+      if (verifyError) throw verifyError;
+
+      const { data: assurance, error: assuranceError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (assuranceError) throw assuranceError;
+      if (assurance.currentLevel !== "aal2" || assurance.nextLevel !== "aal2") {
+        throw new Error("لم يكتمل التحقق الإضافي من الحساب.");
+      }
+
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError || !userData.user || !(await isOwnerAccount(userData.user.id))) {
+        await supabase.auth.signOut();
+        throw new Error("تعذر تأكيد هوية مالك المنصة.");
+      }
+
+      try { localStorage.removeItem("nl-account-deleted"); } catch { /* Storage may be unavailable. */ }
+      setOwnerMfa(null);
+      setOwnerMfaCode("");
+      navigate({ href: safeRedirect(redirect), replace: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "تعذر التحقق من الرمز.";
+      setOwnerMfaError(/invalid|expired|factor|challenge/i.test(message)
+        ? "الرمز غير صحيح أو انتهت صلاحيته. راجع تطبيق المصادقة وحاول مرة أخرى."
+        : message);
+    } finally {
+      setOwnerMfaBusy(false);
+    }
+  }
+
+  async function cancelOwnerMfa() {
+    await supabase.auth.signOut();
+    setOwnerMfa(null);
+    setOwnerMfaCode("");
+    setOwnerMfaError("");
+    setPassword("");
+  }
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const session = sessionData.session;
+      if (!session) return;
+      if (!(await isOwnerAccount(session.user.id)) || !active) return;
+      const { data: assurance, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (error) throw error;
+      if (assurance.currentLevel === "aal2" && assurance.nextLevel === "aal2") {
+        navigate({ href: safeRedirect(redirect), replace: true });
+        return;
+      }
+      await beginOwnerMfa();
+    })().catch((error) => {
+      if (!active) return;
+      console.error("Owner MFA initialization failed", error);
+      setOwnerMfaError("تعذر تجهيز التحقق الإضافي. سجّل الخروج وحاول مرة أخرى.");
+    });
+    return () => { active = false; };
+  }, [navigate, redirect]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -85,8 +209,12 @@ function AuthPage() {
     try {
       if (mode === "login") {
         if (!password) return void toast.error("اكتب كلمة المرور");
-        const { error } = await supabase.auth.signInWithPassword({ email: em, password });
+        const { data: loginData, error } = await supabase.auth.signInWithPassword({ email: em, password });
         if (error) return void toast.error(authErr(error.message));
+        if (await isOwnerAccount(loginData.user.id)) {
+          await beginOwnerMfa();
+          return;
+        }
         try { localStorage.removeItem("nl-account-deleted"); } catch { /* Storage may be unavailable. */ }
         navigate({ href: safeRedirect(redirect), replace: true });
       } else if (mode === "request") {
@@ -269,9 +397,35 @@ function AuthPage() {
         </div>
         <div className="rounded-3xl border bg-card p-6 shadow-sm">
           <h1 className="mb-5 text-xl font-bold">
-            {mode === "login" ? "تسجيل الدخول" : isRequest ? "طلب الانضمام إلى Net Lite" : "نسيت كلمة المرور"}
+            {ownerMfa ? "تأكيد هوية مالك المنصة" : mode === "login" ? "تسجيل الدخول" : isRequest ? "طلب الانضمام إلى Net Lite" : "نسيت كلمة المرور"}
           </h1>
-          {sent ? (
+          {ownerMfa ? (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+                <ShieldCheck className="size-5 shrink-0" />
+                <p>كلمة المرور صحيحة. أكمل التحقق الإضافي قبل فتح لوحة المالك.</p>
+              </div>
+              {ownerMfa.mode === "enroll" && (
+                <div className="space-y-3 text-center">
+                  <p className="text-sm leading-6 text-muted-foreground">امسح رمز QR بتطبيق Google Authenticator أو أي تطبيق TOTP، وبعدها اكتب الرمز الظاهر في التطبيق.</p>
+                  {ownerMfa.qrCode && <img src={ownerMfa.qrCode} alt="رمز إعداد تطبيق المصادقة" className="mx-auto h-44 w-44 rounded-xl border bg-white p-2" />}
+                  {ownerMfa.secret && <div className="rounded-xl bg-muted p-3 text-start"><p className="mb-1 text-xs text-muted-foreground">المفتاح اليدوي للاحتفاظ بنسخة احتياطية</p><code dir="ltr" className="break-all text-sm">{ownerMfa.secret}</code></div>}
+                </div>
+              )}
+              {ownerMfa.mode === "challenge" && <p className="text-sm text-muted-foreground">افتح تطبيق المصادقة المرتبط بحساب المالك واكتب الرمز الحالي المكوّن من 6 أرقام.</p>}
+              <form onSubmit={verifyOwnerMfa} className="space-y-3">
+                <Field label="رمز التحقق">
+                  <Input dir="ltr" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" className="text-center text-lg tracking-[0.35em]" value={ownerMfaCode} onChange={(event) => setOwnerMfaCode(event.target.value.replace(/\\D/g, "").slice(0, 6))} />
+                </Field>
+                {ownerMfaError && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{ownerMfaError}</p>}
+                <Button type="submit" className="w-full" disabled={ownerMfaBusy || ownerMfaCode.length !== 6}>
+                  {ownerMfaBusy ? <Loader2 className="animate-spin" /> : <ShieldCheck className="size-4" />}
+                  تأكيد وفتح لوحة المالك
+                </Button>
+              </form>
+              <Button type="button" variant="outline" className="w-full" onClick={() => void cancelOwnerMfa()}>إلغاء وتسجيل الخروج</Button>
+            </div>
+          ) : sent ? (
             <div className="space-y-4">
               <p className="rounded-xl bg-success-soft p-3 text-sm text-success">{sent}</p>
               {pendingApplicationId && (
@@ -323,7 +477,7 @@ function AuthPage() {
               </Button>
             </form>
           )}
-          {!sent && (
+          {!sent && !ownerMfa && (
             <div className="mt-5 flex flex-col items-center gap-2 text-sm">
               {mode === "login" ? (
                 <>
