@@ -2,6 +2,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { loadOfflineCustomers, resolveOfflineCustomerScope, saveOfflineCustomers } from "./offline-customer-cache";
+import type { DeadlineInvoice } from "./rules";
 
 export type Customer = Tables<"customers">;
 export type Subscription = Tables<"subscriptions">;
@@ -162,6 +163,24 @@ export const customersByStatusQuery = (statuses: Array<Customer["status"]>) => {
     staleTime: 5 * 60_000,
   });
 };
+
+type DeadlinePaymentMapInvoice = DeadlineInvoice & { customer_id: string };
+
+/** Minimal unpaid-invoice data for customer cards; the debts page keeps its richer query. */
+export const paymentMapInvoicesQuery = () =>
+  queryOptions({
+    queryKey: ["invoices", "payment-map"],
+    queryFn: async () =>
+      fetchAll<DeadlinePaymentMapInvoice>((from, to) =>
+        supabase
+          .from("invoices")
+          .select("customer_id,status,due_date,payment_deadline_at,billing_period,subscription:subscriptions!invoices_tenant_subscription_fkey(renewal_day)")
+          .eq("status", "pending")
+          .order("due_date", { ascending: true })
+          .range(from, to) as unknown as PromiseLike<{ data: DeadlinePaymentMapInvoice[] | null; error: unknown }>,
+      ),
+    staleTime: 30_000,
+  });
 
 export const openInvoicesQuery = () =>
   queryOptions({
