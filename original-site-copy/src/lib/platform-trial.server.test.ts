@@ -65,7 +65,7 @@ describe("tenant premium access", () => {
 
   it("keeps expired paid subscriptions locked out of premium features", async () => {
     const maybeSingle = vi.fn().mockResolvedValue({
-      data: { status: "expired", ends_at: "2026-11-01T00:00:00.000Z", trial_ends_at: null },
+      data: { status: "expired", ends_at: "2026-11-01T00:00:00.000Z", trial_ends_at: "2026-12-16T00:00:00.000Z" },
       error: null,
     });
     const query = {
