@@ -76,7 +76,12 @@ export const savePushSubscription = createServerFn({ method: "POST" })
   .inputValidator((input: z.input<typeof subscriptionSchema>) => subscriptionSchema.parse(input))
   .handler(async ({ data, context }) => {
     const tenantId = await resolvePushScope(context as unknown as PushContext);
-    const db = context.supabase as unknown as { from: (table: string) => any };
+    // A browser Push permission belongs to this browser origin, not to one merchant login.
+    // Reassign this exact endpoint to the currently authenticated account/scope so the
+    // device follows the last account opened on it.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
+    const linkedAt = new Date().toISOString();
     const { error } = await db.from("push_subscriptions").upsert({
       user_id: context.userId,
       tenant_id: tenantId,
@@ -86,11 +91,9 @@ export const savePushSubscription = createServerFn({ method: "POST" })
       expiration_time: data.expirationTime ?? null,
       user_agent: data.userAgent ?? null,
       enabled: true,
-      updated_at: new Date().toISOString(),
+      account_linked_at: linkedAt,
+      updated_at: linkedAt,
     }, { onConflict: "endpoint" });
-    if (error?.code === "23505") {
-      throw new Error("هذا الجهاز مرتبط بحساب آخر. سجّل الدخول للحساب السابق وأوقف إشعاراته أولًا.");
-    }
     if (error) throw new Error(error.message);
 
     // Re-queue recent notifications for this exact account scope. This recovers
@@ -109,6 +112,7 @@ export const savePushSubscription = createServerFn({ method: "POST" })
       })
       .eq("recipient_user_id", context.userId)
       .eq("audience", tenantId ? "merchant" : "owner")
+      .neq("category", "platform_announcement")
       .is("push_sent_at", null)
       .gt("created_at", new Date(now.getTime() - 24 * 60 * 60_000).toISOString())
       .or(`push_claimed_at.is.null,push_claimed_at.lt.${staleClaimAt}`);
