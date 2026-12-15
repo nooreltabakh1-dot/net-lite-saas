@@ -212,7 +212,7 @@ function PlatformApplications() {
       </div>
 
       <p className="text-sm text-muted-foreground">
-        عدد الطلبات: <strong className="text-foreground tabular-nums">{totalCount.toLocaleString("ar-EG")}</strong>
+        عدد الطلبات: <strong className="text-foreground tabular-nums">{totalCount.toLocaleString("ar-EG-u-nu-latn")}</strong>
       </p>
 
       <div className="flex gap-1 overflow-x-auto rounded-2xl bg-muted p-1">
@@ -272,7 +272,7 @@ function PlatformApplications() {
                   <p className="mt-1 text-sm text-muted-foreground">{a.contact_name}</p>
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  {new Date(a.created_at).toLocaleString("ar-EG")}
+                  {new Date(a.created_at).toLocaleString("ar-EG-u-nu-latn")}
                 </span>
               </div>
 

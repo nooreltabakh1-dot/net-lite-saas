@@ -117,7 +117,7 @@ function PlatformSettings() {
           <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><ShieldCheck className="size-5" /></span>
           <div><p className="font-semibold">إعدادات حساب المالك فقط</p><p className="text-xs text-muted-foreground">تُحفظ التفضيلات على حسابك ولا يمكن للتجار الاطلاع عليها أو تعديلها.</p></div>
         </div>
-        <p className="text-xs text-muted-foreground">أجهزة الإشعارات المفعّلة: {data.activeDevices.toLocaleString("ar-EG")}</p>
+        <p className="text-xs text-muted-foreground">أجهزة الإشعارات المفعّلة: {data.activeDevices.toLocaleString("ar-EG-u-nu-latn")}</p>
       </Card>
 
       <Card className="flex flex-wrap items-center justify-between gap-3 p-4">

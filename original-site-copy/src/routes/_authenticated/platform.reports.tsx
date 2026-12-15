@@ -22,7 +22,7 @@ async function exactCount(table: string, filters: Array<[string,string]> = [], e
 }
 
 function Stat({ label,value,icon:Icon,hint }: {label:string;value:number;icon:typeof Building2;hint?:string}) {
-  return <Card className="p-4 sm:p-5"><div className="flex items-start justify-between gap-3"><div><p className="text-sm text-muted-foreground">{label}</p><p className="mt-2 text-3xl font-bold tabular-nums">{value.toLocaleString("ar-EG")}</p>{hint&&<p className="mt-1 text-xs text-muted-foreground">{hint}</p>}</div><span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="size-5"/></span></div></Card>;
+  return <Card className="p-4 sm:p-5"><div className="flex items-start justify-between gap-3"><div><p className="text-sm text-muted-foreground">{label}</p><p className="mt-2 text-3xl font-bold tabular-nums">{value.toLocaleString("ar-EG-u-nu-latn")}</p>{hint&&<p className="mt-1 text-xs text-muted-foreground">{hint}</p>}</div><span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="size-5"/></span></div></Card>;
 }
 
 function PlatformReports() {

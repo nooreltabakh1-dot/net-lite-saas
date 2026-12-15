@@ -18,8 +18,8 @@ export const Route = createFileRoute("/_authenticated/platform/tenants")({
 });
 
 type MerchantTab = "all" | "subscribed" | "unsubscribed" | "expired";
-const date = (value?: string | null) => value ? new Date(value).toLocaleDateString("ar-EG") : "—";
-const dateTime = (value?: string | null) => value ? new Date(value).toLocaleString("ar-EG") : "—";
+const date = (value?: string | null) => value ? new Date(value).toLocaleDateString("ar-EG-u-nu-latn") : "—";
+const dateTime = (value?: string | null) => value ? new Date(value).toLocaleString("ar-EG-u-nu-latn") : "—";
 const duration = (start?: string | null, end?: string | null) => start && end
   ? Math.max(0, Math.ceil((new Date(end).getTime() - new Date(start).getTime()) / 86_400_000)) + " يوم"
   : "—";
@@ -123,7 +123,7 @@ function PlatformTenants() {
     <SearchBox value={search} onChange={setSearch} placeholder="ابحث باسم النشاط أو رابطه"/>
     <Card className="flex items-center justify-between gap-3 p-4">
       <span className="text-sm text-muted-foreground">إجمالي عدد التجار الكلي</span>
-      <strong className="text-2xl tabular-nums">{counts.all.toLocaleString("ar-EG")}</strong>
+      <strong className="text-2xl tabular-nums">{counts.all.toLocaleString("ar-EG-u-nu-latn")}</strong>
     </Card>
     <Segmented
       value={tab}

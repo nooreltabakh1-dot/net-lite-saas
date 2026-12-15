@@ -32,7 +32,8 @@ function Calendar({
       )}
       captionLayout={captionLayout}
       formatters={{
-        formatMonthDropdown: (date) => date.toLocaleString("default", { month: "short" }),
+        formatMonthDropdown: (date) => date.toLocaleString("ar-EG-u-nu-latn", { month: "short" }),
+        formatDay: (date) => date.toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric" }),
         ...formatters,
       }}
       classNames={{
@@ -154,7 +155,7 @@ function CalendarDayButton({
       ref={ref}
       variant="ghost"
       size="icon"
-      data-day={day.date.toLocaleDateString()}
+      data-day={day.date.toLocaleDateString("ar-EG-u-nu-latn")}
       data-selected-single={
         modifiers["selected"] &&
         !modifiers["range_start"] &&

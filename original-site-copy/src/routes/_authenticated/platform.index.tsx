@@ -122,7 +122,7 @@ function PlatformOverview() {
   if (metrics.error) return <ErrorBox error={metrics.error} onRetry={() => void metrics.refetch()} />;
 
   const data = metrics.data;
-  const revenueLabel = new Intl.NumberFormat("ar-EG", {
+  const revenueLabel = new Intl.NumberFormat("ar-EG-u-nu-latn", {
     maximumFractionDigits: 2,
   }).format(data.monthlyRevenue) + " جنيه";
 

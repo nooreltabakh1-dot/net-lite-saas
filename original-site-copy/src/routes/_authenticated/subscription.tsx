@@ -22,8 +22,8 @@ export const Route = createFileRoute("/_authenticated/subscription")({
 });
 
 const db = supabase as any;
-const money = (n: number) => new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 2 }).format(n) + " جنيه";
-const date = (v?: string | null) => v ? new Date(v).toLocaleDateString("ar-EG") : "—";
+const money = (n: number) => new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumFractionDigits: 2 }).format(n) + " جنيه";
+const date = (v?: string | null) => v ? new Date(v).toLocaleDateString("ar-EG-u-nu-latn") : "—";
 const daysLeft = (v?: string | null) => v ? Math.max(0, Math.ceil((new Date(v).getTime() - Date.now()) / 86400000)) : 0;
 
 export function MerchantPlatformSubscription() {
