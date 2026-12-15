@@ -890,6 +890,7 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
     queryKey: ["push-device-state", userId, isPlatformOwner ? "owner" : "merchant", endpoint],
     queryFn: () => getDeviceState({ data: { endpoint } }),
     enabled: !!endpoint,
+    staleTime: 30_000,
     retry: false,
   });
   const preferences = useQuery({
