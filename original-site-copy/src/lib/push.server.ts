@@ -253,7 +253,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
 
   let sent = 0;
   let activeClaimAt = claimedAt;
-  const subscriptionIds = (subscriptions ?? []).map((row: { id: string }) => row.id);
+  const subscriptionIds = (eligibleSubscriptions ?? []).map((row: { id: string }) => row.id);
   const persistDeliveredSubscription = async (subscriptionId: string) => {
     const nextDeliveredIds = markPushSubscriptionDelivered(deliveredSubscriptionIds, subscriptionId);
     const nextPayload = { ...notificationPayload, pushDeliveredSubscriptionIds: nextDeliveredIds };
