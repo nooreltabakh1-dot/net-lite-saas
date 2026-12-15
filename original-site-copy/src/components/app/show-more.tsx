@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Reveals the next local batch automatically when the list approaches the viewport. */
-export function ScrollSentinel({ onLoadMore }: { onLoadMore: () => void }) {
+export function ScrollSentinel({ onLoadMore, rearmKey }: { onLoadMore: () => void; rearmKey: unknown }) {
   const ref = useRef<HTMLDivElement>(null);
+  const triggered = useRef(false);
+  const previousKey = useRef(rearmKey);
 
   useEffect(() => {
     if (previousKey.current !== rearmKey) {
