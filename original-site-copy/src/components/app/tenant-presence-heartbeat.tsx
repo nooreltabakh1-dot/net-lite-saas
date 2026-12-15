@@ -27,7 +27,7 @@ export function TenantPresenceHeartbeat() {
     };
 
     void beat();
-    const interval = window.setInterval(() => void beat(), 45_000);
+    const interval = window.setInterval(() => void beat(), 15_000);
     const onVisibility = () => {
       if (document.visibilityState === "visible") void beat();
     };
