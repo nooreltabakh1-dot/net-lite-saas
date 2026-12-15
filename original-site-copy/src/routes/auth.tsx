@@ -224,7 +224,7 @@ function AuthPage() {
             <AccountAccessSupportForm accountStatus="deleted" />
             <Button className="mt-3 w-full" variant="outline" onClick={() => {
               try { localStorage.removeItem("nl-account-deleted"); } catch { /* Storage may be unavailable. */ }
-              setDeletedAccountNotice(false);
+              setDeletedAccountNotice(null);
             }}>
               تسجيل الدخول بحساب آخر
             </Button>
