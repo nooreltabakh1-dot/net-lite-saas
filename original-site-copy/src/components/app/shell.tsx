@@ -21,6 +21,7 @@ import { todayCairo } from "@/lib/rules";
 import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from "@/lib/offline-app-state";
 import { isPlatformOwner } from "@/lib/platform-access";
 import { LinkedAccountSwitcher } from "@/components/app/linked-account-switcher";
+import { TenantPresenceHeartbeat } from "@/components/app/tenant-presence-heartbeat";
 import { markAppReady } from "@/lib/app-ready";
 const AccountAccessSupportForm = lazy(() =>
   import("@/components/app/account-access-support-form").then((module) => ({ default: module.AccountAccessSupportForm })),
@@ -614,6 +615,7 @@ function TenantAppShell() {
 
   return (
     <div className="min-h-dvh bg-background">
+      <TenantPresenceHeartbeat />
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex no-print">
         <div className="flex h-16 items-center justify-between gap-2 border-b px-4">
