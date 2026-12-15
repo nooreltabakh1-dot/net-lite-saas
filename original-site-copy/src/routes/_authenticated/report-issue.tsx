@@ -39,7 +39,11 @@ function ReportIssue() {
       setLocation("");
     },
     onError: (error) => {
-      const message = error instanceof Error ? error.message : "";
+      const message = error instanceof Error
+        ? error.message
+        : typeof error === "object" && error !== null && "message" in error
+          ? String((error as { message?: unknown }).message ?? "")
+          : "";
       if (message.includes("بلاغ واحد فقط") || message.includes("بلاغ اليوم")) {
         toast.info("تم إرسال بلاغ اليوم بالفعل. تقدر ترسل بلاغ جديد بعد الساعة 12:00 صباحًا.");
         return;
