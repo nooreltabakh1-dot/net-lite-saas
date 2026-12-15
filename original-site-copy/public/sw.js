@@ -1,6 +1,6 @@
 const STATIC_CACHE = "net-lite-static-v4";
 const APP_SHELL_CACHE = "net-lite-app-shell-v1";
-const APP_ROUTE = /^\/(?:dashboard|customers|subscriptions|bookings|renewals|invoices|debts|groups|search|archive|packages|settings|subscription|assistant|report-issue|platform)(?:\/|$)/;
+const APP_ROUTE = /^\\/(?:dashboard|customers|subscriptions|bookings|renewals|invoices|debts|groups|search|archive|packages|settings|subscription|assistant|report-issue|platform)(?:\\/|$)/;
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {
@@ -49,8 +49,9 @@ self.addEventListener("activate", (event) => {
   })());
 });
 
-// Cache same-origin static assets and HTML only for the explicitly allowlisted app routes below.
-// API requests and mutation requests are never cached; app-route HTML is retained for offline fallback.
+// Authenticated routes are client-rendered (the parent route has ssr:false),
+// so this cache contains only the generic app shell, never tenant data.
+// Respect explicit private/no-cache directives and session-varying responses.
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
@@ -62,9 +63,17 @@ self.addEventListener("fetch", (event) => {
     event.respondWith((async () => {
       try {
         const response = await fetch(request);
+        const cacheControl = response.headers.get("cache-control") || "";
+        const vary = (response.headers.get("vary") || "")
+          .split(",")
+          .map((value) => value.trim().toLowerCase());
+        const isSessionVarying = vary.includes("*") ||
+          vary.includes("cookie") || vary.includes("authorization");
+        const forbidsStorage = /(?:^|,)\\s*(?:private|no-store|no-cache)\\b/i.test(cacheControl);
+
         if (response.ok && APP_ROUTE.test(url.pathname) &&
             (response.headers.get("content-type") || "").includes("text/html") &&
-            !/no-store/i.test(response.headers.get("cache-control") || "")) {
+            !forbidsStorage && !isSessionVarying) {
           const cache = await caches.open(APP_SHELL_CACHE);
           await cache.put(new URL("/__net-lite-app-shell__", self.location.origin).href, response.clone());
           await cache.put(request, response.clone());
@@ -88,7 +97,7 @@ self.addEventListener("fetch", (event) => {
   if (
     url.pathname.startsWith("/api/") ||
     url.pathname === "/sw.js" ||
-    !/\.(?:js|css|woff2?|ttf|otf|svg|png|jpe?g|webp|ico|webmanifest)$/i.test(url.pathname)
+    !/\\.(?:js|css|woff2?|ttf|otf|svg|png|jpe?g|webp|ico|webmanifest)$/i.test(url.pathname)
   ) return;
 
   event.respondWith((async () => {
