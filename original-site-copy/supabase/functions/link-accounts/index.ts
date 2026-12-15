@@ -63,6 +63,10 @@ Deno.serve(async (req: Request) => {
     global: { headers: { Authorization: `Bearer ${primaryToken}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const secondaryClient = createClient(url, publishableKey, {
+    global: { headers: { Authorization: `Bearer ${secondaryToken}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
   const admin = createClient(url, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -88,6 +92,19 @@ Deno.serve(async (req: Request) => {
   if ([primaryOwner, primaryMembership, secondaryOwner, secondaryMembership].some(result => result.error)) {
     return respond({ error: "تعذر التحقق من صلاحيات الحسابين." }, 500);
   }
+  if (primaryOwner.data) {
+    const { data: claims, error: claimsError } = await primaryClient.auth.getClaims(primaryToken);
+    if (claimsError || claims?.claims?.aal !== "aal2") {
+      return respond({ error: "يجب إكمال التحقق الإضافي بحساب مالك المنصة أولًا." }, 403);
+    }
+  }
+  if (secondaryOwner.data) {
+    const { data: claims, error: claimsError } = await secondaryClient.auth.getClaims(secondaryToken);
+    if (claimsError || claims?.claims?.aal !== "aal2") {
+      return respond({ error: "يجب إكمال التحقق الإضافي بحساب مالك المنصة أولًا." }, 403);
+    }
+  }
+
   const primaryAllowed = !!primaryOwner.data || !!primaryMembership.data;
   const secondaryAllowed = !!secondaryOwner.data || !!secondaryMembership.data;
   if (!primaryAllowed || !secondaryAllowed) {
