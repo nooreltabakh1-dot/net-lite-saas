@@ -85,6 +85,7 @@ function PlatformApplications() {
     queryKey: ["platform-applications", section, search, page],
     queryFn: async () => {
       const excludedApplicationIds = await getPlatformExcludedApplicationIds();
+      const today = getCairoDayRange();
       let query = supabase
         .from("tenant_applications")
         .select("id,business_name,contact_name,email,phone,notes,status,created_at,reviewed_at,rejection_reason", { count: "exact" })
@@ -97,7 +98,6 @@ function PlatformApplications() {
       if (section === "pending") {
         query = query.in("status", ["pending", "inviting"]);
       } else {
-        const today = getCairoDayRange();
         query = query
           .eq("status", section)
           .gte("reviewed_at", today.start)
@@ -127,14 +127,14 @@ function PlatformApplications() {
         excludedFilter(
           supabase.from("tenant_applications").select("id", { count: "exact", head: true })
             .eq("status", "approved")
-            .gte("reviewed_at", getCairoDayRange().start)
-            .lt("reviewed_at", getCairoDayRange().end),
+            .gte("reviewed_at", today.start)
+            .lt("reviewed_at", today.end),
         ),
         excludedFilter(
           supabase.from("tenant_applications").select("id", { count: "exact", head: true })
             .eq("status", "rejected")
-            .gte("reviewed_at", getCairoDayRange().start)
-            .lt("reviewed_at", getCairoDayRange().end),
+            .gte("reviewed_at", today.start)
+            .lt("reviewed_at", today.end),
         ),
       ]);
 
