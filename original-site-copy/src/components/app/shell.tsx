@@ -30,7 +30,6 @@ const items = [
   { to: "/platform/applications", label: "طلبات الانضمام", icon: ClipboardList, ready: true },
   { to: "/platform/subscriptions", label: "الاشتراكات والباقات", icon: CreditCard, ready: true },
   { to: "/platform/payments", label: "المدفوعات والإيرادات", icon: Wallet, ready: true },
-  { to: "/platform/whatsapp", label: "إدارة واتساب", icon: MessageCircle, ready: true },
   { to: "/platform/announcements", label: "الإشعارات والإعلانات", icon: ClipboardList, ready: true },
   { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: true },
   { to: "/platform/reports", label: "التقارير والإحصائيات", icon: LayoutGrid, ready: true },
