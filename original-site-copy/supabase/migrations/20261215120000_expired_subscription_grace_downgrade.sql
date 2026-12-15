@@ -24,12 +24,6 @@ BEGIN
     RETURN coalesce(NEW, OLD);
   END IF;
 
-  -- The private scheduled cleanup function sets this transaction-local value
-  -- only while cascading the approved customer-retention deletion.
-  IF current_setting('app.platform_customer_cleanup_tenant', true) = v_tenant::text THEN
-    RETURN coalesce(NEW, OLD);
-  END IF;
-
   IF TG_TABLE_NAME = 'customers' THEN
     IF TG_OP = 'INSERT' THEN
       v_consumes_capacity := NEW.status <> 'archived';
@@ -469,24 +463,10 @@ BEGIN
       CONTINUE;
     END IF;
 
-    -- Preserve exactly the 10 oldest customer records. Existing foreign-key
-    -- cascades remove their customer-owned subscriptions, invoices, package
-    -- history, and recipient/booking claim rows. Invoice images are still
-    -- queued by invoices_remember_delete for the existing cleanup consumer.
-    PERFORM set_config('app.platform_customer_cleanup_tenant', v_tenant_id::text, true);
-
-    DELETE FROM public.customers c
-    WHERE c.tenant_id = v_tenant_id
-      AND c.id IN (
-        SELECT customer.id
-        FROM public.customers customer
-        WHERE customer.tenant_id = v_tenant_id
-        ORDER BY customer.created_at ASC, customer.id ASC
-        OFFSET 10
-      );
-
-    PERFORM set_config('app.platform_customer_cleanup_tenant', '', true);
-
+    -- Change this tenant's subscription to free first, inside the same
+    -- transaction. The existing write-guard then permits only this tenant's
+    -- customer cascades. If any child trigger/FK fails, the entire transaction
+    -- rolls back, including this status change.
     UPDATE public.platform_subscriptions
     SET status = 'free',
         customer_limit = 10,
@@ -496,6 +476,25 @@ BEGIN
     WHERE tenant_id = v_tenant_id
       AND status = 'expired'
       AND ends_at <= now() - interval '30 days';
+
+    IF NOT FOUND THEN
+      CONTINUE;
+    END IF;
+
+    -- Preserve exactly the 10 oldest customer records for this tenant.
+    -- Composite (tenant_id, customer_id) foreign keys and tenant-scoped DELETE
+    -- ensure customer-owned rows of other merchants cannot be cascaded.
+    -- Invoice deletion triggers enqueue this tenant's image paths for the
+    -- existing invoice-image cleanup consumer.
+    DELETE FROM public.customers c
+    WHERE c.tenant_id = v_tenant_id
+      AND c.id IN (
+        SELECT customer.id
+        FROM public.customers customer
+        WHERE customer.tenant_id = v_tenant_id
+        ORDER BY customer.created_at ASC, customer.id ASC
+        OFFSET 10
+      );
   END LOOP;
 END;
 $function$;
