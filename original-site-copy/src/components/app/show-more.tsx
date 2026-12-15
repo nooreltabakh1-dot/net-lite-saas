@@ -1,16 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Reveals the next local batch automatically when the list approaches the viewport. */
-export function ScrollSentinel({ onLoadMore, rearmKey }: { onLoadMore: () => void; rearmKey: unknown }) {
+export function ScrollSentinel({
+  onLoadMore,
+  rearmKey,
+  disabled = false,
+}: {
+  onLoadMore: () => void;
+  rearmKey: unknown;
+  disabled?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
+  const onLoadMoreRef = useRef(onLoadMore);
   const triggered = useRef(false);
   const previousKey = useRef(rearmKey);
+
+  onLoadMoreRef.current = onLoadMore;
 
   useEffect(() => {
     if (previousKey.current !== rearmKey) {
       triggered.current = false;
       previousKey.current = rearmKey;
     }
+    if (disabled) return;
     const node = ref.current;
     if (!node || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
@@ -20,7 +32,7 @@ export function ScrollSentinel({ onLoadMore, rearmKey }: { onLoadMore: () => voi
             triggered.current = false;
           } else if (!triggered.current) {
             triggered.current = true;
-            onLoadMore();
+            onLoadMoreRef.current();
           }
         }
       },
@@ -28,7 +40,7 @@ export function ScrollSentinel({ onLoadMore, rearmKey }: { onLoadMore: () => voi
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [onLoadMore, rearmKey]);
+  }, [disabled, rearmKey]);
 
   return <div ref={ref} className="h-2 w-full" aria-hidden="true" />;
 }
