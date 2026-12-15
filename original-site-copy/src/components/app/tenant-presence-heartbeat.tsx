@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
-import { isPlatformOwner } from "@/lib/platform-access";
 
 // Record workspace presence for merchants only. The RPC derives the tenant
 // from the authenticated membership; clients cannot report another tenant.
@@ -15,7 +14,6 @@ export function TenantPresenceHeartbeat() {
       if (disposed || inFlight || document.visibilityState !== "visible" || !navigator.onLine) return;
       inFlight = true;
       try {
-        if (await isPlatformOwner()) return;
         if (disposed) return;
         const { error } = await (supabase as any).rpc("record_tenant_presence", { p_current_path: pathname });
         if (error) console.warn("Tenant presence heartbeat failed", error);
