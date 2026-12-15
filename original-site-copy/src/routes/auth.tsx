@@ -12,6 +12,7 @@ import { Logo } from "@/components/app/logo";
 import { getPushPublicKey, notifyOwnerOfNewApplication } from "@/lib/push.functions";
 import { markAppReady } from "@/lib/app-ready";
 import { AccountAccessSupportForm } from "@/components/app/account-access-support-form";
+import { refreshPlatformOwnerAccess } from "@/lib/platform-access";
 
 const search = z.object({ redirect: z.string().optional() });
 
@@ -157,6 +158,7 @@ function AuthPage() {
         throw new Error("تعذر تأكيد هوية مالك المنصة.");
       }
 
+      await refreshPlatformOwnerAccess(userData.user.id);
       try { localStorage.removeItem("nl-account-deleted"); } catch { /* Storage may be unavailable. */ }
       setOwnerMfa(null);
       setOwnerMfaCode("");
