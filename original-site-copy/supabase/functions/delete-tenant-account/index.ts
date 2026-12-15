@@ -87,7 +87,6 @@ Deno.serve(async (req: Request) => {
   if (platformRoleError) return response({ error: "تعذر التحقق من صلاحيات الحساب." }, 500, corsOrigin);
 
   let targetUserId = actorUserId;
-  let targetTenantId: string | null = null;
   if (platformRole) {
     if (!body.targetTenantId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.targetTenantId)) {
       return response({ error: "يجب تحديد النشاط المراد حذفه." }, 400, corsOrigin);
@@ -118,7 +117,6 @@ Deno.serve(async (req: Request) => {
       if (!membership) return response({ error: "لا يوجد مالك نشط مرتبط بهذا النشاط؛ أوقفنا الحذف لحماية البيانات." }, 409, corsOrigin);
       targetUserId = membership.user_id;
     }
-    targetTenantId = body.targetTenantId;
   } else if (body.targetTenantId) {
     return response({ error: "غير مصرح بحذف نشاط تاجر آخر." }, 403, corsOrigin);
   }
