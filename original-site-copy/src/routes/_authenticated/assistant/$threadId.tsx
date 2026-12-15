@@ -1,9 +1,11 @@
 import { createFileRoute, useRouterState } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { Thread } from '@/lib/assistant/contracts';
 import { createThread, ensureThread, loadTenantThreads, saveTenantThread } from '@/lib/assistant/storage';
-import { AssistantChat } from '@/components/assistant/chat';
+const AssistantChat = lazy(() =>
+  import('@/components/assistant/chat').then((module) => ({ default: module.AssistantChat }))
+);
 
 type AssistantRouteData = {
   ownerId: string;
@@ -51,5 +53,9 @@ function ThreadContent({threadId}:{threadId:string}){
     if(data?.scope==='platform'&&!data.threads.some(item=>item.id===threadId))ensureThread(data.ownerId,threadId);
   },[data,threadId]);
 
-  return <AssistantChat key={thread.id} initial={thread} ownerId={data?.ownerId??''} scope={data?.scope??'tenant'}/>;
+  return (
+    <Suspense fallback={<div className="flex min-h-40 flex-1 items-center justify-center text-sm text-muted-foreground" role="status">جارٍ تحميل المحادثة...</div>}>
+      <AssistantChat key={thread.id} initial={thread} ownerId={data?.ownerId??''} scope={data?.scope??'tenant'}/>
+    </Suspense>
+  );
 }
