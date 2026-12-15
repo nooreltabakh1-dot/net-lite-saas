@@ -10,11 +10,6 @@ import { isPlatformOwner } from "@/lib/platform-access";
 
 const LAST_NON_ASSISTANT_PATH_KEY = "nl-last-non-assistant-path-v1";
 
-async function hasOwnerMfaSession(): Promise<boolean> {
-  const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  return !error && data.currentLevel === "aal2" && data.nextLevel === "aal2";
-}
-
 function PushAccountSync() {
   const saveSubscription = useServerFn(savePushSubscription);
 
