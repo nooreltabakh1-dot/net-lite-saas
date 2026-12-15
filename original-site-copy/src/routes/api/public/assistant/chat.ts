@@ -35,8 +35,26 @@ export const Route=createFileRoute('/api/public/assistant/chat')({server:{handle
 
   let input:ReturnType<typeof chatInputSchema.parse>;
   try{
-    const raw=await request.text();
-    if(new TextEncoder().encode(raw).byteLength>4*1024*1024)return Response.json({error:'هذه المحادثة طويلة جدًا؛ ابدأ محادثة جديدة'},{status:413});
+    // Bound streamed bodies as well as Content-Length; chunked requests must
+    // not be fully buffered before the 4 MiB limit is enforced.
+    const reader=request.body?.getReader();
+    if(!reader)return Response.json({error:'بيانات المحادثة غير مكتملة أو غير صالحة'},{status:400});
+    const chunks:Uint8Array[]=[];
+    let totalBytes=0;
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      totalBytes+=value.byteLength;
+      if(totalBytes>4*1024*1024){
+        await reader.cancel();
+        return Response.json({error:'هذه المحادثة طويلة جدًا؛ ابدأ محادثة جديدة'},{status:413});
+      }
+      chunks.push(value);
+    }
+    const bytes=new Uint8Array(totalBytes);
+    let offset=0;
+    for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+    const raw=new TextDecoder().decode(bytes);
     const parsed=chatInputSchema.safeParse(JSON.parse(raw));
     if(!parsed.success)return Response.json({error:'بيانات المحادثة غير مكتملة أو غير صالحة؛ حدّث الصفحة وحاول مرة أخرى'},{status:400});
     input=parsed.data;
