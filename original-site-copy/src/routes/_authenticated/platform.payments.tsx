@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ArrowRight, CreditCard, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
+import { formatDateTime } from "@/lib/rules";
 import { Card, EmptyState, ErrorBox, Loading, Pill, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +21,7 @@ const db = supabase as any;
 const PAGE_SIZE = 25;
 type PaymentFilter = "all" | "pending" | "approved" | "rejected";
 const money = (value: number) => new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumFractionDigits: 2 }).format(value) + " جنيه";
-const date = (value?: string | null) => value ? new Date(value).toLocaleString("ar-EG-u-nu-latn") : "—";
+const date = (value?: string | null) => value ? formatDateTime(value) : "—";
 
 function PlatformPayments() {
   const [page, setPage] = useState(0);
