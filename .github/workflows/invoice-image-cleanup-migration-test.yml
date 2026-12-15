@@ -47,3 +47,5 @@ jobs:
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261215221000_server_invoice_image_cleanup.sql
       - name: Verify explicit deletes, customer cascades, and retention behavior
         run: psql --set ON_ERROR_STOP=1 --file tests/invoice-image-cleanup-assertions.sql
+      - name: Verify server-only queue access, leased claims, and completion tokens
+        run: psql --set ON_ERROR_STOP=1 --file tests/invoice-image-cleanup-server-only-assertions.sql
