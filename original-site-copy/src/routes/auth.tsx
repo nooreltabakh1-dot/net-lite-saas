@@ -191,6 +191,7 @@ function AuthPage() {
       const { data: ownerVerified, error } = await supabase.rpc("is_owner");
       if (error) throw error;
       if (ownerVerified === true) {
+        await refreshPlatformOwnerAccess(session.user.id);
         navigate({ href: safeRedirect(redirect), replace: true });
         return;
       }
