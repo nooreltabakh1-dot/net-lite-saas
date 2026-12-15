@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { toPng } from "html-to-image";
 import { ArrowRight, Download, Printer, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -37,6 +36,7 @@ function InvoiceView() {
     if (!ref.current) return;
     setBusy(true);
     try {
+      const { toPng } = await import("html-to-image");
       const url = await toPng(ref.current, { pixelRatio: 2, cacheBust: true });
       const a = document.createElement("a");
       a.href = url;
