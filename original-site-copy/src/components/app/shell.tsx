@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard, Store, ClipboardList, Bot, LogOut, Moon, Sun, ShieldCheck,
   LayoutGrid, Users, CalendarClock, Wallet, Menu, Layers, BookmarkPlus, CreditCard,
-  Network, Search, Archive, Tags, Settings, MessageCircle, Bug, Rocket, ShieldAlert,
+  Network, Search, Archive, Tags, Settings, MessageCircle, Bug, ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -31,7 +31,6 @@ const items = [
   { to: "/platform/applications", label: "طلبات الانضمام", icon: ClipboardList, ready: true },
   { to: "/platform/subscriptions", label: "الاشتراكات والباقات", icon: CreditCard, ready: true },
   { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: true },
-  { to: "/platform/releases", label: "إدارة التحديثات", icon: Rocket, ready: true },
   { to: "/assistant", label: "المساعد الذكي", icon: Bot, ready: true },
   { to: "/settings", label: "إعدادات المنصة", icon: Settings, ready: true },
 ];

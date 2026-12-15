@@ -22,7 +22,7 @@ type TenantOption = { id: string; name: string; slug: string; status: string };
 type ReleaseSetting = { id: boolean; test_tenant_id: string | null };
 type FeatureRollout = { id: string; feature_key: string; title: string; description: string; status: "testing" | "released" | "disabled"; updated_at: string };
 
-function PlatformReleases() {
+export function PlatformReleases({ embedded = false }: { embedded?: boolean } = {}) {
   const db = supabase as any;
   const qc = useQueryClient();
   const [featureKey, setFeatureKey] = useState("");
@@ -144,7 +144,7 @@ function PlatformReleases() {
 
   return <div className="space-y-6" dir="rtl">
     <div>
-      <Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرجوع للنظرة العامة</Link>
+      {!embedded && <Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرجوع للنظرة العامة</Link>}
       <h1 className="text-2xl font-bold">إدارة التحديثات</h1>
       <p className="mt-1 text-sm leading-6 text-muted-foreground">اختبر الميزات الجديدة على حساب تاجر واحد أولًا، ثم عمّمها على التجار بعد اعتمادك.</p>
     </div>
