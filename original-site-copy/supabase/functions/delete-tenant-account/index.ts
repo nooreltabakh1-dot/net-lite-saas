@@ -60,7 +60,35 @@ Deno.serve(async (req: Request) => {
   if (!token) return response({ error: "يجب تسجيل الدخول أولاً." }, 401, corsOrigin);
 
   let body: { confirmation?: string; targetTenantId?: string; reason?: string };
-  try { body = await req.json(); } catch { return response({ error: "الطلب غير صحيح." }, 400, corsOrigin); }
+  try {
+    const declaredLength = Number(req.headers.get("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > 8192) return response({ error: "حجم الطلب أكبر من المسموح." }, 413, corsOrigin);
+    const reader = req.body?.getReader();
+    if (!reader) return response({ error: "الطلب غير صحيح." }, 400, corsOrigin);
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > 8192) {
+        await reader.cancel();
+        return response({ error: "حجم الطلب أكبر من المسموح." }, 413, corsOrigin);
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return response({ error: "الطلب غير صحيح." }, 400, corsOrigin);
+    body = parsed as typeof body;
+  } catch {
+    return response({ error: "الطلب غير صحيح." }, 400, corsOrigin);
+  }
   if (body.confirmation !== "DELETE") return response({ error: "تأكيد الحذف غير صحيح." }, 400, corsOrigin);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
