@@ -20,6 +20,82 @@ AS $function$
     )
 $function$;
 
+-- Account-link listing is a SECURITY DEFINER RPC that can expose linked
+-- account emails. Keep it unavailable to an owner session until AAL2 is met.
+CREATE OR REPLACE FUNCTION public.list_linked_accounts()
+RETURNS TABLE(
+  user_id uuid,
+  email text,
+  display_name text,
+  account_type text,
+  business_name text,
+  can_switch boolean
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $function$
+  WITH RECURSIVE linked_users(user_id) AS (
+    SELECT CASE
+      WHEN l.user_a_id = auth.uid() THEN l.user_b_id
+      ELSE l.user_a_id
+    END
+    FROM public.platform_account_links l
+    WHERE auth.uid() IS NOT NULL
+      AND (l.user_a_id = auth.uid() OR l.user_b_id = auth.uid())
+
+    UNION
+
+    SELECT CASE
+      WHEN l.user_a_id = linked.user_id THEN l.user_b_id
+      ELSE l.user_a_id
+    END
+    FROM public.platform_account_links l
+    JOIN linked_users linked
+      ON l.user_a_id = linked.user_id OR l.user_b_id = linked.user_id
+  )
+  SELECT
+    linked.user_id,
+    u.email::text,
+    coalesce(
+      nullif(u.raw_user_meta_data ->> 'full_name', ''),
+      nullif(u.raw_user_meta_data ->> 'name', ''),
+      u.email
+    )::text AS display_name,
+    CASE WHEN EXISTS (
+      SELECT 1 FROM public.user_roles ur
+      WHERE ur.user_id = u.id AND ur.role = 'owner'
+    ) THEN 'platform_owner' ELSE 'merchant' END::text AS account_type,
+    (
+      SELECT ts.business_name
+      FROM public.tenant_memberships tm
+      JOIN public.tenant_settings ts ON ts.tenant_id = tm.tenant_id
+      WHERE tm.user_id = u.id AND tm.status = 'active'
+      LIMIT 1
+    )::text AS business_name,
+    public.user_can_use_linked_accounts(u.id) AS can_switch
+  FROM linked_users linked
+  JOIN auth.users u ON u.id = linked.user_id
+  WHERE linked.user_id <> auth.uid()
+    AND (
+      NOT EXISTS (
+        SELECT 1 FROM public.user_roles caller_role
+        WHERE caller_role.user_id = auth.uid() AND caller_role.role = 'owner'
+      )
+      OR (
+        (auth.jwt() ->> 'aal') = 'aal2'
+        AND EXISTS (
+          SELECT 1 FROM auth.mfa_factors factor
+          WHERE factor.user_id = auth.uid()
+            AND factor.factor_type = 'totp'
+            AND factor.status = 'verified'
+        )
+      )
+    )
+  ORDER BY display_name, u.email;
+$function$;
+
 -- Platform-wide ceiling for public merchant applications, in addition to the
 -- existing trusted-IP limit of 5 requests per 15 minutes.
 CREATE TABLE IF NOT EXISTS private.tenant_application_global_rate_limits (
