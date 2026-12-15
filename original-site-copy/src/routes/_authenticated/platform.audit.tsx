@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Activity, RefreshCw, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformOwner } from "@/lib/platform-access";
+import { formatDateTime } from "@/lib/rules";
 import { Card, EmptyState, ErrorBox, Loading, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,7 +83,7 @@ function PlatformAudit() {
       {rows.map((row: any) => <Card key={row.id} className="space-y-2 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-semibold">{actionLabels[row.action] ?? row.action} · {tableLabels[row.entity_table] ?? row.entity_table}</div>
-          <span className="text-xs text-muted-foreground">{new Date(row.created_at).toLocaleString("ar-EG-u-nu-latn")}</span>
+          <span className="text-xs text-muted-foreground">{formatDateTime(row.created_at)}</span>
         </div>
         <div className="grid gap-2 text-xs sm:grid-cols-2">
           <p className="break-all text-muted-foreground">معرّف السجل: <span className="font-mono text-foreground">{row.entity_id ?? "—"}</span></p>
