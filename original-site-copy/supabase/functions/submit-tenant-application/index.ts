@@ -37,12 +37,21 @@ function json(body: unknown, status: number, origin: string) {
 }
 
 function getClientIp(req: Request): string | null {
-  // Supabase's edge gateway appends the connecting client address to XFF.
-  // Use the final hop rather than a caller-controlled first entry.
+  // Prefer Cloudflare's client-IP header, then the gateway-populated real IP.
+  // Never trust the first caller-supplied X-Forwarded-For entry.
   const forwarded = req.headers.get("x-forwarded-for");
-  const candidate = forwarded?.split(",").map((part) => part.trim()).filter(Boolean).at(-1);
-  if (!candidate || candidate.length > 64 || !/^[0-9a-fA-F:.]+$/.test(candidate)) return null;
-  return candidate.toLowerCase();
+  const candidates = [
+    req.headers.get("cf-connecting-ip"),
+    req.headers.get("x-real-ip"),
+    forwarded?.split(",").map((part) => part.trim()).filter(Boolean).at(-1) ?? null,
+  ];
+  for (const value of candidates) {
+    const candidate = value?.trim();
+    if (candidate && candidate.length <= 64 && /^[0-9a-fA-F:.]+$/.test(candidate)) {
+      return candidate.toLowerCase();
+    }
+  }
+  return null;
 }
 
 async function fingerprintIp(ip: string, secret: string): Promise<string> {
