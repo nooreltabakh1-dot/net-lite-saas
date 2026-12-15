@@ -115,7 +115,6 @@ export const savePushSubscription = createServerFn({ method: "POST" })
     // had no usable Push subscription. Existing delivered endpoint IDs remain
     // in each payload, so other devices that already received the alert are
     // not sent a duplicate.
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const now = new Date();
     const staleClaimAt = new Date(now.getTime() - 5 * 60_000).toISOString();
     let pendingQuery = (supabaseAdmin as any).from("user_notifications")
