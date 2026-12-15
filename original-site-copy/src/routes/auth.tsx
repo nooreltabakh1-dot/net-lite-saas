@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -95,7 +95,7 @@ function AuthPage() {
   const [ownerMfaBusy, setOwnerMfaBusy] = useState(false);
   const [ownerMfaError, setOwnerMfaError] = useState("");
 
-  async function beginOwnerMfa() {
+  const beginOwnerMfa = useCallback(async () => {
     setOwnerMfaError("");
     setOwnerMfaCode("");
     const { data, error } = await supabase.auth.mfa.listFactors();
@@ -123,7 +123,7 @@ function AuthPage() {
       qrCode: enrollment.totp.qr_code,
       secret: enrollment.totp.secret,
     });
-  }
+  }, []);
 
   async function verifyOwnerMfa(e: React.FormEvent) {
     e.preventDefault();
@@ -199,7 +199,7 @@ function AuthPage() {
       setOwnerMfaError("تعذر تجهيز التحقق الإضافي. سجّل الخروج وحاول مرة أخرى.");
     });
     return () => { active = false; };
-  }, [navigate, redirect]);
+  }, [beginOwnerMfa, navigate, redirect]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -399,6 +399,7 @@ function AuthPage() {
           <h1 className="mb-5 text-xl font-bold">
             {ownerMfa ? "تأكيد هوية مالك المنصة" : mode === "login" ? "تسجيل الدخول" : isRequest ? "طلب الانضمام إلى Net Lite" : "نسيت كلمة المرور"}
           </h1>
+          {ownerMfaError && !ownerMfa && <p className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{ownerMfaError}</p>}
           {ownerMfa ? (
             <div className="space-y-4">
               <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
