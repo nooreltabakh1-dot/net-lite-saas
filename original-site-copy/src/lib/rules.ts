@@ -245,10 +245,11 @@ export function formatDateTime(ts: string | null | undefined): string {
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-    hourCycle: "h23",
+    hourCycle: "h12",
   }).formatToParts(new Date(ts));
   const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "00";
-  return `${part("year")}/${part("month")}/${part("day")} - ${part("hour")}:${part("minute")}`;
+  const period = part("dayPeriod").toLowerCase() === "am" ? "صباحًا" : "مساءً";
+  return `${part("year")}/${part("month")}/${part("day")} - ${part("hour")}:${part("minute")} ${period}`;
 }
 
 export function money(n: number | string | null | undefined): string {

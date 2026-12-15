@@ -158,8 +158,13 @@ describe("date and timestamp formatting", () => {
   it("formats dates as YYYY/MM/DD", () => {
     expect(formatDate("2026-12-15")).toBe("2026/12/15");
   });
-  it("formats Cairo date-times without seconds", () => {
-    expect(formatDateTime("2026-12-15T12:35:47.000Z")).toBe("2026/12/15 - 14:35");
+  it("formats Cairo date-times in 12-hour Arabic periods without seconds", () => {
+    expect(formatDateTime("2026-12-15T12:35:47.000Z")).toBe("2026/12/15 - 02:35 مساءً");
+    expect(formatDateTime("2026-12-15T06:15:47.000Z")).toBe("2026/12/15 - 08:15 صباحًا");
+  });
+  it("formats noon and midnight using 12-hour clock conventions", () => {
+    expect(formatDateTime("2026-12-15T10:00:00.000Z")).toBe("2026/12/15 - 12:00 مساءً");
+    expect(formatDateTime("2026-12-14T22:00:00.000Z")).toBe("2026/12/15 - 12:00 صباحًا");
   });
   it("rounds saved timestamps down to the minute", () => {
     expect(nowIsoMinute(new Date("2026-12-15T12:35:47.987Z"))).toBe("2026-12-15T12:35:00.000Z");
