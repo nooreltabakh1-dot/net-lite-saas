@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ArrowRight, CheckCircle2, CreditCard, RefreshCw, Search, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
+import { formatDate } from "@/lib/rules";
 import { Card, EmptyState, ErrorBox, Loading, Pill, Segmented } from "@/components/app/common";
 import { useAccumulatedPages } from "@/components/app/show-more";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/_authenticated/platform/subscriptions")({
 
 const db = supabase as any;
 const money = (n:number) => new Intl.NumberFormat("ar-EG-u-nu-latn",{maximumFractionDigits:2}).format(n)+" جنيه";
-const date = (v?:string|null) => v ? new Date(v).toLocaleDateString("ar-EG-u-nu-latn") : "—";
+const date = (v?:string|null) => v ? formatDate(v) : "—";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type RequestFilter = "early_renew" | "expired" | "subscribe" | "upgrade";
 const requestFilters: {id:RequestFilter;label:string}[] = [
