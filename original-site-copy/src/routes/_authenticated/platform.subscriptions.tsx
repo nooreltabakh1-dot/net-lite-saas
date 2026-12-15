@@ -65,8 +65,8 @@ function PlatformSubscriptions() {
         if(!matchedTenantIds?.length) requestQuery=requestQuery.eq("tenant_id","00000000-0000-0000-0000-000000000000");
         else requestQuery=requestQuery.in("tenant_id",matchedTenantIds);
       }
-      if(filter==="early_renew") requestQuery=requestQuery.eq("request_type","renew");
-      if(filter==="subscribe") requestQuery=requestQuery.eq("request_type","subscribe");
+      if(filter==="early_renew") requestQuery=requestQuery.eq("request_type","early_renew");
+      if(filter==="subscribe") requestQuery=requestQuery.in("request_type",["subscribe","renew"]);
       if(filter==="upgrade") requestQuery=requestQuery.eq("request_type","upgrade");
 
       const [pageResult,totalResult,pendingResult]=await Promise.all([
@@ -206,7 +206,8 @@ function PlatformSubscriptions() {
       : <div className="grid gap-3">
         {requests.data.rows.map((r:any)=>{
           const isUpgrade=r.request_type==="upgrade";
-          const isEarlyRenew=r.request_type==="renew";
+          const isEarlyRenew=r.request_type==="early_renew";
+          const isExpiredRenew=r.request_type==="renew";
           const currentLimit=Number(r.subscription?.customer_limit??10);
           const requestedLimit=Number(r.requested_customer_limit??0);
           const isActive=r.subscription?.status==="active"&&r.subscription?.ends_at&&new Date(r.subscription.ends_at).getTime()>Date.now();
@@ -221,7 +222,7 @@ function PlatformSubscriptions() {
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-              <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">نوع الطلب</span><strong>{isUpgrade?"زيادة عدد العملاء":isEarlyRenew?"تجديد مبكر":"اشتراك جديد"}</strong></div>
+              <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">نوع الطلب</span><strong>{isUpgrade?"زيادة عدد العملاء":isEarlyRenew?"تجديد مبكر":isExpiredRenew?"تجديد اشتراك":"اشتراك جديد"}</strong></div>
               <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">الحد الحالي</span><strong>{currentLimit} عميل</strong></div>
               <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">الحد المطلوب</span><strong>{requestedLimit} عميل</strong></div>
               <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">العملاء المستخدمون</span><strong>{r.customerCount} عميل</strong></div>
@@ -235,8 +236,9 @@ function PlatformSubscriptions() {
               <p className="mt-1">بداية الدورة الحالية: {date(r.subscription?.starts_at)}</p>
               <p className="mt-1">تاريخ الانتهاء الحالي: {date(r.subscription?.ends_at)}</p>
               {isUpgrade&&<p className="mt-2 font-semibold text-primary">عند الموافقة: زيادة الحد إلى {requestedLimit} عميل مع الاحتفاظ بنفس الاشتراك وتاريخ انتهائه.</p>}
-              {isEarlyRenew&&<p className="mt-2 font-semibold text-primary">عند الموافقة: إضافة شهر جديد بعد تاريخ انتهاء الاشتراك الحالي، دون فقد الأيام المتبقية.</p>}
-              {!isUpgrade&&!isEarlyRenew&&<p className="mt-2 font-semibold text-primary">عند الموافقة: تفعيل اشتراك مدفوع لمدة شهر وفق السعة المطلوبة.</p>}
+              {isEarlyRenew&&<p className="mt-2 font-semibold text-primary">عند الموافقة: إضافة شهر بعد نهاية الاشتراك الحالي مع الاحتفاظ بالأيام المتبقية إذا كان الاشتراك لا يزال ساريًا.</p>}
+              {isExpiredRenew&&<p className="mt-2 font-semibold text-primary">عند الموافقة: بدء شهر جديد من تاريخ الموافقة لأن الاشتراك السابق انتهى.</p>}
+              {!isUpgrade&&!isEarlyRenew&&!isExpiredRenew&&<p className="mt-2 font-semibold text-primary">عند الموافقة: تفعيل اشتراك مدفوع لمدة شهر وفق السعة المطلوبة.</p>}
             </div>
 
             {(r.payment_account_snapshot||r.payment_instructions_snapshot)&&<div className="rounded-lg border p-3 text-xs">
@@ -259,9 +261,11 @@ function PlatformSubscriptions() {
                     ? `تأكيد زيادة سعة التاجر من ${currentLimit} إلى ${requestedLimit} عميل، مع الاحتفاظ بنفس الاشتراك وتاريخ الانتهاء؟`
                     : isEarlyRenew
                       ? "تأكيد قبول التجديد المبكر وإضافة شهر بعد نهاية الاشتراك الحالي؟"
-                      : "تأكيد قبول الطلب وتفعيل الاشتراك لمدة شهر؟";
+                      : isExpiredRenew
+                        ? "تأكيد قبول التجديد وبدء شهر جديد من تاريخ الموافقة؟"
+                        : "تأكيد قبول الطلب وتفعيل الاشتراك لمدة شهر؟";
                   if(window.confirm(message)) review.mutate({id:r.id,status:"approved"});
-                }}><CheckCircle2 className="ms-1 size-4"/>{isUpgrade?"قبول زيادة العملاء":"قبول الطلب"}</Button>
+                }}><CheckCircle2 className="ms-1 size-4"/>{isUpgrade?"قبول زيادة العملاء":isEarlyRenew?"قبول التجديد المبكر":isExpiredRenew?"قبول التجديد":"قبول الاشتراك"}</Button>
                 <Button type="button" disabled={review.isPending} variant="destructive" onClick={()=>{if(window.confirm("هل أنت متأكد من رفض هذا الطلب؟"))review.mutate({id:r.id,status:"rejected"});}}><XCircle className="ms-1 size-4"/> رفض الطلب</Button>
               </div>
               {!r.proof_path&&<p className="text-xs text-destructive">لا يمكن اعتماد الطلب لعدم وجود إثبات تحويل مرفق.</p>}
