@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/app/confirm";
 import { WhatsAppIconLink } from "@/components/app/whatsapp";
 import { copyableNumbers, membersByGroup } from "@/components/app/group-utils";
 import { useRun } from "@/components/app/use-run";
-import { customersQuery, groupsQuery } from "@/lib/data";
+import { groupMembersQuery, groupsQuery } from "@/lib/data";
 import { deleteGroup } from "@/lib/actions";
 import { formatDate, money, packageLabel } from "@/lib/rules";
 
@@ -23,7 +23,7 @@ function GroupPage() {
   const { number } = Route.useParams();
   const navigate = useNavigate();
   const gq = useQuery(groupsQuery());
-  const cq = useQuery(customersQuery());
+  const cq = useQuery(groupMembersQuery());
   const [edit, setEdit] = useState(false);
   const [del, setDel] = useState(false);
   const { run } = useRun();
