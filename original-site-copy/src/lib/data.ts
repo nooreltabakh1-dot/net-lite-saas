@@ -132,6 +132,41 @@ export const customerQuery = (id: string) =>
     staleTime: 30_000,
   });
 
+export type GroupCustomer = Pick<Customer, "id" | "name" | "status" | "whatsapp_number">;
+export type GroupSubscription = Pick<
+  Subscription,
+  "id" | "family_number" | "status" | "renewal_day" | "activation_number" | "package_type" | "label" | "package_name" | "size_gb" | "price"
+>;
+export type GroupCustomerWithLines = GroupCustomer & { subscriptions: GroupSubscription[] };
+
+/** Narrow customer and line fields needed by family-group screens only. */
+export const groupMembersQuery = () =>
+  queryOptions({
+    queryKey: ["customers", "group-members"],
+    networkMode: "always" as const,
+    queryFn: async () => {
+      const scope = await resolveOfflineCustomerScope();
+      try {
+        return await fetchAll<GroupCustomerWithLines>((from, to) =>
+          supabase
+            .from("customers")
+            .select("id,name,status,whatsapp_number,subscriptions!subscriptions_tenant_customer_fkey(id,family_number,status,renewal_day,activation_number,package_type,label,package_name,size_gb,price)")
+            .order("created_at", { ascending: false })
+            .range(from, to) as unknown as PromiseLike<{ data: GroupCustomerWithLines[] | null; error: unknown }>,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const offline = typeof navigator !== "undefined" && !navigator.onLine;
+        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+        if (!scope || (!offline && !networkFailure)) throw error;
+        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+        if (cached) return cached;
+        throw error;
+      }
+    },
+    staleTime: 5 * 60_000,
+  });
+
 /** Fetch only the customer states needed by a section; keep the encrypted
  * offline snapshot owned exclusively by customersQuery (the complete list). */
 export const customersByStatusQuery = (statuses: Array<Customer["status"]>) => {
