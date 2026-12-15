@@ -221,38 +221,6 @@ Deno.serve(async (req: Request) => {
     if (completedOperationError) throw new Error("تم تجهيز الحساب لكن تعذر إغلاق سجل العملية.");
 
 
-    // Service-role writes bypass auth.uid()-based table triggers. Append the
-    // verified owner and related onboarding rows from this trusted server function.
-    const { error: auditError } = await admin.from("platform_audit_log").insert([
-      {
-        actor_user_id: userData.user.id,
-        action: "UPDATE",
-        entity_table: "tenant_applications",
-        entity_id: application.id,
-        old_status: "inviting",
-        new_status: "approved",
-      },
-      {
-        actor_user_id: userData.user.id,
-        action: "INSERT",
-        entity_table: "tenants",
-        entity_id: tenantId,
-        old_status: null,
-        new_status: "active",
-      },
-      {
-        actor_user_id: userData.user.id,
-        action: "INSERT",
-        entity_table: "tenant_memberships",
-        entity_id: membership.id,
-        old_status: null,
-        new_status: "active",
-      },
-    ]);
-    if (auditError) {
-      console.error("Could not record platform application approval audit event", auditError.message);
-      throw new Error("تعذر توثيق عملية القبول؛ تم إلغاء إجراءات إنشاء النشاط والدعوة ويمكنك المحاولة مرة أخرى.");
-    }
 
     // Move the browser subscription saved before sign-in into the merchant's account.
     // Push delivery itself is performed by the Cloudflare app server, where VAPID keys live.

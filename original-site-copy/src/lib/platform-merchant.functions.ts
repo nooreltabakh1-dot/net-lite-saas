@@ -185,17 +185,6 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
 
     const subscriptionHistory = subscriptions ?? [];
     const subscription = subscriptionHistory[0] ?? null;
-    const relatedEntityIds = [
-      data.tenantId,
-      ...subscriptionHistory.map((row: any) => row.id),
-      ...(requests ?? []).map((row: any) => row.id),
-      ...(memberships ?? []).map((row: any) => row.id),
-    ].filter(Boolean);
-    const { data: audit, error: auditError } = await db.from("platform_audit_log")
-      .select("id,action,entity_table,entity_id,old_status,new_status,created_at")
-      .in("entity_id", relatedEntityIds).order("created_at", { ascending: false }).limit(100);
-    if (auditError) throw new Error("تعذر تحميل سجل إجراءات التاجر: " + auditError.message);
-
     return {
       presence,
       whatsappConnectionStatus: whatsappSession?.connection_status ?? null,
@@ -204,7 +193,6 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
       subscriptionRecordCount: subscriptionRecordCount ?? subscriptionHistory.length,
       customerCount: customerCount ?? 0,
       requests: requests ?? [],
-      audit: audit ?? [],
       issues: issues ?? [],
       notifications: notifications ?? [],
       businessName: settings?.business_name ?? tenant.name,
@@ -222,7 +210,7 @@ export const setPlatformMerchantStatus = createServerFn({ method: "POST" })
     status: z.enum(["active", "suspended"]),
   }).parse(input))
   .handler(async ({ data, context }) => {
-    const actorUserId = await requirePlatformOwner(context);
+    await requirePlatformOwner(context);
     const { tenant } = await getEligibleMerchant(data.tenantId);
     if (tenant.status === data.status) return { tenantId: tenant.id, status: tenant.status };
 
@@ -236,16 +224,5 @@ export const setPlatformMerchantStatus = createServerFn({ method: "POST" })
       throw new Error("تعذر تغيير حالة نشاط التاجر" + (updateError?.message ? ": " + updateError.message : "."));
     }
 
-    const { error: auditError } = await db.from("platform_audit_log").insert({
-      actor_user_id: actorUserId,
-      action: "UPDATE",
-      entity_table: "tenants",
-      entity_id: tenant.id,
-      old_status: tenant.status,
-      new_status: data.status,
-    });
-    if (auditError) {
-      throw new Error("تم تغيير حالة النشاط، لكن تعذر حفظ سجل الإجراء الإداري: " + auditError.message);
-    }
     return { tenantId: updated.id, status: updated.status };
   });
