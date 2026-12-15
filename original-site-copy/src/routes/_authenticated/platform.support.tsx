@@ -86,7 +86,7 @@ function PlatformSupport() {
         <option value="all">كل الحالات</option><option value="open">مفتوح</option><option value="in_progress">قيد المتابعة</option><option value="resolved">تم الحل</option>
       </select>
     </div>
-    {!result.rows.length ? <EmptyState title="لا توجد بلاغات مطابقة" hint="ستظهر بلاغات التجار هنا عند إرسالها." /> : <div className="space-y-3">
+    {!rows.length ? <EmptyState title="لا توجد بلاغات مطابقة" hint="ستظهر بلاغات التجار هنا عند إرسالها." /> : <div className="space-y-3">
       {rows.map((row: any) => {
         const tenant = tenants.get(row.tenant_id);
         const nextStatus = row.status === "open" ? "in_progress" : row.status === "in_progress" ? "resolved" : "open";
