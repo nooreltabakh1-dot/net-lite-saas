@@ -4,3 +4,7 @@ verify_jwt = false
 [functions.link-accounts]
 # The function verifies the primary and secondary user tokens itself.
 verify_jwt = false
+
+[functions.submit-tenant-application]
+# Public endpoint; applies trusted-gateway IP rate limiting before the restricted submission RPC.
+verify_jwt = false

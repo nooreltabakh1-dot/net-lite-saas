@@ -92,15 +92,31 @@ function AuthPage() {
       } else if (mode === "request") {
         if (contactName.trim().length < 2) return void toast.error("اكتب اسمك بشكل صحيح");
         if (businessName.trim().length < 2) return void toast.error("اكتب اسم النشاط");
-        const { data: applicationId, error } = await supabase.rpc("submit_tenant_application", {
-          p_contact_name: contactName.trim(),
-          p_business_name: businessName.trim(),
-          p_email: em,
-          p_phone: phone.trim(),
-          p_notes: notes.trim(),
+        const { data, error } = await supabase.functions.invoke("submit-tenant-application", {
+          body: {
+            contactName: contactName.trim(),
+            businessName: businessName.trim(),
+            email: em,
+            phone: phone.trim(),
+            notes: notes.trim(),
+          },
         });
-        if (error) throw error;
-        if (!applicationId) throw new Error("لم يتم استلام رقم الطلب من الخادم.");
+        if (error) {
+          const response = (error as { context?: Response }).context;
+          let serverMessage = "";
+          if (response && typeof response.clone === "function") {
+            try {
+              const details = await response.clone().json() as { error?: unknown };
+              if (typeof details.error === "string") serverMessage = details.error;
+            } catch {
+              // Keep the generic error when the server response is not JSON.
+            }
+          }
+          throw new Error(serverMessage || error.message);
+        }
+        const applicationId = data?.applicationId;
+        if (data?.error) throw new Error(String(data.error));
+        if (typeof applicationId !== "string") throw new Error("لم يتم استلام رقم الطلب من الخادم.");
         try { await notifyOwnerOfNewApplication({ data: { applicationId } }); }
         catch (notificationError) { console.warn("Could not notify platform owner about application", notificationError); }
         setPendingApplicationId(applicationId);
@@ -118,7 +134,9 @@ function AuthPage() {
         : "";
       console.error("Authentication flow failed", { mode, code, message });
       if (mode === "request") {
-        if (code === "23505") {
+        if (/تجاوز عدد المحاولات|يوجد طلب سابق بهذا البريد|تعذر التحقق من مصدر الطلب|تعذر التحقق من عدد المحاولات/.test(message)) {
+          toast.error(message);
+        } else if (code === "23505") {
           toast.error("البريد الإلكتروني ده سبق تقديم طلب انضمام به. مسموح بطلب واحد فقط لكل بريد.");
         } else if (code === "22023") {
           toast.error(message);

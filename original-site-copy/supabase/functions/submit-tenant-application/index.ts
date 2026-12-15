@@ -1,0 +1,195 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const allowedOrigins = new Set([
+  "https://net.lite1.workers.dev",
+  "http://localhost:3000",
+]);
+
+function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string | null {
+  const jsonValue = Deno.env.get(jsonEnvName);
+  if (jsonValue !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(jsonValue);
+      if (parsed && typeof parsed === "object" && "default" in parsed
+        && typeof (parsed as { default?: unknown }).default === "string") {
+        return (parsed as { default: string }).default || null;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+  return Deno.env.get(legacyEnvName) || null;
+}
+
+function json(body: unknown, status: number, origin: string) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Vary": "Origin",
+    },
+  });
+}
+
+function getClientIp(req: Request): string | null {
+  // Prefer Cloudflare's client-IP header, then the gateway-populated real IP.
+  // Never trust the first caller-supplied X-Forwarded-For entry.
+  const forwarded = req.headers.get("x-forwarded-for");
+  const candidates = [
+    req.headers.get("cf-connecting-ip"),
+    req.headers.get("x-real-ip"),
+    forwarded?.split(",").map((part) => part.trim()).filter(Boolean).at(-1) ?? null,
+  ];
+  for (const value of candidates) {
+    const candidate = value?.trim();
+    if (candidate && candidate.length <= 64 && /^[0-9a-fA-F:.]+$/.test(candidate)) {
+      return candidate.toLowerCase();
+    }
+  }
+  return null;
+}
+
+async function fingerprintIp(ip: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(ip));
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("Origin") ?? "";
+  const corsOrigin = allowedOrigins.has(origin) ? origin : "";
+  if (req.method === "OPTIONS") {
+    if (!corsOrigin) return new Response(null, { status: 403 });
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": corsOrigin,
+        "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Max-Age": "86400",
+        "Vary": "Origin",
+      },
+    });
+  }
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405, corsOrigin || "null");
+  if (!corsOrigin) return json({ error: "عنوان الموقع غير معتمد." }, 403, "null");
+
+  let body: {
+    contactName?: unknown;
+    businessName?: unknown;
+    email?: unknown;
+    phone?: unknown;
+    notes?: unknown;
+  };
+  try {
+    // Enforce the limit while streaming so oversized bodies are not buffered or parsed.
+    const declaredLength = Number(req.headers.get("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > 8_192) {
+      return json({ error: "حجم الطلب أكبر من المسموح." }, 413, corsOrigin);
+    }
+    const reader = req.body?.getReader();
+    if (!reader) return json({ error: "الطلب غير صحيح." }, 400, corsOrigin);
+
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > 8_192) {
+        await reader.cancel();
+        return json({ error: "حجم الطلب أكبر من المسموح." }, 413, corsOrigin);
+      }
+      chunks.push(value);
+    }
+
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return json({ error: "الطلب غير صحيح." }, 400, corsOrigin);
+    }
+    body = parsed as typeof body;
+  } catch {
+    return json({ error: "الطلب غير صحيح." }, 400, corsOrigin);
+  }
+
+  const contactName = typeof body.contactName === "string" ? body.contactName.trim() : "";
+  const businessName = typeof body.businessName === "string" ? body.businessName.trim() : "";
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+  const notes = typeof body.notes === "string" ? body.notes.trim() : "";
+  if (contactName.length < 2 || contactName.length > 120
+    || businessName.length < 2 || businessName.length > 160
+    || email.length < 5 || email.length > 254
+    || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)
+    || phone.length > 40 || notes.length > 2000) {
+    return json({ error: "راجع البيانات المدخلة وحاول مرة أخرى." }, 400, corsOrigin);
+  }
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const secretKey = readConfiguredKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !secretKey) {
+    return json({ error: "إعدادات الخادم غير مكتملة." }, 500, corsOrigin);
+  }
+
+  const ip = getClientIp(req);
+  if (!ip) {
+    console.error("[Tenant application] client IP missing from trusted gateway headers");
+    return json({ error: "تعذر التحقق من مصدر الطلب. حاول مرة أخرى." }, 503, corsOrigin);
+  }
+
+  const admin = createClient(supabaseUrl, secretKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const fingerprint = await fingerprintIp(ip, secretKey);
+  const { data: allowed, error: limitError } = await admin.rpc(
+    "consume_tenant_application_rate_limit",
+    { p_ip_fingerprint: fingerprint },
+  );
+  if (limitError) {
+    console.error("[Tenant application] rate-limit check failed", limitError.message);
+    return json({ error: "تعذر التحقق من عدد المحاولات. حاول مرة أخرى بعد قليل." }, 503, corsOrigin);
+  }
+  if (allowed !== true) {
+    return json({ error: "تم تجاوز عدد المحاولات المسموح. حاول مرة أخرى بعد 15 دقيقة." }, 429, corsOrigin);
+  }
+
+  const { data: applicationId, error: submitError } = await admin.rpc("submit_tenant_application", {
+    p_contact_name: contactName,
+    p_business_name: businessName,
+    p_email: email,
+    p_phone: phone,
+    p_notes: notes,
+  });
+  if (submitError) {
+    if (submitError.code === "23505") {
+      return json({ error: "يوجد طلب سابق بهذا البريد الإلكتروني." }, 409, corsOrigin);
+    }
+    if (submitError.code === "22023" || submitError.code === "23514") {
+      return json({ error: submitError.message }, 400, corsOrigin);
+    }
+    console.error("[Tenant application] submission failed", submitError.message);
+    return json({ error: "تعذر إرسال الطلب حاليًا. حاول مرة أخرى." }, 500, corsOrigin);
+  }
+  if (typeof applicationId !== "string") {
+    return json({ error: "لم يتم استلام رقم الطلب من الخادم." }, 500, corsOrigin);
+  }
+
+  return json({ applicationId }, 200, corsOrigin);
+});
