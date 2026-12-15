@@ -51,14 +51,28 @@ export function AccountAccessSupportForm({ accountStatus, onBack }: { accountSta
         try { await notifyOwnerOfIssueReport({ data: { reportId: data } }); }
         catch (notificationError) { console.warn("Could not notify platform owner about suspended account report", notificationError); }
       } else {
-        const { data, error } = await (supabase as any).rpc("submit_account_access_support", {
-          p_name: name.trim(),
-          p_email: email.trim().toLowerCase(),
-          p_message: message.trim(),
-          p_account_status: accountStatus,
+        const { data, error } = await supabase.functions.invoke("submit-account-access-support", {
+          body: {
+            name: name.trim(),
+            email: email.trim().toLowerCase(),
+            message: message.trim(),
+          },
         });
-        if (error) throw error;
-        if (!data) throw new Error("لم يتم تأكيد استلام الرسالة من الخادم.");
+        if (error) {
+          const response = (error as { context?: Response }).context;
+          let serverMessage = "";
+          if (response && typeof response.clone === "function") {
+            try {
+              const details = await response.clone().json() as { error?: unknown };
+              if (typeof details.error === "string") serverMessage = details.error;
+            } catch {
+              // Keep the generic error if the Edge Function response is not JSON.
+            }
+          }
+          throw new Error(serverMessage || error.message);
+        }
+        if (data?.error) throw new Error(String(data.error));
+        if (typeof data?.messageId !== "string") throw new Error("لم يتم تأكيد استلام الرسالة من الخادم.");
       }
       setMessage("");
       toast.success(accountStatus === "suspended"
@@ -71,7 +85,7 @@ export function AccountAccessSupportForm({ accountStatus, onBack }: { accountSta
         : typeof error === "object" && error !== null && "message" in error
           ? String((error as { message?: unknown }).message ?? "تعذر إرسال الرسالة. حاول مرة أخرى.")
           : "تعذر إرسال الرسالة. حاول مرة أخرى.";
-      const expectedFunction = accountStatus === "suspended" ? "submit_suspended_merchant_issue_report" : "submit_account_access_support";
+      const expectedFunction = accountStatus === "suspended" ? "submit_suspended_merchant_issue_report" : "submit-account-access-support";
       if (accountStatus === "suspended" && (detail.includes("بلاغ واحد فقط") || detail.includes("بلاغ اليوم"))) {
         toast.info("تم إرسال رسالة دعم اليوم بالفعل. تقدر ترسل رسالة جديدة بعد الساعة 12:00 صباحًا.");
       } else if (code === "PGRST202" || detail.includes(expectedFunction)) {
