@@ -1,57 +1,28 @@
-const STATIC_CACHE = "net-lite-static-v6";
-const APP_SHELL_CACHE = "net-lite-app-shell-v1";
-const APP_ROUTE = /^\/(?:dashboard|customers|subscriptions|bookings|renewals|invoices|debts|groups|search|archive|packages|settings|subscription|assistant|report-issue|platform)(?:\/|$)/;
-const OFFLINE_URL = "/offline.html";
+const STATIC_CACHE = "net-lite-static-v7";
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(STATIC_CACHE);
-    await cache.addAll([OFFLINE_URL, "/manifest.webmanifest"]);
+    await cache.addAll(["/manifest.webmanifest", "/offline.html"]);
     await self.skipWaiting();
   })());
-});
-
-self.addEventListener("message", (event) => {
-  if (event.data?.type === "NET_LITE_CLEAR_APP_SHELL") {
-    event.waitUntil(caches.delete(APP_SHELL_CACHE));
-  }
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    const hasPreviousAppCache = names.some(
-      (name) => name.startsWith("net-lite-static-") && name !== STATIC_CACHE,
-    );
-
     await Promise.all(names
-      .filter((name) => name.startsWith("net-lite-static-") && name !== STATIC_CACHE)
+      .filter((name) => name === "net-lite-app-shell-v1" ||
+        (name.startsWith("net-lite-static-") && name !== STATIC_CACHE))
       .map((name) => caches.delete(name)));
 
     await self.clients.claim();
 
-    if (hasPreviousAppCache) {
-      const windows = await self.clients.matchAll({
-        type: "window",
-        includeUncontrolled: true,
-      });
-      await Promise.all(windows.map(async (client) => {
-        try {
-          const url = new URL(client.url);
-          if (url.origin === self.location.origin && "navigate" in client) {
-            await client.navigate(url.href);
-          }
-        } catch {
-          // A single closed or unavailable window must not block activation.
-        }
-      }));
-    }
+
   })());
 });
 
-// Authenticated routes are client-rendered (the parent route has ssr:false),
-// so this cache contains only the generic app shell, never tenant data.
-// Respect explicit private/no-cache directives and session-varying responses.
+// Cache static assets only for faster online loading. Navigations always use the network.
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
@@ -60,37 +31,10 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
-    event.respondWith((async () => {
-      try {
-        const response = await fetch(request);
-        const cacheControl = response.headers.get("cache-control") || "";
-        const vary = (response.headers.get("vary") || "")
-          .split(",")
-          .map((value) => value.trim().toLowerCase());
-        const isSessionVarying = vary.includes("*") ||
-          vary.includes("cookie") || vary.includes("authorization");
-        const forbidsStorage = /(?:^|,)\s*(?:private|no-store|no-cache)\b/i.test(cacheControl);
-
-        if (response.ok && APP_ROUTE.test(url.pathname) &&
-            (response.headers.get("content-type") || "").includes("text/html") &&
-            !forbidsStorage && !isSessionVarying) {
-          const cache = await caches.open(APP_SHELL_CACHE);
-          await cache.put(new URL("/__net-lite-app-shell__", self.location.origin).href, response.clone());
-          await cache.put(request, response.clone());
-        }
-        return response;
-      } catch {
-        const appCache = await caches.open(APP_SHELL_CACHE);
-        const cachedRoute = await appCache.match(request);
-        const cachedShell = cachedRoute || await appCache.match(new URL("/__net-lite-app-shell__", self.location.origin).href);
-        if (cachedShell) return cachedShell;
-        const cachedOffline = await caches.match(OFFLINE_URL);
-        return cachedOffline || new Response("أنت غير متصل بالإنترنت.", {
-          status: 503,
-          headers: { "Content-Type": "text/plain; charset=utf-8" },
-        });
-      }
-    })());
+    event.respondWith(fetch(request).catch(async () => {
+      const cache = await caches.open(STATIC_CACHE);
+      return (await cache.match("/offline.html")) || Response.error();
+    }));
     return;
   }
 
