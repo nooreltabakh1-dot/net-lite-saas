@@ -24,7 +24,8 @@ BEGIN
       '17 3 * * *',
       $job$DELETE FROM public.assistant_actions
         WHERE expires_at < now()
-          AND state IN ('pending', 'confirmed', 'running', 'cancelled', 'failed', 'completed')$job$
+          AND state IN ('pending', 'confirmed', 'running', 'cancelled', 'failed', 'completed')
+          AND (state <> 'running' OR expires_at < now() - interval '7 days')$job$
     );
   END IF;
 END
