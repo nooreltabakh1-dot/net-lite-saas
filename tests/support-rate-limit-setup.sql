@@ -34,3 +34,20 @@ CREATE TABLE public.account_access_support_messages (
   message text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- The production migration replaces the existing RPC; provide its pre-migration
+-- signature and public grants so this isolated test exercises the upgrade path.
+CREATE OR REPLACE FUNCTION public.submit_account_access_support(
+  p_name text,
+  p_email text,
+  p_message text,
+  p_account_status text
+)
+RETURNS uuid
+LANGUAGE sql
+SECURITY DEFINER
+AS $function$
+  SELECT gen_random_uuid();
+$function$;
+GRANT EXECUTE ON FUNCTION public.submit_account_access_support(text, text, text, text)
+  TO PUBLIC, anon, authenticated;
