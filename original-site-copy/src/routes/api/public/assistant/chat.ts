@@ -59,7 +59,7 @@ export const Route=createFileRoute('/api/public/assistant/chat')({server:{handle
     const parsed=chatInputSchema.safeParse(JSON.parse(raw));
     if(!parsed.success)return Response.json({error:'بيانات المحادثة غير مكتملة أو غير صالحة؛ حدّث الصفحة وحاول مرة أخرى'},{status:400});
     const contentsBytes=new TextEncoder().encode(JSON.stringify(parsed.data.contents)).byteLength;
-    const maxContentsBytes=context.scope==='platform'?256*1024:64*1024;
+    const maxContentsBytes=context.scope==='platform'?256*1024:60*1024;
     if(contentsBytes>maxContentsBytes)return Response.json(
       {error:'سجل المحادثة تجاوز الحجم المسموح؛ ابدأ محادثة جديدة مع بقاء المحادثات السابقة محفوظة'},
       {status:413},
