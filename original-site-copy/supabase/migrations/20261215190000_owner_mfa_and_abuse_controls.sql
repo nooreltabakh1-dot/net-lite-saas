@@ -13,8 +13,8 @@ AS $function$
     AND (auth.jwt() ->> 'aal') = 'aal2'
     AND EXISTS (
       SELECT 1
-      FROM jsonb_array_elements(COALESCE(auth.jwt() -> 'amr', '[]'::jsonb)) AS auth_method
-      WHERE auth_method ->> 'method' = 'totp'
+      FROM jsonb_array_elements(COALESCE(auth.jwt() -> 'amr', '[]'::jsonb)) AS auth_methods(method_claim)
+      WHERE method_claim ->> 'method' = 'totp'
     )
     AND EXISTS (
       SELECT 1
@@ -146,8 +146,8 @@ AS $function$
         (auth.jwt() ->> 'aal') = 'aal2'
     AND EXISTS (
       SELECT 1
-      FROM jsonb_array_elements(COALESCE(auth.jwt() -> 'amr', '[]'::jsonb)) AS auth_method
-      WHERE auth_method ->> 'method' = 'totp'
+      FROM jsonb_array_elements(COALESCE(auth.jwt() -> 'amr', '[]'::jsonb)) AS auth_methods(method_claim)
+      WHERE method_claim ->> 'method' = 'totp'
     )
         AND EXISTS (
           SELECT 1 FROM auth.mfa_factors factor
@@ -178,8 +178,8 @@ AS $function$
     AND (auth.jwt() ->> 'aal') = 'aal2'
     AND EXISTS (
       SELECT 1
-      FROM jsonb_array_elements(COALESCE(auth.jwt() -> 'amr', '[]'::jsonb)) AS auth_method
-      WHERE auth_method ->> 'method' = 'totp'
+      FROM jsonb_array_elements(COALESCE(auth.jwt() -> 'amr', '[]'::jsonb)) AS auth_methods(method_claim)
+      WHERE method_claim ->> 'method' = 'totp'
     )
     AND EXISTS (
       SELECT 1 FROM auth.mfa_factors factor
