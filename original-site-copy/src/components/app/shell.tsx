@@ -354,7 +354,11 @@ function TenantAppShell() {
       return data as "storage_pending" | "auth_pending" | "completed" | null;
     },
     staleTime: 0,
-    refetchInterval: 3_000,
+    // Poll only while an account deletion is actively progressing.
+    refetchInterval: (query) =>
+      query.state.data === "storage_pending" || query.state.data === "auth_pending"
+        ? 3_000
+        : false,
     refetchOnReconnect: true,
   });
   const [deletionBusy, setDeletionBusy] = useState(false);
