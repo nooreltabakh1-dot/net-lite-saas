@@ -31,11 +31,11 @@ BEGIN
 
   IF TG_OP = 'UPDATE' THEN
     excluded_application_id := OLD.id;
-    IF email_identity = public.tenant_application_email_identity(OLD.email) THEN
-      RETURN NEW;
-    END IF;
   END IF;
 
+  -- Always re-check on updates, even when the email is unchanged: a rejected
+  -- request may be reactivated while another request has since reserved the
+  -- same canonical identity.
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(email_identity, 0)
   );
