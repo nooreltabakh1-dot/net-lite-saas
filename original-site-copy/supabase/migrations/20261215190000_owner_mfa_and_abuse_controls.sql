@@ -216,7 +216,7 @@ BEGIN
     END,
     attempts = CASE
       WHEN current_limit.window_started_at <= v_now - interval '15 minutes' THEN 1
-      ELSE current_limit.attempts + 1
+      ELSE LEAST(current_limit.attempts + 1, 6)
     END,
     updated_at = v_now
   RETURNING attempts INTO v_ip_attempts;
@@ -236,7 +236,7 @@ BEGIN
     END,
     attempts = CASE
       WHEN current_limit.window_started_at <= v_now - interval '1 hour' THEN 1
-      ELSE current_limit.attempts + 1
+      ELSE LEAST(current_limit.attempts + 1, 61)
     END,
     updated_at = v_now
   RETURNING attempts INTO v_global_attempts;
@@ -288,7 +288,7 @@ BEGIN
     END,
     attempts = CASE
       WHEN current_limit.window_started_at <= v_now - interval '10 minutes' THEN 1
-      ELSE current_limit.attempts + 1
+      ELSE LEAST(current_limit.attempts + 1, 61)
     END,
     updated_at = v_now
   RETURNING attempts INTO v_attempts;
@@ -343,7 +343,7 @@ BEGIN
     END,
     attempts = CASE
       WHEN current_limit.window_started_at <= v_now - interval '1 hour' THEN 1
-      ELSE current_limit.attempts + 1
+      ELSE LEAST(current_limit.attempts + 1, 6)
     END,
     updated_at = v_now
   RETURNING attempts INTO v_attempts;
