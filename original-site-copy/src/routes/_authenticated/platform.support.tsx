@@ -73,6 +73,8 @@ function PlatformSupport() {
       if (error) throw error;
       return data ?? [];
     },
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
   });
 
   const updateAccessMessageStatus = useMutation({
