@@ -408,7 +408,9 @@ export const setNotificationPreference = createServerFn({ method: "POST" })
     const { data: existing, error: lookupError } = await query.maybeSingle();
     if (lookupError) throw new Error(lookupError.message);
     const result = existing
-      ? await db.from("notification_preferences").update({ enabled: data.enabled, updated_at: new Date().toISOString() }).eq("id", existing.id)
+      ? await db.from("notification_preferences").update({ enabled: data.enabled, updated_at: new Date().toISOString() })
+          .eq("id", existing.id).eq("user_id", context.userId)
+          .match(tenantId ? { tenant_id: tenantId } : { tenant_id: null })
       : await db.from("notification_preferences").insert({
           user_id: context.userId,
           tenant_id: tenantId,
