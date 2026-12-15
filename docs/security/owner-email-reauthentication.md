@@ -87,3 +87,13 @@ No production application code or authorization policy is changed by this update
 - a server-verifiable, session-bound proof that every owner-only SQL/RLS and Edge Function boundary can validate, with expiry, one-time use, rate limiting, replay protection, and revocation.
 
 Until both are demonstrated, keep TOTP enforcement active. Do not fabricate AAL2/TOTP JWT claims, relax owner checks, or deploy a UI-only workaround.
+
+
+## GitHub Actions execution observation — 2026-12-15
+
+- Commit `399af8d0a0e61b830588978ef814604460996826` triggered the PR checks for Draft PR #246.
+- The `Build copied Net Lite app` run (`49593635729`) completed as failed, but its only job reported `runner_id: 0`, an empty runner name, and an empty `steps` array. The job started and completed within roughly two seconds.
+- The workflow definition is active and includes the normal checkout, Node/npm setup, install, typecheck, lint, Deno checks, build, tests, Worker dry-run, and local smoke tests. None of those steps is shown as having started in this run.
+- Other PR checks on the same commit also failed at job startup with no step records. This is consistent with a GitHub Actions runner/quota/availability problem, but the available run metadata does not identify the precise cause.
+- Do not classify this as an application build or TypeScript failure. Do not repeatedly rerun the same jobs until repository Actions availability/billing is checked or GitHub provides a concrete runner error.
+- No workflow file, application code, production setting, or deployment was changed as part of this observation.
