@@ -298,6 +298,7 @@ function useOwnerCheck() {
 function TenantAppShell() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const isAssistantScreen = isActive(path, "/assistant");
+  const isSubscriptionScreen = isActive(path, "/subscription");
   const [more, setMore] = useState(false);
   const [dark, setDark] = useState(false);
   const navigate = useNavigate();
@@ -565,7 +566,7 @@ function TenantAppShell() {
             </div>
           ) : (
             <>
-              {!isAssistantScreen && !platformSubscription.isLoading && !platformSubscription.error && (
+              {!isAssistantScreen && !isSubscriptionScreen && !platformSubscription.isLoading && !platformSubscription.error && (
                 <Link
                   to="/subscription"
                   aria-label="فتح تفاصيل اشتراك المنصة وتجديده أو زيادة عدد العملاء"
