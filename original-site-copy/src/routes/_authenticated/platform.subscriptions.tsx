@@ -238,7 +238,7 @@ function PlatformSubscriptions() {
     <div>
       <Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرجوع للمنصة</Link>
       <h1 className="text-2xl font-bold">الاشتراكات والباقات</h1>
-      <p className="mt-1 text-sm text-muted-foreground">ابحث عن التاجر، راجع إثبات الدفع، ثم وافق على الطلب أو ارفضه.</p>
+      <p className="mt-1 text-sm text-muted-foreground">تابع طلبات الاشتراك والتجديد، وراجع التجار داخل مهلة الاحتفاظ بعد انتهاء اشتراكهم.</p>
     </div>
 
     <form className="flex gap-2" onSubmit={e=>{e.preventDefault();setRequestPage(0);setSearchTerm(searchInput.trim());}}>
