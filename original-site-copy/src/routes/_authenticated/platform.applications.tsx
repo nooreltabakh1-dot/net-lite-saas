@@ -152,6 +152,7 @@ function PlatformApplications() {
         totalCount: (pendingCount ?? 0) + (approvedCount ?? 0) + (rejectedCount ?? 0),
       };
     },
+    staleTime: 15_000,
   });
 
   const accumulatedRows = useAccumulatedPages(page, applications.data?.rows);
