@@ -102,7 +102,7 @@ Deno.serve(async (req: Request) => {
       return response({ error: "يجب تحديد النشاط المراد حذفه." }, 400, corsOrigin);
     }
     const [{ data: ownerTenantId, error: ownerTenantError }, { data: releaseSettings, error: releaseError }] = await Promise.all([
-      admin.rpc("platform_owner_tenant_id"),
+      userClient.rpc("platform_owner_tenant_id"),
       admin.from("platform_release_settings").select("test_tenant_id").eq("id", true).maybeSingle(),
     ]);
     if (ownerTenantError || releaseError) return response({ error: "تعذر التحقق من الحسابات المستثناة." }, 500, corsOrigin);
