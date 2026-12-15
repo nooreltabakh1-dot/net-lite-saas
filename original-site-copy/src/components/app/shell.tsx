@@ -43,6 +43,7 @@ export function PlatformShell() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   // Owners may open their platform assistant and account/security settings, but never merchant workspace routes.
+  const isAssistantRoute = path === "/assistant" || path.startsWith("/assistant/");
   const isPlatformRoute = path === "/platform" || path.startsWith("/platform/") || path === "/assistant" || path.startsWith("/assistant/") || path === "/settings";
   const [dark, setDark] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -121,7 +122,7 @@ export function PlatformShell() {
       <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-background/90 px-4 backdrop-blur lg:hidden no-print">
         <div className="flex items-center gap-2"><LinkedAccountSwitcher /><Logo /></div>
         <div className="flex items-center gap-1">
-          <span className="max-w-32 truncate text-xs font-semibold">{current?.label ?? "لوحة الإدارة"}</span>
+          {!isAssistantRoute && <span className="max-w-32 truncate text-xs font-semibold">{current?.label ?? "لوحة الإدارة"}</span>}
           <Button variant="ghost" size="icon" onClick={() => navigate({ to: "/settings" })} aria-label="إعدادات المنصة"><Settings /></Button>
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="تغيير المظهر">{dark ? <Sun /> : <Moon />}</Button>
         </div>
