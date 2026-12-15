@@ -136,6 +136,7 @@ function PlatformSubscriptions() {
         pendingCount:pendingResult.count??0,
       };
     },
+    staleTime: 15_000,
   });
 
   const accumulatedRequests = useAccumulatedPages(requestPage, requests.data?.rows);
@@ -202,6 +203,7 @@ function PlatformSubscriptions() {
         count:count??rows.length,
       };
     },
+    staleTime: 30_000,
   });
 
   const review=useMutation({
