@@ -18,9 +18,6 @@ export const Route = createFileRoute("/_authenticated/search")({
 type Scope = "any" | "activation" | "family" | "whatsapp" | "renewal" | "name";
 
 function SearchPage() {
-  const cq = useQuery(customersQuery());
-  const pq = useQuery(packagesQuery());
-  const pay = usePaymentMap();
   const [q, setQ] = useState("");
   const [scope, setScope] = useState<Scope>("any");
   const [status, setStatus] = useState("all");
@@ -28,7 +25,10 @@ function SearchPage() {
   const [day, setDay] = useState("all");
   const [payment, setPayment] = useState("all");
   const [type, setType] = useState("all");
-
+  const anyFilter = q.trim().length > 0 || status !== "all" || pkg !== "all" || day !== "all" || payment !== "all" || type !== "all";
+  const cq = useQuery({ ...customersQuery(), enabled: anyFilter });
+  const pq = useQuery(packagesQuery());
+  const pay = usePaymentMap(anyFilter);
   const results = useMemo(() => {
     const nq = normalizeQuery(q);
     const digits = nq.replace(/\D/g, "");
@@ -58,7 +58,6 @@ function SearchPage() {
     });
   }, [cq.data, q, scope, status, pkg, day, payment, type, pay]);
   const { visible, more } = useShowMore(results, JSON.stringify([q, scope, status, pkg, day, payment, type]));
-  const anyFilter = q || status !== "all" || pkg !== "all" || day !== "all" || payment !== "all" || type !== "all";
 
   return (
     <div>
