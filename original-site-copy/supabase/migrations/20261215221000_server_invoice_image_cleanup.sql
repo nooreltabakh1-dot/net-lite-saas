@@ -19,8 +19,8 @@ BEGIN
     FROM public.invoice_image_cleanup_queue q
     WHERE q.claimed_until IS NULL OR q.claimed_until <= now()
     ORDER BY q.created_at, q.id
-    FOR UPDATE SKIP LOCKED
     LIMIT LEAST(GREATEST(COALESCE(p_limit, 100), 1), 500)
+    FOR UPDATE SKIP LOCKED
   ),
   claimed AS (
     UPDATE public.invoice_image_cleanup_queue q
