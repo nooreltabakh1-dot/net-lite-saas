@@ -292,6 +292,7 @@ export const invoicesQuery = (f: InvoiceFilters) =>
         }>;
       });
     },
+    staleTime: 30_000,
   });
 
 export const customerInvoicesQuery = (customerId: string) =>
@@ -307,6 +308,7 @@ export const customerInvoicesQuery = (customerId: string) =>
           .order("created_at", { ascending: false }),
       ) as unknown as InvoiceWithRefs[];
     },
+    staleTime: 30_000,
   });
 
 export const invoiceQuery = (id: string) =>
@@ -315,6 +317,7 @@ export const invoiceQuery = (id: string) =>
     queryFn: async () => {
       return check(await supabase.from("invoices").select(INVOICE_SELECT).eq("id", id).maybeSingle()) as unknown as InvoiceWithRefs | null;
     },
+    staleTime: 30_000,
   });
 
 export const historyQuery = (customerId: string) =>
@@ -329,6 +332,7 @@ export const historyQuery = (customerId: string) =>
           .order("created_at", { ascending: false })
           .limit(1),
       ) ?? [],
+    staleTime: 30_000,
   });
 
 export const packagesQuery = () =>
