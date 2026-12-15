@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogD
 import { Card, EmptyState, ErrorBox, Field, Loading, Num, PageHeader, Pill, Segmented } from "@/components/app/common";
 import { ConfirmDialog } from "@/components/app/confirm";
 import { useRun } from "@/components/app/use-run";
-import { customersByStatusQuery, packagesQuery, type Package } from "@/lib/data";
+import { packageSubscriberCountsQuery, packagesQuery, type Package } from "@/lib/data";
 import { deletePackage, savePackage, type PackageInput } from "@/lib/actions";
 import { money, packageLabel } from "@/lib/rules";
 
@@ -86,7 +86,7 @@ function PackageDialog({ open, onOpenChange, pkg, defaultType, subscribers }: { 
 
 function PackagesPage() {
   const pq = useQuery(packagesQuery());
-  const cq = useQuery(customersByStatusQuery(["active", "reserved"]));
+  const cq = useQuery(packageSubscriberCountsQuery());
   const [tab, setTab] = useState<"mobile" | "air">("mobile");
   const [dlg, setDlg] = useState<{ open: boolean; pkg: Package | null }>({ open: false, pkg: null });
   const [del, setDel] = useState<Package | null>(null);
@@ -95,7 +95,6 @@ function PackagesPage() {
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const c of cq.data ?? []) {
-      if (c.status === "archived") continue;
       for (const s of c.subscriptions) if (s.package_id && s.status === "active") m.set(s.package_id, (m.get(s.package_id) ?? 0) + 1);
     }
     return m;
