@@ -1,4 +1,9 @@
 -- Platform owner MFA enforcement and durable abuse controls.
+-- The self-only has_role() RPC is needed by the browser to identify the
+-- current owner before TOTP. Its implementation rejects every user_id other
+-- than auth.uid(), so restoring authenticated execution does not expose role lookups.
+GRANT EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) TO authenticated;
+
 -- This migration adds new objects and replaces only the owner-check/rate-limit
 -- functions; existing migrations and triggers remain untouched.
 
