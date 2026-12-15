@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/app/confirm";
 import { useRun } from "@/components/app/use-run";
 import { usePaymentMap } from "@/components/app/use-payment-map";
 import { useShowMore } from "@/components/app/show-more";
-import { customersQuery, type CustomerWithLines } from "@/lib/data";
+import { customersByStatusQuery, type CustomerWithLines } from "@/lib/data";
 import { deleteCustomer, restoreCustomer } from "@/lib/actions";
 import { customerMatches } from "@/lib/search";
 
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/archive")({
 });
 
 function ArchivePage() {
-  const q = useQuery(customersQuery());
+  const q = useQuery(customersByStatusQuery(["archived"]));
   const pay = usePaymentMap();
   const [search, setSearch] = useState("");
   const [del, setDel] = useState<CustomerWithLines | null>(null);
