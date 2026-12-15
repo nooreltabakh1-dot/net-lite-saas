@@ -41,6 +41,7 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
       if (error) throw error;
       return (data ?? []) as TenantOption[];
     },
+    staleTime: 60_000,
   });
   const settings = useQuery({
     queryKey: ["platform-release-settings"],
