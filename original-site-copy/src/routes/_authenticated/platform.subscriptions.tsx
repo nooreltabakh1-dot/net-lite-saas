@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -24,28 +24,18 @@ const db = supabase as any;
 const money = (n:number) => new Intl.NumberFormat("ar-EG-u-nu-latn",{maximumFractionDigits:2}).format(n)+" جنيه";
 const date = (v?:string|null) => v ? formatDate(v) : "—";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-async function cleanupReviewedPaymentDetails(id:string, proofPath:string|null) {
-  // Clear the reviewed request first. Never remove the Storage object while the row
-  // still points to it, and verify that RLS/filters actually updated the row.
-  const {data:clearedRow,error:clearError}=await db.from("platform_subscription_requests").update({
-    proof_path:null,
-    transfer_from:"",
-    is_bank_transfer:false,
-    merchant_note:"",
-    payment_method_id:null,
-    payment_method_name_snapshot:null,
-    payment_method_type_snapshot:null,
-    payment_account_snapshot:null,
-    payment_instructions_snapshot:null,
-  }).eq("id",id).in("status",["approved","rejected"]).select("id").maybeSingle();
-  if(clearError) throw clearError;
-  if(!clearedRow) throw new Error("لم يتم تحديث سجل الطلب. تأكد أن الطلب تمت الموافقة عليه أو رفضه وأن لديك صلاحية المالك.");
-
-  // The database no longer references the proof, so it is safe to remove the file.
+async function deleteReviewedSubscriptionRequest(id:string, proofPath:string|null) {
+  // Remove the proof first. If Storage deletion fails, keep the reviewed row
+  // visible so the owner can retry without losing the request's remaining context.
   if(proofPath) {
     const {error:removeError}=await supabase.storage.from("platform-subscription-proofs").remove([proofPath]);
-    if(removeError) throw new Error("تم تنظيف بيانات الطلب، لكن تعذر حذف ملف الإثبات من التخزين. راجع سجل الخطأ لإعادة محاولة حذف الملف.");
+    if(removeError) throw new Error("تعذر حذف ملف إثبات الدفع؛ بطاقة الطلب ما زالت موجودة ويمكن إعادة المحاولة.");
   }
+
+  const {data:deletedRow,error:deleteError}=await db.from("platform_subscription_requests")
+    .delete().eq("id",id).in("status",["approved","rejected"]).select("id").maybeSingle();
+  if(deleteError) throw deleteError;
+  if(!deletedRow) throw new Error("لم يتم حذف بطاقة الطلب. تأكد من حالة الطلب وصلاحية المالك ثم أعد المحاولة.");
 }
 
 
@@ -65,7 +55,6 @@ function PlatformSubscriptions() {
   const [searchTerm,setSearchTerm]=useState("");
   const [note,setNote]=useState<Record<string,string>>({});
   const [requestPage,setRequestPage]=useState(0);
-  const autoCleanupAttempted=useRef(new Set<string>());
 
   const requests=useQuery({
     queryKey:["platform-subscription-requests-redesign",filter,searchTerm,requestPage],
@@ -149,31 +138,6 @@ function PlatformSubscriptions() {
     },
   });
 
-  const cleanupCandidates=useQuery({
-    queryKey:["platform-reviewed-payment-cleanup-candidates"],
-    queryFn:async()=>{
-      const all:any[]=[];
-      const batchSize=500;
-      for(let offset=0;;offset+=batchSize){
-        const {data,error}=await db.from("platform_subscription_requests")
-          .select("id,status,proof_path,transfer_from,is_bank_transfer,merchant_note,payment_method_id,payment_method_name_snapshot,payment_method_type_snapshot,payment_account_snapshot,payment_instructions_snapshot")
-          .in("status",["approved","rejected"])
-          .order("reviewed_at",{ascending:false})
-          .range(offset,offset+batchSize-1);
-        if(error)throw error;
-        const batch=data??[];
-        all.push(...batch);
-        if(batch.length<batchSize)break;
-      }
-      return all.filter((row:any)=>Boolean(
-        row.proof_path || row.transfer_from || row.is_bank_transfer || row.merchant_note ||
-        row.payment_method_id || row.payment_method_name_snapshot || row.payment_method_type_snapshot ||
-        row.payment_account_snapshot || row.payment_instructions_snapshot
-      ));
-    },
-    staleTime:0,
-  });
-
   const accumulatedRequests = useAccumulatedPages(requestPage, requests.data?.rows);
 
   const expiredMerchants=useQuery({
@@ -240,31 +204,6 @@ function PlatformSubscriptions() {
     },
   });
 
-  useEffect(()=>{
-    const candidates=cleanupCandidates.data??[];
-    if(!candidates.length)return;
-    let cancelled=false;
-    void (async()=>{
-      let didCleanup=false;
-      for(const row of candidates){
-        if(cancelled)break;
-        if(autoCleanupAttempted.current.has(row.id))continue;
-        autoCleanupAttempted.current.add(row.id);
-        try{
-          await cleanupReviewedPaymentDetails(row.id,row.proof_path??null);
-          didCleanup=true;
-        }catch(cleanupError){
-          console.warn("Automatic cleanup of a reviewed subscription payment proof failed",row.id,cleanupError);
-        }
-      }
-      if(!cancelled&&didCleanup){
-        void qc.invalidateQueries({queryKey:["platform-reviewed-payment-cleanup-candidates"]});
-        void qc.invalidateQueries({queryKey:["platform-subscription-requests-redesign"]});
-      }
-    })();
-    return ()=>{cancelled=true;};
-  },[cleanupCandidates.data,qc]);
-
   const review=useMutation({
     mutationFn:async({id,status}: {id:string;status:"approved"|"rejected"})=>{
       const decisionNote=(note[id]??"").trim();
@@ -288,36 +227,30 @@ function PlatformSubscriptions() {
       if(!data)throw new Error("تمت مراجعة الطلب بالفعل أو لم يعد معلقًا");
       try { await notifyMerchantOfSubscriptionDecision({data:{requestId:id}}); }
       catch(notificationError) { console.warn("Could not notify merchant about subscription decision",notificationError); }
-      let cleanupFailed=false;
-      try { await cleanupReviewedPaymentDetails(id,requestRow.proof_path??null); }
-      catch(cleanupError) {
-        cleanupFailed=true;
-        console.warn("Subscription decision saved, but payment proof cleanup needs retry",cleanupError);
-      }
-      return {cleanupFailed};
+      await deleteReviewedSubscriptionRequest(id,requestRow.proof_path??null);
+      return {deleted:true};
     },
-    onSuccess:(result,v)=>{
-      if(result.cleanupFailed) toast.warning("تم تسجيل القرار، لكن تعذر حذف بيانات وإثبات الدفع. استخدم زر إعادة المحاولة.");
-      else toast.success(v.status==="approved"?"تم قبول الطلب وحذف إثبات الدفع وبيانات التحويل.":"تم رفض الطلب وحذف إثبات الدفع وبيانات التحويل.");
+    onSuccess:(_result,v)=>{
+      toast.success(v.status==="approved"?"تم قبول الطلب وحذف بطاقة الطلب بالكامل.":"تم رفض الطلب وحذف بطاقة الطلب بالكامل.");
       void qc.invalidateQueries({queryKey:["platform-subscription-requests-redesign"]});
       void qc.invalidateQueries({queryKey:["merchant-platform-subscription"]});
     },
     onError:e=>toast.error(e instanceof Error?e.message:"تعذر مراجعة الطلب"),
   });
 
-  const cleanupReviewed=useMutation({
+  const deleteReviewed=useMutation({
     mutationFn:async(id:string)=>{
       const {data,error}=await db.from("platform_subscription_requests")
         .select("proof_path,status").eq("id",id).maybeSingle();
       if(error)throw error;
-      if(!data||!["approved","rejected"].includes(data.status))throw new Error("يمكن حذف بيانات الدفع بعد تسجيل قرار الموافقة أو الرفض فقط.");
-      await cleanupReviewedPaymentDetails(id,data.proof_path??null);
+      if(!data||!["approved","rejected"].includes(data.status))throw new Error("يمكن حذف بطاقة الطلب بعد تسجيل قرار الموافقة أو الرفض فقط.");
+      await deleteReviewedSubscriptionRequest(id,data.proof_path??null);
     },
     onSuccess:()=>{
-      toast.success("تم حذف إثبات الدفع وبيانات التحويل.");
+      toast.success("تم حذف بطاقة الطلب بالكامل.");
       void qc.invalidateQueries({queryKey:["platform-subscription-requests-redesign"]});
     },
-    onError:e=>toast.error(e instanceof Error?e.message:"تعذر حذف بيانات الدفع"),
+    onError:e=>toast.error(e instanceof Error?e.message:"تعذر حذف بطاقة الطلب"),
   });
 
   async function openProof(path:string) {
@@ -463,7 +396,7 @@ function PlatformSubscriptions() {
               {!r.proof_path&&<p className="text-xs text-destructive">لا يمكن اعتماد الطلب لعدم وجود إثبات تحويل مرفق.</p>}
             </>}
             {r.admin_note&&r.status!=="pending"&&<p className="text-xs text-muted-foreground">ملاحظة القرار: {r.admin_note}</p>}
-            {r.status!=="pending"&&(r.proof_path||r.transfer_from||r.is_bank_transfer||r.merchant_note||r.payment_method_id||r.payment_method_name_snapshot||r.payment_method_type_snapshot||r.payment_account_snapshot||r.payment_instructions_snapshot)&&<Button type="button" variant="outline" className="w-full" disabled={cleanupReviewed.isPending} onClick={()=>cleanupReviewed.mutate(r.id)}>إعادة محاولة حذف بيانات الدفع</Button>}
+            {r.status!=="pending"&&<Button type="button" variant="outline" className="w-full" disabled={deleteReviewed.isPending} onClick={()=>{if(window.confirm("سيتم حذف بطاقة الطلب بالكامل نهائيًا. هل تريد المتابعة؟"))deleteReviewed.mutate(r.id);}}>إعادة محاولة حذف بطاقة الطلب بالكامل</Button>}
           </Card>;
         })}
       </div>
