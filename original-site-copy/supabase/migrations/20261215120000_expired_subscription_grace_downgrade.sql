@@ -434,7 +434,10 @@ BEGIN
     ORDER BY ps.ends_at, ps.tenant_id
     LIMIT 100
   LOOP
-    PERFORM pg_advisory_xact_lock(hashtextextended(v_tenant_id::text, 0));
+    -- Isolate each merchant in its own subtransaction. A failure for one
+    -- tenant must not roll back or block cleanup for any other tenant.
+    BEGIN
+      PERFORM pg_advisory_xact_lock(hashtextextended(v_tenant_id::text, 0));
 
     SELECT *
     INTO v_sub
@@ -495,6 +498,10 @@ BEGIN
         ORDER BY customer.created_at ASC, customer.id ASC
         OFFSET 10
       );
+    EXCEPTION WHEN OTHERS THEN
+      RAISE WARNING 'Expired subscription cleanup skipped for tenant %: %',
+        v_tenant_id, SQLERRM;
+    END;
   END LOOP;
 END;
 $function$;
