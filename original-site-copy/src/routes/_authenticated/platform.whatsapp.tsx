@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, MessageCircle, RefreshCw, Search, Smartphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
-import { Card, EmptyState, ErrorBox, Loading } from "@/components/app/common";
+import { Card, EmptyState, ErrorBox, Loading, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollSentinel, useAccumulatedPages } from "@/components/app/show-more";
@@ -69,7 +69,7 @@ function PlatformWhatsApp() {
     <div className="grid grid-cols-2 gap-3"><Card className="p-4"><p className="text-xs text-muted-foreground">إجمالي الجلسات</p><p className="mt-1 text-2xl font-bold">{data.total.toLocaleString("ar-EG-u-nu-latn")}</p></Card><Card className="p-4"><p className="text-xs text-muted-foreground">الجلسات المتصلة</p><p className="mt-1 text-2xl font-bold">{data.connected.toLocaleString("ar-EG-u-nu-latn")}</p></Card></div>
     <div className="flex flex-col gap-3 sm:flex-row">
       <div className="relative flex-1"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="ابحث باسم التاجر أو رابطه" /></div>
-      <select className="h-10 rounded-lg border bg-background px-3 text-sm" value={filter} onChange={event => { setFilter(event.target.value as Filter); setPage(0); }} aria-label="حالة الاتصال"><option value="all">كل الحالات</option><option value="connected">متصل</option><option value="disconnected">غير متصل</option><option value="qr_pending">في انتظار QR</option><option value="created">تم الإنشاء</option><option value="failed">فشل الاتصال</option></select>
+      <div className="min-w-0 flex-1"><Segmented value={filter} onChange={(value) => {setFilter(value);setPage(0);}} options={[{value:"all",label:"كل الحالات"},{value:"connected",label:"متصل"},{value:"disconnected",label:"غير متصل"},{value:"qr_pending",label:"في انتظار QR"},{value:"created",label:"تم الإنشاء"},{value:"failed",label:"فشل الاتصال"}]} /></div>
     </div>
     {!rows.length ? <EmptyState title="لا توجد جلسات واتساب مطابقة" hint="ستظهر هنا الجلسات التي تم إنشاؤها للتجار." /> : <div className="space-y-3">
       {rows.map((row: any) => { const tenant = row.tenants; return <Card key={row.tenant_id} className="space-y-3 p-4">
