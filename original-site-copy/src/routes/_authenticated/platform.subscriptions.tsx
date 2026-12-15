@@ -138,6 +138,97 @@ function PlatformSubscriptions() {
     },
   });
 
+  const accumulatedRequests = useAccumulatedPages(requestPage, requests.data?.rows);
+
+  const expiredMerchants=useQuery({
+    queryKey:["platform-expired-subscriptions",searchTerm],
+    enabled:filter==="expired",
+    queryFn:async()=>{
+      const excludedTenantIds=await getPlatformExcludedTenantIds();
+      let matchedTenantIds:string[]|null=null;
+      if(searchTerm){
+        const term=searchTerm.replace(/[,%()]/g," ").trim();
+        const [byName,bySlug,byId]=await Promise.all([
+          db.from("tenants").select("id").ilike("name",`%${term}%`),
+          db.from("tenants").select("id").ilike("slug",`%${term}%`),
+          uuidPattern.test(term)?db.from("tenants").select("id").eq("id",term):Promise.resolve({data:[],error:null}),
+        ]);
+        for(const result of [byName,bySlug,byId]) if(result.error) throw result.error;
+        matchedTenantIds=[...new Set([
+          ...(byName.data??[]).map((x:any)=>x.id),
+          ...(bySlug.data??[]).map((x:any)=>x.id),
+          ...(byId.data??[]).map((x:any)=>x.id),
+        ].filter(Boolean))].filter(id=>!excludedTenantIds.includes(id));
+      }
+
+      const graceCutoff=new Date(Date.now()-30*86400000).toISOString();
+      let query=db.from("platform_subscriptions")
+        .select("tenant_id,customer_limit,starts_at,ends_at,status",{count:"exact"})
+        .eq("status","expired")
+        .gt("ends_at",graceCutoff)
+        .order("ends_at",{ascending:true});
+      for(const id of excludedTenantIds) query=query.neq("tenant_id",id);
+      if(searchTerm){
+        if(!matchedTenantIds?.length) query=query.eq("tenant_id","00000000-0000-0000-0000-000000000000");
+        else query=query.in("tenant_id",matchedTenantIds);
+      }
+      const {data,error,count}=await query.limit(500);
+      if(error) throw error;
+      const rows=data??[];
+      const ids=[...new Set(rows.map((row:any)=>row.tenant_id))];
+      const [tenantsResult,customerCounts]=await Promise.all([
+        ids.length?db.from("tenants").select("id,name,slug").in("id",ids):Promise.resolve({data:[],error:null}),
+        Promise.all(ids.map(async(tenantId:string)=>{
+          const result=await db.from("customers").select("id",{count:"exact",head:true})
+            .eq("tenant_id",tenantId).neq("status","archived");
+          return {tenantId,...result};
+        })),
+      ]);
+      if(tenantsResult.error) throw tenantsResult.error;
+      for(const result of customerCounts) if(result.error) throw result.error;
+      const tenantMap=new Map((tenantsResult.data??[]).map((row:any)=>[row.id,row]));
+      const countMap=new Map<string,number>(customerCounts.map((row:any)=>[row.tenantId,row.count??0]));
+      return {
+        rows:rows.map((row:any)=>{
+          const graceEndsAt=new Date(new Date(row.ends_at).getTime()+30*86400000).toISOString();
+          return {
+            ...row,
+            tenant:tenantMap.get(row.tenant_id),
+            customerCount:countMap.get(row.tenant_id)??0,
+            graceEndsAt,
+            graceDaysLeft:Math.max(0,Math.ceil((new Date(graceEndsAt).getTime()-Date.now())/86400000)),
+          };
+        }),
+        count:count??rows.length,
+      };
+    },
+  });
+
+  useEffect(()=>{
+    const candidates=cleanupCandidates.data??[];
+    if(!candidates.length)return;
+    let cancelled=false;
+    void (async()=>{
+      let didCleanup=false;
+      for(const row of candidates){
+        if(cancelled)break;
+        if(autoCleanupAttempted.current.has(row.id))continue;
+        autoCleanupAttempted.current.add(row.id);
+        try{
+          await cleanupReviewedPaymentDetails(row.id,row.proof_path??null);
+          didCleanup=true;
+        }catch(cleanupError){
+          console.warn("Automatic cleanup of a reviewed subscription payment proof failed",row.id,cleanupError);
+        }
+      }
+      if(!cancelled&&didCleanup){
+        void qc.invalidateQueries({queryKey:["platform-reviewed-payment-cleanup-candidates"]});
+        void qc.invalidateQueries({queryKey:["platform-subscription-requests-redesign"]});
+      }
+    })();
+    return ()=>{cancelled=true;};
+  },[cleanupCandidates.data,qc]);
+
   const review=useMutation({
     mutationFn:async({id,status}: {id:string;status:"approved"|"rejected"})=>{
       const decisionNote=(note[id]??"").trim();
