@@ -441,6 +441,7 @@ function TenantAppShell() {
         return;
       }
       if (data?.success !== true) throw new Error(data?.error ?? "لم يؤكد الخادم اكتمال الحذف.");
+      try { localStorage.setItem("nl-account-deleted", "completed"); } catch { /* Storage may be unavailable. */ }
       toast.success("تم حذف الحساب وبيانات النشاط نهائيًا");
       await signOut();
     } catch (error) {
@@ -495,6 +496,7 @@ function TenantAppShell() {
                 : "تم إيقاف مساحة النشاط أثناء تنفيذ الحذف النهائي. تقدر تتابع العملية أو تتواصل مع إدارة المنصة لو محتاج مساعدة."}
             </p>
             <AccountAccessSupportForm accountStatus="deleted" />
+            {deletionMessage && <p className="mt-3 text-sm text-slate-600">{deletionMessage}</p>}
             {accountIsDeleting && (
               <Button className="mt-3 w-full" variant="destructive" disabled={deletionBusy} onClick={() => void resumeAccountDeletion()}>
                 {deletionBusy ? "جارٍ استكمال الحذف..." : "متابعة حذف الحساب"}
