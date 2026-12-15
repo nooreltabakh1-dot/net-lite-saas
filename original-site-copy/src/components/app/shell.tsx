@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -22,7 +22,9 @@ import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from 
 import { isPlatformOwner } from "@/lib/platform-access";
 import { LinkedAccountSwitcher } from "@/components/app/linked-account-switcher";
 import { markAppReady } from "@/lib/app-ready";
-import { AccountAccessSupportForm } from "@/components/app/account-access-support-form";
+const AccountAccessSupportForm = lazy(() =>
+  import("@/components/app/account-access-support-form").then((module) => ({ default: module.AccountAccessSupportForm })),
+);
 
 const items = [
   { to: "/platform", label: "الرئيسية", icon: LayoutDashboard, ready: true },
@@ -549,7 +551,9 @@ function TenantAppShell() {
             </p>
             {showAccessSupport ? (
               <>
-                <AccountAccessSupportForm accountStatus="deleted" onBack={() => setShowAccessSupport(false)} />
+                <Suspense fallback={<p className="mt-3 text-sm text-muted-foreground">جارٍ تحميل نموذج الدعم...</p>}>
+                  <AccountAccessSupportForm accountStatus="deleted" onBack={() => setShowAccessSupport(false)} />
+                </Suspense>
               </>
             ) : (
               <>
@@ -577,7 +581,9 @@ function TenantAppShell() {
             <ShieldAlert className="mx-auto mb-3 size-10 text-destructive" />
             <h1 className="text-xl font-bold">حسابك موقوف</h1>
             {showAccessSupport ? (
-              <AccountAccessSupportForm accountStatus="suspended" onBack={() => setShowAccessSupport(false)} />
+              <Suspense fallback={<p className="mt-3 text-sm text-muted-foreground">جارٍ تحميل نموذج الدعم...</p>}>
+                <AccountAccessSupportForm accountStatus="suspended" onBack={() => setShowAccessSupport(false)} />
+              </Suspense>
             ) : (
               <>
                 <p className="mt-2 text-sm leading-7 text-slate-600">تم إيقاف حسابك من قبل الإدارة.</p>
