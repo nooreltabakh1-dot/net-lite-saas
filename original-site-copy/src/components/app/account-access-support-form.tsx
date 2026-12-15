@@ -14,7 +14,6 @@ export function AccountAccessSupportForm({ accountStatus, onBack }: { accountSta
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
-  const [location, setLocation] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -37,7 +36,6 @@ export function AccountAccessSupportForm({ accountStatus, onBack }: { accountSta
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (message.trim().length < 5) return void toast.error("اكتب تفاصيل الرسالة.");
-    if (accountStatus === "suspended" && location.trim().length < 2) return void toast.error("حدد مكان المشكلة أو اكتب: عام.");
     if (accountStatus === "deleted" && name.trim().length < 2) return void toast.error("اكتب اسمك بشكل صحيح.");
     if (accountStatus === "deleted" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return void toast.error("اكتب بريدًا إلكترونيًا صحيحًا.");
 
@@ -46,7 +44,7 @@ export function AccountAccessSupportForm({ accountStatus, onBack }: { accountSta
       if (accountStatus === "suspended") {
         const { data, error } = await (supabase as any).rpc("submit_suspended_merchant_issue_report", {
           p_description: message.trim(),
-          p_location: location.trim(),
+          p_location: "طلب دعم بسبب إيقاف الحساب",
         });
         if (error) throw error;
         if (!data) throw new Error("لم يتم تأكيد استلام البلاغ من الخادم.");
@@ -63,7 +61,6 @@ export function AccountAccessSupportForm({ accountStatus, onBack }: { accountSta
         if (!data) throw new Error("لم يتم تأكيد استلام الرسالة من الخادم.");
       }
       setMessage("");
-      setLocation("");
       toast.success(accountStatus === "suspended"
         ? "تم إرسال رسالتك إلى قسم الدعم الفني بنجاح."
         : "تم إرسال رسالتك إلى إدارة Net Lite.");
@@ -84,7 +81,7 @@ export function AccountAccessSupportForm({ accountStatus, onBack }: { accountSta
   return (
     <form onSubmit={submit} className="mt-5 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 text-right shadow-sm">
       <h2 className="text-base font-bold text-slate-900">التواصل مع الدعم الفني</h2>
-      {accountStatus === "deleted" ? (
+      {accountStatus === "deleted" && (
         <>
           <div className="space-y-1.5">
             <Label htmlFor="account-support-name">الاسم</Label>
@@ -95,17 +92,12 @@ export function AccountAccessSupportForm({ accountStatus, onBack }: { accountSta
             <Input id="account-support-email" type="email" dir="ltr" className="text-left" autoComplete="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} required />
           </div>
         </>
-      ) : (
-        <div className="space-y-1.5">
-          <Label htmlFor="account-support-location">مكان المشكلة</Label>
-          <Input id="account-support-location" maxLength={500} value={location} onChange={(event) => setLocation(event.target.value)} placeholder="مثال: عام أو قسم العملاء" required />
-        </div>
       )}
       <div className="space-y-1.5">
         <Label htmlFor="account-support-message">رسالتك للإدارة</Label>
         <Textarea id="account-support-message" rows={4} maxLength={accountStatus === "suspended" ? 5000 : 3000} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="اكتب استفسارك أو سبب تواصلك مع الإدارة..." required />
       </div>
-      <Button type="submit" className="w-full" disabled={busy || message.trim().length < 5 || (accountStatus === "suspended" ? location.trim().length < 2 : !name.trim() || !email.trim())}>
+      <Button type="submit" className="w-full" disabled={busy || message.trim().length < 5 || (accountStatus === "deleted" && (!name.trim() || !email.trim()))}>
         <Send className="ms-2 size-4" />{busy ? "جارٍ الإرسال..." : "إرسال رسالة للدعم"}
       </Button>
       {accountStatus === "deleted" && <p className="text-xs leading-5 text-slate-500">هنستخدم البريد الإلكتروني ده للتواصل معاك بخصوص رسالتك فقط.</p>}
