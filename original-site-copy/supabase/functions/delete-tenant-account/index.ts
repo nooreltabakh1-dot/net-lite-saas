@@ -138,19 +138,6 @@ Deno.serve(async (req: Request) => {
     return response({ error: "تعذر بدء أو استكمال عملية حذف النشاط. لم يتم تأكيد اكتمال الحذف." }, 500, corsOrigin);
   }
 
-  if (platformRole && targetTenantId) {
-    const { data: priorAudit, error: auditLookupError } = await admin.from("platform_audit_log")
-      .select("id").eq("action", "DELETE").eq("entity_table", "tenants").eq("entity_id", targetTenantId)
-      .eq("actor_user_id", actorUserId).limit(1).maybeSingle();
-    if (auditLookupError) return response({ error: "بدأت عملية الحذف لكن تعذر التحقق من سجل الإدارة. أعد المحاولة لمتابعتها." }, 500, corsOrigin);
-    if (!priorAudit) {
-      const { error: auditError } = await admin.from("platform_audit_log").insert({
-        actor_user_id: actorUserId, action: "DELETE", entity_table: "tenants",
-        entity_id: targetTenantId, old_status: "merchant", new_status: "deleted",
-      });
-      if (auditError) return response({ error: "بدأت عملية الحذف لكن تعذر تسجيل الإجراء الإداري. أعد المحاولة لمتابعتها." }, 500, corsOrigin);
-    }
-  }
 
   const claimTime = new Date();
   const leaseExpiredAt = new Date(claimTime.getTime() - 5 * 60_000).toISOString();
