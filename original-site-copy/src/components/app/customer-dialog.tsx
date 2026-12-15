@@ -44,6 +44,7 @@ export function CustomerDialog({
       setForm({
         name: customer.name,
         whatsapp_number: customer.whatsapp_number,
+        // Keep existing renewal data unchanged; this field is no longer editable in the dialog.
         renewal_number: customer.renewal_number,
         notes: customer.notes,
         status: customer.status === "reserved" ? "reserved" : "active",
@@ -61,7 +62,7 @@ export function CustomerDialog({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.name.trim()) return void toast.error("اكتب اسم العميل");
-    if (form.whatsapp_number && form.whatsapp_number.replace(/\D/g, "").length < 10) return void toast.error("رقم واتساب غير صحيح");
+    if (form.whatsapp_number && form.whatsapp_number.replace(/\\D/g, "").length < 10) return void toast.error("رقم واتساب غير صحيح");
     if (!editing) {
       if (!line.package_id) return void toast.error("اختر الباقة قبل حفظ العميل");
       if (!line.activation_number.trim()) return void toast.error("رقم التفعيل مطلوب قبل حفظ العميل");
@@ -117,9 +118,6 @@ export function CustomerDialog({
             </div>
             <Field label="رقم واتساب">
               <Input inputMode="tel" dir="ltr" className="text-start" value={form.whatsapp_number} onChange={(e) => set({ whatsapp_number: e.target.value })} />
-            </Field>
-            <Field label="رقم التجديد">
-              <Input inputMode="tel" dir="ltr" className="text-start" value={form.renewal_number} onChange={(e) => set({ renewal_number: e.target.value })} />
             </Field>
             <div className="sm:col-span-2">
               <Field label="ملاحظات">
