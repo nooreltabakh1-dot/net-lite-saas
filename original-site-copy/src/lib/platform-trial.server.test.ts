@@ -63,9 +63,31 @@ describe("tenant premium access", () => {
     expect(query.eq).toHaveBeenCalledWith("tenant_id", "regular-merchant");
   });
 
+  it("allows premium access while a free merchant trial is still active", async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({
+      data: { status: "free", ends_at: null, trial_ends_at: new Date(Date.now() + 86400000).toISOString() },
+      error: null,
+    });
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle,
+    };
+    const merchantFrom = vi.fn().mockReturnValue(query);
+    const { getTenantPremiumAccess } = await import("./platform-trial.server");
+
+    await expect(
+      getTenantPremiumAccess({ from: merchantFrom }, "trial-merchant"),
+    ).resolves.toEqual({
+      allowed: true,
+      trialEndsAt: expect.any(String),
+      isTrial: true,
+    });
+  });
+
   it("keeps expired paid subscriptions locked out of premium features", async () => {
     const maybeSingle = vi.fn().mockResolvedValue({
-      data: { status: "expired", ends_at: "2026-11-01T00:00:00.000Z", trial_ends_at: "2026-12-16T00:00:00.000Z" },
+      data: { status: "expired", ends_at: "2026-11-01T00:00:00.000Z", trial_ends_at: new Date(Date.now() + 86400000).toISOString() },
       error: null,
     });
     const query = {
