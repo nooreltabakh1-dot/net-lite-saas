@@ -134,7 +134,9 @@ function AuthPage() {
         : "";
       console.error("Authentication flow failed", { mode, code, message });
       if (mode === "request") {
-        if (code === "23505") {
+        if (/تجاوز عدد المحاولات|يوجد طلب سابق بهذا البريد|تعذر التحقق من مصدر الطلب|تعذر التحقق من عدد المحاولات/.test(message)) {
+          toast.error(message);
+        } else if (code === "23505") {
           toast.error("البريد الإلكتروني ده سبق تقديم طلب انضمام به. مسموح بطلب واحد فقط لكل بريد.");
         } else if (code === "22023") {
           toast.error(message);
