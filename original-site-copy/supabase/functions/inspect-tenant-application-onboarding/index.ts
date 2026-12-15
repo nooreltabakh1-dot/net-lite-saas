@@ -48,6 +48,10 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const admin = createClient(supabaseUrl, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: claimsData, error: claimsError } = await userClient.auth.getClaims(token);
+  if (claimsError || claimsData?.claims?.aal !== "aal2") {
+    return send({ error: "يلزم إكمال التحقق الإضافي بحساب المالك أولًا." }, 403);
+  }
   const { data: auth, error: authError } = await userClient.auth.getUser(token);
   if (authError || !auth.user) return send({ error: "جلسة الدخول غير صالحة." }, 401);
 
