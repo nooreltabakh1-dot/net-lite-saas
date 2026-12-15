@@ -66,52 +66,7 @@ BEGIN
     RAISE EXCEPTION 'اكتب اسمًا صحيحًا من حرفين إلى 100 حرف.';
   END IF;
   IF char_length(v_email) < 5 OR char_length(v_email) > 254
-     OR v_email !~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}
-    RAISE EXCEPTION 'اكتب بريدًا إلكترونيًا صحيحًا.';
-  END IF;
-  IF char_length(v_message) < 5 OR char_length(v_message) > 3000 THEN
-    RAISE EXCEPTION 'اكتب رسالة من 5 إلى 3000 حرف.';
-  END IF;
-  IF p_account_status IS NULL OR p_account_status <> 'deleted' THEN
-    RAISE EXCEPTION 'حالة الحساب غير صحيحة.';
-  END IF;
-
-  PERFORM pg_advisory_xact_lock(hashtextextended(v_email, 0));
-
-  IF (
-    SELECT count(*)
-    FROM public.account_access_support_messages m
-    WHERE lower(m.contact_email) = v_email
-      AND m.created_at > now() - interval '1 hour'
-  ) >= 3 THEN
-    RAISE EXCEPTION 'تم إرسال عدة رسائل من هذا البريد مؤخرًا. حاول مرة أخرى بعد قليل.';
-  END IF;
-
-  PERFORM pg_advisory_xact_lock(hashtextextended('account-access-support-global', 0));
-  SELECT count(*) INTO v_global_attempts
-  FROM public.account_access_support_messages m
-  WHERE m.created_at > now() - interval '1 hour';
-
-  IF v_global_attempts >= 12 THEN
-    RAISE EXCEPTION 'تم تجاوز الحد الإجمالي لرسائل الدعم مؤخرًا. حاول مرة أخرى بعد قليل.';
-  END IF;
-
-  INSERT INTO public.account_access_support_messages (
-    contact_name, contact_email, account_status, message
-  ) VALUES (
-    v_name, v_email, p_account_status, v_message
-  )
-  RETURNING id INTO v_id;
-
-  RETURN v_id;
-END;
-$function$;
-
-REVOKE ALL ON FUNCTION public.submit_account_access_support(text, text, text, text)
-  FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.submit_account_access_support(text, text, text, text)
-  TO service_role;
- THEN
+     OR v_email !~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}$' THEN
     RAISE EXCEPTION 'اكتب بريدًا إلكترونيًا صحيحًا.';
   END IF;
   IF char_length(v_message) < 5 OR char_length(v_message) > 3000 THEN
