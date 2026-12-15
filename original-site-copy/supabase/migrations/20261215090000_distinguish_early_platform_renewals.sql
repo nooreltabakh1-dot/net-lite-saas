@@ -9,6 +9,17 @@ ALTER TABLE public.platform_subscription_requests
   ADD CONSTRAINT platform_subscription_requests_request_type_check
   CHECK (request_type IN ('subscribe', 'renew', 'early_renew', 'upgrade'));
 
+-- Preserve the meaning of requests already submitted as renewals while
+-- the merchant's paid subscription was still active: those were early renewals.
+UPDATE public.platform_subscription_requests r
+SET request_type = 'early_renew'
+FROM public.platform_subscriptions s
+WHERE s.tenant_id = r.tenant_id
+  AND r.request_type = 'renew'
+  AND r.status = 'pending'
+  AND s.status = 'active'
+  AND s.ends_at > now();
+
 CREATE OR REPLACE FUNCTION public.prepare_platform_subscription_request()
 RETURNS trigger
 LANGUAGE plpgsql
