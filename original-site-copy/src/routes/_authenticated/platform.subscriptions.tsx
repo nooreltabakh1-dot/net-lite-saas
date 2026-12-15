@@ -88,18 +88,21 @@ function PlatformSubscriptions() {
 
       const rows=pageResult.data??[];
       const ids=[...new Set(rows.map((r:any)=>r.tenant_id))];
-      const [tenantsResult,subsResult,customersResult,methodsResult]=await Promise.all([
+      const [tenantsResult,subsResult,customerCountResults,methodsResult]=await Promise.all([
         ids.length?db.from("tenants").select("id,name,slug").in("id",ids):Promise.resolve({data:[],error:null}),
         ids.length?db.from("platform_subscriptions").select("tenant_id,customer_limit,starts_at,ends_at,status").in("tenant_id",ids):Promise.resolve({data:[],error:null}),
-        ids.length?db.from("customers").select("tenant_id").in("tenant_id",ids).neq("status","archived"):Promise.resolve({data:[],error:null}),
+        Promise.all(ids.map(async(tenantId:string)=>{
+          const result=await db.from("customers").select("id",{count:"exact",head:true}).eq("tenant_id",tenantId).neq("status","archived");
+          return {tenantId,...result};
+        })),
         rows.length?db.from("platform_payment_methods").select("id,name").in("id",[...new Set(rows.map((r:any)=>r.payment_method_id).filter(Boolean))]):Promise.resolve({data:[],error:null}),
       ]);
-      for(const result of [tenantsResult,subsResult,customersResult,methodsResult]) if(result.error) throw result.error;
+      for(const result of [tenantsResult,subsResult,methodsResult]) if(result.error) throw result.error;
+      for(const result of customerCountResults) if(result.error) throw result.error;
 
       const tenantMap=new Map((tenantsResult.data??[]).map((x:any)=>[x.id,x]));
       const subscriptionMap=new Map((subsResult.data??[]).map((x:any)=>[x.tenant_id,x]));
-      const customerCounts=new Map<string,number>();
-      for(const customer of customersResult.data??[]) customerCounts.set(customer.tenant_id,(customerCounts.get(customer.tenant_id)??0)+1);
+      const customerCounts=new Map<string,number>(customerCountResults.map((x:any)=>[x.tenantId,x.count??0]));
       const methodMap=new Map((methodsResult.data??[]).map((x:any)=>[x.id,x.name]));
 
       return {
