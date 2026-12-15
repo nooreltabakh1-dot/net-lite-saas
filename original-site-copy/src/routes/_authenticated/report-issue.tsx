@@ -34,11 +34,22 @@ function ReportIssue() {
       }
     },
     onSuccess: () => {
-      toast.success("تم إرسال البلاغ إلى إدارة المنصة بنجاح.");
+      toast.success("تم تسجيل بلاغ اليوم بنجاح. تقدر ترسل بلاغ جديد بعد الساعة 12:00 صباحًا.");
       setDescription("");
       setLocation("");
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر إرسال البلاغ. حاول مرة أخرى."),
+    onError: (error) => {
+      const message = error instanceof Error
+        ? error.message
+        : typeof error === "object" && error !== null && "message" in error
+          ? String((error as { message?: unknown }).message ?? "")
+          : "";
+      if (message.includes("بلاغ واحد فقط") || message.includes("بلاغ اليوم")) {
+        toast.info("تم إرسال بلاغ اليوم بالفعل. تقدر ترسل بلاغ جديد بعد الساعة 12:00 صباحًا.");
+        return;
+      }
+      toast.error(message || "تعذر إرسال البلاغ. حاول مرة أخرى.");
+    },
   });
 
   return <div className="mx-auto max-w-2xl space-y-5" dir="rtl">

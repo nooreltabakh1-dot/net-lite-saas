@@ -83,10 +83,11 @@ export async function createAndSendUserNotification(input: NotificationInput) {
 
   let notificationId: string | null = null;
   let notificationPayload: Record<string, unknown> = {};
+  let notificationCreatedAt: string | null = null;
   let deliveredSubscriptionIds: string[] = [];
   if (input.notificationId) {
     const { data: existing, error } = await db.from("user_notifications")
-      .select("id,payload,push_sent_at")
+      .select("id,payload,push_sent_at,created_at")
       .eq("id", input.notificationId)
       .maybeSingle();
     if (error) throw new Error("تعذر تحميل الإشعار لاستكمال إرساله: " + error.message);
@@ -94,6 +95,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
       return { notificationId: input.notificationId, sent: 0, skipped: "already_completed_or_missing" };
     }
     notificationId = existing.id as string;
+    notificationCreatedAt = typeof existing.created_at === "string" ? existing.created_at : null;
     notificationPayload = existing.payload && typeof existing.payload === "object" && !Array.isArray(existing.payload)
       ? existing.payload as Record<string, unknown> : {};
     deliveredSubscriptionIds = readDeliveredPushSubscriptionIds(notificationPayload);
@@ -203,13 +205,26 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     return { notificationId, sent: 0, skipped: "category_disabled" };
   }
 
-  let query = db.from("push_subscriptions").select("id,endpoint,p256dh,auth_secret,expiration_time")
+  let query = db.from("push_subscriptions").select("id,endpoint,p256dh,auth_secret,expiration_time,account_linked_at")
     .eq("user_id", input.recipientUserId).eq("enabled", true);
   query = input.tenantId ? query.eq("tenant_id", input.tenantId) : query.is("tenant_id", null);
   const { data: subscriptions, error: subscriptionError } = await query;
   if (subscriptionError) throw new Error(`تعذر تحميل أجهزة الإشعارات: ${subscriptionError.message}`);
 
-  if (!subscriptions?.length) {
+  // Platform announcements are a snapshot for the account that was active on
+  // each device when the announcement was created. If the device has since
+  // switched accounts, never deliver that old announcement after a later login.
+  const eligibleSubscriptions = input.category === "platform_announcement" && notificationCreatedAt
+    ? (subscriptions ?? []).filter((row: { account_linked_at?: string | null }) =>
+        typeof row.account_linked_at === "string"
+        && new Date(row.account_linked_at).getTime() <= new Date(notificationCreatedAt!).getTime())
+    : subscriptions;
+
+  if (!eligibleSubscriptions?.length) {
+    if (input.category === "platform_announcement") {
+      await deferRetry(null);
+      return { notificationId, sent: 0, skipped: "device_account_was_not_active_for_announcement" };
+    }
     await deferRetry(null);
     return { notificationId, sent: 0, skipped: "no_subscriptions" };
   }
@@ -238,7 +253,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
 
   let sent = 0;
   let activeClaimAt = claimedAt;
-  const subscriptionIds = (subscriptions ?? []).map((row: { id: string }) => row.id);
+  const subscriptionIds = (eligibleSubscriptions ?? []).map((row: { id: string }) => row.id);
   const persistDeliveredSubscription = async (subscriptionId: string) => {
     const nextDeliveredIds = markPushSubscriptionDelivered(deliveredSubscriptionIds, subscriptionId);
     const nextPayload = { ...notificationPayload, pushDeliveredSubscriptionIds: nextDeliveredIds };
@@ -257,7 +272,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     notificationPayload = nextPayload;
   };
 
-  for (const row of subscriptions ?? []) {
+  for (const row of eligibleSubscriptions ?? []) {
     if (!shouldAttemptPushSubscription(row.id, deliveredSubscriptionIds)) continue;
     if (typeof row.endpoint !== "string") continue;
     let endpointHost = "";

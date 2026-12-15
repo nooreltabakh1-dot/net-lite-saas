@@ -349,6 +349,18 @@ function TenantAppShell() {
     refetchInterval: 3_000,
     refetchOnReconnect: true,
   });
+  const suspensionReason = useQuery({
+    queryKey: ["current-user-tenant-suspension-reason"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("current_user_tenant_suspension_reason");
+      if (error) throw error;
+      return typeof data === "string" ? data : null;
+    },
+    enabled: owner.data === false && tenantStatus.data === "suspended",
+    staleTime: 60_000,
+    retry: 1,
+  });
+
 
   useEffect(() => {
     if (deletionStatus.data) {
@@ -530,6 +542,7 @@ function TenantAppShell() {
             ) : (
               <>
                 <p className="mt-2 text-sm leading-7 text-slate-600">تم إيقاف حسابك من قبل الإدارة.</p>
+                {suspensionReason.data && <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-right text-sm leading-6 text-red-900"><p className="font-semibold">سبب الإيقاف:</p><p className="mt-1 whitespace-pre-wrap">{suspensionReason.data}</p></div>}
                 <Button className="mt-5 w-full" onClick={() => setShowAccessSupport(true)}>الدعم الفني</Button>
                 <Button className="mt-2 w-full" variant="outline" onClick={signOut}>تسجيل الخروج</Button>
               </>
@@ -643,6 +656,7 @@ function TenantAppShell() {
               <p className="mt-2 text-sm leading-6 text-muted-foreground">
                 تم إيقاف نشاطك مؤقتًا، ولذلك لن تتمكن من استخدام لوحة التحكم حاليًا. يُرجى التواصل مع إدارة المنصة للاستفسار.
               </p>
+              {suspensionReason.data && <div className="mt-3 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-right text-sm leading-6"><p className="font-semibold">سبب الإيقاف:</p><p className="mt-1 whitespace-pre-wrap">{suspensionReason.data}</p></div>}
               <Button className="mt-5" variant="outline" onClick={signOut}>
                 تسجيل الخروج
               </Button>

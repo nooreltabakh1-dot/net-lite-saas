@@ -62,13 +62,19 @@ export function AccountAccessSupportForm({ accountStatus, onBack }: { accountSta
       }
       setMessage("");
       toast.success(accountStatus === "suspended"
-        ? "تم إرسال رسالتك إلى قسم الدعم الفني بنجاح."
+        ? "تم تسجيل رسالة دعم اليوم بنجاح. تقدر ترسل رسالة جديدة بعد الساعة 12:00 صباحًا."
         : "تم إرسال رسالتك إلى إدارة Net Lite.");
     } catch (error) {
       const code = typeof error === "object" && error !== null && "code" in error ? String((error as { code?: unknown }).code ?? "") : "";
-      const detail = error instanceof Error ? error.message : "تعذر إرسال الرسالة. حاول مرة أخرى.";
+      const detail = error instanceof Error
+        ? error.message
+        : typeof error === "object" && error !== null && "message" in error
+          ? String((error as { message?: unknown }).message ?? "تعذر إرسال الرسالة. حاول مرة أخرى.")
+          : "تعذر إرسال الرسالة. حاول مرة أخرى.";
       const expectedFunction = accountStatus === "suspended" ? "submit_suspended_merchant_issue_report" : "submit_account_access_support";
-      if (code === "PGRST202" || detail.includes(expectedFunction)) {
+      if (accountStatus === "suspended" && (detail.includes("بلاغ واحد فقط") || detail.includes("بلاغ اليوم"))) {
+        toast.info("تم إرسال رسالة دعم اليوم بالفعل. تقدر ترسل رسالة جديدة بعد الساعة 12:00 صباحًا.");
+      } else if (code === "PGRST202" || detail.includes(expectedFunction)) {
         toast.error("خدمة الدعم الفني لم تُفعّل على الخادم بعد. حاول لاحقًا.");
       } else {
         toast.error(detail);
