@@ -1,6 +1,6 @@
 const STATIC_CACHE = "net-lite-static-v4";
 const APP_SHELL_CACHE = "net-lite-app-shell-v1";
-const APP_ROUTE = /^\\/(?:dashboard|customers|subscriptions|bookings|renewals|invoices|debts|groups|search|archive|packages|settings|subscription|assistant|report-issue|platform)(?:\\/|$)/;
+const APP_ROUTE = /^\/(?:dashboard|customers|subscriptions|bookings|renewals|invoices|debts|groups|search|archive|packages|settings|subscription|assistant|report-issue|platform)(?:\/|$)/;
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {
@@ -69,7 +69,7 @@ self.addEventListener("fetch", (event) => {
           .map((value) => value.trim().toLowerCase());
         const isSessionVarying = vary.includes("*") ||
           vary.includes("cookie") || vary.includes("authorization");
-        const forbidsStorage = /(?:^|,)\\s*(?:private|no-store|no-cache)\\b/i.test(cacheControl);
+        const forbidsStorage = /(?:^|,)\s*(?:private|no-store|no-cache)\b/i.test(cacheControl);
 
         if (response.ok && APP_ROUTE.test(url.pathname) &&
             (response.headers.get("content-type") || "").includes("text/html") &&
@@ -97,7 +97,7 @@ self.addEventListener("fetch", (event) => {
   if (
     url.pathname.startsWith("/api/") ||
     url.pathname === "/sw.js" ||
-    !/\\.(?:js|css|woff2?|ttf|otf|svg|png|jpe?g|webp|ico|webmanifest)$/i.test(url.pathname)
+    !/\.(?:js|css|woff2?|ttf|otf|svg|png|jpe?g|webp|ico|webmanifest)$/i.test(url.pathname)
   ) return;
 
   event.respondWith((async () => {
