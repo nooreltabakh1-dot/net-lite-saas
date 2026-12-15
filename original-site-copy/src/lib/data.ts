@@ -117,7 +117,7 @@ export const customersQuery = () =>
         throw error;
       }
     },
-    staleTime: 30_000,
+    staleTime: 5 * 60_000,
   });
 
 export const openInvoicesQuery = () =>
