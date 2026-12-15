@@ -30,13 +30,14 @@ export const Route=createFileRoute('/api/public/assistant/chat')({server:{handle
     return Response.json({error:'تعذر التحقق من حد استخدام المساعد حاليًا؛ حاول مرة أخرى.'},{status:503});
   }
 
+  const MAX_CHAT_BODY_BYTES=256*1024;
   const length=Number(request.headers.get('content-length')||0);
-  if(length>4*1024*1024)return Response.json({error:'هذه المحادثة طويلة جدًا؛ ابدأ محادثة جديدة مع بقاء السابقة محفوظة'},{status:413});
+  if(length>MAX_CHAT_BODY_BYTES)return Response.json({error:'هذه المحادثة طويلة جدًا؛ ابدأ محادثة جديدة مع بقاء السابقة محفوظة'},{status:413});
 
   let input:ReturnType<typeof chatInputSchema.parse>;
   try{
     // Bound streamed bodies as well as Content-Length; chunked requests must
-    // not be fully buffered before the 4 MiB limit is enforced.
+    // not be fully buffered before the 256 KiB limit is enforced.
     const reader=request.body?.getReader();
     if(!reader)return Response.json({error:'بيانات المحادثة غير مكتملة أو غير صالحة'},{status:400});
     const chunks:Uint8Array[]=[];
@@ -45,7 +46,7 @@ export const Route=createFileRoute('/api/public/assistant/chat')({server:{handle
       const {done,value}=await reader.read();
       if(done)break;
       totalBytes+=value.byteLength;
-      if(totalBytes>4*1024*1024){
+      if(totalBytes>MAX_CHAT_BODY_BYTES){
         await reader.cancel();
         return Response.json({error:'هذه المحادثة طويلة جدًا؛ ابدأ محادثة جديدة'},{status:413});
       }
@@ -57,6 +58,12 @@ export const Route=createFileRoute('/api/public/assistant/chat')({server:{handle
     const raw=new TextDecoder().decode(bytes);
     const parsed=chatInputSchema.safeParse(JSON.parse(raw));
     if(!parsed.success)return Response.json({error:'بيانات المحادثة غير مكتملة أو غير صالحة؛ حدّث الصفحة وحاول مرة أخرى'},{status:400});
+    const contentsBytes=new TextEncoder().encode(JSON.stringify(parsed.data.contents)).byteLength;
+    const maxContentsBytes=context.scope==='platform'?256*1024:64*1024;
+    if(contentsBytes>maxContentsBytes)return Response.json(
+      {error:'سجل المحادثة تجاوز الحجم المسموح؛ ابدأ محادثة جديدة مع بقاء المحادثات السابقة محفوظة'},
+      {status:413},
+    );
     input=parsed.data;
   }catch{
     return Response.json({error:'تعذر قراءة بيانات المحادثة؛ حدّث الصفحة وحاول مرة أخرى'},{status:400});
