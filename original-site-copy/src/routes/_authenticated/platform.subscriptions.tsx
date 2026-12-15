@@ -19,8 +19,8 @@ export const Route = createFileRoute("/_authenticated/platform/subscriptions")({
 });
 
 const db = supabase as any;
-const money = (n:number) => new Intl.NumberFormat("ar-EG",{maximumFractionDigits:2}).format(n)+" جنيه";
-const date = (v?:string|null) => v ? new Date(v).toLocaleDateString("ar-EG") : "—";
+const money = (n:number) => new Intl.NumberFormat("ar-EG-u-nu-latn",{maximumFractionDigits:2}).format(n)+" جنيه";
+const date = (v?:string|null) => v ? new Date(v).toLocaleDateString("ar-EG-u-nu-latn") : "—";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type RequestFilter = "early_renew" | "expired" | "subscribe" | "upgrade";
 const requestFilters: {id:RequestFilter;label:string}[] = [
