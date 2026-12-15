@@ -67,38 +67,33 @@ async function readAllReferencedPaths(
 
 async function listBucketObjects(admin: ReturnType<typeof createClient>, bucket: Bucket) {
   const objects: Array<{ path: string; createdAt: string | null }> = [];
-  const prefixes = [""];
-  while (prefixes.length) {
-    const prefix = prefixes.pop()!;
-    let cursor: string | undefined;
-    do {
-      const { data, error } = await admin.storage.from(bucket).listV2({
-        prefix,
+  const folders = [""];
+  while (folders.length) {
+    const folder = folders.pop()!;
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const { data, error } = await admin.storage.from(bucket).list(folder, {
         limit: PAGE_SIZE,
-        ...(cursor ? { cursor } : {}),
+        offset,
+        sortBy: { column: "name", order: "asc" },
       });
       if (error) throw new Error(`تعذر جرد ملفات ${bucket}: ${error.message}`);
-      for (const folder of data?.folders ?? []) {
-        const folderKey = typeof folder.key === "string" ? folder.key : "";
-        const folderPrefix = folderKey.startsWith(prefix) && folderKey.endsWith("/")
-          ? folderKey
-          : `${prefix}${folder.name}/`;
-        if (folderPrefix.startsWith(prefix) && folderPrefix !== prefix) prefixes.push(folderPrefix);
-      }
-      for (const object of data?.objects ?? []) {
-        const path = typeof object.name === "string" && object.name.startsWith(prefix)
-          ? object.name
-          : `${prefix}${object.name}`;
-        objects.push({
-          path,
-          createdAt: typeof object.created_at === "string" ? object.created_at : null,
-        });
-        if (objects.length > MAX_SCAN_OBJECTS) {
-          throw new Error(`عدد ملفات ${bucket} تجاوز حد الجرد الآمن؛ لم يتم حذف أي ملف.`);
+      const items = data ?? [];
+      for (const item of items) {
+        if (!item.name || item.name === "." || item.name === ".." || item.name.includes("/")) continue;
+        if (item.id === null) {
+          folders.push(folder ? `${folder}/${item.name}` : item.name);
+        } else {
+          objects.push({
+            path: folder ? `${folder}/${item.name}` : item.name,
+            createdAt: typeof item.created_at === "string" ? item.created_at : null,
+          });
+          if (objects.length > MAX_SCAN_OBJECTS) {
+            throw new Error(`عدد ملفات ${bucket} تجاوز حد الجرد الآمن؛ لم يتم حذف أي ملف.`);
+          }
         }
       }
-      cursor = data?.hasNext ? data.nextCursor ?? undefined : undefined;
-    } while (cursor);
+      if (items.length < PAGE_SIZE) break;
+    }
   }
   return objects;
 }
