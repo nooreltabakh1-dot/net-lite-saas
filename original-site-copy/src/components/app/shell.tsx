@@ -350,8 +350,8 @@ function TenantAppShell() {
   });
 
   useEffect(() => {
-    if (deletionStatus.data === "completed") {
-      try { localStorage.setItem("nl-account-deleted", "1"); } catch { /* Storage may be unavailable. */ }
+    if (deletionStatus.data) {
+      try { localStorage.setItem("nl-account-deleted", deletionStatus.data); } catch { /* Storage may be unavailable. */ }
     }
   }, [deletionStatus.data]);
 
