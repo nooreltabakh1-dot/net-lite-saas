@@ -216,7 +216,17 @@ function RootComponent() {
       if (event === "SIGNED_OUT") {
         void clearOfflineCustomerCache();
         clearOfflineAppState();
-        navigator.serviceWorker?.controller?.postMessage({ type: "NET_LITE_CLEAR_APP_SHELL" });
+        if ("serviceWorker" in navigator) {
+          const clearAppShell = (worker: ServiceWorker | null | undefined) => {
+            worker?.postMessage({ type: "NET_LITE_CLEAR_APP_SHELL" });
+          };
+          clearAppShell(navigator.serviceWorker.controller);
+          void navigator.serviceWorker.getRegistration().then((registration) => {
+            clearAppShell(registration?.active);
+          }).catch((error) => {
+            console.warn("Net Lite could not request app-shell cache cleanup", error);
+          });
+        }
       }
     });
     return () => data.subscription.unsubscribe();

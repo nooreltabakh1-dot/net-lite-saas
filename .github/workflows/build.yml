@@ -62,6 +62,10 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Type-check the application
+        run: npm run typecheck
+      - name: Lint the application
+        run: npm --workspace original-site-copy run lint
       - name: Type-check every Supabase Edge Function
         shell: bash
         run: |

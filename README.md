@@ -10,7 +10,7 @@
 | [`original-site-copy/src/`](./original-site-copy/src/) | الصفحات، المكوّنات، ومنطق العمل |
 | [`original-site-copy/src/integrations/supabase/`](./original-site-copy/src/integrations/supabase/) | عميل Supabase وأنواع قاعدة البيانات |
 | [`original-site-copy/supabase/`](./original-site-copy/supabase/) | ترحيلات SQL و Edge Functions (يُدار مخطط DB عبر Lovable عند الربط — راجع `AGENTS.md`) |
-| [`wrangler.toml`](./wrangler.toml) | اسم الـ Worker `net-lite-saas` ومتغيرات Supabase العامة |
+| [`wrangler.toml`](./wrangler.toml) | اسم الـ Worker `net` ومتغيرات Supabase العامة |
 | [`.github/workflows/build.yml`](./.github/workflows/build.yml) | CI: اختبارات، بناء، تحقق Wrangler، و smoke للويبهوك |
 
 مخرجات البناء: `original-site-copy/dist/` (ملف النشر: `original-site-copy/dist/server/wrangler.json`).

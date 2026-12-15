@@ -49,8 +49,9 @@ self.addEventListener("activate", (event) => {
   })());
 });
 
-// Cache only same-origin static assets. Never cache navigations, API responses,
-// Supabase data, authenticated HTML, or mutation requests.
+// Authenticated routes are client-rendered (the parent route has ssr:false),
+// so this cache contains only the generic app shell, never tenant data.
+// Respect explicit private/no-cache directives and session-varying responses.
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
@@ -62,9 +63,17 @@ self.addEventListener("fetch", (event) => {
     event.respondWith((async () => {
       try {
         const response = await fetch(request);
+        const cacheControl = response.headers.get("cache-control") || "";
+        const vary = (response.headers.get("vary") || "")
+          .split(",")
+          .map((value) => value.trim().toLowerCase());
+        const isSessionVarying = vary.includes("*") ||
+          vary.includes("cookie") || vary.includes("authorization");
+        const forbidsStorage = /(?:^|,)\s*(?:private|no-store|no-cache)\b/i.test(cacheControl);
+
         if (response.ok && APP_ROUTE.test(url.pathname) &&
             (response.headers.get("content-type") || "").includes("text/html") &&
-            !/no-store/i.test(response.headers.get("cache-control") || "")) {
+            !forbidsStorage && !isSessionVarying) {
           const cache = await caches.open(APP_SHELL_CACHE);
           await cache.put(new URL("/__net-lite-app-shell__", self.location.origin).href, response.clone());
           await cache.put(request, response.clone());
