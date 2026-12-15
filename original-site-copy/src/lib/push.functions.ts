@@ -63,7 +63,11 @@ export const getPushSubscriptionState = createServerFn({ method: "POST" })
   .inputValidator((input: { endpoint: string }) => z.object({ endpoint: z.string().url() }).parse(input))
   .handler(async ({ data, context }) => {
     const tenantId = await resolvePushScope(context as unknown as PushContext);
-    const db = context.supabase as unknown as { from: (table: string) => any };
+    // Read only the subscription bound to this authenticated user and their
+    // currently resolved tenant. The server-side service client avoids stale
+    // browser RLS state when the same device changes merchant accounts.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
     let query = db.from("push_subscriptions").select("id,enabled").eq("user_id", context.userId).eq("endpoint", data.endpoint);
     query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
     const { data: row, error } = await query.maybeSingle();
@@ -138,13 +142,20 @@ export const setPushSubscriptionEnabled = createServerFn({ method: "POST" })
   .inputValidator((input: { endpoint: string; enabled: boolean }) => z.object({ endpoint: z.string().url(), enabled: z.boolean() }).parse(input))
   .handler(async ({ data, context }) => {
     const tenantId = await resolvePushScope(context as unknown as PushContext);
-    const db = context.supabase as unknown as { from: (table: string) => any };
-    let query = db.from("push_subscriptions").update({ enabled: data.enabled, updated_at: new Date().toISOString() })
+    // The authenticated middleware and resolved scope constrain this update
+    // to the current user's own endpoint; never trust a client-supplied user or tenant ID.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
+    let lookup = db.from("push_subscriptions").select("id")
       .eq("user_id", context.userId).eq("endpoint", data.endpoint);
-    query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
-    const { data: row, error } = await query.select("id").maybeSingle();
-    if (error) throw new Error(error.message);
+    lookup = tenantId ? lookup.eq("tenant_id", tenantId) : lookup.is("tenant_id", null);
+    const { data: row, error: lookupError } = await lookup.maybeSingle();
+    if (lookupError) throw new Error(lookupError.message);
     if (!row) throw new Error("هذا الجهاز غير مسجل للإشعارات");
+    const { error } = await db.from("push_subscriptions")
+      .update({ enabled: data.enabled, updated_at: new Date().toISOString() })
+      .eq("id", row.id).eq("user_id", context.userId);
+    if (error) throw new Error(error.message);
     return { enabled: data.enabled };
   });
 
@@ -371,7 +382,8 @@ export const getNotificationPreferences = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const tenantId = await resolvePushScope(context as unknown as PushContext);
-    const db = context.supabase as unknown as { from: (table: string) => any };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
     let query = db.from("notification_preferences").select("category,enabled").eq("user_id", context.userId);
     query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
     const { data, error } = await query;
@@ -388,7 +400,8 @@ export const setNotificationPreference = createServerFn({ method: "POST" })
     if (!canSetNotificationPreference(tenantId, data.category)) {
       throw new Error("نوع الإشعار غير متاح لهذا الحساب");
     }
-    const db = context.supabase as unknown as { from: (table: string) => any };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
     let query = db.from("notification_preferences").select("id")
       .eq("user_id", context.userId).eq("category", data.category);
     query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
