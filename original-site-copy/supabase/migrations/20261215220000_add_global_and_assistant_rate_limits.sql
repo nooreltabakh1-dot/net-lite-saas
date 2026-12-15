@@ -31,22 +31,6 @@ BEGIN
   DELETE FROM private.tenant_application_rate_limits
   WHERE window_started_at < v_now - interval '24 hours';
 
-  INSERT INTO private.tenant_application_global_rate_limits AS current_limit (
-    bucket_key, window_started_at, attempts, updated_at
-  ) VALUES ('all', v_now, 1, v_now)
-  ON CONFLICT (bucket_key) DO UPDATE
-  SET
-    window_started_at = CASE
-      WHEN current_limit.window_started_at <= v_now - interval '1 hour' THEN v_now
-      ELSE current_limit.window_started_at
-    END,
-    attempts = CASE
-      WHEN current_limit.window_started_at <= v_now - interval '1 hour' THEN 1
-      ELSE current_limit.attempts + 1
-    END,
-    updated_at = v_now
-  RETURNING attempts INTO v_global_attempts;
-
   INSERT INTO private.tenant_application_rate_limits AS current_limit (
     ip_fingerprint, window_started_at, attempts, updated_at
   ) VALUES (p_ip_fingerprint, v_now, 1, v_now)
@@ -63,7 +47,28 @@ BEGIN
     updated_at = v_now
   RETURNING attempts INTO v_ip_attempts;
 
-  RETURN v_ip_attempts <= 5 AND v_global_attempts <= 60;
+  -- Do not let an already-blocked single IP consume the platform-wide budget.
+  IF v_ip_attempts > 5 THEN
+    RETURN false;
+  END IF;
+
+  INSERT INTO private.tenant_application_global_rate_limits AS current_limit (
+    bucket_key, window_started_at, attempts, updated_at
+  ) VALUES ('all', v_now, 1, v_now)
+  ON CONFLICT (bucket_key) DO UPDATE
+  SET
+    window_started_at = CASE
+      WHEN current_limit.window_started_at <= v_now - interval '1 hour' THEN v_now
+      ELSE current_limit.window_started_at
+    END,
+    attempts = CASE
+      WHEN current_limit.window_started_at <= v_now - interval '1 hour' THEN 1
+      ELSE current_limit.attempts + 1
+    END,
+    updated_at = v_now
+  RETURNING attempts INTO v_global_attempts;
+
+  RETURN v_global_attempts <= 60;
 END;
 $function$;
 
