@@ -127,7 +127,7 @@ function AuthPage() {
 
   async function verifyOwnerMfa(e: React.FormEvent) {
     e.preventDefault();
-    if (!ownerMfa || !/^\\d{6}$/.test(ownerMfaCode.trim())) {
+    if (!ownerMfa || !/^\d{6}$/.test(ownerMfaCode.trim())) {
       setOwnerMfaError("اكتب الرمز المكوّن من 6 أرقام من تطبيق المصادقة.");
       return;
     }
