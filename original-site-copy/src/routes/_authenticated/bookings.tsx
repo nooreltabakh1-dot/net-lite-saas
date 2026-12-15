@@ -9,7 +9,7 @@ import { CustomerCard, lineSummary } from "@/components/app/customer-card";
 import { CustomerDialog } from "@/components/app/customer-dialog";
 import { ActivateDialog } from "@/components/app/activate-dialog";
 import { useShowMore } from "@/components/app/show-more";
-import { customersQuery, type CustomerWithLines } from "@/lib/data";
+import { customersByStatusQuery, type CustomerWithLines } from "@/lib/data";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { customerMatches } from "@/lib/search";
 import { bookingMessage } from "@/lib/messages";
@@ -21,7 +21,7 @@ export const Route = createFileRoute("/_authenticated/bookings")({
 });
 
 function Bookings() {
-  const q = useQuery(customersQuery());
+  const q = useQuery(customersByStatusQuery(["reserved"]));
   const wa = useWhatsApp();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"d1" | "d15">("d1");
