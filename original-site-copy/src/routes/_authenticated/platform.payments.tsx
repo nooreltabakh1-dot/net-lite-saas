@@ -2,12 +2,13 @@ import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowRight, ChevronLeft, ChevronRight, CreditCard, ExternalLink, RefreshCw, Search } from "lucide-react";
+import { ArrowRight, CreditCard, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
-import { Card, EmptyState, ErrorBox, Loading, Pill } from "@/components/app/common";
+import { Card, EmptyState, ErrorBox, Loading, Pill, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScrollSentinel, useAccumulatedPages } from "@/components/app/show-more";
 
 export const Route = createFileRoute("/_authenticated/platform/payments")({
   beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
@@ -51,6 +52,8 @@ function PlatformPayments() {
       return { rows, count: count ?? 0, methods: methodResult.data ?? [] };
     },
   });
+  const accumulatedRows = useAccumulatedPages(page, payments.data?.rows);
+
   async function openProof(path: string) {
     // Open a placeholder synchronously while the click still has user activation;
     // browsers may block window.open after the signed-URL request resolves.
@@ -71,8 +74,9 @@ function PlatformPayments() {
   if (payments.error) return <ErrorBox error={payments.error} onRetry={() => void payments.refetch()} />;
   const result = payments.data;
   const methodNames = new Map(result.methods.map((method: any) => [method.id, method.name]));
-  const pages = Math.max(1, Math.ceil(result.count / PAGE_SIZE));
-  const confirmedOnPage = result.rows.filter((row: any) => row.status === "approved").reduce((sum: number, row: any) => sum + Number(row.amount || 0), 0);
+  const rows = accumulatedRows;
+  const hasMore = rows.length < result.count;
+  const confirmedTotal = rows.filter((row: any) => row.status === "approved").reduce((sum: number, row: any) => sum + Number(row.amount || 0), 0);
   return <div className="space-y-5" dir="rtl">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3" /> الرئيسية</Link><h1 className="text-2xl font-bold">المدفوعات والإيرادات</h1><p className="mt-1 text-sm text-muted-foreground">متابعة طلبات الدفع والتحويلات المعتمدة والمرفوضة والمعلقة.</p></div>
@@ -80,17 +84,15 @@ function PlatformPayments() {
     </div>
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
       <Card><p className="text-xs text-muted-foreground">عدد النتائج المطابقة</p><p className="mt-1 text-2xl font-bold">{result.count}</p></Card>
-      <Card><p className="text-xs text-muted-foreground">مدفوعات معتمدة في الصفحة</p><p className="mt-1 text-2xl font-bold">{result.rows.filter((row: any) => row.status === "approved").length}</p></Card>
-      <Card className="col-span-2 md:col-span-1"><p className="text-xs text-muted-foreground">إجمالي المبالغ المعتمدة في الصفحة الحالية فقط</p><p className="mt-1 text-xl font-bold">{money(confirmedOnPage)}</p></Card>
+      <Card><p className="text-xs text-muted-foreground">مدفوعات معتمدة ضمن المعروض</p><p className="mt-1 text-2xl font-bold">{rows.filter((row: any) => row.status === "approved").length}</p></Card>
+      <Card className="col-span-2 md:col-span-1"><p className="text-xs text-muted-foreground">إجمالي المبالغ المعتمدة ضمن المعروض</p><p className="mt-1 text-xl font-bold">{money(confirmedTotal)}</p></Card>
     </div>
     <div className="flex flex-col gap-3 sm:flex-row">
       <div className="relative flex-1"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="ابحث باسم التاجر أو رابطه" /></div>
-      <select className="h-10 rounded-lg border bg-background px-3 text-sm" value={filter} onChange={event => { setFilter(event.target.value as PaymentFilter); setPage(0); }} aria-label="حالة الدفع">
-        <option value="all">كل الحالات</option><option value="pending">معلقة</option><option value="approved">معتمدة</option><option value="rejected">مرفوضة</option>
-      </select>
+      <div className="min-w-0 flex-1"><Segmented value={filter} onChange={(value) => {setFilter(value);setPage(0);}} options={[{value:"all",label:"كل الحالات"},{value:"pending",label:"معلقة"},{value:"approved",label:"معتمدة"},{value:"rejected",label:"مرفوضة"}]} /></div>
     </div>
-    {result.rows.length === 0 ? <EmptyState title="لا توجد مدفوعات مطابقة" hint="جرّب تغيير البحث أو حالة الدفع." /> : <div className="space-y-3">
-      {result.rows.map((row: any) => <Card key={row.id} className="space-y-3 p-4">
+    {rows.length === 0 ? <EmptyState title="لا توجد مدفوعات مطابقة" hint="جرّب تغيير البحث أو حالة الدفع." /> : <div className="space-y-3">
+      {rows.map((row: any) => <Card key={row.id} className="space-y-3 p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div><h2 className="font-bold">{row.tenants?.name ?? "تاجر"}</h2><p className="text-xs text-muted-foreground">{row.tenants?.slug ?? ""} · {date(row.created_at)}</p></div>
           <Pill tone={row.status === "approved" ? "success" : row.status === "rejected" ? "destructive" : "warning"}>{row.status === "approved" ? "معتمدة" : row.status === "rejected" ? "مرفوضة" : "معلقة"}</Pill>
@@ -105,11 +107,7 @@ function PlatformPayments() {
         {row.proof_path && <Button variant="outline" className="w-full sm:w-auto" onClick={() => void openProof(row.proof_path).catch(error => toast.error(error instanceof Error ? error.message : "تعذر فتح إثبات الدفع"))}><ExternalLink className="ms-2 size-4" /> عرض إثبات الدفع</Button>}
         <p className="text-[11px] text-muted-foreground">آخر مراجعة: {date(row.reviewed_at)}</p>
       </Card>)}
-      <div className="flex items-center justify-between rounded-xl border p-3 text-sm">
-        <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronRight className="ms-1 size-4" /> السابق</Button>
-        <span className="text-muted-foreground">صفحة {page + 1} من {pages}</span>
-        <Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(value => Math.min(pages - 1, value + 1))}>التالي <ChevronLeft className="me-1 size-4" /></Button>
-      </div>
+      {hasMore && <ScrollSentinel rearmKey={rows.length} disabled={payments.isFetching} onLoadMore={() => { if (!payments.isFetching && rows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} />}
     </div>}
   </div>;
 }

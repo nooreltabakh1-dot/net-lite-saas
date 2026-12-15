@@ -120,6 +120,8 @@ function PlatformSubscriptions() {
     },
   });
 
+  const accumulatedRequests = useAccumulatedPages(requestPage, requests.data?.rows);
+
   const expiredMerchants=useQuery({
     queryKey:["platform-expired-subscriptions",searchTerm],
     enabled:filter==="expired",
@@ -259,9 +261,7 @@ function PlatformSubscriptions() {
       {searchTerm&&<><span className="mx-2">•</span>نتائج البحث في القسم الحالي: <strong className="text-foreground">{filter==="expired"?(expiredMerchants.data?.count??0):requests.data.count}</strong></>}
     </p>
 
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {requestFilters.map(item=><Button key={item.id} type="button" size="sm" variant={filter===item.id?"default":"outline"} className="w-full" onClick={()=>{setFilter(item.id);setRequestPage(0);}}>{item.label}</Button>)}
-    </div>
+    <Segmented value={filter} onChange={(value) => {setFilter(value);setRequestPage(0);}} options={requestFilters.map((item) => ({value:item.id,label:item.label}))} />
 
     <div className="flex items-center justify-between gap-2">
       <div><h2 className="font-bold">{requestFilters.find(x=>x.id===filter)?.label}</h2><p className="text-xs text-muted-foreground">{filter==="expired"?"التجار داخل مهلة الاحتفاظ البالغة 30 يومًا من تاريخ انتهاء الاشتراك.":"الطلبات مرتبة من الأحدث إلى الأقدم."}</p></div>
@@ -297,10 +297,10 @@ function PlatformSubscriptions() {
             </p>
           </Card>)}
         </div>
-    ) : !requests.data.rows.length
+    ) : !accumulatedRequests.length
       ? <EmptyState title={searchTerm?"مفيش طلبات مطابقة للبحث":"لا توجد طلبات في هذا القسم"} hint="جرّب تغيير كلمة البحث أو الانتقال لقسم آخر."/>
       : <div className="grid gap-3">
-        {requests.data.rows.map((r:any)=>{
+        {accumulatedRequests.map((r:any)=>{
           const isUpgrade=r.request_type==="upgrade";
           const isEarlyRenew=r.request_type==="early_renew";
           const isExpiredRenew=r.request_type==="renew";
@@ -372,10 +372,6 @@ function PlatformSubscriptions() {
       </div>
     }
 
-    {filter!=="expired" && requests.data.count>20&&<div className="flex items-center justify-between rounded-xl border p-3 text-sm">
-      <Button size="sm" variant="outline" disabled={requestPage===0} onClick={()=>setRequestPage(v=>Math.max(0,v-1))}>السابق</Button>
-      <span className="text-muted-foreground">صفحة {requestPage+1} من {Math.ceil(requests.data.count/20)}</span>
-      <Button size="sm" variant="outline" disabled={(requestPage+1)*20>=requests.data.count} onClick={()=>setRequestPage(v=>v+1)}>التالي</Button>
-    </div>}
+    {filter!=="expired" && accumulatedRequests.length < requests.data.count && <ScrollSentinel rearmKey={accumulatedRequests.length} disabled={requests.isFetching} onLoadMore={() => { if (!requests.isFetching && accumulatedRequests.length >= (requestPage + 1) * 20) setRequestPage((value) => value + 1); }} /> }
   </div>;
 }

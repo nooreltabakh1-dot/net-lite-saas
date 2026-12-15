@@ -2,12 +2,13 @@ import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowRight, Search, Mail, Phone, CircleCheck, CircleX, RefreshCw, ChevronLeft, ChevronRight, ScanSearch } from "lucide-react";
+import { ArrowRight, Search, Mail, Phone, CircleCheck, CircleX, RefreshCw, ScanSearch } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedApplicationIds, isPlatformOwner } from "@/lib/platform-access";
-import { Card, ErrorBox, Loading, EmptyState, Pill } from "@/components/app/common";
+import { Card, ErrorBox, Loading, EmptyState, Pill, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScrollSentinel, useAccumulatedPages } from "@/components/app/show-more";
 import { notifyMerchantOfApplicationApproval } from "@/lib/push.functions";
 
 export const Route = createFileRoute("/_authenticated/platform/applications")({
@@ -114,6 +115,8 @@ function PlatformApplications() {
     },
   });
 
+  const accumulatedRows = useAccumulatedPages(page, applications.data?.rows);
+
   const review = useMutation({
     mutationFn: async ({
       id,
@@ -180,8 +183,8 @@ function PlatformApplications() {
   if (applications.isLoading) return <Loading label="جارٍ تحميل طلبات الانضمام..." />;
   if (applications.error) return <ErrorBox error={applications.error} onRetry={() => void applications.refetch()} />;
 
-  const { rows, count, pendingCount, approvedCount, rejectedCount, totalCount } = applications.data;
-  const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
+  const { count, pendingCount, approvedCount, rejectedCount, totalCount } = applications.data;
+  const allRows = accumulatedRows;
 
   return (
     <div className="space-y-5" dir="rtl">
@@ -215,37 +218,26 @@ function PlatformApplications() {
         عدد الطلبات: <strong className="text-foreground tabular-nums">{totalCount.toLocaleString("ar-EG-u-nu-latn")}</strong>
       </p>
 
-      <div className="flex gap-1 overflow-x-auto rounded-2xl bg-muted p-1">
-        {(
-          [
-            { value: "pending" as const, label: "قيد الانتظار", count: pendingCount },
-            { value: "approved" as const, label: "تمت الموافقة", count: approvedCount },
-            { value: "rejected" as const, label: "المرفوض", count: rejectedCount },
-          ] as const
-        ).map((f) => (
-          <button
-            key={f.value}
-            type="button"
-            onClick={() => {
-              setSection(f.value);
-              setPage(0);
-              setRejectingId(null);
-              setRejectReason("");
-            }}
-            className={`flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold ${
-              section === f.value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
-            }`}
-          >
-            {f.label} ({f.count})
-          </button>
-        ))}
-      </div>
+      <Segmented
+        value={section}
+        onChange={(value) => {
+          setSection(value);
+          setPage(0);
+          setRejectingId(null);
+          setRejectReason("");
+        }}
+        options={[
+          { value: "pending", label: "قيد الانتظار", count: pendingCount },
+          { value: "approved", label: "تمت الموافقة", count: approvedCount },
+          { value: "rejected", label: "المرفوض", count: rejectedCount },
+        ]}
+      />
 
-      {rows.length === 0 ? (
+      {allRows.length === 0 ? (
         <EmptyState title="لا توجد طلبات في هذا القسم" hint="طلبات التجار الجديدة هتظهر هنا." />
       ) : (
         <div className="grid gap-3">
-          {rows.map((a) => (
+          {allRows.map((a) => (
             <Card key={a.id} className="space-y-3 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
@@ -420,22 +412,7 @@ function PlatformApplications() {
         </div>
       )}
 
-      <div className="flex items-center justify-between rounded-xl border p-3 text-sm">
-        <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((v) => Math.max(0, v - 1))}>
-          <ChevronRight className="ms-1 size-4" /> السابق
-        </Button>
-        <span className="text-muted-foreground">
-          صفحة {page + 1} من {pages} · {count} طلب
-        </span>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={page + 1 >= pages}
-          onClick={() => setPage((v) => Math.min(pages - 1, v + 1))}
-        >
-          التالي <ChevronLeft className="me-1 size-4" />
-        </Button>
-      </div>
+      {allRows.length < count && <ScrollSentinel rearmKey={allRows.length} disabled={applications.isFetching} onLoadMore={() => { if (!applications.isFetching && allRows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
     </div>
   );
 }

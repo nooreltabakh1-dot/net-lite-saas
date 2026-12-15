@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Activity, ChevronLeft, ChevronRight, RefreshCw, Search } from "lucide-react";
+import { ArrowRight, Activity, RefreshCw, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformOwner } from "@/lib/platform-access";
-import { Card, EmptyState, ErrorBox, Loading } from "@/components/app/common";
+import { Card, EmptyState, ErrorBox, Loading, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScrollSentinel, useAccumulatedPages } from "@/components/app/show-more";
 
 export const Route = createFileRoute("/_authenticated/platform/audit")({
   beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
@@ -54,10 +55,11 @@ function PlatformAudit() {
     },
   });
 
+  const accumulatedRows = useAccumulatedPages(page, audit.data?.rows);
   if (audit.isLoading) return <Loading label="جارٍ تحميل سجل العمليات..." />;
   if (audit.error) return <ErrorBox error={audit.error} onRetry={() => void audit.refetch()} />;
   const result = audit.data;
-  const pages = Math.max(1, Math.ceil(result.count / PAGE_SIZE));
+  const rows = accumulatedRows;
 
   return <div className="space-y-5" dir="rtl">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -70,16 +72,14 @@ function PlatformAudit() {
     </div>
     <div className="grid grid-cols-2 gap-3">
       <Card><p className="text-xs text-muted-foreground">إجمالي العمليات المسجلة</p><p className="mt-1 text-2xl font-bold">{result.count.toLocaleString("ar-EG-u-nu-latn")}</p></Card>
-      <Card><p className="text-xs text-muted-foreground">الصفحة الحالية</p><p className="mt-1 text-2xl font-bold">{page + 1} / {pages}</p></Card>
+      <Card><p className="text-xs text-muted-foreground">العمليات المعروضة</p><p className="mt-1 text-2xl font-bold">{rows.length.toLocaleString("ar-EG-u-nu-latn")}</p></Card>
     </div>
     <div className="flex flex-col gap-3 sm:flex-row">
       <div className="relative flex-1"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="ابحث بنوع السجل أو معرّف السجل" /></div>
-      <select className="h-10 rounded-lg border bg-background px-3 text-sm" value={filter} onChange={event => { setFilter(event.target.value as ActionFilter); setPage(0); }} aria-label="نوع العملية">
-        <option value="all">كل العمليات</option><option value="INSERT">إضافة</option><option value="UPDATE">تعديل</option><option value="DELETE">حذف</option>
-      </select>
+      <div className="min-w-0 flex-1"><Segmented value={filter} onChange={(value) => {setFilter(value);setPage(0);}} options={[{value:"all",label:"كل العمليات"},{value:"INSERT",label:"إضافة"},{value:"UPDATE",label:"تعديل"},{value:"DELETE",label:"حذف"}]} /></div>
     </div>
-    {!result.rows.length ? <EmptyState title="لا توجد عمليات مسجلة بعد" hint="ستظهر هنا تغييرات المالك على أقسام إدارة المنصة بعد تطبيق ترحيل سجل العمليات." /> : <div className="space-y-3">
-      {result.rows.map((row: any) => <Card key={row.id} className="space-y-2 p-4">
+    {!rows.length ? <EmptyState title="لا توجد عمليات مسجلة بعد" hint="ستظهر هنا تغييرات المالك على أقسام إدارة المنصة بعد تطبيق ترحيل سجل العمليات." /> : <div className="space-y-3">
+      {rows.map((row: any) => <Card key={row.id} className="space-y-2 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-semibold">{actionLabels[row.action] ?? row.action} · {tableLabels[row.entity_table] ?? row.entity_table}</div>
           <span className="text-xs text-muted-foreground">{new Date(row.created_at).toLocaleString("ar-EG-u-nu-latn")}</span>
@@ -90,11 +90,7 @@ function PlatformAudit() {
         </div>
         {(row.old_status !== null || row.new_status !== null) && <p className="text-xs text-muted-foreground">قبل: {row.old_status ?? "—"} · بعد: {row.new_status ?? "—"}</p>}
       </Card>)}
-      <div className="flex items-center justify-between rounded-xl border p-3 text-sm">
-        <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronRight className="ms-1 size-4" /> السابق</Button>
-        <span className="text-muted-foreground">صفحة {page + 1} من {pages}</span>
-        <Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(value => Math.min(pages - 1, value + 1))}>التالي <ChevronLeft className="me-1 size-4" /></Button>
-      </div>
+      {rows.length < result.count && <ScrollSentinel rearmKey={rows.length} disabled={audit.isFetching} onLoadMore={() => { if (!audit.isFetching && rows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
     </div>}
   </div>;
 }
