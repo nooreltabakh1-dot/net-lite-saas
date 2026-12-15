@@ -186,9 +186,9 @@ function AuthPage() {
       const session = sessionData.session;
       if (!session) return;
       if (!(await isOwnerAccount(session.user.id)) || !active) return;
-      const { data: assurance, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      const { data: ownerVerified, error } = await supabase.rpc("is_owner");
       if (error) throw error;
-      if (assurance.currentLevel === "aal2" && assurance.nextLevel === "aal2") {
+      if (ownerVerified === true) {
         navigate({ href: safeRedirect(redirect), replace: true });
         return;
       }
