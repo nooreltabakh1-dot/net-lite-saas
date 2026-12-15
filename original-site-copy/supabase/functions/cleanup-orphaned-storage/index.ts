@@ -79,8 +79,9 @@ async function listBucketObjects(admin: ReturnType<typeof createClient>, bucket:
       });
       if (error) throw new Error(`تعذر جرد ملفات ${bucket}: ${error.message}`);
       for (const folder of data?.folders ?? []) {
-        const folderPrefix = typeof folder.key === "string" && folder.key.length > 0
-          ? folder.key
+        const folderKey = typeof folder.key === "string" ? folder.key : "";
+        const folderPrefix = folderKey.startsWith(prefix) && folderKey.endsWith("/")
+          ? folderKey
           : `${prefix}${folder.name}/`;
         if (folderPrefix.startsWith(prefix) && folderPrefix !== prefix) prefixes.push(folderPrefix);
       }
