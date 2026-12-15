@@ -8,7 +8,7 @@ describe("notification audience isolation", () => {
     expect(isNotificationAudienceScopeValid("owner", null, false, false)).toBe(false);
   });
 
-  it("allows merchant notifications only for active tenant owners who are not platform owners", () => {
+  it("allows merchant notifications only for active tenant members who are not platform owners", () => {
     expect(isNotificationAudienceScopeValid("merchant", "tenant-1", false, true)).toBe(true);
     expect(isNotificationAudienceScopeValid("merchant", "tenant-1", true, true)).toBe(false);
     expect(isNotificationAudienceScopeValid("merchant", "tenant-1", false, false)).toBe(false);
