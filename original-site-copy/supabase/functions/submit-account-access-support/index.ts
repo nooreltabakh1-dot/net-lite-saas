@@ -126,7 +126,7 @@ Deno.serve(async (req: Request) => {
   const message = typeof body.message === "string" ? body.message.trim() : "";
   if (name.length < 2 || name.length > 100
     || email.length < 5 || email.length > 254
-    || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)
+    || !/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(email)
     || message.length < 5 || message.length > 3_000) {
     return json({ error: "راجع الاسم والبريد الإلكتروني والرسالة." }, 400, corsOrigin);
   }
