@@ -6,7 +6,7 @@ import { ArrowRight, Bell, CheckCheck, ChevronLeft, ChevronRight, RefreshCw, Sen
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformOwner } from "@/lib/platform-access";
-import { Card, EmptyState, ErrorBox, Loading } from "@/components/app/common";
+import { Card, EmptyState, ErrorBox, Loading, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -193,7 +193,7 @@ function PlatformAnnouncements() {
       <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرئيسية</Link><h1 className="text-2xl font-bold">الإشعارات والإعلانات</h1><p className="mt-1 text-sm text-muted-foreground">صندوق إشعارات حساب مالك المنصة فقط. لا يتم عرض إشعارات التجار أو بياناتهم هنا.</p></div>
       <div className="flex gap-2"><Button variant="outline" size="icon" onClick={()=>void notifications.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button><Button variant="outline" size="sm" disabled={markAllRead.isPending} onClick={()=>markAllRead.mutate()}><CheckCheck className="ms-1 size-4"/> تعليم الكل كمقروء</Button></div>
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex gap-2"><Button size="sm" variant={filter==="all"?"default":"outline"} onClick={()=>{setFilter("all");setPage(0)}}>الكل</Button><Button size="sm" variant={filter==="unread"?"default":"outline"} onClick={()=>{setFilter("unread");setPage(0)}}>غير مقروء</Button><Button size="sm" variant={filter==="read"?"default":"outline"} onClick={()=>{setFilter("read");setPage(0)}}>مقروء</Button></div><span className="text-xs text-muted-foreground">عدد النتائج: {result.count.toLocaleString("ar-EG-u-nu-latn")}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0 flex-1"><Segmented value={filter} onChange={(value) => {setFilter(value);setPage(0)}} options={[{value:"all",label:"الكل"},{value:"unread",label:"غير مقروء"},{value:"read",label:"مقروء"}]} /></div><span className="text-xs text-muted-foreground">عدد النتائج: {result.count.toLocaleString("ar-EG-u-nu-latn")}</span></div>
     {!result.rows.length ? <EmptyState title="لا توجد إشعارات هنا" hint="ستظهر هنا إشعارات إدارة المنصة المرسلة إلى حساب المالك."/> : <div className="space-y-3">
       {result.rows.map((row:any)=><Card key={row.id} className={`space-y-3 p-4 ${row.read_at?"opacity-80":"border-primary/40"}`}>
         <div className="flex items-start gap-3"><span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Bell className="size-5"/></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold">{row.title}</h2>{!row.read_at&&<span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">جديد</span>}</div><p className="mt-1 text-xs text-muted-foreground">{categoryLabels[row.category]??row.category} · {new Date(row.created_at).toLocaleString("ar-EG-u-nu-latn")}</p></div></div>
