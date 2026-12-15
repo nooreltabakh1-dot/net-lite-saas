@@ -11,7 +11,7 @@ import { ConfirmDialog } from "@/components/app/confirm";
 import { InvoiceFormDialog, InvoiceRow } from "@/components/app/invoice-dialogs";
 import { PaymentRequestButtons, WhatsAppIconLink } from "@/components/app/whatsapp";
 import { useRun } from "@/components/app/use-run";
-import { customerInvoicesQuery, customersQuery, historyQuery, type Subscription } from "@/lib/data";
+import { customerInvoicesQuery, customerQuery, historyQuery, type Subscription } from "@/lib/data";
 import { archiveCustomer, deleteCustomer, deleteLine, restoreCustomer, setLineStatus } from "@/lib/actions";
 import { formatDate, formatDateTime, invoiceDayFor, money, packageLabel } from "@/lib/rules";
 
@@ -32,10 +32,10 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 function CustomerPage() {
   const { id } = Route.useParams();
   const navigate = useNavigate();
-  const cq = useQuery(customersQuery());
+  const cq = useQuery(customerQuery(id));
   const iq = useQuery(customerInvoicesQuery(id));
   const hq = useQuery(historyQuery(id));
-  const c = useMemo(() => cq.data?.find((x) => x.id === id) ?? null, [cq.data, id]);
+  const c = cq.data ?? null;
   const [edit, setEdit] = useState(false);
   const [lineDlg, setLineDlg] = useState<{ open: boolean; line: Subscription | null }>({ open: false, line: null });
   const [newInv, setNewInv] = useState(false);
