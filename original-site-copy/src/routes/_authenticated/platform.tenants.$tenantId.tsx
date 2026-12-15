@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import {
   Activity, ArrowRight, Archive, ArchiveRestore, Building2, CalendarDays, Clock3, CreditCard,
-  History, Mail, MessageSquare, Phone, Trash2, Users,
+  History, Mail, MessageCircle, MessageSquare, Phone, Trash2, Users,
 } from "lucide-react";
 import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
@@ -175,6 +175,27 @@ function PlatformMerchantProfile() {
   const subscriptionState = trialActive ? "تجربة مجانية" : statusLabel(subscription?.status);
   const usedCapacity = data.customerCount;
   const maxCapacity = subscription?.customer_limit ?? 0;
+  const whatsappStatus = data.whatsappConnectionStatus;
+  const whatsappStatusLabel = !whatsappStatus
+    ? "غير مربوط"
+    : whatsappStatus === "connected"
+      ? "متصل"
+      : whatsappStatus === "disconnected"
+        ? "غير متصل"
+        : whatsappStatus === "qr_pending"
+          ? "في انتظار الربط"
+          : whatsappStatus === "created"
+            ? "لم يكتمل الربط"
+            : whatsappStatus === "failed"
+              ? "فشل الاتصال"
+              : "حالة غير معروفة";
+  const whatsappStatusTone = whatsappStatus === "connected"
+    ? "success"
+    : whatsappStatus === "failed"
+      ? "destructive"
+      : whatsappStatus === "qr_pending"
+        ? "warning"
+        : "muted";
 
   return (
     <main className="space-y-4 p-3 sm:p-4" dir="rtl">
@@ -218,6 +239,7 @@ function PlatformMerchantProfile() {
         <div className="grid gap-3 text-sm sm:grid-cols-2">
           <div className="flex items-center gap-2"><Mail className="size-4 text-muted-foreground" /><span className="text-muted-foreground">البريد:</span><b className="break-all" dir="ltr">{account.email ?? "—"}</b></div>
           <div className="flex items-center gap-2"><Phone className="size-4 text-muted-foreground" /><span className="text-muted-foreground">هاتف النشاط:</span><b dir="ltr">{data.businessPhone || "غير مسجل"}</b></div>
+          <div className="flex items-center gap-2"><MessageCircle className="size-4 text-muted-foreground" /><span className="text-muted-foreground">واتساب:</span><Pill tone={whatsappStatusTone}>{whatsappStatusLabel}</Pill></div>
           <div className="flex items-center gap-2"><CalendarDays className="size-4 text-muted-foreground" /><span className="text-muted-foreground">تاريخ التسجيل:</span><b>{date(tenant.created_at)}</b></div>
           <div className="flex items-center gap-2"><Clock3 className="size-4 text-muted-foreground" /><span className="text-muted-foreground">آخر ظهور:</span><b>{online ? "الآن" : dateTime(data.presence?.last_seen_at)}</b></div>
           {currentSection ? (

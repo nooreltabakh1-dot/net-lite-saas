@@ -153,6 +153,7 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
 
     const [
       { data: presence, error: presenceError },
+      { data: whatsappSession, error: whatsappSessionError },
       { data: subscriptions, count: subscriptionRecordCount, error: subscriptionError },
       { count: customerCount, error: customersError },
       { data: requests, error: requestsError },
@@ -163,6 +164,7 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
       { data: notifications, error: notificationsError },
     ] = await Promise.all([
       db.from("platform_tenant_presence").select("last_seen_at,current_path").eq("tenant_id", data.tenantId).maybeSingle(),
+      db.from("tenant_whatsapp_sessions").select("connection_status").eq("tenant_id", data.tenantId).maybeSingle(),
       db.from("platform_subscriptions").select("*", { count: "exact" }).eq("tenant_id", data.tenantId).order("created_at", { ascending: false }).limit(50),
       db.from("customers").select("id", { count: "exact", head: true }).eq("tenant_id", data.tenantId).neq("status", "archived"),
       db.from("platform_subscription_requests").select("id,request_type,requested_customer_limit,amount,status,created_at,reviewed_at,admin_note,merchant_note,payment_method_name_snapshot").eq("tenant_id", data.tenantId).order("created_at", { ascending: false }).limit(50),
@@ -177,7 +179,7 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
         : Promise.resolve({ data: [], error: null }),
     ]);
 
-    for (const error of [presenceError, subscriptionError, customersError, requestsError, membershipsError, settingsError, applicationError, issuesError, notificationsError]) {
+    for (const error of [presenceError, whatsappSessionError, subscriptionError, customersError, requestsError, membershipsError, settingsError, applicationError, issuesError, notificationsError]) {
       if (error) throw new Error("تعذر تحميل بيانات نشاط التاجر: " + error.message);
     }
 
@@ -196,6 +198,7 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
 
     return {
       presence,
+      whatsappConnectionStatus: whatsappSession?.connection_status ?? null,
       subscription,
       subscriptionHistory,
       subscriptionRecordCount: subscriptionRecordCount ?? subscriptionHistory.length,
