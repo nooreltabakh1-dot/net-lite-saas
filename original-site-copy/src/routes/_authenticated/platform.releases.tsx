@@ -62,6 +62,7 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
       if (error) throw error;
       return (data ?? []) as FeatureRollout[];
     },
+    staleTime: 30_000,
   });
 
   const selectedTenant = useMemo(
