@@ -94,6 +94,7 @@ export default {
     setPushWorkerEnvironment(_env);
     context.waitUntil((async () => {
       const { cleanupInvoiceImageQueue } = await import("./lib/invoice-image-cleanup.server");
+      const { cleanupOrphanedStorage } = await import("./lib/orphan-storage-cleanup.server");
       const {
         retryPendingPushNotifications,
         issueScheduledRenewalInvoicesAndDispatchPush,
@@ -113,6 +114,7 @@ export default {
           { name: "subscription reminders", run: sendDailySubscriptionReminders },
           { name: "expired Push cleanup", run: cleanupExpiredPendingApplicationPushSubscriptions },
           { name: "invoice image cleanup", run: cleanupInvoiceImageQueue },
+          { name: "orphan Storage cleanup", run: cleanupOrphanedStorage },
         );
       }
 
