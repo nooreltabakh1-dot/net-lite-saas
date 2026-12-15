@@ -37,19 +37,14 @@ function json(body: unknown, status: number, origin: string) {
 }
 
 function getClientIp(req: Request): string | null {
-  const forwarded = req.headers.get("x-forwarded-for");
-  const candidates = [
-    req.headers.get("cf-connecting-ip"),
-    req.headers.get("x-real-ip"),
-    forwarded?.split(",").map((part) => part.trim()).filter(Boolean).at(-1) ?? null,
-  ];
-  for (const value of candidates) {
-    const candidate = value?.trim();
-    if (candidate && candidate.length <= 64 && /^[0-9a-fA-F:.]+$/.test(candidate)) {
-      return candidate.toLowerCase();
-    }
+  // Hosted Supabase Functions are reached through Cloudflare. Use only the
+  // Cloudflare client-IP header; do not fall back to caller-influenced
+  // forwarding headers when the trusted edge header is absent.
+  const candidate = req.headers.get("cf-connecting-ip")?.trim();
+  if (!candidate || candidate.length > 64 || !/^[0-9a-fA-F:.]+$/.test(candidate)) {
+    return null;
   }
-  return null;
+  return candidate.toLowerCase();
 }
 
 async function fingerprintIp(ip: string, secret: string): Promise<string> {
