@@ -52,17 +52,17 @@ export function MerchantPlatformSubscription() {
     if (error) throw error;
     if (!data) throw new Error("تعذر تحديد حساب التاجر الحالي");
     return data as string;
-  }});
+  }, staleTime: 5 * 60_000 });
   const testTenant = useQuery({ queryKey: ["platform-test-tenant", tenant.data], enabled: !!tenant.data, queryFn: async () => {
     const { data, error } = await supabase.rpc("is_platform_test_tenant");
     if (error) throw error;
     return data === true;
-  }});
+  }, staleTime: 5 * 60_000 });
   const subscription = useQuery({ queryKey: ["merchant-platform-subscription"], enabled: !!tenant.data && testTenant.data !== true, queryFn: async () => {
     const { data, error } = await db.from("platform_subscriptions").select("*").eq("tenant_id", tenant.data).maybeSingle();
     if (error) throw error;
     return data;
-  }});
+  }, staleTime: 15_000 });
   const methods = useQuery({ queryKey: ["platform-payment-methods", "active"], enabled: testTenant.data === false, queryFn: async () => {
     const { data, error } = await db.from("platform_payment_methods").select("*").eq("is_active", true).order("sort_order").limit(1);
     if (error) throw error;
@@ -72,7 +72,7 @@ export function MerchantPlatformSubscription() {
     const { data, error } = await db.from("platform_subscription_requests").select("*").eq("tenant_id", tenant.data).order("created_at", { ascending: false }).limit(2);
     if (error) throw error;
     return data ?? [];
-  }});
+  }, staleTime: 15_000 });
   // The history list is intentionally limited to two rows; check pending state
   // independently so an older pending request cannot be hidden by newer rows.
   const pendingRequest = useQuery({ queryKey: ["merchant-pending-subscription-request", tenant.data], enabled: !!tenant.data && testTenant.data !== true, queryFn: async () => {
@@ -82,12 +82,12 @@ export function MerchantPlatformSubscription() {
       .eq("status", "pending");
     if (error) throw error;
     return (count ?? 0) > 0;
-  }});
+  }, staleTime: 15_000 });
   const customers = useQuery({ queryKey: ["merchant-customer-count", tenant.data], enabled: !!tenant.data && testTenant.data !== true, queryFn: async () => {
     const { count, error } = await supabase.from("customers").select("id", { count: "exact", head: true }).neq("status", "archived");
     if (error) throw error;
     return count ?? 0;
-  }});
+  }, staleTime: 30_000 });
   useEffect(() => {
     const configuredMethod = methods.data?.[0];
     setMethodId(configuredMethod?.id ?? "");
