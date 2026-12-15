@@ -32,9 +32,8 @@ const items = [
   { to: "/platform/announcements", label: "الإشعارات والإعلانات", icon: ClipboardList, ready: true },
   { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: true },
   { to: "/platform/releases", label: "إدارة التحديثات", icon: Rocket, ready: true },
-  { to: "/platform/settings", label: "إعدادات المنصة", icon: Settings, ready: true },
   { to: "/assistant", label: "المساعد الذكي", icon: Bot, ready: true },
-  { to: "/settings", label: "إعدادات الحساب", icon: ShieldCheck, ready: true },
+  { to: "/settings", label: "إعدادات المنصة", icon: Settings, ready: true },
 ];
 
 export function PlatformShell() {
