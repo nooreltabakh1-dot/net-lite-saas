@@ -51,6 +51,7 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
       if (error) throw error;
       return data as ReleaseSetting | null;
     },
+    staleTime: 60_000,
   });
   const rollouts = useQuery({
     queryKey: ["platform-feature-rollouts"],
