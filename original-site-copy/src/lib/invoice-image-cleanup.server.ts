@@ -6,7 +6,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
  * expires automatically so a later daily run can retry them.
  */
 export async function cleanupInvoiceImageQueue() {
-  const { data, error } = await supabaseAdmin.rpc("claim_invoice_image_cleanup_batch", {
+  const { data, error } = await (supabaseAdmin as any).rpc("claim_invoice_image_cleanup_batch", {
     p_limit: 100,
   });
   if (error) throw new Error(`Could not claim invoice image cleanup batch: ${error.message}`);
