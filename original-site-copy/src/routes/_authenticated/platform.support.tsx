@@ -32,13 +32,17 @@ function PlatformSupport() {
   const [search, setSearch] = useState("");
   const queryClient = useQueryClient();
   const reports = useQuery({
-    queryKey: ["platform-support-reports", page, filter],
+    queryKey: ["platform-support-reports", page, filter, search],
     queryFn: async () => {
       const excludedTenantIds = await getPlatformExcludedTenantIds();
       let query = db.from("merchant_issue_reports")
         .select("id,tenant_id,submitted_by,issue_description,issue_location,status,created_at,tenants!inner(id,name,slug)", { count: "exact" })
         .eq("status", filter).order("created_at", { ascending: false });
       let totalQuery = db.from("merchant_issue_reports").select("id", { count: "exact", head: true }).eq("status", filter);
+      if (search.trim()) {
+        const term = search.trim().replace(/[^\\p{L}\\p{N}\\s-]/gu, " ").replace(/\\s+/g, " ").trim();
+        if (term) query = query.or(`name.ilike.%${term}%,slug.ilike.%${term}%`, { referencedTable: "tenants" });
+      }
       for (const excludedId of excludedTenantIds) {
         query = query.neq("tenant_id", excludedId);
         totalQuery = totalQuery.neq("tenant_id", excludedId);
