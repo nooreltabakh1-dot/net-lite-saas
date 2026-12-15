@@ -20,6 +20,7 @@ describe("notification preference scope", () => {
     "invoice_created",
     "customer_activity",
     "line_activity",
+    "problem_report_update",
   ])("allows a merchant to configure %s", (category) => {
     expect(canSetNotificationPreference("tenant-1", category)).toBe(true);
   });
