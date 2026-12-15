@@ -105,6 +105,41 @@ export const customersQuery = () =>
     staleTime: 5 * 60_000,
   });
 
+/** Minimal subscription fields for package subscriber counts. */
+export type PackageSubscriberLine = Pick<Subscription, "package_id" | "status">;
+export type PackageSubscriberCustomer = { subscriptions: PackageSubscriberLine[] };
+
+export const packageSubscriberCountsQuery = () =>
+  queryOptions({
+    queryKey: ["customers", "package-subscriber-counts"],
+    networkMode: "always" as const,
+    queryFn: async () => {
+      const scope = await resolveOfflineCustomerScope();
+      try {
+        return await fetchAll<PackageSubscriberCustomer>((from, to) =>
+          supabase
+            .from("customers")
+            .select("subscriptions!subscriptions_tenant_customer_fkey(package_id,status)")
+            .in("status", ["active", "reserved"])
+            .range(from, to) as unknown as PromiseLike<{ data: PackageSubscriberCustomer[] | null; error: unknown }>,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const offline = typeof navigator !== "undefined" && !navigator.onLine;
+        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+        if (!scope || (!offline && !networkFailure)) throw error;
+        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+        if (cached) return cached
+          .filter((customer) => customer.status === "active" || customer.status === "reserved")
+          .map((customer) => ({
+            subscriptions: customer.subscriptions.map(({ package_id, status }) => ({ package_id, status })),
+          }));
+        throw error;
+      }
+    },
+    staleTime: 5 * 60_000,
+  });
+
 /** Fetch one customer for the detail screen instead of downloading the full tenant list. */
 export const customerQuery = (id: string) =>
   queryOptions({
