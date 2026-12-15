@@ -22,22 +22,12 @@ function ReportIssue() {
     mutationFn: async () => {
       if (description.trim().length < 5) throw new Error("اكتب وصف المشكلة بالتفصيل.");
       if (location.trim().length < 2) throw new Error("حدد مكان ظهور المشكلة داخل الموقع.");
-      const [{ data: tenantId, error: tenantError }, { data: userData, error: userError }] = await Promise.all([
-        supabase.rpc("current_tenant_id"),
-        supabase.auth.getUser(),
-      ]);
-      if (tenantError) throw tenantError;
-      if (userError) throw userError;
-      if (!tenantId || !userData.user) throw new Error("تعذر تحديد حساب التاجر. سجل الدخول مرة أخرى.");
-      const reportId = crypto.randomUUID();
-      const { error } = await (supabase as any).from("merchant_issue_reports").insert({
-        id: reportId,
-        tenant_id: tenantId,
-        submitted_by: userData.user.id,
-        issue_description: description.trim(),
-        issue_location: location.trim(),
+      const { data: reportId, error } = await (supabase as any).rpc("submit_merchant_issue_report", {
+        p_description: description.trim(),
+        p_location: location.trim(),
       });
       if (error) throw error;
+      if (!reportId) throw new Error("لم يتم تأكيد استلام البلاغ من الخادم.");
       if (reportId) {
         try { await notifyOwnerOfIssueReport({ data: { reportId } }); }
         catch (notificationError) { console.warn("Could not notify platform owner about issue report", notificationError); }
