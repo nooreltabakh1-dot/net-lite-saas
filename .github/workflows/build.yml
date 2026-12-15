@@ -44,13 +44,13 @@ jobs:
           const path = 'original-site-copy/package.json';
           const pkg = JSON.parse(fs.readFileSync(path, 'utf8'));
           const message = process.env.COMMIT_MESSAGE || '';
-          const subject = message.split('\\n')[0].trim();
-          const breaking = /BREAKING CHANGE:/i.test(message) || /^[a-z]+(?:\\([^)]*\\))?!:/i.test(subject);
-          const feature = /^feat(?:\\([^)]*\\))?:/i.test(subject);
+          const subject = message.split('\n')[0].trim();
+          const breaking = /BREAKING CHANGE:/i.test(message) || /^[a-z]+(?:\([^)]*\))?!:/i.test(subject);
+          const feature = /^feat(?:\([^)]*\))?:/i.test(subject);
           const [major, minor, patch] = String(pkg.version || '0.0.0').split('.').map(Number);
           if (![major, minor, patch].every(Number.isInteger)) throw new Error('Invalid semantic version: ' + pkg.version);
           pkg.version = breaking ? `${major + 1}.0.0` : feature ? `${major}.${minor + 1}.0` : `${major}.${minor}.${patch + 1}`;
-          fs.writeFileSync(path, JSON.stringify(pkg, null, 2) + '\\n');
+          fs.writeFileSync(path, JSON.stringify(pkg, null, 2) + '\n');
           console.log(`Semantic version: ${pkg.version} (${breaking ? 'MAJOR' : feature ? 'MINOR' : 'PATCH'})`);
           NODE
           version="$(node -p 'JSON.parse(require("fs").readFileSync("original-site-copy/package.json","utf8")).version')"
