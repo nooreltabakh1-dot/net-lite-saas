@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ArrowRight, Bug, CheckCircle2, Clock3, RefreshCw, Search, RotateCcw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
-import { Card, EmptyState, ErrorBox, Loading, Pill } from "@/components/app/common";
+import { Card, EmptyState, ErrorBox, Loading, Pill, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollSentinel, useAccumulatedPages } from "@/components/app/show-more";
@@ -82,9 +82,7 @@ function PlatformSupport() {
     <div className="grid grid-cols-2 gap-3"><Card className="p-4"><p className="text-xs text-muted-foreground">عدد البلاغات المطابقة</p><p className="mt-1 text-2xl font-bold">{result.count}</p></Card><Card className="p-4"><p className="text-xs text-muted-foreground">البلاغات المعروضة</p><p className="mt-1 text-2xl font-bold">{rows.length.toLocaleString("ar-EG-u-nu-latn")}</p></Card></div>
     <div className="flex flex-col gap-3 sm:flex-row">
       <div className="relative flex-1"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="ابحث باسم التاجر أو رابطه" /></div>
-      <select className="h-10 rounded-lg border bg-background px-3 text-sm" value={filter} onChange={event => { setFilter(event.target.value as StatusFilter); setPage(0); }} aria-label="حالة البلاغ">
-        <option value="all">كل الحالات</option><option value="open">مفتوح</option><option value="in_progress">قيد المتابعة</option><option value="resolved">تم الحل</option>
-      </select>
+      <div className="min-w-0 flex-1"><Segmented value={filter} onChange={(value) => {setFilter(value);setPage(0);}} options={[{value:"all",label:"كل الحالات"},{value:"open",label:"مفتوح"},{value:"in_progress",label:"قيد المتابعة"},{value:"resolved",label:"تم الحل"}]} /></div>
     </div>
     {!rows.length ? <EmptyState title="لا توجد بلاغات مطابقة" hint="ستظهر بلاغات التجار هنا عند إرسالها." /> : <div className="space-y-3">
       {rows.map((row: any) => {
