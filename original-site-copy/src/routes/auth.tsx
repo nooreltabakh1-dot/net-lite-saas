@@ -192,13 +192,25 @@ function AuthPage() {
       const session = sessionData.session;
       if (!session) return;
       if (!(await isOwnerAccount(session.user.id)) || !active) return;
-      const { data: ownerVerified, error } = await supabase.rpc("is_owner");
-      if (error) throw error;
-      if (ownerVerified === true) {
+      // Check assurance before is_owner(): the latter intentionally rejects
+      // password-only sessions, but those sessions still need to see the MFA
+      // enrollment/challenge screen rather than silently stopping here.
+      const { data: assurance, error: assuranceError } =
+        await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (assuranceError) throw assuranceError;
+
+      if (assurance.currentLevel === "aal2" && assurance.nextLevel === "aal2") {
+        const { data: ownerVerified, error } = await supabase.rpc("is_owner");
+        if (error) throw error;
+        if (ownerVerified !== true) {
+          throw new Error("Owner AAL2 session did not pass the server-side owner check.");
+        }
         await refreshPlatformOwnerAccess(session.user.id);
         navigate({ href: safeRedirect(redirect), replace: true });
         return;
       }
+
+      // A password-only or unfinished-enrollment session must complete MFA.
       await beginOwnerMfa();
     })().catch((error) => {
       if (!active) return;
