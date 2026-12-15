@@ -109,7 +109,7 @@ function PlatformPayments() {
         {row.proof_path && <Button variant="outline" className="w-full sm:w-auto" onClick={() => void openProof(row.proof_path).catch(error => toast.error(error instanceof Error ? error.message : "تعذر فتح إثبات الدفع"))}><ExternalLink className="ms-2 size-4" /> عرض إثبات الدفع</Button>}
         <p className="text-[11px] text-muted-foreground">آخر مراجعة: {date(row.reviewed_at)}</p>
       </Card>)}
-      {hasMore && <ScrollSentinel onLoadMore={() => { if (!payments.isFetching) setPage((value) => value + 1); }} />}
+      {hasMore && <ScrollSentinel onLoadMore={() => { if (!payments.isFetching && rows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} />}
     </div>}
   </div>;
 }
