@@ -194,11 +194,20 @@ function AuthPage() {
       if (!(await isOwnerAccount(session.user.id)) || !active) return;
       const { data: ownerVerified, error } = await supabase.rpc("is_owner");
       if (error) throw error;
-      if (ownerVerified === true) {
+      if (ownerVerified !== true) return;
+
+      // A role check alone is not proof that the owner completed MFA.
+      // Only restore the owner workspace automatically for an AAL2 session.
+      const { data: assurance, error: assuranceError } =
+        await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (assuranceError) throw assuranceError;
+      if (assurance.currentLevel === "aal2" && assurance.nextLevel === "aal2") {
         await refreshPlatformOwnerAccess(session.user.id);
         navigate({ href: safeRedirect(redirect), replace: true });
         return;
       }
+
+      // A password-only or unfinished-enrollment session must complete MFA.
       await beginOwnerMfa();
     })().catch((error) => {
       if (!active) return;
