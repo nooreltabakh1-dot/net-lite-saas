@@ -32,7 +32,8 @@ function PlatformTenants() {
   const directoryNamesFn = useServerFn(getPlatformMerchantDirectoryNames);
   const merchants = useQuery({
     queryKey: ["platform-tenants-directory"],
-    refetchInterval: 10_000,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     queryFn: async () => {
       const excludedTenantIds = await getPlatformExcludedTenantIds();
