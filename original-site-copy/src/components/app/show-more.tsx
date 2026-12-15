@@ -55,7 +55,7 @@ export function useShowMore<T>(items: T[], resetKey: unknown, step = 40) {
 
   const loadMore = useCallback(() => {
     setN((current) => Math.min(items.length, current + step));
-  }, [items.length, n, step]);
+  }, [items.length, step]);
 
   const visible = items.slice(0, n);
   const more = items.length > n ? <ScrollSentinel onLoadMore={loadMore} rearmKey={n} /> : null;
