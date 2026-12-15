@@ -89,10 +89,15 @@ export const Route = createFileRoute("/_authenticated")({
     const isPlatformPath = location.pathname === "/platform" || location.pathname.startsWith("/platform/") || location.pathname === "/assistant" || location.pathname.startsWith("/assistant/") || location.pathname === "/settings";
 
     // Keep the owner out of every merchant route, including direct URLs.
-    // When offline, use only this user's cached owner flag; never share it across accounts.
+    // Offline owner access is allowed only when the locally held Auth token
+    // already carries AAL2. The database independently enforces this claim.
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      if (readOfflineAppState(sessionUser.id)?.isPlatformOwner && !isPlatformPath) {
-        throw redirect({ to: "/platform" });
+      if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
+        const { data: assurance, error: assuranceError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (assuranceError || assurance.currentLevel !== "aal2" || assurance.nextLevel !== "aal2") {
+          throw redirect({ to: "/auth", search: { redirect: location.href } });
+        }
+        if (!isPlatformPath) throw redirect({ to: "/platform" });
       }
       return { user: sessionUser };
     }
@@ -100,6 +105,15 @@ export const Route = createFileRoute("/_authenticated")({
     try {
       const { data, error } = await supabase.auth.getUser();
       if (data.user) {
+        const { data: ownerRole, error: ownerRoleError } = await supabase.from("user_roles")
+          .select("role").eq("user_id", data.user.id).eq("role", "owner").maybeSingle();
+        if (ownerRoleError) throw ownerRoleError;
+        if (ownerRole) {
+          const { data: assurance, error: assuranceError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (assuranceError || assurance.currentLevel !== "aal2" || assurance.nextLevel !== "aal2") {
+            throw redirect({ to: "/auth", search: { redirect: location.href } });
+          }
+        }
         let owner = false;
         try {
           owner = await isPlatformOwner();
