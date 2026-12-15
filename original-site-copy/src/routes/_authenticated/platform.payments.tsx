@@ -95,7 +95,7 @@ function PlatformPayments() {
     {rows.length === 0 ? <EmptyState title="لا توجد مدفوعات مطابقة" hint="جرّب تغيير البحث أو حالة الدفع." /> : <div className="space-y-3">
       {rows.map((row: any) => <Card key={row.id} className="space-y-3 p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div><h2 className="font-bold">{row.tenants?.name ?? "تاجر"}</h2><p className="text-xs text-muted-foreground">{row.tenants?.slug ?? ""} · {date(row.created_at)}</p></div>
+          <div><h2 className="font-bold"><a href={`/platform/tenants/${row.tenant_id}`} className="rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{row.tenants?.name ?? "تاجر"}</a></h2><p className="text-xs text-muted-foreground">{row.tenants?.slug ?? ""} · {date(row.created_at)}</p></div>
           <Pill tone={row.status === "approved" ? "success" : row.status === "rejected" ? "destructive" : "warning"}>{row.status === "approved" ? "معتمدة" : row.status === "rejected" ? "مرفوضة" : "معلقة"}</Pill>
         </div>
         <div className="grid grid-cols-2 gap-2 text-sm md:grid-cols-4">

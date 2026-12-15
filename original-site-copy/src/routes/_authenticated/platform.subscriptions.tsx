@@ -277,7 +277,7 @@ function PlatformSubscriptions() {
           {expiredMerchants.data.rows.map((r:any)=><Card key={r.tenant_id} className="space-y-3 p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="font-bold">{r.tenant?.name??"تاجر غير معروف"}</h3>
+                <h3 className="font-bold"><a href={`/platform/tenants/${r.tenant_id}`} className="rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{r.tenant?.name??"تاجر غير معروف"}</a></h3>
                 <p className="mt-1 break-all text-xs text-muted-foreground">{r.tenant?.slug??r.tenant_id}</p>
               </div>
               <Pill tone="warning">منتهي الاشتراك</Pill>
@@ -312,7 +312,7 @@ function PlatformSubscriptions() {
           return <Card key={r.id} className="space-y-3 p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="font-bold">{r.tenant?.name??"تاجر غير معروف"}</h3>
+                <h3 className="font-bold"><a href={`/platform/tenants/${r.tenant_id}`} className="rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{r.tenant?.name??"تاجر غير معروف"}</a></h3>
                 <p className="mt-1 break-all text-xs text-muted-foreground">{r.tenant?.slug??r.tenant_id}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{date(r.created_at)}</p>
               </div>
