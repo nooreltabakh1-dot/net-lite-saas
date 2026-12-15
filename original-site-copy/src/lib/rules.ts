@@ -15,6 +15,11 @@ export function parseISO(iso: string): { y: number; m: number; d: number } {
   return { y, m, d };
 }
 
+/** Current timestamp rounded down to the minute for user-facing records. */
+export function nowIsoMinute(now: Date = new Date()): string {
+  return new Date(Math.floor(now.getTime() / 60_000) * 60_000).toISOString();
+}
+
 /** Today's date in Cairo as YYYY-MM-DD. */
 export function todayCairo(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -222,28 +227,28 @@ export function monthName(m1: number): string {
 export function cycleLabel(iso: string | null | undefined): string {
   if (!iso) return "—";
   const { y, m, d } = parseISO(iso);
-  return `${d} ${monthName(m)} ${y}`;
+  return formatDate(iso);
 }
 
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   const { y, m, d } = parseISO(iso);
-  return `${pad(d)}/${pad(m)}/${y}`;
+  return `${y}/${pad(m)}/${pad(d)}`;
 }
 
 export function formatDateTime(ts: string | null | undefined): string {
   if (!ts) return "—";
-  const dt = new Date(ts);
-  const f = new Intl.DateTimeFormat("en-GB", {
+  const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Africa/Cairo",
-    day: "2-digit",
-    month: "2-digit",
     year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
-  }).format(dt);
-  return f.replace(",", " -");
+    hourCycle: "h23",
+  }).formatToParts(new Date(ts));
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "00";
+  return `${part("year")}/${part("month")}/${part("day")} - ${part("hour")}:${part("minute")}`;
 }
 
 export function money(n: number | string | null | undefined): string {
