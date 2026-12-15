@@ -165,7 +165,7 @@ function AuthPage() {
       const message = error instanceof Error ? error.message : "تعذر التحقق من الرمز.";
       setOwnerMfaError(/invalid|expired|factor|challenge/i.test(message)
         ? "الرمز غير صحيح أو انتهت صلاحيته. راجع تطبيق المصادقة وحاول مرة أخرى."
-        : message);
+        : "تعذر إتمام التحقق الإضافي. افحص الاتصال وحاول مرة أخرى.");
     } finally {
       setOwnerMfaBusy(false);
     }
