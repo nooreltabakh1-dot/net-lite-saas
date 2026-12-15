@@ -46,17 +46,15 @@ function PlatformSubscriptions() {
 
       if(searchTerm){
         const term=searchTerm.replace(/[,%()]/g," ").trim();
-        const [byName,bySlug,byPhone,byId]=await Promise.all([
+        const [byName,bySlug,byId]=await Promise.all([
           db.from("tenants").select("id").ilike("name",`%${term}%`),
           db.from("tenants").select("id").ilike("slug",`%${term}%`),
-          db.from("tenant_settings").select("tenant_id").ilike("business_phone",`%${term}%`),
           uuidPattern.test(term)?db.from("tenants").select("id").eq("id",term):Promise.resolve({data:[],error:null}),
         ]);
-        for(const result of [byName,bySlug,byPhone,byId]) if(result.error) throw result.error;
+        for(const result of [byName,bySlug,byId]) if(result.error) throw result.error;
         matchedTenantIds=[...new Set([
           ...(byName.data??[]).map((x:any)=>x.id),
           ...(bySlug.data??[]).map((x:any)=>x.id),
-          ...(byPhone.data??[]).map((x:any)=>x.tenant_id),
           ...(byId.data??[]).map((x:any)=>x.id),
         ].filter(Boolean))].filter(id=>!excludedTenantIds.includes(id));
       }
@@ -90,17 +88,15 @@ function PlatformSubscriptions() {
 
       const rows=pageResult.data??[];
       const ids=[...new Set(rows.map((r:any)=>r.tenant_id))];
-      const [tenantsResult,settingsResult,subsResult,customersResult,methodsResult]=await Promise.all([
+      const [tenantsResult,subsResult,customersResult,methodsResult]=await Promise.all([
         ids.length?db.from("tenants").select("id,name,slug").in("id",ids):Promise.resolve({data:[],error:null}),
-        ids.length?db.from("tenant_settings").select("tenant_id,business_phone").in("tenant_id",ids):Promise.resolve({data:[],error:null}),
         ids.length?db.from("platform_subscriptions").select("tenant_id,customer_limit,starts_at,ends_at,status").in("tenant_id",ids):Promise.resolve({data:[],error:null}),
         ids.length?db.from("customers").select("tenant_id").in("tenant_id",ids).neq("status","archived"):Promise.resolve({data:[],error:null}),
         rows.length?db.from("platform_payment_methods").select("id,name").in("id",[...new Set(rows.map((r:any)=>r.payment_method_id).filter(Boolean))]):Promise.resolve({data:[],error:null}),
       ]);
-      for(const result of [tenantsResult,settingsResult,subsResult,customersResult,methodsResult]) if(result.error) throw result.error;
+      for(const result of [tenantsResult,subsResult,customersResult,methodsResult]) if(result.error) throw result.error;
 
       const tenantMap=new Map((tenantsResult.data??[]).map((x:any)=>[x.id,x]));
-      const settingsMap=new Map((settingsResult.data??[]).map((x:any)=>[x.tenant_id,x]));
       const subscriptionMap=new Map((subsResult.data??[]).map((x:any)=>[x.tenant_id,x]));
       const customerCounts=new Map<string,number>();
       for(const customer of customersResult.data??[]) customerCounts.set(customer.tenant_id,(customerCounts.get(customer.tenant_id)??0)+1);
@@ -110,7 +106,6 @@ function PlatformSubscriptions() {
         rows:rows.map((r:any)=>({
           ...r,
           tenant:tenantMap.get(r.tenant_id),
-          businessPhone:settingsMap.get(r.tenant_id)?.business_phone??"",
           subscription:subscriptionMap.get(r.tenant_id),
           customerCount:customerCounts.get(r.tenant_id)??0,
           paymentMethodName:r.payment_method_name_snapshot??methodMap.get(r.payment_method_id)??"بيانات غير متاحة",
@@ -181,7 +176,7 @@ function PlatformSubscriptions() {
     <form className="flex gap-2" onSubmit={e=>{e.preventDefault();setRequestPage(0);setSearchTerm(searchInput.trim());}}>
       <div className="relative min-w-0 flex-1">
         <Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
-        <Input className="pe-9" value={searchInput} onChange={e=>setSearchInput(e.target.value)} placeholder="ابحث باسم التاجر أو رقم الهاتف أو الرابط أو المعرّف"/>
+        <Input className="pe-9" value={searchInput} onChange={e=>setSearchInput(e.target.value)} placeholder="ابحث باسم التاجر أو رابط النشاط أو المعرّف"/>
       </div>
       <Button type="submit" disabled={requests.isFetching}><Search className="ms-1 size-4"/> بحث</Button>
       {searchTerm&&<Button type="button" variant="outline" onClick={()=>{setSearchInput("");setSearchTerm("");setRequestPage(0);}}>مسح</Button>}
@@ -217,7 +212,7 @@ function PlatformSubscriptions() {
               <div className="min-w-0">
                 <h3 className="font-bold">{r.tenant?.name??"تاجر غير معروف"}</h3>
                 <p className="mt-1 break-all text-xs text-muted-foreground">{r.tenant?.slug??r.tenant_id}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{r.businessPhone||"رقم الهاتف غير مسجل"} · {date(r.created_at)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{date(r.created_at)}</p>
               </div>
               <Pill tone={r.status==="approved"?"success":r.status==="rejected"?"destructive":"warning"}>{r.status==="approved"?"مقبول":r.status==="rejected"?"مرفوض":"قيد المراجعة"}</Pill>
             </div>
