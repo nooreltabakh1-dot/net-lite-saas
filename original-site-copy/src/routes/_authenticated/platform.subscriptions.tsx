@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -24,6 +24,27 @@ const db = supabase as any;
 const money = (n:number) => new Intl.NumberFormat("ar-EG-u-nu-latn",{maximumFractionDigits:2}).format(n)+" جنيه";
 const date = (v?:string|null) => v ? formatDate(v) : "—";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+async function cleanupReviewedPaymentDetails(id:string, proofPath:string|null) {
+  if(proofPath) {
+    const {error:removeError}=await supabase.storage.from("platform-subscription-proofs").remove([proofPath]);
+    if(removeError) throw removeError;
+  }
+  const {error:clearError}=await db.from("platform_subscription_requests").update({
+    proof_path:null,
+    transfer_from:"",
+    is_bank_transfer:false,
+    merchant_note:"",
+    payment_method_id:null,
+    payment_method_name_snapshot:null,
+    payment_method_type_snapshot:null,
+    payment_account_snapshot:null,
+    payment_instructions_snapshot:null,
+  }).eq("id",id).in("status",["approved","rejected"]);
+  if(clearError) throw clearError;
+}
+
+
+
 type RequestFilter = "early_renew" | "expired" | "subscribe" | "upgrade";
 const requestFilters: {id:RequestFilter;label:string}[] = [
   {id:"subscribe",label:"طلبات الاشتراك"},
@@ -39,6 +60,7 @@ function PlatformSubscriptions() {
   const [searchTerm,setSearchTerm]=useState("");
   const [note,setNote]=useState<Record<string,string>>({});
   const [requestPage,setRequestPage]=useState(0);
+  const autoCleanupAttempted=useRef(new Set<string>());
 
   const requests=useQuery({
     queryKey:["platform-subscription-requests-redesign",filter,searchTerm,requestPage],
@@ -122,6 +144,31 @@ function PlatformSubscriptions() {
     },
   });
 
+  const cleanupCandidates=useQuery({
+    queryKey:["platform-reviewed-payment-cleanup-candidates"],
+    queryFn:async()=>{
+      const all:any[]=[];
+      const batchSize=500;
+      for(let offset=0;;offset+=batchSize){
+        const {data,error}=await db.from("platform_subscription_requests")
+          .select("id,status,proof_path,transfer_from,is_bank_transfer,merchant_note,payment_method_id,payment_method_name_snapshot,payment_method_type_snapshot,payment_account_snapshot,payment_instructions_snapshot")
+          .in("status",["approved","rejected"])
+          .order("reviewed_at",{ascending:false})
+          .range(offset,offset+batchSize-1);
+        if(error)throw error;
+        const batch=data??[];
+        all.push(...batch);
+        if(batch.length<batchSize)break;
+      }
+      return all.filter((row:any)=>Boolean(
+        row.proof_path || row.transfer_from || row.is_bank_transfer || row.merchant_note ||
+        row.payment_method_id || row.payment_method_name_snapshot || row.payment_method_type_snapshot ||
+        row.payment_account_snapshot || row.payment_instructions_snapshot
+      ));
+    },
+    staleTime:0,
+  });
+
   const accumulatedRequests = useAccumulatedPages(requestPage, requests.data?.rows);
 
   const expiredMerchants=useQuery({
@@ -188,24 +235,30 @@ function PlatformSubscriptions() {
     },
   });
 
-  async function cleanupReviewedPaymentDetails(id:string, proofPath:string|null) {
-    if(proofPath) {
-      const {error:removeError}=await supabase.storage.from("platform-subscription-proofs").remove([proofPath]);
-      if(removeError) throw removeError;
-    }
-    const {error:clearError}=await db.from("platform_subscription_requests").update({
-      proof_path:null,
-      transfer_from:"",
-      is_bank_transfer:false,
-      merchant_note:"",
-      payment_method_id:null,
-      payment_method_name_snapshot:null,
-      payment_method_type_snapshot:null,
-      payment_account_snapshot:null,
-      payment_instructions_snapshot:null,
-    }).eq("id",id).in("status",["approved","rejected"]);
-    if(clearError) throw clearError;
-  }
+  useEffect(()=>{
+    const candidates=cleanupCandidates.data??[];
+    if(!candidates.length)return;
+    let cancelled=false;
+    void (async()=>{
+      let didCleanup=false;
+      for(const row of candidates){
+        if(cancelled)break;
+        if(autoCleanupAttempted.current.has(row.id))continue;
+        autoCleanupAttempted.current.add(row.id);
+        try{
+          await cleanupReviewedPaymentDetails(row.id,row.proof_path??null);
+          didCleanup=true;
+        }catch(cleanupError){
+          console.warn("Automatic cleanup of a reviewed subscription payment proof failed",row.id,cleanupError);
+        }
+      }
+      if(!cancelled&&didCleanup){
+        void qc.invalidateQueries({queryKey:["platform-reviewed-payment-cleanup-candidates"]});
+        void qc.invalidateQueries({queryKey:["platform-subscription-requests-redesign"]});
+      }
+    })();
+    return ()=>{cancelled=true;};
+  },[cleanupCandidates.data,qc]);
 
   const review=useMutation({
     mutationFn:async({id,status}: {id:string;status:"approved"|"rejected"})=>{
