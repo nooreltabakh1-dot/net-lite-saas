@@ -59,7 +59,7 @@ Deno.serve(async (req: Request) => {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) return response({ error: "يجب تسجيل الدخول أولاً." }, 401, corsOrigin);
 
-  let body: { confirmation?: string; targetTenantId?: string };
+  let body: { confirmation?: string; targetTenantId?: string; reason?: string };
   try { body = await req.json(); } catch { return response({ error: "الطلب غير صحيح." }, 400, corsOrigin); }
   if (body.confirmation !== "DELETE") return response({ error: "تأكيد الحذف غير صحيح." }, 400, corsOrigin);
 
@@ -136,6 +136,16 @@ Deno.serve(async (req: Request) => {
     return response({ error: "تعذر بدء أو استكمال عملية حذف النشاط. لم يتم تأكيد اكتمال الحذف." }, 500, corsOrigin);
   }
 
+  const deletionReason = typeof body.reason === "string" ? body.reason.trim().slice(0, 1000) : "";
+  if (deletionReason) {
+    const { error: reasonError } = await admin.from("tenant_account_deletion_jobs")
+      .update({ deletion_reason: deletionReason, updated_at: new Date().toISOString() })
+      .eq("id", jobId).neq("status", "completed");
+    if (reasonError) {
+      console.error("[Tenant account deletion] could not save optional deletion reason", reasonError);
+      return response({ error: "تعذر حفظ سبب الحذف؛ لم نكمل عملية الحذف." }, 500, corsOrigin);
+    }
+  }
 
   const claimTime = new Date();
   const leaseExpiredAt = new Date(claimTime.getTime() - 5 * 60_000).toISOString();
