@@ -68,7 +68,7 @@ function PlatformSubscriptions() {
         else requestQuery=requestQuery.in("tenant_id",matchedTenantIds);
       }
       if(filter==="early_renew") requestQuery=requestQuery.eq("request_type","early_renew");
-      if(filter==="subscribe") requestQuery=requestQuery.in("request_type",["subscribe","renew"]).eq("status","pending");
+      if(filter==="subscribe") requestQuery=requestQuery.in("request_type",["subscribe","renew"]).or("status.eq.pending,proof_path.not.is.null,payment_method_id.not.is.null,payment_method_name_snapshot.not.is.null,payment_method_type_snapshot.not.is.null,payment_account_snapshot.not.is.null,payment_instructions_snapshot.not.is.null");
       if(filter==="upgrade") requestQuery=requestQuery.eq("request_type","upgrade");
 
       const [pageResult,totalResult,pendingResult]=await Promise.all([
@@ -188,18 +188,36 @@ function PlatformSubscriptions() {
     },
   });
 
+  async function cleanupReviewedPaymentDetails(id:string, proofPath:string|null) {
+    if(proofPath) {
+      const {error:removeError}=await supabase.storage.from("platform-subscription-proofs").remove([proofPath]);
+      if(removeError) throw removeError;
+    }
+    const {error:clearError}=await db.from("platform_subscription_requests").update({
+      proof_path:null,
+      transfer_from:"",
+      is_bank_transfer:false,
+      merchant_note:"",
+      payment_method_id:null,
+      payment_method_name_snapshot:null,
+      payment_method_type_snapshot:null,
+      payment_account_snapshot:null,
+      payment_instructions_snapshot:null,
+    }).eq("id",id).in("status",["approved","rejected"]);
+    if(clearError) throw clearError;
+  }
+
   const review=useMutation({
     mutationFn:async({id,status}: {id:string;status:"approved"|"rejected"})=>{
       const decisionNote=(note[id]??"").trim();
       if(status==="rejected"&&!decisionNote)throw new Error("اكتب سبب رفض الطلب قبل تأكيد الرفض.");
+      const {data:requestRow,error:requestError}=await db.from("platform_subscription_requests")
+        .select("proof_path,status").eq("id",id).maybeSingle();
+      if(requestError)throw requestError;
+      if(!requestRow||requestRow.status!=="pending")throw new Error("الطلب لم يعد معلقًا. حدّث القائمة وحاول مرة أخرى.");
       if(status==="approved"){
-        // Re-read the authoritative row before approval; the cached list may be stale.
-        const {data:requestRow,error:requestError}=await db.from("platform_subscription_requests")
-          .select("proof_path,status").eq("id",id).maybeSingle();
-        if(requestError)throw requestError;
-        if(!requestRow||requestRow.status!=="pending")throw new Error("الطلب لم يعد معلقًا. حدّث القائمة وحاول مرة أخرى.");
         if(!requestRow.proof_path)throw new Error("لا يمكن اعتماد الطلب قبل إرفاق إثبات التحويل");
-        // Confirm the private Storage object exists before allowing approval.
+        // Keep the existing database approval guard: the proof must exist before the status transition.
         const {data:proofFile,error:proofError}=await supabase.storage
           .from("platform-subscription-proofs").createSignedUrl(requestRow.proof_path,60);
         if(proofError||!proofFile?.signedUrl)throw new Error("تعذر التحقق من ملف إثبات التحويل. اطلب من التاجر إعادة رفع الإثبات.");
@@ -212,13 +230,36 @@ function PlatformSubscriptions() {
       if(!data)throw new Error("تمت مراجعة الطلب بالفعل أو لم يعد معلقًا");
       try { await notifyMerchantOfSubscriptionDecision({data:{requestId:id}}); }
       catch(notificationError) { console.warn("Could not notify merchant about subscription decision",notificationError); }
+      let cleanupFailed=false;
+      try { await cleanupReviewedPaymentDetails(id,requestRow.proof_path??null); }
+      catch(cleanupError) {
+        cleanupFailed=true;
+        console.warn("Subscription decision saved, but payment proof cleanup needs retry",cleanupError);
+      }
+      return {cleanupFailed};
     },
-    onSuccess:(_,v)=>{
-      toast.success(v.status==="approved"?"تم قبول الطلب وتحديث اشتراك التاجر.":"تم رفض الطلب.");
+    onSuccess:(result,v)=>{
+      if(result.cleanupFailed) toast.warning("تم تسجيل القرار، لكن تعذر حذف بيانات وإثبات الدفع. استخدم زر إعادة المحاولة.");
+      else toast.success(v.status==="approved"?"تم قبول الطلب وحذف إثبات الدفع وبيانات التحويل.":"تم رفض الطلب وحذف إثبات الدفع وبيانات التحويل.");
       void qc.invalidateQueries({queryKey:["platform-subscription-requests-redesign"]});
       void qc.invalidateQueries({queryKey:["merchant-platform-subscription"]});
     },
     onError:e=>toast.error(e instanceof Error?e.message:"تعذر مراجعة الطلب"),
+  });
+
+  const cleanupReviewed=useMutation({
+    mutationFn:async(id:string)=>{
+      const {data,error}=await db.from("platform_subscription_requests")
+        .select("proof_path,status").eq("id",id).maybeSingle();
+      if(error)throw error;
+      if(!data||!["approved","rejected"].includes(data.status))throw new Error("يمكن حذف بيانات الدفع بعد تسجيل قرار الموافقة أو الرفض فقط.");
+      await cleanupReviewedPaymentDetails(id,data.proof_path??null);
+    },
+    onSuccess:()=>{
+      toast.success("تم حذف إثبات الدفع وبيانات التحويل.");
+      void qc.invalidateQueries({queryKey:["platform-subscription-requests-redesign"]});
+    },
+    onError:e=>toast.error(e instanceof Error?e.message:"تعذر حذف بيانات الدفع"),
   });
 
   async function openProof(path:string) {
@@ -369,6 +410,7 @@ function PlatformSubscriptions() {
               {!r.proof_path&&<p className="text-xs text-destructive">لا يمكن اعتماد الطلب لعدم وجود إثبات تحويل مرفق.</p>}
             </>}
             {r.admin_note&&r.status!=="pending"&&<p className="text-xs text-muted-foreground">ملاحظة القرار: {r.admin_note}</p>}
+            {r.status!=="pending"&&(r.proof_path||r.transfer_from||r.is_bank_transfer||r.merchant_note||r.payment_method_id||r.payment_method_name_snapshot||r.payment_method_type_snapshot||r.payment_account_snapshot||r.payment_instructions_snapshot)&&<Button type="button" variant="outline" className="w-full" disabled={cleanupReviewed.isPending} onClick={()=>cleanupReviewed.mutate(r.id)}>إعادة محاولة حذف بيانات الدفع</Button>}
           </Card>;
         })}
       </div>
