@@ -109,6 +109,9 @@ BEGIN
     RAISE EXCEPTION 'حالة الطلب الأولية يجب أن تكون قيد المراجعة';
   END IF;
 
+  -- Do not trust a client-supplied created_at value for grace-period checks.
+  NEW.created_at := now();
+
   SELECT m.method_type
   INTO v_method_type
   FROM public.platform_payment_methods m
