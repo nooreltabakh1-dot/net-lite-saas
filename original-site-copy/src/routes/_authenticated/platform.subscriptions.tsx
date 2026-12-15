@@ -24,6 +24,27 @@ const db = supabase as any;
 const money = (n:number) => new Intl.NumberFormat("ar-EG-u-nu-latn",{maximumFractionDigits:2}).format(n)+" جنيه";
 const date = (v?:string|null) => v ? formatDate(v) : "—";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+async function cleanupReviewedPaymentDetails(id:string, proofPath:string|null) {
+  if(proofPath) {
+    const {error:removeError}=await supabase.storage.from("platform-subscription-proofs").remove([proofPath]);
+    if(removeError) throw removeError;
+  }
+  const {error:clearError}=await db.from("platform_subscription_requests").update({
+    proof_path:null,
+    transfer_from:"",
+    is_bank_transfer:false,
+    merchant_note:"",
+    payment_method_id:null,
+    payment_method_name_snapshot:null,
+    payment_method_type_snapshot:null,
+    payment_account_snapshot:null,
+    payment_instructions_snapshot:null,
+  }).eq("id",id).in("status",["approved","rejected"]);
+  if(clearError) throw clearError;
+}
+
+
+
 type RequestFilter = "early_renew" | "expired" | "subscribe" | "upgrade";
 const requestFilters: {id:RequestFilter;label:string}[] = [
   {id:"subscribe",label:"طلبات الاشتراك"},
@@ -214,41 +235,24 @@ function PlatformSubscriptions() {
     },
   });
 
-  async function cleanupReviewedPaymentDetails(id:string, proofPath:string|null) {
-    if(proofPath) {
-      const {error:removeError}=await supabase.storage.from("platform-subscription-proofs").remove([proofPath]);
-      if(removeError) throw removeError;
-    }
-    const {error:clearError}=await db.from("platform_subscription_requests").update({
-      proof_path:null,
-      transfer_from:"",
-      is_bank_transfer:false,
-      merchant_note:"",
-      payment_method_id:null,
-      payment_method_name_snapshot:null,
-      payment_method_type_snapshot:null,
-      payment_account_snapshot:null,
-      payment_instructions_snapshot:null,
-    }).eq("id",id).in("status",["approved","rejected"]);
-    if(clearError) throw clearError;
-  }
-
   useEffect(()=>{
     const candidates=cleanupCandidates.data??[];
     if(!candidates.length)return;
     let cancelled=false;
     void (async()=>{
+      let didCleanup=false;
       for(const row of candidates){
         if(cancelled)break;
         if(autoCleanupAttempted.current.has(row.id))continue;
         autoCleanupAttempted.current.add(row.id);
         try{
           await cleanupReviewedPaymentDetails(row.id,row.proof_path??null);
+          didCleanup=true;
         }catch(cleanupError){
           console.warn("Automatic cleanup of a reviewed subscription payment proof failed",row.id,cleanupError);
         }
       }
-      if(!cancelled){
+      if(!cancelled&&didCleanup){
         void qc.invalidateQueries({queryKey:["platform-reviewed-payment-cleanup-candidates"]});
         void qc.invalidateQueries({queryKey:["platform-subscription-requests-redesign"]});
       }
