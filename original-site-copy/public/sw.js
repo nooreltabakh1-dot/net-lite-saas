@@ -49,8 +49,8 @@ self.addEventListener("activate", (event) => {
   })());
 });
 
-// Cache only same-origin static assets. Never cache navigations, API responses,
-// Supabase data, authenticated HTML, or mutation requests.
+// Cache same-origin static assets and HTML only for the explicitly allowlisted app routes below.
+// API requests and mutation requests are never cached; app-route HTML is retained for offline fallback.
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
