@@ -97,3 +97,21 @@ Until both are demonstrated, keep TOTP enforcement active. Do not fabricate AAL2
 - Other PR checks on the same commit also failed at job startup with no step records. This is consistent with a GitHub Actions runner/quota/availability problem, but the available run metadata does not identify the precise cause.
 - Do not classify this as an application build or TypeScript failure. Do not repeatedly rerun the same jobs until repository Actions availability/billing is checked or GitHub provides a concrete runner error.
 - No workflow file, application code, production setting, or deployment was changed as part of this observation.
+
+
+## Follow-up review of the documented reauthentication API — 2026-12-15
+
+Current Supabase documentation was checked again for the exact reauthentication contract:
+
+- The JavaScript API reference describes `auth.reauthenticate()` as sending a reauthentication OTP to the signed-in user's email or phone.
+- Supabase's Password Security guide documents the nonce being supplied to `auth.updateUser({ password, nonce })` to authorize a password change.
+- The documented example performs a password update. The documentation does not define a standalone `verifyOtp` operation for this nonce, nor does it document an API that returns a reusable MFA/session assurance proof without a password change.
+- Re-submitting the same password as the "new" password is not documented as a supported verification-only operation. Do not assume it is accepted, and do not change a production password as an experiment.
+
+The Custom Access Token Hook documentation confirms that a hook runs before an access token is issued and receives the Auth `session_id` and `authentication_method`. This could support a future custom claim only after a trusted server-side proof record exists. It does not itself verify an email code or make a browser-supplied success flag trustworthy. Any such design would still need a session-bound record checked by the hook and by the owner authorization boundary, with explicit expiry and revocation semantics.
+
+The documented Send Email Hook example uses a separate email provider (the example uses Resend and requires its API key). It is an Auth email customization mechanism, not a generic API for sending arbitrary application OTPs through the SMTP credentials stored privately inside the Supabase Dashboard. Those existing SMTP credentials are not available to the repository or connected tools, and they must not be copied into client code.
+
+### Result of this follow-up
+
+There is still no verified, documented path to use the current reauthentication nonce as a standalone owner-login second factor while preserving the exact existing Auth session and server-side authorization guarantees. Keep the existing TOTP/AAL2 path active. Continue with a dedicated server-verifiable email challenge only after its mail transport and proof-validation mechanism are demonstrated in isolation; do not assume the current SMTP configuration can be reused from an Edge Function without separately provisioned server-side credentials.
