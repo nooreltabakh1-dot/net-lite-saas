@@ -55,6 +55,11 @@ Deno.serve(async (req: Request) => {
   const { data: auth, error: authError } = await userClient.auth.getUser(token);
   if (authError || !auth.user) return send({ error: "جلسة الدخول غير صالحة." }, 401);
 
+  const { data: ownerMfaVerified, error: ownerMfaError } = await userClient.rpc("is_owner");
+  if (ownerMfaError || ownerMfaVerified !== true) {
+    return send({ error: "يجب التحقق باستخدام تطبيق المصادقة الخاص بمالك المنصة." }, 403);
+  }
+
   const { data: owner, error: ownerError } = await admin.from("user_roles")
     .select("role").eq("user_id", auth.user.id).eq("role", "owner").maybeSingle();
   if (ownerError) return send({ error: "تعذر التحقق من صلاحيات الحساب." }, 500);
