@@ -5,17 +5,28 @@ export function ScrollSentinel({ onLoadMore }: { onLoadMore: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (previousKey.current !== rearmKey) {
+      triggered.current = false;
+      previousKey.current = rearmKey;
+    }
     const node = ref.current;
     if (!node || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) onLoadMore();
+        for (const entry of entries) {
+          if (!entry.isIntersecting) {
+            triggered.current = false;
+          } else if (!triggered.current) {
+            triggered.current = true;
+            onLoadMore();
+          }
+        }
       },
       { rootMargin: "320px 0px" },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [onLoadMore]);
+  }, [onLoadMore, rearmKey]);
 
   return <div ref={ref} className="h-2 w-full" aria-hidden="true" />;
 }
@@ -33,7 +44,7 @@ export function useShowMore<T>(items: T[], resetKey: unknown, step = 40) {
   }, [items.length, n, step]);
 
   const visible = items.slice(0, n);
-  const more = items.length > n ? <ScrollSentinel onLoadMore={loadMore} /> : null;
+  const more = items.length > n ? <ScrollSentinel onLoadMore={loadMore} rearmKey={n} /> : null;
   return { visible, more };
 }
 
