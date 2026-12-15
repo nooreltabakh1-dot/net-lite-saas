@@ -1,4 +1,4 @@
-const STATIC_CACHE = "net-lite-static-v5";
+const STATIC_CACHE = "net-lite-static-v6";
 const APP_SHELL_CACHE = "net-lite-app-shell-v1";
 const APP_ROUTE = /^\/(?:dashboard|customers|subscriptions|bookings|renewals|invoices|debts|groups|search|archive|packages|settings|subscription|assistant|report-issue|platform)(?:\/|$)/;
 const OFFLINE_URL = "/offline.html";
