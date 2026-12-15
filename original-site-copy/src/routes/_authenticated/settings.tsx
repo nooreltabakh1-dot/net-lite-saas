@@ -824,7 +824,7 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
     | "subscription_status" | "subscription_reminder" | "whatsapp_status" | "scheduled_invoice_batch"
     | "invoice_created" | "customer_activity" | "line_activity"
     | "merchant_application" | "subscription_request" | "capacity_request"
-    | "problem_report" | "payment_proof";
+    | "problem_report" | "problem_report_update" | "payment_proof";
   const preferenceOptions: Array<[PreferenceCategory, string]> = isPlatformOwner ? [
     ["merchant_application", "طلبات انضمام التجار"],
     ["subscription_request", "طلبات الاشتراك والتجديد"],
@@ -839,6 +839,7 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
     ["invoice_created", "إصدار فاتورة جديدة"],
     ["customer_activity", "إضافة عميل جديد"],
     ["line_activity", "إضافة خط جديد"],
+    ["problem_report_update", "تحديثات بلاغات الدعم الفني"],
   ];
 
   async function testPush() {
@@ -1001,6 +1002,7 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
                 subscription_request: "طلب اشتراك أو تجديد",
                 capacity_request: "طلب زيادة السعة",
                 problem_report: "بلاغ دعم",
+                problem_report_update: "تحديث بلاغ الدعم",
                 payment_proof: "إثبات دفع",
                 platform_announcement: "إعلان المنصة",
                 scheduled_invoice_batch: "نزول فواتير العملاء",
