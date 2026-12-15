@@ -93,7 +93,16 @@ Deno.serve(async (req: Request) => {
     notes?: unknown;
   };
   try {
-    body = await req.json();
+    // Bound request parsing before JSON decoding and reject null/array/scalar bodies.
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > 8_192) {
+      return json({ error: "حجم الطلب أكبر من المسموح." }, 413, corsOrigin);
+    }
+    const parsed: unknown = JSON.parse(rawBody);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return json({ error: "الطلب غير صحيح." }, 400, corsOrigin);
+    }
+    body = parsed as typeof body;
   } catch {
     return json({ error: "الطلب غير صحيح." }, 400, corsOrigin);
   }
