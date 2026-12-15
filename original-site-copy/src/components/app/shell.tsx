@@ -337,6 +337,7 @@ function TenantAppShell() {
   const owner = useOwnerCheck();
   const platformSubscription = useQuery({
     queryKey: ["merchant-platform-subscription-shell"],
+    enabled: !isAssistantScreen && !isSubscriptionScreen,
     queryFn: async () => {
       const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
       if (tenantError) throw tenantError;
