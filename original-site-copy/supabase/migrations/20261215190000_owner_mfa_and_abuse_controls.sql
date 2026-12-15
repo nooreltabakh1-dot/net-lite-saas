@@ -96,6 +96,31 @@ AS $function$
   ORDER BY display_name, u.email;
 $function$;
 
+-- Do not disclose the platform owner's tenant identifier to an AAL1 session.
+CREATE OR REPLACE FUNCTION public.platform_owner_tenant_id()
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $function$
+  SELECT tm.tenant_id
+  FROM public.user_roles ur
+  JOIN public.tenant_memberships tm ON tm.user_id = ur.user_id
+  WHERE ur.user_id = auth.uid()
+    AND ur.role = 'owner'
+    AND tm.role = 'owner'
+    AND tm.status = 'active'
+    AND (auth.jwt() ->> 'aal') = 'aal2'
+    AND EXISTS (
+      SELECT 1 FROM auth.mfa_factors factor
+      WHERE factor.user_id = auth.uid()
+        AND factor.factor_type = 'totp'
+        AND factor.status = 'verified'
+    )
+  LIMIT 1
+$function$;
+
 -- Platform-wide ceiling for public merchant applications, in addition to the
 -- existing trusted-IP limit of 5 requests per 15 minutes.
 CREATE TABLE IF NOT EXISTS private.tenant_application_global_rate_limits (
