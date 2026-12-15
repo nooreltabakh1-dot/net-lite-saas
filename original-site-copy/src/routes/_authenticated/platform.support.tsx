@@ -27,6 +27,7 @@ const statusLabel: Record<string, string> = { open: "البلاغات الجدي
 function PlatformSupport() {
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState<StatusFilter>("open");
+  const [supportSection, setSupportSection] = useState<"reports" | "suspended" | "deleted">("reports");
   const [search, setSearch] = useState("");
   const queryClient = useQueryClient();
   const reports = useQuery({
@@ -138,6 +139,8 @@ function PlatformSupport() {
       <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3" /> الرئيسية</Link><h1 className="text-2xl font-bold">الدعم الفني وبلاغات التجار</h1><p className="mt-1 text-sm text-muted-foreground">متابعة بلاغات التجار وتحديث حالتها من حساب مالك المنصة فقط.</p></div>
       <Button variant="outline" size="icon" onClick={() => void reports.refetch()} aria-label="تحديث"><RefreshCw className="size-4" /></Button>
     </div>
+    <Segmented value={supportSection} onChange={(value) => setSupportSection(value as "reports" | "suspended" | "deleted")} options={[{value:"reports",label:"بلاغات التجار"},{value:"suspended",label:"الحسابات الموقوفة"},{value:"deleted",label:"الحسابات المحذوفة"}]} />
+    {supportSection === "reports" && <>
     <div className="relative">
       <Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="ابحث باسم التاجر أو رابطه" />
@@ -161,17 +164,19 @@ function PlatformSupport() {
       })}
       {rows.length < result.count && <ScrollSentinel rearmKey={rows.length} disabled={reports.isFetching} onLoadMore={() => { if (!reports.isFetching && rows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
     </div>}
+    </>}
 
-    <section className="space-y-3 border-t pt-5">
+
+    {supportSection !== "reports" && <section className="space-y-3">
       <div>
-        <h2 className="text-lg font-bold">رسائل الحسابات الموقوفة والمحذوفة</h2>
-        <p className="mt-1 text-xs text-muted-foreground">رسائل مستقلة لا تعتمد على وجود حساب التاجر أو مساحة نشاطه.</p>
+        <h2 className="text-lg font-bold">{supportSection === "suspended" ? "رسائل الحسابات الموقوفة" : "رسائل الحسابات المحذوفة"}</h2>
+        <p className="mt-1 text-xs text-muted-foreground">{supportSection === "suspended" ? "رسائل التجار الموقوفة المرتبطة بصندوق الدعم." : "رسائل أصحاب الحسابات المحذوفة التي لا تملك جلسة دخول."}</p>
       </div>
       {accessMessages.isLoading ? <Loading label="جارٍ تحميل رسائل الحسابات..." /> :
         accessMessages.error ? <ErrorBox error={accessMessages.error} onRetry={() => void accessMessages.refetch()} /> :
-        !accessMessages.data?.length ? <EmptyState title="لا توجد رسائل جديدة" hint="ستظهر هنا رسائل الحسابات الموقوفة والمحذوفة عند إرسالها." /> :
+        !accessMessages.data?.some((row: any) => row.account_status === (supportSection === "suspended" ? "suspended" : "deleted")) ? <EmptyState title="لا توجد رسائل في هذا القسم" hint="ستظهر الرسائل هنا عند إرسالها." /> :
         <div className="space-y-3">
-          {accessMessages.data.map((row: any) => {
+          {accessMessages.data.filter((row: any) => row.account_status === (supportSection === "suspended" ? "suspended" : "deleted")).map((row: any) => {
             const nextStatus = row.status === "open" ? "in_progress" : row.status === "in_progress" ? "resolved" : "open";
             const actionLabel = row.status === "open" ? "بدء المراجعة" : row.status === "in_progress" ? "تحديد كمحلول" : "إعادة فتح الرسالة";
             const ActionIcon = row.status === "open" ? Clock3 : row.status === "in_progress" ? CheckCircle2 : RotateCcw;
@@ -197,6 +202,6 @@ function PlatformSupport() {
             </Card>;
           })}
         </div>}
-    </section>
+    </section>}
   </div>;
 }
