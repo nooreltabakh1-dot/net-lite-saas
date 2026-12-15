@@ -203,7 +203,7 @@ function PlatformAnnouncements() {
         <p className="whitespace-pre-wrap text-sm leading-6">{row.body}</p>
         {!row.read_at&&<div className="flex justify-end"><Button size="sm" variant="outline" disabled={markRead.isPending} onClick={()=>markRead.mutate(row.id)}>تعليم كمقروء</Button></div>}
       </Card>)}
-      {rows.length < result.count && <ScrollSentinel onLoadMore={() => { if (!notifications.isFetching && rows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
+      {rows.length < result.count && <ScrollSentinel rearmKey={rows.length} onLoadMore={() => { if (!notifications.isFetching && rows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
     </div>}
     <Card className="space-y-4 p-4">
       <div className="flex items-center gap-2"><Megaphone className="size-5 text-primary" /><div><h2 className="font-bold">إرسال إعلان للتجار النشطين</h2><p className="text-xs text-muted-foreground">رسالة داخل سجل الإشعارات، مع إرسال Push إلى أجهزة مالكي الأنشطة النشطة التي فعّلت الإشعارات.</p></div></div>
