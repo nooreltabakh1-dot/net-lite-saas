@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Upload, User, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck } from "lucide-react";
+import { Download, Upload, User, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck, Megaphone } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus, whatsappConnect, whatsappDisconnect } from "@/lib/whatsapp.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification } from "@/lib/push.functions";
@@ -21,6 +21,7 @@ import { parseCSV } from "@/lib/csv";
 import { DEFAULT_BOOKING_TEMPLATE, DEFAULT_PAID_TEMPLATE, DEFAULT_PAYMENT_TEMPLATE } from "@/lib/messages";
 import { MerchantLegalSection } from "@/components/app/merchant-legal-section";
 import { formatDate, formatDateTime } from "@/lib/rules";
+import { PlatformAnnouncementsPanel } from "@/components/app/platform-announcements-panel";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({ meta: [{ title: "الإعدادات | Net Lite" }, { name: "description", content: "الإعدادات وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "الإعدادات | Net Lite" }, { property: "og:description", content: "الإعدادات وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -54,7 +55,7 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 
 function SettingsPage() {
   const navigate = useNavigate();
-  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "notifications" | "legal" | null>(null);
+  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "notifications" | "announcements" | "legal" | null>(null);
   const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getUser()).data.user });
   const platformOwner = useQuery({
     queryKey: ["platform-owner"],
@@ -335,7 +336,7 @@ function SettingsPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="الإعدادات" />
+      <PageHeader title={platformOwner.data ? "إعدادات المنصة" : "الإعدادات"} />
       {activeSection === null ? (
         <div className="flex flex-col gap-1.5">
           <button type="button" onClick={() => setActiveSection("account")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><User className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">الحساب والأمان</b><small className="block truncate text-xs leading-4 text-muted-foreground">البريد الإلكتروني وكلمة المرور وتسجيل الخروج</small></span></button>
@@ -344,6 +345,7 @@ function SettingsPage() {
           {!platformOwner.data && <button type="button" onClick={() => setActiveSection("templates")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><MessageSquare className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">قوالب الرسائل</b><small className="block truncate text-xs leading-4 text-muted-foreground">رسائل الدفع والحجز وتأكيد استلام المبلغ</small></span></button>}
           <button type="button" onClick={() => setActiveSection("install")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Smartphone className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">تثبيت التطبيق</b><small className="block truncate text-xs leading-4 text-muted-foreground">تثبيت Net Lite على الهاتف</small></span></button>
           <button type="button" onClick={() => setActiveSection("notifications")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Bell className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إشعارات الموبايل</b><small className="block truncate text-xs leading-4 text-muted-foreground">تفعيل الإشعارات والتحكم في أنواعها وسجل آخر 5 إشعارات</small></span></button>
+          {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("announcements")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Megaphone className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إعلانات التجار</b><small className="block truncate text-xs leading-4 text-muted-foreground">إرسال إعلان للتجار النشطين ومراجعة آخر إعلان مرسل</small></span></button>}
           <button type="button" onClick={() => setActiveSection("backup")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><FileText className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">النسخ الاحتياطي</b><small className="block truncate text-xs leading-4 text-muted-foreground">تنزيل واستعادة بيانات نشاطك بصيغة JSON أو استيراد الباقات من CSV</small></span></button>
           {platformOwner.data === false && <button type="button" onClick={() => setActiveSection("legal")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><ShieldCheck className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">الشروط والخصوصية وحقوق المنصة</b><small className="block truncate text-xs leading-4 text-muted-foreground">حقوق Net Lite وحماية بيانات نشاطك وعملائك وسياسة واتساب</small></span></button>}
         </div>
@@ -386,6 +388,7 @@ function SettingsPage() {
       </Section>}
 
       {activeSection === "notifications" && platformOwner.isSuccess && user.data?.id && <Section icon={Bell} title="إشعارات الموبايل"><PushNotificationsPanel userId={user.data.id} isPlatformOwner={platformOwner.data === true} /></Section>}
+      {activeSection === "announcements" && platformOwner.data === true && <Section icon={Megaphone} title="إعلانات التجار"><PlatformAnnouncementsPanel /></Section>}
 
       {activeSection === "password" && <Section icon={KeyRound} title="تغيير كلمة المرور">
         <form
