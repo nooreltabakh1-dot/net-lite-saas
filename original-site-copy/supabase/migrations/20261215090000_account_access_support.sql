@@ -102,7 +102,12 @@ stable
 security definer
 set search_path = pg_catalog, public, auth
 as $function$
-  select j.status
+  select case
+    when j.status = 'auth_pending'
+      and not exists (select 1 from auth.users u where u.id = j.user_id)
+      then 'completed'
+    else j.status
+  end
   from public.tenant_account_deletion_jobs j
   where j.user_id = auth.uid()
   order by j.created_at desc
