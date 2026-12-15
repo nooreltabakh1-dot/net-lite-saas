@@ -173,7 +173,7 @@ export const notifyOwnerOfSubscriptionRequest = createServerFn({ method: "POST" 
     const { notifyPlatformOwner } = await import("./push.server");
     await notifyPlatformOwner(
       request.request_type === "upgrade" ? "capacity_request" : "subscription_request",
-      request.request_type === "upgrade" ? "طلب زيادة سعة من تاجر" : "طلب اشتراك أو تجديد جديد",
+      request.request_type === "upgrade" ? "طلب زيادة سعة من تاجر" : request.request_type === "early_renew" ? "طلب تجديد مبكر من تاجر" : "طلب اشتراك أو تجديد جديد",
       "لديك طلب جديد من أحد التجار. الحد المطلوب: " + request.requested_customer_limit + " عميل.",
       "/platform/subscriptions",
       request.id,
