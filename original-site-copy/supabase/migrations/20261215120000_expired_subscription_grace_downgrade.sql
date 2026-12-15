@@ -327,6 +327,64 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.user_can_use_linked_accounts(p_user_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $function$
+DECLARE
+  v_tenant_id uuid;
+BEGIN
+  IF p_user_id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.user_roles ur
+    WHERE ur.user_id = p_user_id AND ur.role = 'owner'
+  ) THEN
+    RETURN true;
+  END IF;
+
+  SELECT tm.tenant_id
+    INTO v_tenant_id
+  FROM public.tenant_memberships tm
+  JOIN public.tenants t ON t.id = tm.tenant_id
+  WHERE tm.user_id = p_user_id
+    AND tm.status = 'active'
+    AND tm.role IN ('owner', 'admin')
+    AND t.status IN ('active', 'trial')
+  LIMIT 1;
+
+  IF v_tenant_id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.platform_release_settings prs
+    WHERE prs.id = true AND prs.test_tenant_id = v_tenant_id
+  ) THEN
+    RETURN true;
+  END IF;
+
+  RETURN EXISTS (
+    SELECT 1
+    FROM public.platform_subscriptions ps
+    WHERE ps.tenant_id = v_tenant_id
+      AND (
+        (ps.status = 'active' AND ps.ends_at IS NOT NULL AND ps.ends_at > now())
+        OR (ps.status = 'free' AND ps.trial_ends_at IS NOT NULL AND ps.trial_ends_at > now())
+      )
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.user_can_use_linked_accounts(uuid)
+FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.user_can_use_linked_accounts(uuid) TO service_role;
+
 CREATE OR REPLACE FUNCTION public.process_expired_platform_subscriptions()
 RETURNS void
 LANGUAGE plpgsql
