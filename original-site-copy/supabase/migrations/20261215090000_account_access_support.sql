@@ -70,6 +70,8 @@ begin
     raise exception 'حالة الحساب غير صحيحة.';
   end if;
 
+  perform pg_advisory_xact_lock(hashtextextended(v_email, 0));
+
   if (
     select count(*)
     from public.account_access_support_messages m
