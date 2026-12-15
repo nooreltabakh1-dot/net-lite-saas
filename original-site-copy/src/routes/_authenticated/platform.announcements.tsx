@@ -156,10 +156,10 @@ function PlatformAnnouncements() {
     },
     onSuccess: async (result) => {
       const deliveryDetails = result.pushPendingRecipients
-        ? `تمت جدولة إشعارات الموبايل لـ ${result.pushPendingRecipients.toLocaleString("ar-EG")} نشاط، وسيتم إرسالها تلقائيًا في الخلفية.`
+        ? `تمت جدولة إشعارات الموبايل لـ ${result.pushPendingRecipients.toLocaleString("ar-EG-u-nu-latn")} نشاط، وسيتم إرسالها تلقائيًا في الخلفية.`
         : "لا توجد إشعارات جديدة تحتاج إلى جدولة.";
       if (result.created) {
-        toast.success(`تم حفظ الإعلان لـ ${result.recipientCount.toLocaleString("ar-EG")} نشاط نشط. ${deliveryDetails}`);
+        toast.success(`تم حفظ الإعلان لـ ${result.recipientCount.toLocaleString("ar-EG-u-nu-latn")} نشاط نشط. ${deliveryDetails}`);
       } else {
         toast.info("الإعلان ده كان اتسجل بالفعل؛ رجعنا نفس نتيجة الإرسال من غير إنشاء حملة أو إشعارات مكررة.");
       }
@@ -193,10 +193,10 @@ function PlatformAnnouncements() {
       <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرئيسية</Link><h1 className="text-2xl font-bold">الإشعارات والإعلانات</h1><p className="mt-1 text-sm text-muted-foreground">صندوق إشعارات حساب مالك المنصة فقط. لا يتم عرض إشعارات التجار أو بياناتهم هنا.</p></div>
       <div className="flex gap-2"><Button variant="outline" size="icon" onClick={()=>void notifications.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button><Button variant="outline" size="sm" disabled={markAllRead.isPending} onClick={()=>markAllRead.mutate()}><CheckCheck className="ms-1 size-4"/> تعليم الكل كمقروء</Button></div>
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex gap-2"><Button size="sm" variant={filter==="all"?"default":"outline"} onClick={()=>{setFilter("all");setPage(0)}}>الكل</Button><Button size="sm" variant={filter==="unread"?"default":"outline"} onClick={()=>{setFilter("unread");setPage(0)}}>غير مقروء</Button><Button size="sm" variant={filter==="read"?"default":"outline"} onClick={()=>{setFilter("read");setPage(0)}}>مقروء</Button></div><span className="text-xs text-muted-foreground">عدد النتائج: {result.count.toLocaleString("ar-EG")}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex gap-2"><Button size="sm" variant={filter==="all"?"default":"outline"} onClick={()=>{setFilter("all");setPage(0)}}>الكل</Button><Button size="sm" variant={filter==="unread"?"default":"outline"} onClick={()=>{setFilter("unread");setPage(0)}}>غير مقروء</Button><Button size="sm" variant={filter==="read"?"default":"outline"} onClick={()=>{setFilter("read");setPage(0)}}>مقروء</Button></div><span className="text-xs text-muted-foreground">عدد النتائج: {result.count.toLocaleString("ar-EG-u-nu-latn")}</span></div>
     {!result.rows.length ? <EmptyState title="لا توجد إشعارات هنا" hint="ستظهر هنا إشعارات إدارة المنصة المرسلة إلى حساب المالك."/> : <div className="space-y-3">
       {result.rows.map((row:any)=><Card key={row.id} className={`space-y-3 p-4 ${row.read_at?"opacity-80":"border-primary/40"}`}>
-        <div className="flex items-start gap-3"><span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Bell className="size-5"/></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold">{row.title}</h2>{!row.read_at&&<span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">جديد</span>}</div><p className="mt-1 text-xs text-muted-foreground">{categoryLabels[row.category]??row.category} · {new Date(row.created_at).toLocaleString("ar-EG")}</p></div></div>
+        <div className="flex items-start gap-3"><span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Bell className="size-5"/></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold">{row.title}</h2>{!row.read_at&&<span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">جديد</span>}</div><p className="mt-1 text-xs text-muted-foreground">{categoryLabels[row.category]??row.category} · {new Date(row.created_at).toLocaleString("ar-EG-u-nu-latn")}</p></div></div>
         <p className="whitespace-pre-wrap text-sm leading-6">{row.body}</p>
         {!row.read_at&&<div className="flex justify-end"><Button size="sm" variant="outline" disabled={markRead.isPending} onClick={()=>markRead.mutate(row.id)}>تعليم كمقروء</Button></div>}
       </Card>)}
@@ -235,9 +235,9 @@ function PlatformAnnouncements() {
       <h2 className="text-lg font-bold">سجل الإعلانات المرسلة</h2>
       {campaigns.isLoading ? <p className="text-xs text-muted-foreground">جارٍ تحميل سجل الإعلانات...</p> : campaigns.error ? <p className="text-xs text-destructive">تعذر تحميل سجل الإعلانات.</p> : !campaigns.data?.length ? <EmptyState title="لا توجد إعلانات مرسلة" hint="ستظهر هنا الحملات التي يرسلها مالك المنصة." /> : campaigns.data.map((campaign: any) => (
         <Card key={campaign.id} className="space-y-2 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="font-semibold">{campaign.title}</h3><span className="text-xs text-muted-foreground">{new Date(campaign.created_at).toLocaleString("ar-EG")}</span></div>
+          <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="font-semibold">{campaign.title}</h3><span className="text-xs text-muted-foreground">{new Date(campaign.created_at).toLocaleString("ar-EG-u-nu-latn")}</span></div>
           <p className="whitespace-pre-wrap text-sm leading-6">{campaign.body}</p>
-          <p className="text-xs text-muted-foreground">عدد المستلمين: {campaign.recipient_count.toLocaleString("ar-EG")}</p>
+          <p className="text-xs text-muted-foreground">عدد المستلمين: {campaign.recipient_count.toLocaleString("ar-EG-u-nu-latn")}</p>
         </Card>
       ))}
     </section>
