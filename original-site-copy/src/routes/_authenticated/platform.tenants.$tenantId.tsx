@@ -124,6 +124,7 @@ function PlatformMerchantProfile() {
   });
 
   const handleMerchantDeletion = async () => {
+    let reasonToSave = deleteReason;
     if (!deletePending) {
       const confirmed = window.confirm(
         "تحذير: الحذف النهائي سيمسح مساحة النشاط وبياناته وملفاته وحساب تسجيل الدخول المرتبط به. لا يمكن التراجع عن الحذف. هل تريد المتابعة؟",
@@ -136,13 +137,14 @@ function PlatformMerchantProfile() {
       }
       const reason = window.prompt("سبب الحذف النهائي (اختياري):");
       if (reason === null) return;
-      setDeleteReason(reason.trim());
+      reasonToSave = reason.trim();
+      setDeleteReason(reasonToSave);
     }
 
     setDeleteBusy(true);
     try {
       const { data: result, error } = await supabase.functions.invoke("delete-tenant-account", {
-        body: { confirmation: "DELETE", targetTenantId: tenantId, reason: deleteReason },
+        body: { confirmation: "DELETE", targetTenantId: tenantId, reason: reasonToSave },
       });
       if (error) throw error;
       if (result?.success) {
