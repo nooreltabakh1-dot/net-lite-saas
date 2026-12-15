@@ -7,7 +7,7 @@ import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, Pill, SearchBox, 
 import { NativeSelect } from "@/components/app/native-select";
 import { LineDialog } from "@/components/app/line-dialog";
 import { useShowMore } from "@/components/app/show-more";
-import { customersQuery, packagesQuery, type Subscription } from "@/lib/data";
+import { customersByStatusQuery, packagesQuery, type Subscription } from "@/lib/data";
 import { money, packageLabel } from "@/lib/rules";
 import { normalizeQuery } from "@/lib/search";
 
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/subscriptions")({
 });
 
 function Subscriptions() {
-  const cq = useQuery(customersQuery());
+  const cq = useQuery(customersByStatusQuery(["active", "reserved"]));
   const pq = useQuery(packagesQuery());
   const [pkg, setPkg] = useState("all");
   const [day, setDay] = useState("all");
