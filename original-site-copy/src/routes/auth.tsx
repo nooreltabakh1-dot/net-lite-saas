@@ -60,10 +60,14 @@ type OwnerMfaState = {
 };
 
 async function isOwnerAccount(userId: string): Promise<boolean> {
-  const { data, error } = await supabase.from("user_roles")
-    .select("role").eq("user_id", userId).eq("role", "owner").maybeSingle();
+  // has_role() is a SECURITY DEFINER self-check; unlike querying user_roles
+  // directly, it remains available before the owner completes AAL2.
+  const { data, error } = await supabase.rpc("has_role", {
+    _user_id: userId,
+    _role: "owner",
+  });
   if (error) throw error;
-  return !!data;
+  return data === true;
 }
 
 function AuthPage() {
