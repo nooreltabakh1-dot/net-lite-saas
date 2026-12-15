@@ -102,10 +102,14 @@ export const Route = createFileRoute("/_authenticated")({
     try {
       const { data, error } = await supabase.auth.getUser();
       if (data.user) {
-        const { data: ownerRole, error: ownerRoleError } = await supabase.from("user_roles")
-          .select("role").eq("user_id", data.user.id).eq("role", "owner").maybeSingle();
+        // has_role() safely checks only the current user's role and remains
+        // callable while the owner is still at AAL1, before the TOTP challenge.
+        const { data: ownerRole, error: ownerRoleError } = await supabase.rpc("has_role", {
+          _user_id: data.user.id,
+          _role: "owner",
+        });
         if (ownerRoleError) throw ownerRoleError;
-        if (ownerRole) {
+        if (ownerRole === true) {
           // Require the same verified TOTP-backed owner check used by database
           // policies; AAL2 from a different factor must not unlock the platform.
           const { data: ownerVerified, error: ownerVerifyError } = await supabase.rpc("is_owner");
@@ -116,7 +120,7 @@ export const Route = createFileRoute("/_authenticated")({
         // The role lookup above is authoritative for routing. Avoid a
         // second cached is_owner() read here: it could still hold the AAL1
         // result from immediately before a successful TOTP challenge.
-        const owner = !!ownerRole;
+        const owner = ownerRole === true;
         if (owner && !isPlatformPath) throw redirect({ to: "/platform" });
         return { user: data.user };
       }
