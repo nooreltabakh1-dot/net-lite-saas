@@ -73,6 +73,33 @@ $function$;
 revoke all on function public.submit_merchant_issue_report(text, text) from public, anon;
 grant execute on function public.submit_merchant_issue_report(text, text) to authenticated;
 
+-- The table trigger also enforces the limit for inserts made outside this RPC.
+-- Keep it aligned with the Cairo calendar-day rule so it cannot reintroduce
+-- the old rolling 24-hour restriction.
+create or replace function public.enforce_merchant_issue_report_daily_limit()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+begin
+  perform pg_advisory_xact_lock(hashtextextended(new.tenant_id::text, 0));
+
+  if exists (
+    select 1
+    from public.merchant_issue_reports r
+    where r.tenant_id = new.tenant_id
+      and (r.created_at at time zone 'Africa/Cairo')::date =
+          (now() at time zone 'Africa/Cairo')::date
+  ) then
+    raise exception 'تم إرسال بلاغ اليوم بالفعل. يمكنك إرسال بلاغ جديد بعد الساعة 12:00 صباحًا.';
+  end if;
+
+  return new;
+end;
+$function$;
+
+
 create or replace function public.current_user_tenant_suspension_reason()
 returns text
 language sql
