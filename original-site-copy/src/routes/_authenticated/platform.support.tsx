@@ -63,6 +63,37 @@ function PlatformSupport() {
   });
   const accumulatedRows = useAccumulatedPages(page, reports.data?.rows);
 
+  const accessMessages = useQuery({
+    queryKey: ["platform-account-access-support"],
+    queryFn: async () => {
+      const { data, error } = await db.from("account_access_support_messages")
+        .select("id,contact_name,contact_email,account_status,message,status,created_at")
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const updateAccessMessageStatus = useMutation({
+    mutationFn: async ({ id, currentStatus, nextStatus }: { id: string; currentStatus: string; nextStatus: string }) => {
+      const { data, error } = await db.from("account_access_support_messages")
+        .update({ status: nextStatus, updated_at: new Date().toISOString() })
+        .eq("id", id)
+        .eq("status", currentStatus)
+        .select("id,status")
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("تم تحديث الرسالة بالفعل. حدّث القائمة وحاول مرة أخرى.");
+      return data;
+    },
+    onSuccess: async () => {
+      toast.success("تم تحديث حالة رسالة الدعم.");
+      await queryClient.invalidateQueries({ queryKey: ["platform-account-access-support"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر تحديث رسالة الدعم."),
+  });
+
   const notifyReportStatus = useServerFn(notifyMerchantOfIssueReportStatus);
   const updateStatus = useMutation({
     mutationFn: async ({ id, currentStatus, nextStatus }: { id: string; currentStatus: string; nextStatus: string }) => {
@@ -128,5 +159,42 @@ function PlatformSupport() {
       })}
       {rows.length < result.count && <ScrollSentinel rearmKey={rows.length} disabled={reports.isFetching} onLoadMore={() => { if (!reports.isFetching && rows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
     </div>}
+
+    <section className="space-y-3 border-t pt-5">
+      <div>
+        <h2 className="text-lg font-bold">رسائل الحسابات الموقوفة والمحذوفة</h2>
+        <p className="mt-1 text-xs text-muted-foreground">رسائل مستقلة لا تعتمد على وجود حساب التاجر أو مساحة نشاطه.</p>
+      </div>
+      {accessMessages.isLoading ? <Loading label="جارٍ تحميل رسائل الحسابات..." /> :
+        accessMessages.error ? <ErrorBox error={accessMessages.error} onRetry={() => void accessMessages.refetch()} /> :
+        !accessMessages.data?.length ? <EmptyState title="لا توجد رسائل جديدة" hint="ستظهر هنا رسائل الحسابات الموقوفة والمحذوفة عند إرسالها." /> :
+        <div className="space-y-3">
+          {accessMessages.data.map((row: any) => {
+            const nextStatus = row.status === "open" ? "in_progress" : row.status === "in_progress" ? "resolved" : "open";
+            const actionLabel = row.status === "open" ? "بدء المراجعة" : row.status === "in_progress" ? "تحديد كمحلول" : "إعادة فتح الرسالة";
+            const ActionIcon = row.status === "open" ? Clock3 : row.status === "in_progress" ? CheckCircle2 : RotateCcw;
+            return <Card key={row.id} className="space-y-3 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-bold">{row.contact_name}</h3>
+                  <p className="text-xs text-muted-foreground" dir="ltr">{row.contact_email}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{row.account_status === "suspended" ? "حساب موقوف" : "حساب محذوف"} · {formatDateTime(row.created_at)}</p>
+                </div>
+                <Pill tone={row.status === "resolved" ? "success" : row.status === "in_progress" ? "warning" : "destructive"}>{statusLabel[row.status] ?? row.status}</Pill>
+              </div>
+              <div className="rounded-lg bg-muted/60 p-3">
+                <p className="mb-1 text-xs font-semibold text-muted-foreground">رسالة المستخدم</p>
+                <p className="whitespace-pre-wrap text-sm leading-6">{row.message}</p>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                <p className="text-[11px] text-muted-foreground">رقم الرسالة: {row.id}</p>
+                <Button size="sm" variant={row.status === "resolved" ? "outline" : "default"} disabled={updateAccessMessageStatus.isPending} onClick={() => updateAccessMessageStatus.mutate({ id: row.id, currentStatus: row.status, nextStatus })}>
+                  <ActionIcon className="ms-1 size-4" />{actionLabel}
+                </Button>
+              </div>
+            </Card>;
+          })}
+        </div>}
+    </section>
   </div>;
 }
