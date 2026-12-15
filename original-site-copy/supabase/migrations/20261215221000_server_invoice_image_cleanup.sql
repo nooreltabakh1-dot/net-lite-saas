@@ -60,3 +60,11 @@ REVOKE ALL ON FUNCTION public.complete_invoice_image_cleanup(uuid[], uuid)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_invoice_image_cleanup_batch(integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.complete_invoice_image_cleanup(uuid[], uuid) TO service_role;
+
+-- Remove the former browser-side deletion path. Only the Worker may claim and
+-- complete queue rows after successful Storage deletion.
+DROP POLICY IF EXISTS "tenant admins delete invoice image cleanup queue"
+  ON public.invoice_image_cleanup_queue;
+REVOKE DELETE ON TABLE public.invoice_image_cleanup_queue FROM authenticated;
+REVOKE ALL ON FUNCTION public.complete_invoice_image_cleanup(uuid[])
+  FROM PUBLIC, anon, authenticated;
