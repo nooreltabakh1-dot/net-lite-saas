@@ -20,6 +20,60 @@ AS $function$
     )
 $function$;
 
+-- A platform owner must never fall back into merchant scope when the
+-- owner session is missing AAL2 or a verified TOTP factor.
+CREATE OR REPLACE FUNCTION public.current_tenant_id()
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $function$
+  SELECT tm.tenant_id
+  FROM public.tenant_memberships tm
+  JOIN public.tenants t ON t.id = tm.tenant_id
+  WHERE tm.user_id = auth.uid()
+    AND NOT public.has_role(auth.uid(), 'owner')
+    AND tm.status = 'active'
+    AND t.status = 'active'
+  LIMIT 1
+$function$;
+
+CREATE OR REPLACE FUNCTION public.current_user_tenant_status()
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $function$
+  SELECT t.status
+  FROM public.tenant_memberships tm
+  JOIN public.tenants t ON t.id = tm.tenant_id
+  WHERE tm.user_id = auth.uid()
+    AND NOT public.has_role(auth.uid(), 'owner')
+    AND tm.status = 'active'
+  LIMIT 1
+$function$;
+
+CREATE OR REPLACE FUNCTION public.is_tenant_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = pg_catalog, public, auth
+AS $function$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.tenant_memberships tm
+    JOIN public.tenants t ON t.id = tm.tenant_id
+    WHERE tm.user_id = auth.uid()
+      AND tm.status = 'active'
+      AND tm.role IN ('owner', 'admin')
+      AND t.status = 'active'
+      AND NOT public.has_role(auth.uid(), 'owner')
+  )
+$function$;
+
 -- Account-link listing is a SECURITY DEFINER RPC that can expose linked
 -- account emails. Keep it unavailable to an owner session until AAL2 is met.
 CREATE OR REPLACE FUNCTION public.list_linked_accounts()
