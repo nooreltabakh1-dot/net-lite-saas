@@ -93,12 +93,34 @@ Deno.serve(async (req: Request) => {
     notes?: unknown;
   };
   try {
-    // Bound request parsing before JSON decoding and reject null/array/scalar bodies.
-    const rawBody = await req.text();
-    if (new TextEncoder().encode(rawBody).byteLength > 8_192) {
+    // Enforce the limit while streaming so oversized bodies are not buffered or parsed.
+    const declaredLength = Number(req.headers.get("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > 8_192) {
       return json({ error: "حجم الطلب أكبر من المسموح." }, 413, corsOrigin);
     }
-    const parsed: unknown = JSON.parse(rawBody);
+    const reader = req.body?.getReader();
+    if (!reader) return json({ error: "الطلب غير صحيح." }, 400, corsOrigin);
+
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > 8_192) {
+        await reader.cancel();
+        return json({ error: "حجم الطلب أكبر من المسموح." }, 413, corsOrigin);
+      }
+      chunks.push(value);
+    }
+
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return json({ error: "الطلب غير صحيح." }, 400, corsOrigin);
     }
