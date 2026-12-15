@@ -104,6 +104,33 @@ export const customersQuery = () =>
     staleTime: 5 * 60_000,
   });
 
+/** Fetch one customer for the detail screen instead of downloading the full tenant list. */
+export const customerQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["customers", "one", id],
+    queryFn: async () => {
+      const scope = await resolveOfflineCustomerScope();
+      try {
+        return check(
+          await supabase
+            .from("customers")
+            .select("*, subscriptions!subscriptions_tenant_customer_fkey(*)")
+            .eq("id", id)
+            .maybeSingle(),
+        ) as CustomerWithLines | null;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const offline = typeof navigator !== "undefined" && !navigator.onLine;
+        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+        if (!scope || (!offline && !networkFailure)) throw error;
+        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+        if (cached) return cached.find((customer) => customer.id === id) ?? null;
+        throw error;
+      }
+    },
+    staleTime: 30_000,
+  });
+
 /** Fetch only the customer states needed by a section; keep the encrypted
  * offline snapshot owned exclusively by customersQuery (the complete list). */
 export const customersByStatusQuery = (statuses: Array<Customer["status"]>) => {
