@@ -24,10 +24,10 @@ const date = (v?:string|null) => v ? new Date(v).toLocaleDateString("ar-EG") : "
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type RequestFilter = "early_renew" | "expired" | "subscribe" | "upgrade";
 const requestFilters: {id:RequestFilter;label:string}[] = [
-  {id:"early_renew",label:"التجديد المبكر"},
-  {id:"expired",label:"منتهي الاشتراك"},
   {id:"subscribe",label:"طلبات الاشتراك"},
+  {id:"early_renew",label:"طلبات التجديد المبكر"},
   {id:"upgrade",label:"طلبات زيادة العملاء"},
+  {id:"expired",label:"منتهي الاشتراك"},
 ];
 
 function PlatformSubscriptions() {
@@ -66,7 +66,7 @@ function PlatformSubscriptions() {
         else requestQuery=requestQuery.in("tenant_id",matchedTenantIds);
       }
       if(filter==="early_renew") requestQuery=requestQuery.eq("request_type","early_renew");
-      if(filter==="subscribe") requestQuery=requestQuery.in("request_type",["subscribe","renew"]);
+      if(filter==="subscribe") requestQuery=requestQuery.in("request_type",["subscribe","renew"]).eq("status","pending");
       if(filter==="upgrade") requestQuery=requestQuery.eq("request_type","upgrade");
 
       const [pageResult,totalResult,pendingResult]=await Promise.all([
@@ -186,6 +186,8 @@ function PlatformSubscriptions() {
 
   const review=useMutation({
     mutationFn:async({id,status}: {id:string;status:"approved"|"rejected"})=>{
+      const decisionNote=(note[id]??"").trim();
+      if(status==="rejected"&&!decisionNote)throw new Error("اكتب سبب رفض الطلب قبل تأكيد الرفض.");
       if(status==="approved"){
         // Re-read the authoritative row before approval; the cached list may be stale.
         const {data:requestRow,error:requestError}=await db.from("platform_subscription_requests")
@@ -200,7 +202,7 @@ function PlatformSubscriptions() {
       }
       const user=await supabase.auth.getUser();
       const {data,error}=await db.from("platform_subscription_requests")
-        .update({status,admin_note:note[id]??"",reviewed_by:user.data.user?.id??null})
+        .update({status,admin_note:decisionNote,reviewed_by:user.data.user?.id??null})
         .eq("id",id).eq("status","pending").select("id").maybeSingle();
       if(error)throw error;
       if(!data)throw new Error("تمت مراجعة الطلب بالفعل أو لم يعد معلقًا");
@@ -348,7 +350,7 @@ function PlatformSubscriptions() {
             {r.proof_path&&<Button type="button" variant="outline" className="w-full" onClick={()=>void openProof(r.proof_path)}><CreditCard className="ms-2 size-4"/> عرض إثبات التحويل</Button>}
 
             {r.status==="pending"&&<>
-              <div className="space-y-1"><Label>ملاحظة للتاجر (اختياري، خصوصًا عند الرفض)</Label><Textarea rows={2} value={note[r.id]??""} onChange={e=>setNote(v=>({...v,[r.id]:e.target.value}))} placeholder="اكتب سبب الرفض أو توضيحًا للتاجر..."/></div>
+              <div className="space-y-1"><Label>ملاحظة للتاجر (اختياري عند القبول، وإلزامي عند الرفض)</Label><Textarea rows={2} value={note[r.id]??""} onChange={e=>setNote(v=>({...v,[r.id]:e.target.value}))} placeholder="اكتب سبب الرفض أو توضيحًا للتاجر..."/></div>
               <div className="grid grid-cols-2 gap-2">
                 <Button type="button" disabled={review.isPending||!r.proof_path} onClick={()=>{
                   const message=isUpgrade
@@ -360,7 +362,7 @@ function PlatformSubscriptions() {
                         : "تأكيد قبول الطلب وتفعيل الاشتراك لمدة شهر؟";
                   if(window.confirm(message)) review.mutate({id:r.id,status:"approved"});
                 }}><CheckCircle2 className="ms-1 size-4"/>{isUpgrade?"قبول زيادة العملاء":isEarlyRenew?"قبول التجديد المبكر":isExpiredRenew?"قبول التجديد":"قبول الاشتراك"}</Button>
-                <Button type="button" disabled={review.isPending} variant="destructive" onClick={()=>{if(window.confirm("هل أنت متأكد من رفض هذا الطلب؟"))review.mutate({id:r.id,status:"rejected"});}}><XCircle className="ms-1 size-4"/> رفض الطلب</Button>
+                <Button type="button" disabled={review.isPending||!(note[r.id]??"").trim()} variant="destructive" onClick={()=>{if(window.confirm("هل أنت متأكد من رفض هذا الطلب؟ سيتم إرسال سبب الرفض للتاجر."))review.mutate({id:r.id,status:"rejected"});}}><XCircle className="ms-1 size-4"/> رفض الطلب</Button>
               </div>
               {!r.proof_path&&<p className="text-xs text-destructive">لا يمكن اعتماد الطلب لعدم وجود إثبات تحويل مرفق.</p>}
             </>}
