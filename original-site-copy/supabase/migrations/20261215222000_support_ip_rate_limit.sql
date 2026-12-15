@@ -30,7 +30,7 @@ BEGIN
     END,
     attempts = CASE
       WHEN current_limit.window_started_at <= v_now - interval '1 hour' THEN 1
-      ELSE current_limit.attempts + 1
+      ELSE LEAST(current_limit.attempts + 1, 5)
     END,
     updated_at = v_now
   RETURNING attempts INTO v_attempts;
