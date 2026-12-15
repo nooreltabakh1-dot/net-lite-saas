@@ -63,11 +63,11 @@ export function MerchantPlatformSubscription() {
     if (error) throw error;
     return data;
   }});
-  const methods = useQuery({ queryKey: ["platform-payment-methods"], enabled: testTenant.data !== true, queryFn: async () => {
+  const methods = useQuery({ queryKey: ["platform-payment-methods", "active"], enabled: testTenant.data === false, queryFn: async () => {
     const { data, error } = await db.from("platform_payment_methods").select("*").eq("is_active", true).order("sort_order").limit(1);
     if (error) throw error;
     return data ?? [];
-  }});
+  }, staleTime: 30_000 });
   const requests = useQuery({ queryKey: ["merchant-subscription-requests", tenant.data], enabled: !!tenant.data && testTenant.data !== true, queryFn: async () => {
     const { data, error } = await db.from("platform_subscription_requests").select("*").eq("tenant_id", tenant.data).order("created_at", { ascending: false }).limit(2);
     if (error) throw error;
