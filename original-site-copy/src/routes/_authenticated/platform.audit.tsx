@@ -69,7 +69,7 @@ function PlatformAudit() {
       <Button variant="outline" size="icon" onClick={() => void audit.refetch()} aria-label="تحديث"><RefreshCw className="size-4" /></Button>
     </div>
     <div className="grid grid-cols-2 gap-3">
-      <Card><p className="text-xs text-muted-foreground">إجمالي العمليات المسجلة</p><p className="mt-1 text-2xl font-bold">{result.count.toLocaleString("ar-EG")}</p></Card>
+      <Card><p className="text-xs text-muted-foreground">إجمالي العمليات المسجلة</p><p className="mt-1 text-2xl font-bold">{result.count.toLocaleString("ar-EG-u-nu-latn")}</p></Card>
       <Card><p className="text-xs text-muted-foreground">الصفحة الحالية</p><p className="mt-1 text-2xl font-bold">{page + 1} / {pages}</p></Card>
     </div>
     <div className="flex flex-col gap-3 sm:flex-row">
@@ -82,7 +82,7 @@ function PlatformAudit() {
       {result.rows.map((row: any) => <Card key={row.id} className="space-y-2 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-semibold">{actionLabels[row.action] ?? row.action} · {tableLabels[row.entity_table] ?? row.entity_table}</div>
-          <span className="text-xs text-muted-foreground">{new Date(row.created_at).toLocaleString("ar-EG")}</span>
+          <span className="text-xs text-muted-foreground">{new Date(row.created_at).toLocaleString("ar-EG-u-nu-latn")}</span>
         </div>
         <div className="grid gap-2 text-xs sm:grid-cols-2">
           <p className="break-all text-muted-foreground">معرّف السجل: <span className="font-mono text-foreground">{row.entity_id ?? "—"}</span></p>
