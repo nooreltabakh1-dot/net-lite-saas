@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ArrowRight, CreditCard, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
-import { Card, EmptyState, ErrorBox, Loading, Pill } from "@/components/app/common";
+import { Card, EmptyState, ErrorBox, Loading, Pill, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollSentinel, useAccumulatedPages } from "@/components/app/show-more";
@@ -89,9 +89,7 @@ function PlatformPayments() {
     </div>
     <div className="flex flex-col gap-3 sm:flex-row">
       <div className="relative flex-1"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="ابحث باسم التاجر أو رابطه" /></div>
-      <select className="h-10 rounded-lg border bg-background px-3 text-sm" value={filter} onChange={event => { setFilter(event.target.value as PaymentFilter); setPage(0); }} aria-label="حالة الدفع">
-        <option value="all">كل الحالات</option><option value="pending">معلقة</option><option value="approved">معتمدة</option><option value="rejected">مرفوضة</option>
-      </select>
+      <div className="min-w-0 flex-1"><Segmented value={filter} onChange={(value) => {setFilter(value);setPage(0);}} options={[{value:"all",label:"كل الحالات"},{value:"pending",label:"معلقة"},{value:"approved",label:"معتمدة"},{value:"rejected",label:"مرفوضة"}]} /></div>
     </div>
     {rows.length === 0 ? <EmptyState title="لا توجد مدفوعات مطابقة" hint="جرّب تغيير البحث أو حالة الدفع." /> : <div className="space-y-3">
       {rows.map((row: any) => <Card key={row.id} className="space-y-3 p-4">
