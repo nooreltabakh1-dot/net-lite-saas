@@ -1,6 +1,6 @@
 # نشر Net Lite على Cloudflare Workers
 
-دليل نشر التطبيق على الـ Worker الموجود باسم **`net`**. أوامر النشر تُنفَّذ من **جذر** مستودع `net` (workspace npm).
+دليل نشر التطبيق على الـ Worker الموجود باسم **`net`**. أوامر النشر تُنفَّذ من **جذر** مستودع `net-lite-saas` (workspace npm).
 
 ## البنية
 
