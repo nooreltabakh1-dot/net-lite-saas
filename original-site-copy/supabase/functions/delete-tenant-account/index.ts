@@ -90,6 +90,10 @@ Deno.serve(async (req: Request) => {
     if (claimsError || claims?.claims?.aal !== "aal2") {
       return response({ error: "يجب إكمال التحقق الإضافي بحساب مالك المنصة أولًا." }, 403, corsOrigin);
     }
+    const { data: ownerMfaVerified, error: ownerMfaError } = await userClient.rpc("is_owner");
+    if (ownerMfaError || ownerMfaVerified !== true) {
+      return response({ error: "يجب التحقق باستخدام تطبيق المصادقة الخاص بمالك المنصة." }, 403, corsOrigin);
+    }
   }
 
   let targetUserId = actorUserId;
