@@ -76,7 +76,7 @@ function PlatformPayments() {
   const methodNames = new Map(result.methods.map((method: any) => [method.id, method.name]));
   const rows = accumulatedRows;
   const hasMore = rows.length < result.count;
-  const confirmedOnPage = rows.filter((row: any) => row.status === "approved").reduce((sum: number, row: any) => sum + Number(row.amount || 0), 0);
+  const confirmedTotal = rows.filter((row: any) => row.status === "approved").reduce((sum: number, row: any) => sum + Number(row.amount || 0), 0);
   return <div className="space-y-5" dir="rtl">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3" /> الرئيسية</Link><h1 className="text-2xl font-bold">المدفوعات والإيرادات</h1><p className="mt-1 text-sm text-muted-foreground">متابعة طلبات الدفع والتحويلات المعتمدة والمرفوضة والمعلقة.</p></div>
@@ -84,8 +84,8 @@ function PlatformPayments() {
     </div>
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
       <Card><p className="text-xs text-muted-foreground">عدد النتائج المطابقة</p><p className="mt-1 text-2xl font-bold">{result.count}</p></Card>
-      <Card><p className="text-xs text-muted-foreground">مدفوعات معتمدة في الصفحة</p><p className="mt-1 text-2xl font-bold">{result.rows.filter((row: any) => row.status === "approved").length}</p></Card>
-      <Card className="col-span-2 md:col-span-1"><p className="text-xs text-muted-foreground">إجمالي المبالغ المعتمدة في الصفحة الحالية فقط</p><p className="mt-1 text-xl font-bold">{money(confirmedOnPage)}</p></Card>
+      <Card><p className="text-xs text-muted-foreground">مدفوعات معتمدة ضمن المعروض</p><p className="mt-1 text-2xl font-bold">{rows.filter((row: any) => row.status === "approved").length}</p></Card>
+      <Card className="col-span-2 md:col-span-1"><p className="text-xs text-muted-foreground">إجمالي المبالغ المعتمدة ضمن المعروض</p><p className="mt-1 text-xl font-bold">{money(confirmedTotal)}</p></Card>
     </div>
     <div className="flex flex-col gap-3 sm:flex-row">
       <div className="relative flex-1"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="ابحث باسم التاجر أو رابطه" /></div>
@@ -93,7 +93,7 @@ function PlatformPayments() {
         <option value="all">كل الحالات</option><option value="pending">معلقة</option><option value="approved">معتمدة</option><option value="rejected">مرفوضة</option>
       </select>
     </div>
-    {result.rows.length === 0 ? <EmptyState title="لا توجد مدفوعات مطابقة" hint="جرّب تغيير البحث أو حالة الدفع." /> : <div className="space-y-3">
+    {rows.length === 0 ? <EmptyState title="لا توجد مدفوعات مطابقة" hint="جرّب تغيير البحث أو حالة الدفع." /> : <div className="space-y-3">
       {rows.map((row: any) => <Card key={row.id} className="space-y-3 p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div><h2 className="font-bold">{row.tenants?.name ?? "تاجر"}</h2><p className="text-xs text-muted-foreground">{row.tenants?.slug ?? ""} · {date(row.created_at)}</p></div>
