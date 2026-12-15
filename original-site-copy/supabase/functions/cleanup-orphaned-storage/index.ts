@@ -131,7 +131,27 @@ Deno.serve(async (req: Request) => {
     if (Number.isFinite(declaredLength) && declaredLength > 4096) {
       return json({ error: "حجم الطلب أكبر من المسموح." }, 413, corsOrigin);
     }
-    const body: unknown = await req.json();
+    const reader = req.body?.getReader();
+    if (!reader) return json({ error: "الطلب غير صحيح." }, 400, corsOrigin);
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > 4096) {
+        await reader.cancel();
+        return json({ error: "حجم الطلب أكبر من المسموح." }, 413, corsOrigin);
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const body: unknown = JSON.parse(new TextDecoder().decode(bytes));
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return json({ error: "الطلب غير صحيح." }, 400, corsOrigin);
     }
