@@ -105,6 +105,43 @@ export const customersQuery = () =>
     staleTime: 5 * 60_000,
   });
 
+/** Minimal active-line renewal data used by the dashboard counters. */
+export type DashboardRenewalLine = Pick<Subscription, "status" | "renewal_day">;
+export type DashboardRenewalCustomer = { subscriptions: DashboardRenewalLine[] };
+
+/** Keep dashboard renewal counters accurate without downloading full customer records. */
+export const dashboardRenewalCountsQuery = () =>
+  queryOptions({
+    queryKey: ["customers", "dashboard-renewal-counts"],
+    networkMode: "always" as const,
+    queryFn: async () => {
+      const scope = await resolveOfflineCustomerScope();
+      try {
+        return await fetchAll<DashboardRenewalCustomer>((from, to) =>
+          supabase
+            .from("customers")
+            .select("subscriptions!subscriptions_tenant_customer_fkey(status,renewal_day)")
+            .neq("status", "archived")
+            .order("created_at", { ascending: false })
+            .range(from, to) as unknown as PromiseLike<{ data: DashboardRenewalCustomer[] | null; error: unknown }>,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const offline = typeof navigator !== "undefined" && !navigator.onLine;
+        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+        if (!scope || (!offline && !networkFailure)) throw error;
+        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+        if (cached) return cached
+          .filter((customer) => customer.status !== "archived")
+          .map((customer) => ({
+            subscriptions: customer.subscriptions.map(({ status, renewal_day }) => ({ status, renewal_day })),
+          }));
+        throw error;
+      }
+    },
+    staleTime: 5 * 60_000,
+  });
+
 /** Minimal subscription fields for package subscriber counts. */
 export type PackageSubscriberLine = Pick<Subscription, "package_id" | "status">;
 export type PackageSubscriberCustomer = { subscriptions: PackageSubscriberLine[] };
