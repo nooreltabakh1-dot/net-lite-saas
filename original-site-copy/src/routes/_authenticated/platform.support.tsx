@@ -2,12 +2,13 @@ import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowRight, Bug, CheckCircle2, ChevronLeft, ChevronRight, Clock3, RefreshCw, Search, RotateCcw } from "lucide-react";
+import { ArrowRight, Bug, CheckCircle2, Clock3, RefreshCw, Search, RotateCcw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { Card, EmptyState, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScrollSentinel, useAccumulatedPages } from "@/components/app/show-more";
 
 export const Route = createFileRoute("/_authenticated/platform/support")({
   beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
@@ -45,6 +46,8 @@ function PlatformSupport() {
       return { rows: data ?? [], count: count ?? 0 };
     },
   });
+  const accumulatedRows = useAccumulatedPages(page, reports.data?.rows);
+
   const updateStatus = useMutation({
     mutationFn: async ({ id, currentStatus, nextStatus }: { id: string; currentStatus: string; nextStatus: string }) => {
       const { data, error } = await db.from("merchant_issue_reports")
@@ -69,8 +72,8 @@ function PlatformSupport() {
   if (reports.isLoading) return <Loading label="جارٍ تحميل بلاغات الدعم..." />;
   if (reports.error) return <ErrorBox error={reports.error} onRetry={() => void reports.refetch()} />;
   const result = reports.data;
-  const tenants = new Map(result.rows.map((row: any) => [row.tenant_id, row.tenants]));
-  const pages = Math.max(1, Math.ceil(result.count / PAGE_SIZE));
+  const rows = accumulatedRows;
+  const tenants = new Map(rows.map((row: any) => [row.tenant_id, row.tenants]));
   return <div className="space-y-5" dir="rtl">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3" /> الرئيسية</Link><h1 className="text-2xl font-bold">الدعم الفني وبلاغات التجار</h1><p className="mt-1 text-sm text-muted-foreground">متابعة بلاغات التجار وتحديث حالتها من حساب مالك المنصة فقط. يتم تسجيل تغييرات الحالة في سجل عمليات المنصة بعد تفعيل ترحيل سجل العمليات.</p></div>
@@ -84,7 +87,7 @@ function PlatformSupport() {
       </select>
     </div>
     {!result.rows.length ? <EmptyState title="لا توجد بلاغات مطابقة" hint="ستظهر بلاغات التجار هنا عند إرسالها." /> : <div className="space-y-3">
-      {result.rows.map((row: any) => {
+      {rows.map((row: any) => {
         const tenant = tenants.get(row.tenant_id);
         const nextStatus = row.status === "open" ? "in_progress" : row.status === "in_progress" ? "resolved" : "open";
         const actionLabel = row.status === "open" ? "بدء المتابعة" : row.status === "in_progress" ? "تحديد كمحلول" : "إعادة فتح البلاغ";
@@ -96,11 +99,7 @@ function PlatformSupport() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><p className="text-[11px] text-muted-foreground">رقم البلاغ: {row.id}</p><Button size="sm" variant={row.status === "resolved" ? "outline" : "default"} disabled={updateStatus.isPending} onClick={() => updateStatus.mutate({ id: row.id, currentStatus: row.status, nextStatus })}><ActionIcon className="ms-1 size-4" />{actionLabel}</Button></div>
         </Card>;
       })}
-      <div className="flex items-center justify-between rounded-xl border p-3 text-sm">
-        <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronRight className="ms-1 size-4" /> السابق</Button>
-        <span className="text-muted-foreground">صفحة {page + 1} من {pages}</span>
-        <Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(value => Math.min(pages - 1, value + 1))}>التالي <ChevronLeft className="me-1 size-4" /></Button>
-      </div>
+      {rows.length < result.count && <ScrollSentinel onLoadMore={() => { if (!reports.isFetching) setPage((value) => value + 1); }} /> }
     </div>}
   </div>;
 }
