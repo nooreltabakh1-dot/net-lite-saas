@@ -3,7 +3,7 @@ const STATIC_CACHE = "net-lite-static-v7";
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(STATIC_CACHE);
-    await cache.add("/manifest.webmanifest");
+    await cache.addAll(["/manifest.webmanifest", "/offline.html"]);
     await self.skipWaiting();
   })());
 });
@@ -30,6 +30,13 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  if (request.mode === "navigate") {
+    event.respondWith(fetch(request).catch(async () => {
+      const cache = await caches.open(STATIC_CACHE);
+      return (await cache.match("/offline.html")) || Response.error();
+    }));
+    return;
+  }
 
   if (
     url.pathname.startsWith("/api/") ||
