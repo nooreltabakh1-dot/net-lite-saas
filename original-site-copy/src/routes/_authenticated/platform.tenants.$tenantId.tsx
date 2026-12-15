@@ -183,16 +183,12 @@ function PlatformMerchantProfile() {
       </Link>
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Building2 className="size-6" /></span>
-            <div className="min-w-0">
-              <h2 className="font-bold">{data.businessName}</h2>
-              <p className="break-all text-xs text-muted-foreground" dir="ltr">{account.email ?? "لا يوجد بريد مسجل"}</p>
+          <div className="flex min-w-0 items-center justify-center gap-3 text-center">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Building2 className="size-6" /></span>
+              <h2 className="text-center font-bold">{data.businessName}</h2>
             </div>
-          </div>
           <div className="flex flex-wrap items-center gap-2">
             <Pill tone={online ? "success" : "muted"}>{online ? "متصل الآن" : "غير متصل"}</Pill>
-            <Pill tone={tenant.status === "active" ? "success" : tenant.status === "suspended" ? "destructive" : "warning"}>{tenant.status === "active" ? "النشاط فعال" : statusLabel(tenant.status)}</Pill>
             <Button
               size="sm"
               variant={tenant.status === "suspended" ? "default" : "outline"}
@@ -241,20 +237,42 @@ function PlatformMerchantProfile() {
         <Metric label="الشكاوى المسجلة" value={data.issues.length.toLocaleString("ar-EG-u-nu-latn")} icon={MessageSquare} />
       </div>
 
-      <Card className="space-y-3 p-4">
-        <h2 className="flex items-center gap-2 text-lg font-bold"><CreditCard className="size-5" /> الباقة والاشتراك الحالي</h2>
+      <Card className="space-y-2 p-3">
+        <h2 className="flex items-center gap-2 text-base font-bold"><CreditCard className="size-4" /> الباقة والاشتراك الحالي</h2>
         <div className="flex flex-wrap items-center gap-2">
           <Pill tone={trialActive || subscription?.status === "active" ? "success" : "muted"}>{subscriptionState}</Pill>
           <Pill tone="info">{subscription?.customer_limit ? `السعة ${subscription.customer_limit} عميل` : "لا توجد سعة محددة"}</Pill>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div><p className="text-xs text-muted-foreground">بداية الاشتراك المدفوع</p><b>{date(subscription?.starts_at)}</b></div>
-          <div><p className="text-xs text-muted-foreground">نهاية الاشتراك المدفوع</p><b>{date(subscription?.ends_at)}</b></div>
-          <div><p className="text-xs text-muted-foreground">بداية الفترة التجريبية</p><b>{date(subscription?.trial_started_at)}</b></div>
-          <div><p className="text-xs text-muted-foreground">نهاية الفترة التجريبية</p><b>{date(subscription?.trial_ends_at)}</b></div>
-          <div><p className="text-xs text-muted-foreground">العملاء المستخدمون من السعة</p><b>{usedCapacity.toLocaleString("ar-EG-u-nu-latn")} / {maxCapacity ? maxCapacity.toLocaleString("ar-EG-u-nu-latn") : "—"}</b></div>
-          <div><p className="text-xs text-muted-foreground">حالة سجل الاشتراك</p><b>{statusLabel(subscription?.status)}</b></div>
+        <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm sm:grid-cols-3">
+          <div><p className="text-[11px] text-muted-foreground">بداية الاشتراك المدفوع</p><b className="text-sm">{date(subscription?.starts_at)}</b></div>
+          <div><p className="text-[11px] text-muted-foreground">نهاية الاشتراك المدفوع</p><b className="text-sm">{date(subscription?.ends_at)}</b></div>
+          <div><p className="text-[11px] text-muted-foreground">بداية الفترة التجريبية</p><b className="text-sm">{date(subscription?.trial_started_at)}</b></div>
+          <div><p className="text-[11px] text-muted-foreground">نهاية الفترة التجريبية</p><b className="text-sm">{date(subscription?.trial_ends_at)}</b></div>
+          <div><p className="text-[11px] text-muted-foreground">العملاء المستخدمون من السعة</p><b className="text-sm">{usedCapacity.toLocaleString("ar-EG-u-nu-latn")} / {maxCapacity ? maxCapacity.toLocaleString("ar-EG-u-nu-latn") : "—"}</b></div>
+          <div><p className="text-[11px] text-muted-foreground">حالة سجل الاشتراك</p><b className="text-sm">{statusLabel(subscription?.status)}</b></div>
         </div>
+      </Card>
+
+      <Card className="space-y-3 p-4">
+        <div className="flex items-center gap-2"><MessageSquare className="size-4 text-muted-foreground" /><h2 className="font-bold">الرسائل الخاصة والإشعارات المرسلة للتاجر</h2></div>
+        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (message.trim().length >= 3) sendMessage.mutate(message.trim()); }}>
+          <textarea
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            rows={3}
+            maxLength={500}
+            placeholder="اكتب رسالة خاصة للتاجر..."
+            className="w-full rounded-lg border bg-background p-3 text-sm outline-none focus:ring-2 focus:ring-primary"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">{message.length}/500</span>
+            <Button type="submit" disabled={message.trim().length < 3 || sendMessage.isPending}>
+              {sendMessage.isPending ? "جارٍ الإرسال..." : "إرسال رسالة للتاجر"}
+            </Button>
+          </div>
+          {sendMessage.error ? <p className="text-xs text-destructive">{sendMessage.error.message}</p> : null}
+          {sendMessage.isSuccess ? <p className="text-xs text-emerald-600">تم إرسال الرسالة للتاجر.</p> : null}
+        </form>
       </Card>
 
       <Card className="space-y-3 p-4">
@@ -292,27 +310,7 @@ function PlatformMerchantProfile() {
         )) : <p className="text-sm text-muted-foreground">لا توجد شكاوى مسجلة لهذا التاجر.</p>}
       </Card>
 
-      <Card className="space-y-3 p-4">
-        <div className="flex items-center gap-2"><MessageSquare className="size-4 text-muted-foreground" /><h2 className="font-bold">الرسائل الخاصة والإشعارات المرسلة للتاجر</h2></div>
-        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (message.trim().length >= 3) sendMessage.mutate(message.trim()); }}>
-          <textarea
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-            rows={3}
-            maxLength={500}
-            placeholder="اكتب رسالة خاصة للتاجر..."
-            className="w-full rounded-lg border bg-background p-3 text-sm outline-none focus:ring-2 focus:ring-primary"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-muted-foreground">{message.length}/500</span>
-            <Button type="submit" disabled={message.trim().length < 3 || sendMessage.isPending}>
-              {sendMessage.isPending ? "جارٍ الإرسال..." : "إرسال رسالة للتاجر"}
-            </Button>
-          </div>
-          {sendMessage.error ? <p className="text-xs text-destructive">{sendMessage.error.message}</p> : null}
-          {sendMessage.isSuccess ? <p className="text-xs text-emerald-600">تم إرسال الرسالة للتاجر.</p> : null}
-        </form>
-      </Card>
+
     </main>
   );
 }
