@@ -1,5 +1,7 @@
 import { createFileRoute, redirect, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { savePushSubscription } from "@/lib/push.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app/shell";
 import { TenantPresenceHeartbeat } from "@/components/app/tenant-presence-heartbeat";
@@ -8,6 +10,55 @@ import { isPlatformOwner } from "@/lib/platform-access";
 
 const LAST_NON_ASSISTANT_PATH_KEY = "nl-last-non-assistant-path-v1";
 
+function PushAccountSync() {
+  const saveSubscription = useServerFn(savePushSubscription);
+
+  useEffect(() => {
+    let active = true;
+    let syncing = false;
+    const syncActiveAccount = async () => {
+      if (syncing) return;
+      syncing = true;
+      try {
+        if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
+        if (Notification.permission !== "granted") return;
+        const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        await navigator.serviceWorker.ready;
+        const subscription = await registration.pushManager.getSubscription();
+        if (!active || !subscription) return;
+        const json = subscription.toJSON();
+        if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return;
+        await saveSubscription({
+          data: {
+            endpoint: json.endpoint,
+            expirationTime: subscription.expirationTime,
+            keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+            userAgent: navigator.userAgent,
+          },
+        });
+      } catch (error) {
+        // Account/device synchronization is best-effort; never block app startup.
+        console.warn("[Push account sync] could not link this device to the active account", error);
+      } finally {
+        syncing = false;
+      }
+    };
+
+    void syncActiveAccount();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void syncActiveAccount();
+    };
+    window.addEventListener("focus", syncActiveAccount);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", syncActiveAccount);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [saveSubscription]);
+
+  return null;
+}
 function AuthenticatedApp() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
 
@@ -22,7 +73,7 @@ function AuthenticatedApp() {
     }
   }, [pathname]);
 
-  return <><TenantPresenceHeartbeat /><AppShell /></>;
+  return <><PushAccountSync /><TenantPresenceHeartbeat /><AppShell /></>;
 }
 
 export const Route = createFileRoute("/_authenticated")({

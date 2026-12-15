@@ -812,14 +812,33 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
     let active = true;
     void navigator.serviceWorker.register("/sw.js", { scope: "/" })
       .then((registration) => registration.pushManager.getSubscription())
-      .then((subscription) => {
-        if (active) setEndpoint(subscription?.endpoint ?? "");
+      .then(async (subscription) => {
+        if (!active) return;
+        setEndpoint(subscription?.endpoint ?? "");
+        // If the browser already granted permission, attach its existing
+        // subscription to the account currently open without asking again.
+        if (subscription && Notification.permission === "granted") {
+          const json = subscription.toJSON();
+          if (json.endpoint && json.keys?.p256dh && json.keys?.auth) {
+            await saveSubscription({
+              data: {
+                endpoint: json.endpoint,
+                expirationTime: subscription.expirationTime,
+                keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+                userAgent: navigator.userAgent,
+              },
+            });
+            if (active) {
+              await qc.invalidateQueries({ queryKey: ["push-device-state", userId, isPlatformOwner ? "owner" : "merchant", json.endpoint] });
+            }
+          }
+        }
       })
       .catch(() => {
         if (active) setSupported(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [saveSubscription, qc, userId, isPlatformOwner]);
 
   const enabled = device.data?.enabled === true;
   const registered = device.data?.registered === true;

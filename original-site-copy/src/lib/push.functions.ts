@@ -63,7 +63,11 @@ export const getPushSubscriptionState = createServerFn({ method: "POST" })
   .inputValidator((input: { endpoint: string }) => z.object({ endpoint: z.string().url() }).parse(input))
   .handler(async ({ data, context }) => {
     const tenantId = await resolvePushScope(context as unknown as PushContext);
-    const db = context.supabase as unknown as { from: (table: string) => any };
+    // Read only the subscription bound to this authenticated user and their
+    // currently resolved tenant. The server-side service client avoids stale
+    // browser RLS state when the same device changes merchant accounts.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
     let query = db.from("push_subscriptions").select("id,enabled").eq("user_id", context.userId).eq("endpoint", data.endpoint);
     query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
     const { data: row, error } = await query.maybeSingle();
@@ -76,7 +80,22 @@ export const savePushSubscription = createServerFn({ method: "POST" })
   .inputValidator((input: z.input<typeof subscriptionSchema>) => subscriptionSchema.parse(input))
   .handler(async ({ data, context }) => {
     const tenantId = await resolvePushScope(context as unknown as PushContext);
-    const db = context.supabase as unknown as { from: (table: string) => any };
+    // A browser Push permission belongs to this browser origin, not to one merchant login.
+    // Reassign this exact endpoint to the currently authenticated account/scope so the
+    // device follows the last account opened on it.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
+    const { data: existingDevice, error: existingDeviceError } = await db.from("push_subscriptions")
+      .select("user_id,tenant_id,account_linked_at")
+      .eq("endpoint", data.endpoint)
+      .maybeSingle();
+    if (existingDeviceError) throw new Error(existingDeviceError.message);
+    const sameAccountScope = existingDevice
+      && existingDevice.user_id === context.userId
+      && (existingDevice.tenant_id ?? null) === tenantId;
+    const linkedAt = sameAccountScope && typeof existingDevice.account_linked_at === "string"
+      ? existingDevice.account_linked_at
+      : new Date().toISOString();
     const { error } = await db.from("push_subscriptions").upsert({
       user_id: context.userId,
       tenant_id: tenantId,
@@ -86,11 +105,9 @@ export const savePushSubscription = createServerFn({ method: "POST" })
       expiration_time: data.expirationTime ?? null,
       user_agent: data.userAgent ?? null,
       enabled: true,
-      updated_at: new Date().toISOString(),
+      account_linked_at: linkedAt,
+      updated_at: linkedAt,
     }, { onConflict: "endpoint" });
-    if (error?.code === "23505") {
-      throw new Error("هذا الجهاز مرتبط بحساب آخر. سجّل الدخول للحساب السابق وأوقف إشعاراته أولًا.");
-    }
     if (error) throw new Error(error.message);
 
     // Re-queue recent notifications for this exact account scope. This recovers
@@ -109,6 +126,7 @@ export const savePushSubscription = createServerFn({ method: "POST" })
       })
       .eq("recipient_user_id", context.userId)
       .eq("audience", tenantId ? "merchant" : "owner")
+      .neq("category", "platform_announcement")
       .is("push_sent_at", null)
       .gt("created_at", new Date(now.getTime() - 24 * 60 * 60_000).toISOString())
       .or(`push_claimed_at.is.null,push_claimed_at.lt.${staleClaimAt}`);
@@ -124,13 +142,20 @@ export const setPushSubscriptionEnabled = createServerFn({ method: "POST" })
   .inputValidator((input: { endpoint: string; enabled: boolean }) => z.object({ endpoint: z.string().url(), enabled: z.boolean() }).parse(input))
   .handler(async ({ data, context }) => {
     const tenantId = await resolvePushScope(context as unknown as PushContext);
-    const db = context.supabase as unknown as { from: (table: string) => any };
-    let query = db.from("push_subscriptions").update({ enabled: data.enabled, updated_at: new Date().toISOString() })
+    // The authenticated middleware and resolved scope constrain this update
+    // to the current user's own endpoint; never trust a client-supplied user or tenant ID.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
+    let lookup = db.from("push_subscriptions").select("id")
       .eq("user_id", context.userId).eq("endpoint", data.endpoint);
-    query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
-    const { data: row, error } = await query.select("id").maybeSingle();
-    if (error) throw new Error(error.message);
+    lookup = tenantId ? lookup.eq("tenant_id", tenantId) : lookup.is("tenant_id", null);
+    const { data: row, error: lookupError } = await lookup.maybeSingle();
+    if (lookupError) throw new Error(lookupError.message);
     if (!row) throw new Error("هذا الجهاز غير مسجل للإشعارات");
+    const { error } = await db.from("push_subscriptions")
+      .update({ enabled: data.enabled, updated_at: new Date().toISOString() })
+      .eq("id", row.id).eq("user_id", context.userId);
+    if (error) throw new Error(error.message);
     return { enabled: data.enabled };
   });
 
@@ -357,7 +382,8 @@ export const getNotificationPreferences = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const tenantId = await resolvePushScope(context as unknown as PushContext);
-    const db = context.supabase as unknown as { from: (table: string) => any };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
     let query = db.from("notification_preferences").select("category,enabled").eq("user_id", context.userId);
     query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
     const { data, error } = await query;
@@ -374,20 +400,28 @@ export const setNotificationPreference = createServerFn({ method: "POST" })
     if (!canSetNotificationPreference(tenantId, data.category)) {
       throw new Error("نوع الإشعار غير متاح لهذا الحساب");
     }
-    const db = context.supabase as unknown as { from: (table: string) => any };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
     let query = db.from("notification_preferences").select("id")
       .eq("user_id", context.userId).eq("category", data.category);
     query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
     const { data: existing, error: lookupError } = await query.maybeSingle();
     if (lookupError) throw new Error(lookupError.message);
-    const result = existing
-      ? await db.from("notification_preferences").update({ enabled: data.enabled, updated_at: new Date().toISOString() }).eq("id", existing.id)
-      : await db.from("notification_preferences").insert({
-          user_id: context.userId,
-          tenant_id: tenantId,
-          category: data.category,
-          enabled: data.enabled,
-        });
+    let result: { error: { message: string } | null };
+    if (existing) {
+      let updateQuery = db.from("notification_preferences")
+        .update({ enabled: data.enabled, updated_at: new Date().toISOString() })
+        .eq("id", existing.id).eq("user_id", context.userId);
+      updateQuery = tenantId ? updateQuery.eq("tenant_id", tenantId) : updateQuery.is("tenant_id", null);
+      result = await updateQuery;
+    } else {
+      result = await db.from("notification_preferences").insert({
+        user_id: context.userId,
+        tenant_id: tenantId,
+        category: data.category,
+        enabled: data.enabled,
+      });
+    }
     if (result.error) throw new Error(result.error.message);
     return { category: data.category, enabled: data.enabled };
   });
