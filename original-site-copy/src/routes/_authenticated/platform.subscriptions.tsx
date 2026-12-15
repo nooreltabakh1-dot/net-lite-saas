@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -39,6 +39,7 @@ function PlatformSubscriptions() {
   const [searchTerm,setSearchTerm]=useState("");
   const [note,setNote]=useState<Record<string,string>>({});
   const [requestPage,setRequestPage]=useState(0);
+  const autoCleanupAttempted=useRef(new Set<string>());
 
   const requests=useQuery({
     queryKey:["platform-subscription-requests-redesign",filter,searchTerm,requestPage],
@@ -120,6 +121,31 @@ function PlatformSubscriptions() {
         pendingCount:pendingResult.count??0,
       };
     },
+  });
+
+  const cleanupCandidates=useQuery({
+    queryKey:["platform-reviewed-payment-cleanup-candidates"],
+    queryFn:async()=>{
+      const all:any[]=[];
+      const batchSize=500;
+      for(let offset=0;;offset+=batchSize){
+        const {data,error}=await db.from("platform_subscription_requests")
+          .select("id,status,proof_path,transfer_from,is_bank_transfer,merchant_note,payment_method_id,payment_method_name_snapshot,payment_method_type_snapshot,payment_account_snapshot,payment_instructions_snapshot")
+          .in("status",["approved","rejected"])
+          .order("reviewed_at",{ascending:false})
+          .range(offset,offset+batchSize-1);
+        if(error)throw error;
+        const batch=data??[];
+        all.push(...batch);
+        if(batch.length<batchSize)break;
+      }
+      return all.filter((row:any)=>Boolean(
+        row.proof_path || row.transfer_from || row.is_bank_transfer || row.merchant_note ||
+        row.payment_method_id || row.payment_method_name_snapshot || row.payment_method_type_snapshot ||
+        row.payment_account_snapshot || row.payment_instructions_snapshot
+      ));
+    },
+    staleTime:0,
   });
 
   const accumulatedRequests = useAccumulatedPages(requestPage, requests.data?.rows);
@@ -206,6 +232,29 @@ function PlatformSubscriptions() {
     }).eq("id",id).in("status",["approved","rejected"]);
     if(clearError) throw clearError;
   }
+
+  useEffect(()=>{
+    const candidates=cleanupCandidates.data??[];
+    if(!candidates.length)return;
+    let cancelled=false;
+    void (async()=>{
+      for(const row of candidates){
+        if(cancelled)break;
+        if(autoCleanupAttempted.current.has(row.id))continue;
+        autoCleanupAttempted.current.add(row.id);
+        try{
+          await cleanupReviewedPaymentDetails(row.id,row.proof_path??null);
+        }catch(cleanupError){
+          console.warn("Automatic cleanup of a reviewed subscription payment proof failed",row.id,cleanupError);
+        }
+      }
+      if(!cancelled){
+        void qc.invalidateQueries({queryKey:["platform-reviewed-payment-cleanup-candidates"]});
+        void qc.invalidateQueries({queryKey:["platform-subscription-requests-redesign"]});
+      }
+    })();
+    return ()=>{cancelled=true;};
+  },[cleanupCandidates.data,qc]);
 
   const review=useMutation({
     mutationFn:async({id,status}: {id:string;status:"approved"|"rejected"})=>{
