@@ -193,7 +193,7 @@ function PlatformReleases() {
             <Button size="sm" variant="destructive" disabled={deleteFeature.isPending || updateFeature.isPending} onClick={() => { if (window.confirm("تأكيد حذف التحديث نهائيًا من سجل الإطلاق؟ إذا كان قيد الاختبار أو معمّمًا فسيتم إيقافه لجميع التجار. كود الميزة البرمجي لن يُحذف من الموقع.")) deleteFeature.mutate({id: feature.id}); }}><Trash2 className="ms-1 size-4"/> حذف التحديث</Button>
             {feature.status === "released" && <span className="flex items-center gap-1 text-xs text-success"><Check className="size-4"/> مفعّلة لجميع التجار</span>}
           </div>
-          <p className="text-[11px] text-muted-foreground">آخر تعديل: {new Date(feature.updated_at).toLocaleString("ar-EG")}</p>
+          <p className="text-[11px] text-muted-foreground">آخر تعديل: {new Date(feature.updated_at).toLocaleString("ar-EG-u-nu-latn")}</p>
         </Card>
       ))}
     </section>
