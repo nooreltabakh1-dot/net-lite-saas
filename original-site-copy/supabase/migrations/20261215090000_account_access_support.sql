@@ -1,11 +1,11 @@
--- Independent support intake for suspended and deleted merchant accounts.
--- The public RPC validates and rate-limits submissions; direct table access stays closed.
+-- Independent support intake for deleted accounts. Suspended merchants use the existing
+-- merchant_issue_reports workflow so their messages appear in the owner's existing support inbox.
 
 create table if not exists public.account_access_support_messages (
   id uuid primary key default gen_random_uuid(),
   contact_name text not null,
   contact_email text not null,
-  account_status text not null check (account_status in ('suspended', 'deleted')),
+  account_status text not null check (account_status in ('deleted')),
   message text not null,
   status text not null default 'open' check (status in ('open', 'in_progress', 'resolved')),
   created_at timestamptz not null default now(),
@@ -66,7 +66,7 @@ begin
   if char_length(v_message) < 5 or char_length(v_message) > 3000 then
     raise exception 'اكتب رسالة من 5 إلى 3000 حرف.';
   end if;
-  if p_account_status is null or p_account_status not in ('suspended', 'deleted') then
+  if p_account_status is null or p_account_status <> 'deleted' then
     raise exception 'حالة الحساب غير صحيحة.';
   end if;
 
@@ -94,6 +94,78 @@ $function$;
 
 revoke all on function public.submit_account_access_support(text, text, text, text) from public;
 grant execute on function public.submit_account_access_support(text, text, text, text) to anon, authenticated;
+
+-- Suspended merchants submit into the existing merchant_issue_reports inbox.
+-- This narrow RPC bypasses the normal active-tenant lookup only after verifying
+-- the caller is an active tenant owner/admin whose tenant is currently suspended.
+create or replace function public.submit_suspended_merchant_issue_report(
+  p_description text,
+  p_location text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = pg_catalog, public, auth
+as $function$
+declare
+  v_user_id uuid := auth.uid();
+  v_tenant_id uuid;
+  v_description text := btrim(coalesce(p_description, ''));
+  v_location text := btrim(coalesce(p_location, ''));
+  v_report_id uuid;
+begin
+  if v_user_id is null then
+    raise exception 'يجب تسجيل الدخول لإرسال البلاغ.';
+  end if;
+  if char_length(v_description) < 5 or char_length(v_description) > 5000 then
+    raise exception 'اكتب وصفًا من 5 إلى 5000 حرف.';
+  end if;
+  if char_length(v_location) < 2 or char_length(v_location) > 500 then
+    raise exception 'حدد مكان المشكلة بشكل صحيح.';
+  end if;
+
+  select tm.tenant_id into v_tenant_id
+  from public.tenant_memberships tm
+  join public.tenants t on t.id = tm.tenant_id
+  where tm.user_id = v_user_id
+    and tm.status = 'active'
+    and tm.role in ('owner', 'admin')
+    and t.status = 'suspended'
+    and not public.is_owner()
+    and not exists (
+      select 1 from public.tenant_account_deletion_jobs j
+      where j.user_id = v_user_id and j.status <> 'completed'
+    )
+  limit 1;
+
+  if v_tenant_id is null then
+    raise exception 'لا يمكن إرسال بلاغ من هذا الحساب.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(v_user_id::text, 0));
+
+  if (
+    select count(*)
+    from public.merchant_issue_reports r
+    where r.submitted_by = v_user_id
+      and r.created_at > now() - interval '1 hour'
+  ) >= 3 then
+    raise exception 'تم إرسال عدة بلاغات مؤخرًا. حاول مرة أخرى بعد قليل.';
+  end if;
+
+  insert into public.merchant_issue_reports (
+    tenant_id, submitted_by, issue_description, issue_location
+  ) values (
+    v_tenant_id, v_user_id, v_description, v_location
+  )
+  returning id into v_report_id;
+
+  return v_report_id;
+end;
+$function$;
+
+revoke all on function public.submit_suspended_merchant_issue_report(text, text) from public, anon;
+grant execute on function public.submit_suspended_merchant_issue_report(text, text) to authenticated;
 
 -- Keep the completed deletion job visible to its original signed-in JWT so
 -- the app can show the deleted-account screen after relational/Auth cleanup.

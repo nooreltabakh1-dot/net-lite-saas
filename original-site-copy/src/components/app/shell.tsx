@@ -324,6 +324,7 @@ function TenantAppShell() {
   });
   const [deletionBusy, setDeletionBusy] = useState(false);
   const [deletionMessage, setDeletionMessage] = useState("");
+  const [showAccessSupport, setShowAccessSupport] = useState(false);
 
   const tenantStatus = useQuery({
     queryKey: ["current-user-tenant-status"],
@@ -495,14 +496,22 @@ function TenantAppShell() {
                 ? "تم حذف حساب النشاط وبياناته نهائيًا بناءً على طلب الحذف. لو عندك استفسار أو محتاج مراجعة، تقدر تبعت رسالة لإدارة المنصة من هنا."
                 : "تم إيقاف مساحة النشاط أثناء تنفيذ الحذف النهائي. تقدر تتابع العملية أو تتواصل مع إدارة المنصة لو محتاج مساعدة."}
             </p>
-            <AccountAccessSupportForm accountStatus="deleted" />
-            {deletionMessage && <p className="mt-3 text-sm text-slate-600">{deletionMessage}</p>}
-            {accountIsDeleting && (
-              <Button className="mt-3 w-full" variant="destructive" disabled={deletionBusy} onClick={() => void resumeAccountDeletion()}>
-                {deletionBusy ? "جارٍ استكمال الحذف..." : "متابعة حذف الحساب"}
-              </Button>
+            {showAccessSupport ? (
+              <>
+                <AccountAccessSupportForm accountStatus="deleted" onBack={() => setShowAccessSupport(false)} />
+              </>
+            ) : (
+              <>
+                {deletionMessage && <p className="mt-3 text-sm text-slate-600">{deletionMessage}</p>}
+                {accountIsDeleting && (
+                  <Button className="mt-3 w-full" variant="destructive" disabled={deletionBusy} onClick={() => void resumeAccountDeletion()}>
+                    {deletionBusy ? "جارٍ استكمال الحذف..." : "متابعة حذف الحساب"}
+                  </Button>
+                )}
+                <Button className="mt-3 w-full" onClick={() => setShowAccessSupport(true)}>الدعم الفني</Button>
+                <Button className="mt-2 w-full" variant="outline" onClick={signOut}>تسجيل الخروج</Button>
+              </>
             )}
-            <Button className="mt-3 w-full" variant="outline" onClick={signOut}>تسجيل الخروج</Button>
           </div>
         </div>
       </div>
@@ -516,9 +525,15 @@ function TenantAppShell() {
           <div className="rounded-3xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-7">
             <ShieldAlert className="mx-auto mb-3 size-10 text-destructive" />
             <h1 className="text-xl font-bold">حسابك موقوف</h1>
-            <p className="mt-2 text-sm leading-7 text-slate-600">تم إيقاف نشاطك من إدارة المنصة، لذلك لا يمكنك استخدام لوحة التحكم حاليًا. يُرجى التواصل مع الإدارة من خلال النموذج التالي.</p>
-            <AccountAccessSupportForm accountStatus="suspended" />
-            <Button className="mt-3 w-full" variant="outline" onClick={signOut}>تسجيل الخروج</Button>
+            {showAccessSupport ? (
+              <AccountAccessSupportForm accountStatus="suspended" onBack={() => setShowAccessSupport(false)} />
+            ) : (
+              <>
+                <p className="mt-2 text-sm leading-7 text-slate-600">تم إيقاف حسابك من قبل الإدارة.</p>
+                <Button className="mt-5 w-full" onClick={() => setShowAccessSupport(true)}>الدعم الفني</Button>
+                <Button className="mt-2 w-full" variant="outline" onClick={signOut}>تسجيل الخروج</Button>
+              </>
+            )}
           </div>
         </div>
       </div>
