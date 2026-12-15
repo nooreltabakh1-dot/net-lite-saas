@@ -63,7 +63,7 @@ BEGIN
     RAISE EXCEPTION 'اكتب اسمًا صحيحًا من حرفين إلى 100 حرف.';
   END IF;
   IF char_length(v_email) < 5 OR char_length(v_email) > 254
-     OR v_email !~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$' THEN
+     OR v_email !~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$' THEN
     RAISE EXCEPTION 'اكتب بريدًا إلكترونيًا صحيحًا.';
   END IF;
   IF char_length(v_message) < 5 OR char_length(v_message) > 3000 THEN
