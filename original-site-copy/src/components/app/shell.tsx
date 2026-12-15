@@ -35,8 +35,9 @@ const items = [
   { to: "/settings", label: "إعدادات المنصة", icon: Settings, ready: true },
 ];
 
-const PLATFORM_BOTTOM = items.slice(0, 4);
-const PLATFORM_MORE = items.slice(4);
+// Mobile owner navigation: keep the four primary destinations in the bottom bar.
+const PLATFORM_BOTTOM = [items[0]!, items[2]!, items[3]!, items[4]!];
+const PLATFORM_MORE = [items[1]!, items[5]!];
 
 export function PlatformShell() {
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -119,7 +120,11 @@ export function PlatformShell() {
       </aside>
       <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-background/90 px-4 backdrop-blur lg:hidden no-print">
         <div className="flex items-center gap-2"><LinkedAccountSwitcher /><Logo /></div>
-        <div className="flex items-center gap-2"><span className="max-w-32 truncate text-xs font-semibold">{current?.label ?? "لوحة الإدارة"}</span><Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="تغيير المظهر">{dark ? <Sun /> : <Moon />}</Button></div>
+        <div className="flex items-center gap-1">
+          <span className="max-w-32 truncate text-xs font-semibold">{current?.label ?? "لوحة الإدارة"}</span>
+          <Button variant="ghost" size="icon" onClick={() => navigate({ to: "/settings" })} aria-label="إعدادات المنصة"><Settings /></Button>
+          <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="تغيير المظهر">{dark ? <Sun /> : <Moon />}</Button>
+        </div>
       </header>
       <Sheet open={mobileMenu} onOpenChange={setMobileMenu}>
         <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1rem)]">
@@ -127,13 +132,6 @@ export function PlatformShell() {
             <SheetTitle className="text-start">كل الأقسام</SheetTitle>
           </SheetHeader>
           {platformMoreNav}
-          <div className="mt-4 border-t p-4">
-            <p className="truncate text-sm font-semibold">{profile.name ?? "مالك المنصة"}</p>
-            <p className="truncate text-xs text-muted-foreground">{profile.email ?? ""}</p>
-            <Button className="mt-3 w-full" variant="outline" onClick={signOut}>
-              <LogOut className="ms-2 size-4" /> تسجيل الخروج
-            </Button>
-          </div>
         </SheetContent>
       </Sheet>
       <main className="pb-28 lg:ms-72 lg:pb-8">
