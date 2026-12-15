@@ -97,10 +97,6 @@ Deno.serve(async (req: Request) => {
     if (claimsError || claims?.claims?.aal !== "aal2") {
       return respond({ error: "يجب إكمال التحقق الإضافي بحساب مالك المنصة أولًا." }, 403);
     }
-    const { data: ownerMfaVerified, error: ownerMfaError } = await secondaryClient.rpc("is_owner");
-    if (ownerMfaError || ownerMfaVerified !== true) {
-      return respond({ error: "يجب التحقق باستخدام تطبيق المصادقة الخاص بمالك المنصة." }, 403);
-    }
     const { data: ownerMfaVerified, error: ownerMfaError } = await primaryClient.rpc("is_owner");
     if (ownerMfaError || ownerMfaVerified !== true) {
       return respond({ error: "يجب التحقق باستخدام تطبيق المصادقة الخاص بمالك المنصة." }, 403);
@@ -109,7 +105,11 @@ Deno.serve(async (req: Request) => {
   if (secondaryOwner.data) {
     const { data: claims, error: claimsError } = await secondaryClient.auth.getClaims(secondaryToken);
     if (claimsError || claims?.claims?.aal !== "aal2") {
-      return respond({ error: "يجب إكمال التحقق الإضافي بحساب مالك المنصة أولًا." }, 403);
+      return respond({ error: "يجب إكمال التحقق الإضافي بحساب المالك في الحساب الثاني أولًا." }, 403);
+    }
+    const { data: ownerMfaVerified, error: ownerMfaError } = await secondaryClient.rpc("is_owner");
+    if (ownerMfaError || ownerMfaVerified !== true) {
+      return respond({ error: "يجب التحقق باستخدام تطبيق المصادقة الخاص بمالك المنصة في الحساب الثاني." }, 403);
     }
   }
 
