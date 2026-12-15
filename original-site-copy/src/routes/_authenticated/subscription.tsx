@@ -94,17 +94,19 @@ export function MerchantPlatformSubscription() {
   }, [methods.data]);
   const selectedMethod = methods.data?.[0] ?? null;
   const current = subscription.data;
-  const expired = current?.status === "expired" || (!!current?.ends_at && new Date(current.ends_at).getTime() <= Date.now());
+  const expired = current?.status === "expired" || (current?.status === "active" && !!current?.ends_at && new Date(current.ends_at).getTime() <= Date.now());
   const active = current?.status === "active" && current.ends_at && new Date(current.ends_at).getTime() > Date.now();
-  const trialActive = !!current?.trial_ends_at && new Date(current.trial_ends_at).getTime() > Date.now();
-  const trialEnded = !active && !expired && !!current?.trial_ends_at && new Date(current.trial_ends_at).getTime() <= Date.now();
+  const trialActive = current?.status === "free" && !!current?.trial_ends_at && new Date(current.trial_ends_at).getTime() > Date.now();
+  const trialEnded = current?.status === "free" && !!current?.trial_ends_at && new Date(current.trial_ends_at).getTime() <= Date.now();
   const trialHoursLeft = trialActive ? Math.max(1, Math.ceil((new Date(current!.trial_ends_at!).getTime() - Date.now()) / 3600000)) : 0;
+  const graceDaysLeft = expired && current?.ends_at ? Math.max(0, Math.ceil((new Date(current.ends_at).getTime() + 30 * 86400000 - Date.now()) / 86400000)) : 0;
+  const graceRenewal = expired && graceDaysLeft > 0;
   const limit = expired ? Number(current?.customer_limit ?? 10) : active ? Number(current.customer_limit) : 10;
   const currentMonthlyPrice = active || expired ? limit : 0;
   const left = active ? daysLeft(current.ends_at) : 0;
   const pending = pendingRequest.data === true;
   const minimumCapacity = Math.max(10, customers.data ?? 0, active ? limit : 10);
-  const renewalCapacityLocked = active && requestMode === "early_renew";
+  const renewalCapacityLocked = (active && requestMode === "early_renew") || (graceRenewal && requestMode === "renew");
   const capacityInputValue = renewalCapacityLocked ? String(limit) : capacity;
   const parsedCapacity = capacityInputValue.trim() === "" ? null : Number(capacityInputValue);
   const capacityValid = renewalCapacityLocked || (parsedCapacity !== null && Number.isInteger(parsedCapacity) && parsedCapacity >= minimumCapacity);
@@ -119,6 +121,7 @@ export function MerchantPlatformSubscription() {
   const request = useMutation({
     mutationFn: async () => {
       if (!tenant.data) throw new Error("تعذر تحديد حساب التاجر");
+      if (kind === "renew" && !graceRenewal) throw new Error("انتهت مهلة التجديد البالغة 30 يومًا. انتظر اكتمال الرجوع للخطة المجانية ثم قدم طلب اشتراك جديد.");
       if (!methodId) throw new Error("اختر طريقة الدفع");
       if (!proof) throw new Error("ارفع صورة أو ملف إثبات التحويل");
       if (!transferFrom.trim()) throw new Error(bankTransfer ? "اكتب رقم الحساب البنكي الذي تم التحويل منه" : "اكتب رقم الهاتف الذي تم التحويل منه");
@@ -199,20 +202,20 @@ export function MerchantPlatformSubscription() {
         <div className="flex justify-between text-xs text-muted-foreground"><span>البداية: {date(current.starts_at)}</span><span>الانتهاء: {date(current.ends_at)}</span></div>
       </> : trialActive ? <div className="rounded-xl border border-primary/20 bg-primary/10 p-3 text-sm"><p className="font-semibold">كل المزايا المتقدمة مفتوحة لك خلال التجربة المجانية لمدة 3 أيام.</p><p className="mt-1">متبقي تقريبًا {trialHoursLeft} ساعة على انتهاء التجربة. خلال الفترة دي تقدر تستخدم المساعد الذكي وربط واتساب، مع حد أقصى 10 عملاء ورصيدك المجاني 10 عملات محفوظ.</p></div> : trialEnded ? <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-sm"><p className="font-semibold text-amber-800 dark:text-amber-300">انتهت تجربتك المجانية لمدة 3 أيام، وانتقلت تلقائيًا إلى الخطة المجانية.</p><p className="mt-1 text-muted-foreground">هتفضل المزايا الأساسية متاحة لك، بحد أقصى 10 عملاء. المساعد الذكي وربط واتساب والمزايا المتقدمة هتتوقف بعد انتهاء التجربة، وتقدر ترجع تستخدمها عند الاشتراك في الخطة المدفوعة. مش هيتم خصم أي مبلغ تلقائيًا.</p></div> : <p className="text-sm text-muted-foreground">الخطة المجانية تسمح بإضافة 10 عملاء، وتشمل المزايا الأساسية. المزايا المتقدمة مثل المساعد الذكي وربط واتساب تحتاج تجربة سارية أو اشتراكًا مدفوعًا.</p>}
       {active && left <= 5 && <p className="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-700">اشتراكك على وشك الانتهاء. يمكنك التجديد الآن دون فقدان الأيام المتبقية.</p>}
-      {expired && <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">اشتراكك منتهي. بياناتك متاحة للعرض فقط، وجميع التعديلات متوقفة حتى التجديد.</p>}
+      {expired && <div className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive"><p>اشتراكك منتهي. بياناتك متاحة للعرض فقط، وجميع المزايا المدفوعة متوقفة.</p><p className="mt-1 font-semibold">{graceDaysLeft > 0 ? `بياناتك محفوظة بالكامل، ومتَبقّي ${graceDaysLeft} يوم على انتهاء مهلة التجديد.` : "انتهت مهلة الاحتفاظ؛ سيتم الرجوع للخطة المجانية والاحتفاظ بأقدم 10 عملاء فقط."}</p></div>}
     </Card>}
 
     {step === 1 && <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex justify-start"><Button type="button" variant="outline" onClick={() => navigate({ to: "/dashboard" })}>رجوع</Button></div>
       <div><h2 className="font-bold">ماذا تريد أن تفعل؟</h2><p className="mt-1 text-sm text-muted-foreground">اختر الخطوة المناسبة، وستظهر لك التفاصيل المطلوبة فقط.</p></div>
-      {!active && <Button className="w-full" disabled={pending} onClick={() => openRequestPage(expired ? "renew" : "subscribe")}>{expired ? "جدد اشتراكك" : "اشترك في الخطة المدفوعة"}</Button>}
+      {!active && <Button className="w-full" disabled={pending || (expired && !graceRenewal)} onClick={() => openRequestPage(expired ? "renew" : "subscribe")}>{expired ? (graceRenewal ? "جدد خلال مهلة الاحتفاظ" : "انتهت مهلة التجديد") : "اشترك في الخطة المدفوعة"}</Button>}
       {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" disabled={pending} onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button><Button className="w-full" variant="outline" disabled={pending} onClick={() => openRequestPage("early_renew")}>تجديد مبكر</Button></div>}
       {pending && <p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
       {!methods.data.length && <p className="text-center text-xs text-muted-foreground">طريقة الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
     </Card>}
     {step === 2 && <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex justify-start"><Button type="button" variant="outline" onClick={() => requestPage ? navigate({ to: "/subscription" }) : setStep(1)}>رجوع</Button></div>
-      <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? (requestMode === "early_renew" ? "تفاصيل التجديد المبكر" : "تحديد تفاصيل الزيادة") : "تفاصيل الخطة المدفوعة"}</h2></div>
+      <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? (requestMode === "early_renew" ? "تفاصيل التجديد المبكر" : "تحديد تفاصيل الزيادة") : graceRenewal ? "استعادة اشتراكك السابق" : "تفاصيل الخطة المدفوعة"}</h2></div>
       <section className="space-y-3">
         <h3 className="text-base font-extrabold">مزايا الخطة المدفوعة</h3>
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-center">
@@ -234,9 +237,10 @@ export function MerchantPlatformSubscription() {
         {!capacityValid && capacityInputValue.trim() !== "" && <p className="text-xs text-destructive">لا يمكن اختيار أقل من {minimumCapacity} عميلًا، ويجب إدخال عدد صحيح.</p>}
       </div>
       {active && <p className="text-xs text-muted-foreground">{requestMode === "early_renew" ? `سيتم تجديد نفس السعة الحالية (${limit} عميل) لمدة شهر إضافي يبدأ بعد انتهاء اشتراكك الحالي.` : `حدك الحالي ${limit} عميل. اكتب عددًا أكبر لطلب زيادة السعة فقط.`}</p>}
-      {!active && (customers.data ?? 0) > 10 && <p className="text-xs text-muted-foreground">لديك {customers.data} عميلًا غير مؤرشف. عند التجديد يمكنك تقليل السعة، لكن لا يمكن أن تقل عن عدد عملائك الحاليين.</p>}
+      {graceRenewal && <p className="text-xs text-muted-foreground">سيتم استعادة سعتك المدفوعة السابقة ({limit} عميل) كما كانت، مع الاحتفاظ بكل بياناتك خلال مهلة التجديد.</p>}
+      {!active && !graceRenewal && (customers.data ?? 0) > 10 && <p className="text-xs text-muted-foreground">لديك {customers.data} عميلًا غير مؤرشف. عند الاشتراك الجديد يجب ألا تقل السعة عن عدد عملائك الحاليين.</p>}
       <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>المبلغ المطلوب تحويله</span><strong className="text-xl text-primary">{capacityValid ? money(amount) : "—"}</strong></div><p className="mt-1 text-xs text-muted-foreground">{!capacityValid ? "أدخل عدد العملاء أولًا ليظهر مبلغ التحويل المطلوب." : kind === "upgrade" ? "قيمة زيادة السعة حتى موعد انتهاء اشتراكك الحالي." : kind === "early_renew" ? "قيمة تجديد شهر كامل، يبدأ بعد انتهاء اشتراكك الحالي." : "قيمة اشتراك شهر واحد، بسعر جنيه واحد لكل عميل."}</p></div>
-      <Button className="w-full" disabled={!capacityValid || !!pending || methods.data.length===0} onClick={() => setStep(3)}>متابعة للدفع</Button>
+      <Button className="w-full" disabled={!capacityValid || !!pending || methods.data.length===0 || (kind === "renew" && !graceRenewal)} onClick={() => setStep(3)}>متابعة للدفع</Button>
     </Card>}
     {step === 3 && <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex justify-start"><Button type="button" variant="outline" onClick={() => setStep(2)}>رجوع</Button></div>
@@ -260,6 +264,6 @@ export function MerchantPlatformSubscription() {
       </section>
       {pending&&<p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
     </Card>}
-    {!requestPage && step === 1 && <Card className="space-y-3 p-4 sm:p-5"><h2 className="font-bold">طلبات الاشتراك السابقة</h2>{!requests.data?.length?<p className="text-sm text-muted-foreground">لا توجد طلبات سابقة.</p>:requests.data.slice(0, 2).map((r:any)=><div key={r.id} className="flex items-center justify-between gap-3 border-b pb-3 last:border-0"><div className="min-w-0"><p className="text-sm font-semibold">{r.request_type==="upgrade"?"زيادة عدد العملاء":r.request_type==="renew"?"تجديد اشتراك":"اشتراك جديد"} · {r.requested_customer_limit} عميل</p><p className="text-xs text-muted-foreground">{date(r.created_at)} · {money(Number(r.amount))}</p>{r.admin_note&&<p className="mt-1 text-xs text-muted-foreground">{r.admin_note}</p>}</div><Pill tone={r.status==="approved"?"success":r.status==="rejected"?"destructive":"warning"}>{r.status==="approved"?"مقبول":r.status==="rejected"?"مرفوض":"قيد المراجعة"}</Pill></div> )}</Card>}
+    {!requestPage && step === 1 && <Card className="space-y-3 p-4 sm:p-5"><h2 className="font-bold">طلبات الاشتراك السابقة</h2>{!requests.data?.length?<p className="text-sm text-muted-foreground">لا توجد طلبات سابقة.</p>:requests.data.slice(0, 2).map((r:any)=><div key={r.id} className="flex items-center justify-between gap-3 border-b pb-3 last:border-0"><div className="min-w-0"><p className="text-sm font-semibold">{r.request_type==="upgrade"?"زيادة عدد العملاء":r.request_type==="early_renew"?"تجديد مبكر":r.request_type==="renew"?"تجديد اشتراك":"اشتراك جديد"} · {r.requested_customer_limit} عميل</p><p className="text-xs text-muted-foreground">{date(r.created_at)} · {money(Number(r.amount))}</p>{r.admin_note&&<p className="mt-1 text-xs text-muted-foreground">{r.admin_note}</p>}</div><Pill tone={r.status==="approved"?"success":r.status==="rejected"?"destructive":"warning"}>{r.status==="approved"?"مقبول":r.status==="rejected"?"مرفوض":"قيد المراجعة"}</Pill></div> )}</Card>}
   </div>;
 }
