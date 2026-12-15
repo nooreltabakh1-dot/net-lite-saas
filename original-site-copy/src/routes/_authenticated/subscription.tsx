@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createFileRoute, redirect, useLocation, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useLocation, useNavigate, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Upload, RefreshCw } from "lucide-react";
@@ -188,6 +188,7 @@ export function MerchantPlatformSubscription() {
   if (customers.error) return <ErrorBox error={customers.error} onRetry={() => void customers.refetch()} />;
   const pct = active ? Math.min(100, Math.max(0, Math.round((1 - left / totalDays) * 100))) : 0;
   return <div className="space-y-5" dir="rtl">
+    {!requestPage && <div className="mb-2 flex justify-start"><Link to="/dashboard" className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">← الرجوع للرئيسية</Link></div>}
     <div><h1 className="text-2xl font-bold">اشتراك المنصة</h1><p className="mt-1 text-sm text-muted-foreground">تابع عدد العملاء المسموح به وموعد انتهاء اشتراكك وطلبات الدفع.</p></div>
     {!requestPage && <Card className={`space-y-4 border p-4 sm:p-5 ${active ? "border-emerald-500/40 bg-emerald-500/[0.03]" : expired ? "border-destructive/40 bg-destructive/[0.03]" : trialActive ? "border-primary/40 bg-primary/[0.03]" : trialEnded ? "border-amber-500/40 bg-amber-500/[0.03]" : "border-muted-foreground/20 bg-muted/20"}`}>
       <div className="flex items-center justify-between gap-2"><h2 className="font-bold">حالة اشتراكك</h2><Pill tone={active ? "success" : expired ? "destructive" : "warning"}>{active ? "اشتراك مدفوع نشط" : expired ? "اشتراك منتهي" : trialActive ? "تجربة مجانية نشطة" : trialEnded ? "انتهت التجربة المجانية" : "الخطة المجانية"}</Pill></div>
@@ -207,7 +208,7 @@ export function MerchantPlatformSubscription() {
     </Card>}
 
     {step === 1 && <Card className="space-y-4 p-4 sm:p-5">
-      <div className="flex justify-start"><Button type="button" variant="outline" onClick={() => navigate({ to: "/dashboard" })}>رجوع</Button></div>
+      
       <div><h2 className="font-bold">ماذا تريد أن تفعل؟</h2><p className="mt-1 text-sm text-muted-foreground">اختر الخطوة المناسبة، وستظهر لك التفاصيل المطلوبة فقط.</p></div>
       {!active && <Button className="w-full" disabled={pending || (expired && !graceRenewal)} onClick={() => openRequestPage(expired ? "renew" : "subscribe")}>{expired ? (graceRenewal ? "جدد خلال مهلة الاحتفاظ" : "انتهت مهلة التجديد") : "اشترك في الخطة المدفوعة"}</Button>}
       {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" disabled={pending} onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button><Button className="w-full" variant="outline" disabled={pending} onClick={() => openRequestPage("early_renew")}>تجديد مبكر</Button></div>}
