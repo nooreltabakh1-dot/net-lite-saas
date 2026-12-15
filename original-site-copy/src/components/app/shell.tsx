@@ -27,13 +27,16 @@ import { AccountAccessSupportForm } from "@/components/app/account-access-suppor
 
 const items = [
   { to: "/platform", label: "الرئيسية", icon: LayoutDashboard, ready: true },
+  { to: "/assistant", label: "المساعد الذكي", icon: Bot, ready: true },
   { to: "/platform/tenants", label: "إدارة التجار", icon: Store, ready: true },
   { to: "/platform/applications", label: "طلبات الانضمام", icon: ClipboardList, ready: true },
   { to: "/platform/subscriptions", label: "الاشتراكات والباقات", icon: CreditCard, ready: true },
   { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: true },
-  { to: "/assistant", label: "المساعد الذكي", icon: Bot, ready: true },
   { to: "/settings", label: "إعدادات المنصة", icon: Settings, ready: true },
 ];
+
+const PLATFORM_BOTTOM = items.slice(0, 4);
+const PLATFORM_MORE = items.slice(4);
 
 export function PlatformShell() {
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -78,6 +81,22 @@ export function PlatformShell() {
       </div>
     ))}
   </nav>;
+  const platformMoreNav = <div className="grid grid-cols-3 gap-2 px-4">
+    {PLATFORM_MORE.map((item) => (
+      <Link
+        key={item.to}
+        to={item.to as "/platform"}
+        onClick={() => setMobileMenu(false)}
+        className={cn(
+          "flex flex-col items-center gap-2 rounded-2xl border p-3 text-center text-xs font-medium",
+          (path === item.to || path.startsWith(item.to + "/")) ? "border-primary bg-primary text-primary-foreground" : "bg-card",
+        )}
+      >
+        <item.icon className="size-5" />
+        {item.label}
+      </Link>
+    ))}
+  </div>;
   return (
     <div className="min-h-dvh bg-background">
       <aside className="fixed inset-y-0 start-0 z-30 hidden w-72 flex-col border-e bg-sidebar lg:flex">
@@ -98,23 +117,56 @@ export function PlatformShell() {
           </div>
         </div>
       </aside>
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-background/90 px-4 backdrop-blur lg:hidden">
-        <div className="flex items-center gap-2"><LinkedAccountSwitcher /><Button variant="ghost" size="icon" onClick={() => setMobileMenu(true)} aria-label="فتح قائمة الإدارة"><Menu /></Button><Logo /></div>
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-background/90 px-4 backdrop-blur lg:hidden no-print">
+        <div className="flex items-center gap-2"><LinkedAccountSwitcher /><Logo /></div>
         <div className="flex items-center gap-2"><span className="max-w-32 truncate text-xs font-semibold">{current?.label ?? "لوحة الإدارة"}</span><Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="تغيير المظهر">{dark ? <Sun /> : <Moon />}</Button></div>
       </header>
       <Sheet open={mobileMenu} onOpenChange={setMobileMenu}>
-        <SheetContent side="right" className="flex w-[min(88vw,22rem)] flex-col p-0">
-          <SheetHeader className="border-b p-5 text-right"><SheetTitle>إدارة NET LITE</SheetTitle></SheetHeader>
-          {nav}
-          <div className="border-t p-4"><p className="truncate text-sm font-semibold">{profile.name ?? "مالك المنصة"}</p><p className="truncate text-xs text-muted-foreground">{profile.email ?? ""}</p><Button className="mt-3 w-full" variant="outline" onClick={signOut}><LogOut className="ms-2 size-4" /> تسجيل الخروج</Button></div>
+        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+          <SheetHeader>
+            <SheetTitle className="text-start">كل الأقسام</SheetTitle>
+          </SheetHeader>
+          {platformMoreNav}
+          <div className="mt-4 border-t p-4">
+            <p className="truncate text-sm font-semibold">{profile.name ?? "مالك المنصة"}</p>
+            <p className="truncate text-xs text-muted-foreground">{profile.email ?? ""}</p>
+            <Button className="mt-3 w-full" variant="outline" onClick={signOut}>
+              <LogOut className="ms-2 size-4" /> تسجيل الخروج
+            </Button>
+          </div>
         </SheetContent>
       </Sheet>
-      <main className="pb-8 lg:ms-72">
+      <main className="pb-28 lg:ms-72 lg:pb-8">
         <div className="mx-auto max-w-7xl px-4 py-5 md:px-6 md:py-8">
           <OfflineNotice />
           <Outlet />
         </div>
       </main>
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden no-print">
+        {PLATFORM_BOTTOM.map((item) => (
+          <Link
+            key={item.to}
+            to={item.to as "/platform"}
+            className={cn(
+              "flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
+              (path === item.to || (item.to !== "/platform" && path.startsWith(item.to + "/"))) ? "text-foreground" : "text-muted-foreground",
+            )}
+          >
+            <item.icon className={cn("size-5", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to + "/"))) && "stroke-[2.4]")} />
+            {item.label}
+          </Link>
+        ))}
+        <button
+          onClick={() => setMobileMenu(true)}
+          className={cn(
+            "flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
+            PLATFORM_MORE.some((item) => path === item.to || path.startsWith(item.to + "/")) ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
+          <Menu className="size-5" />
+          المزيد
+        </button>
+      </nav>
     </div>
   );
 }
