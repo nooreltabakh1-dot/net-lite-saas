@@ -67,3 +67,23 @@ The documented reauthentication nonce flow does not currently provide a generic 
 ## Current result
 
 A dedicated branch and Draft PR track this investigation. A test-only email request page is deployed in the isolated Supabase project, but end-to-end email delivery has not yet been confirmed because isolated SMTP/Auth email settings have not been configured. No application code, SQL migration, production Edge Function, production Auth setting, production SMTP setting, production data, or Worker configuration has been changed.
+
+
+## Production mail-delivery observation — 2026-12-15
+
+- The production Auth log contains a successful HTTP 200 response for a password-recovery request for the platform-owner account (POST /recover).
+- The owner subsequently confirmed that no email arrived in the inbox. Therefore HTTP 200 is only evidence that the Auth endpoint accepted the request; it is not evidence of SMTP delivery.
+- Production SMTP settings were visually confirmed enabled in the Dashboard, with Gmail sender identity and smtp.gmail.com. The owner confirmed the remaining SMTP values are correct. No settings were edited.
+- No password-reset link was opened and no password was changed during this check.
+- Do not use repeated recovery requests as a mail test; this can trigger Auth rate limits and still does not test a purpose-built owner OTP.
+- Next diagnostic step is to inspect Supabase Auth email delivery/error logs and Gmail delivery/spam/quarantine evidence for the specific request ID before attempting any new send.
+
+## Implementation decision after production review
+
+The requested UX (password, then a six-digit email code) is clear, but it is not safe to implement by replacing the TOTP UI alone. The current database and server-side authorization explicitly validate AAL2 plus a verified TOTP factor. Supabase's documented email reauthentication nonce flow is not a generic independent OTP verifier, and the production recovery request returning HTTP 200 did not result in a delivered email according to the owner.
+
+No production application code or authorization policy is changed by this update. A complete implementation needs both:
+- a reliable email delivery path for a dedicated owner challenge (not the password-recovery template); and
+- a server-verifiable, session-bound proof that every owner-only SQL/RLS and Edge Function boundary can validate, with expiry, one-time use, rate limiting, replay protection, and revocation.
+
+Until both are demonstrated, keep TOTP enforcement active. Do not fabricate AAL2/TOTP JWT claims, relax owner checks, or deploy a UI-only workaround.
