@@ -38,15 +38,15 @@ export function useShowMore<T>(items: T[], resetKey: unknown, step = 40) {
 }
 
 /** Accumulates server-fetched pages while keeping pagination out of the UI. */
-export function useAccumulatedPages<T extends { id: string }>(page: number, rows: T[] | undefined) {
+export function useAccumulatedPages<T>(page: number, rows: T[] | undefined, keyField = "id") {
   const [items, setItems] = useState<T[]>([]);
   useEffect(() => {
     if (!rows) return;
     setItems((current) => {
       if (page === 0) return rows;
-      const known = new Set(current.map((item) => item.id));
-      return [...current, ...rows.filter((item) => !known.has(item.id))];
+      const known = new Set(current.map((item) => String((item as any)[keyField])));
+      return [...current, ...rows.filter((item) => !known.has(String((item as any)[keyField])))];
     });
-  }, [page, rows]);
+  }, [page, rows, keyField]);
   return items;
 }
