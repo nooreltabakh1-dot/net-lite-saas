@@ -403,7 +403,7 @@ function PlatformSubscriptions() {
           const currentLimit=Number(r.subscription?.customer_limit??10);
           const requestedLimit=Number(r.requested_customer_limit??0);
           const isActive=r.subscription?.status==="active"&&r.subscription?.ends_at&&new Date(r.subscription.ends_at).getTime()>Date.now();
-          return <Card key={r.id} className="space-y-3 p-4">
+          return <Card key={r.id} className="space-y-2 p-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="font-bold"><a href={`/platform/tenants/${r.tenant_id}`} className="rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{r.tenant?.name??"تاجر غير معروف"}</a></h3>
@@ -422,27 +422,22 @@ function PlatformSubscriptions() {
               <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">طريقة الدفع</span><strong>{r.paymentMethodName}</strong></div>
             </div>
 
-            <div className="rounded-lg border p-3 text-xs">
-              <p className="font-semibold">حالة الاشتراك الحالي</p>
-              <p className="mt-1">الحالة: {isActive?"نشط":r.subscription?.status==="expired"?"منتهي":r.subscription?.status==="free"?"مجاني":"غير مسجل"}</p>
-              <p className="mt-1">بداية الدورة الحالية: {date(r.subscription?.starts_at)}</p>
-              <p className="mt-1">تاريخ الانتهاء الحالي: {date(r.subscription?.ends_at)}</p>
-              {isUpgrade&&<p className="mt-2 font-semibold text-primary">عند الموافقة: زيادة الحد إلى {requestedLimit} عميل مع الاحتفاظ بنفس الاشتراك وتاريخ انتهائه.</p>}
-              {isEarlyRenew&&<p className="mt-2 font-semibold text-primary">عند الموافقة: إضافة شهر بعد نهاية الاشتراك الحالي مع الاحتفاظ بالأيام المتبقية إذا كان الاشتراك لا يزال ساريًا.</p>}
-              {isExpiredRenew&&<p className="mt-2 font-semibold text-primary">عند الموافقة: بدء شهر جديد من تاريخ الموافقة لأن الاشتراك السابق انتهى.</p>}
-              {!isUpgrade&&!isEarlyRenew&&!isExpiredRenew&&<p className="mt-2 font-semibold text-primary">عند الموافقة: تفعيل اشتراك مدفوع لمدة شهر وفق السعة المطلوبة.</p>}
-            </div>
+            <p className="text-xs text-muted-foreground">
+              الاشتراك: <strong className="text-foreground">{isActive?"نشط":r.subscription?.status==="expired"?"منتهي":r.subscription?.status==="free"?"مجاني":"غير مسجل"}</strong>
+              <span className="mx-1">•</span> البداية: {date(r.subscription?.starts_at)}
+              <span className="mx-1">•</span> الانتهاء: {date(r.subscription?.ends_at)}
+            </p>
 
-            {(r.payment_account_snapshot||r.payment_instructions_snapshot)&&<div className="rounded-lg border p-3 text-xs">
-              <p className="font-semibold">بيانات التحويل وقت تقديم الطلب</p>
-              {r.payment_account_snapshot&&<p className="mt-1" dir="ltr">{r.payment_account_snapshot}</p>}
+            {(r.payment_account_snapshot||r.payment_instructions_snapshot||r.transfer_from||r.is_bank_transfer)&&<div className="rounded-lg bg-muted/50 p-2 text-xs">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="font-semibold">بيانات الدفع</span>
+                {r.payment_account_snapshot&&<span dir="ltr">{r.payment_account_snapshot}</span>}
+                <span>التحويل من: {r.is_bank_transfer?"تحويل بنكي":r.transfer_from||"—"}</span>
+              </div>
               {r.payment_instructions_snapshot&&<p className="mt-1 whitespace-pre-wrap text-muted-foreground">{r.payment_instructions_snapshot}</p>}
             </div>}
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <p>رقم التحويل منه: <strong>{r.is_bank_transfer?"تحويل بنكي":r.transfer_from||"—"}</strong></p>
-              <p>تاريخ الطلب: <strong>{date(r.created_at)}</strong></p>
-            </div>
-            {r.merchant_note&&<p className="rounded-lg bg-muted/60 p-3 text-xs">ملاحظة التاجر: {r.merchant_note}</p>}
+            <p className="text-xs text-muted-foreground">تاريخ الطلب: <strong className="text-foreground">{date(r.created_at)}</strong></p>
+            {r.merchant_note&&<p className="rounded-lg bg-muted/60 p-2 text-xs">ملاحظة التاجر: {r.merchant_note}</p>}
             {r.proof_path&&<Button type="button" variant="outline" className="w-full" onClick={()=>void openProof(r.proof_path)}><CreditCard className="ms-2 size-4"/> عرض إثبات التحويل</Button>}
 
             {r.status==="pending"&&<>
