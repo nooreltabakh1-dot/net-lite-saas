@@ -407,16 +407,21 @@ export const setNotificationPreference = createServerFn({ method: "POST" })
     query = tenantId ? query.eq("tenant_id", tenantId) : query.is("tenant_id", null);
     const { data: existing, error: lookupError } = await query.maybeSingle();
     if (lookupError) throw new Error(lookupError.message);
-    const result = existing
-      ? await db.from("notification_preferences").update({ enabled: data.enabled, updated_at: new Date().toISOString() })
-          .eq("id", existing.id).eq("user_id", context.userId)
-          .match(tenantId ? { tenant_id: tenantId } : { tenant_id: null })
-      : await db.from("notification_preferences").insert({
-          user_id: context.userId,
-          tenant_id: tenantId,
-          category: data.category,
-          enabled: data.enabled,
-        });
+    let result: { error: { message: string } | null };
+    if (existing) {
+      let updateQuery = db.from("notification_preferences")
+        .update({ enabled: data.enabled, updated_at: new Date().toISOString() })
+        .eq("id", existing.id).eq("user_id", context.userId);
+      updateQuery = tenantId ? updateQuery.eq("tenant_id", tenantId) : updateQuery.is("tenant_id", null);
+      result = await updateQuery;
+    } else {
+      result = await db.from("notification_preferences").insert({
+        user_id: context.userId,
+        tenant_id: tenantId,
+        category: data.category,
+        enabled: data.enabled,
+      });
+    }
     if (result.error) throw new Error(result.error.message);
     return { category: data.category, enabled: data.enabled };
   });
