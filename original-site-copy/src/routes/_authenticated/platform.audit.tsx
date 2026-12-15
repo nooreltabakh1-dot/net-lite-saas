@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Activity, RefreshCw, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformOwner } from "@/lib/platform-access";
-import { Card, EmptyState, ErrorBox, Loading } from "@/components/app/common";
+import { Card, EmptyState, ErrorBox, Loading, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollSentinel, useAccumulatedPages } from "@/components/app/show-more";
@@ -76,9 +76,7 @@ function PlatformAudit() {
     </div>
     <div className="flex flex-col gap-3 sm:flex-row">
       <div className="relative flex-1"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="ابحث بنوع السجل أو معرّف السجل" /></div>
-      <select className="h-10 rounded-lg border bg-background px-3 text-sm" value={filter} onChange={event => { setFilter(event.target.value as ActionFilter); setPage(0); }} aria-label="نوع العملية">
-        <option value="all">كل العمليات</option><option value="INSERT">إضافة</option><option value="UPDATE">تعديل</option><option value="DELETE">حذف</option>
-      </select>
+      <div className="min-w-0 flex-1"><Segmented value={filter} onChange={(value) => {setFilter(value);setPage(0);}} options={[{value:"all",label:"كل العمليات"},{value:"INSERT",label:"إضافة"},{value:"UPDATE",label:"تعديل"},{value:"DELETE",label:"حذف"}]} /></div>
     </div>
     {!rows.length ? <EmptyState title="لا توجد عمليات مسجلة بعد" hint="ستظهر هنا تغييرات المالك على أقسام إدارة المنصة بعد تطبيق ترحيل سجل العمليات." /> : <div className="space-y-3">
       {rows.map((row: any) => <Card key={row.id} className="space-y-2 p-4">
