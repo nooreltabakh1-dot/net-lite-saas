@@ -53,6 +53,7 @@ function safeRedirect(r?: string) {
 
 function AuthPage() {
   const [deletedAccountNotice, setDeletedAccountNotice] = useState<string | null>(null);
+  const [showDeletedSupport, setShowDeletedSupport] = useState(false);
   useEffect(() => {
     markAppReady();
     try {
@@ -221,13 +222,19 @@ function AuthPage() {
           <div className="rounded-3xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-7">
             <h1 className="text-xl font-bold">{deletedAccountNotice === "completed" ? "تم حذف حسابك نهائيًا" : "الحذف النهائي للحساب قيد التنفيذ"}</h1>
             <p className="mt-2 text-sm leading-7 text-slate-600">{deletedAccountNotice === "completed" ? "الحساب ده لم يعد متاحًا لتسجيل الدخول. لو محتاج استفسار أو مراجعة، ابعت رسالة لإدارة المنصة من خلال الدعم المستقل." : "بدأت عملية حذف الحساب وتم إيقاف مساحة النشاط. تقدر تتواصل مع إدارة المنصة من خلال الدعم المستقل."}</p>
-            <AccountAccessSupportForm accountStatus="deleted" />
-            <Button className="mt-3 w-full" variant="outline" onClick={() => {
-              try { localStorage.removeItem("nl-account-deleted"); } catch { /* Storage may be unavailable. */ }
-              setDeletedAccountNotice(null);
-            }}>
-              تسجيل الدخول بحساب آخر
-            </Button>
+            {showDeletedSupport ? (
+              <AccountAccessSupportForm accountStatus="deleted" onBack={() => setShowDeletedSupport(false)} />
+            ) : (
+              <>
+                <Button className="mt-5 w-full" onClick={() => setShowDeletedSupport(true)}>الدعم الفني</Button>
+                <Button className="mt-2 w-full" variant="outline" onClick={() => {
+                  try { localStorage.removeItem("nl-account-deleted"); } catch { /* Storage may be unavailable. */ }
+                  setDeletedAccountNotice(null);
+                }}>
+                  تسجيل الدخول بحساب آخر
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </div>
