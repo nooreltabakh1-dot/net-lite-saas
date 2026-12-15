@@ -18,6 +18,18 @@ export const Route=createFileRoute('/api/public/assistant/chat')({server:{handle
     return Response.json({error:'انتهت جلسة الدخول أو لم تعد صالحة؛ سجّل الدخول مرة أخرى'},{status:401});
   }
 
+  try{
+    const {consumeAssistantChatRateLimit}=await import('@/lib/assistant/rate-limit.server');
+    const allowed=await consumeAssistantChatRateLimit(context.userId);
+    if(!allowed)return Response.json(
+      {error:'وصلت للحد المؤقت لاستخدام المساعد. حاول مرة أخرى بعد 10 دقائق.'},
+      {status:429,headers:{'Retry-After':'600'}},
+    );
+  }catch(error){
+    console.error('[Assistant rate limit] unavailable',error);
+    return Response.json({error:'تعذر التحقق من حد استخدام المساعد حاليًا؛ حاول مرة أخرى.'},{status:503});
+  }
+
   const length=Number(request.headers.get('content-length')||0);
   if(length>4*1024*1024)return Response.json({error:'هذه المحادثة طويلة جدًا؛ ابدأ محادثة جديدة مع بقاء السابقة محفوظة'},{status:413});
 
