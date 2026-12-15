@@ -23,7 +23,8 @@ create index if not exists account_access_support_messages_email_created_at_idx
 alter table public.account_access_support_messages enable row level security;
 
 revoke all on table public.account_access_support_messages from public, anon, authenticated;
-grant select, update on table public.account_access_support_messages to authenticated;
+grant select on table public.account_access_support_messages to authenticated;
+grant update (status, updated_at) on table public.account_access_support_messages to authenticated;
 
 drop policy if exists "Platform owner reads account access support messages" on public.account_access_support_messages;
 create policy "Platform owner reads account access support messages"
