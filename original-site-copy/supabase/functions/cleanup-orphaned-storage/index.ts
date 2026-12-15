@@ -217,9 +217,9 @@ Deno.serve(async (req: Request) => {
       let deleted = 0;
       if (confirmDelete && candidates.length) {
         const batch = candidates.slice(0, MAX_DELETE_PER_BUCKET).map((item) => item.path);
-        const { error } = await admin.storage.from(bucket).remove(batch);
+        const { data: removed, error } = await admin.storage.from(bucket).remove(batch);
         if (error) throw new Error(`تعذر حذف ملفات غير مرتبطة من ${bucket}: ${error.message}`);
-        deleted = batch.length;
+        deleted = removed?.length ?? 0;
       }
       results.push({
         bucket,
