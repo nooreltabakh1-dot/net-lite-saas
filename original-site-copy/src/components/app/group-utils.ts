@@ -1,9 +1,9 @@
-import type { CustomerWithLines, Subscription, Customer } from "@/lib/data";
+import type { GroupCustomer, GroupCustomerWithLines, GroupSubscription } from "@/lib/data";
 import { groupActivationNumbers } from "@/lib/rules";
 
-export type GroupMember = { s: Subscription; c: Customer };
+export type GroupMember = { s: GroupSubscription; c: GroupCustomer };
 
-export function membersByGroup(customers: CustomerWithLines[]): Map<string, GroupMember[]> {
+export function membersByGroup(customers: GroupCustomerWithLines[]): Map<string, GroupMember[]> {
   const m = new Map<string, GroupMember[]>();
   for (const c of customers) {
     for (const s of c.subscriptions) {
