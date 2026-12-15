@@ -372,10 +372,6 @@ function PlatformSubscriptions() {
       </div>
     }
 
-    {filter!=="expired" && requests.data.count>20&&<div className="flex items-center justify-between rounded-xl border p-3 text-sm">
-      <Button size="sm" variant="outline" disabled={requestPage===0} onClick={()=>setRequestPage(v=>Math.max(0,v-1))}>السابق</Button>
-      <span className="text-muted-foreground">صفحة {requestPage+1} من {Math.ceil(requests.data.count/20)}</span>
-      <Button size="sm" variant="outline" disabled={(requestPage+1)*20>=requests.data.count} onClick={()=>setRequestPage(v=>v+1)}>التالي</Button>
-    </div>}
+    {filter!=="expired" && accumulatedRequests.length < requests.data.count && <ScrollSentinel onLoadMore={() => { if (!requests.isFetching && accumulatedRequests.length >= (requestPage + 1) * 20) setRequestPage((value) => value + 1); }} /> }
   </div>;
 }
