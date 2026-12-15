@@ -5,7 +5,7 @@ import { Users, CalendarPlus, AlertCircle, Wallet, CheckCircle2, BookmarkPlus, P
 import { Button } from "@/components/ui/button";
 import { Card, ErrorBox, Loading, Num, PageHeader } from "@/components/app/common";
 import { CustomerDialog } from "@/components/app/customer-dialog";
-import { customersQuery, statsQuery } from "@/lib/data";
+import { dashboardRenewalCountsQuery, statsQuery } from "@/lib/data";
 import { cycleLabel, currentCycle, money, nextCycle, todayCairo, parseISO, nextInvoiceIssue } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import { isPlatformFeatureEnabled } from "@/lib/platform-feature-flags";
@@ -42,12 +42,8 @@ function Dashboard() {
     staleTime: 30_000,
     retry: false,
   });
-  // Avoid downloading every customer and subscription for the dashboard
-  // unless the optional renewal overview card is enabled.
-  const customers = useQuery({
-    ...customersQuery(),
-    enabled: renewalOverviewFlag.data === true,
-  });
+  // Load only the line status and renewal day needed for dashboard counters.
+  const renewalCounts = useQuery(dashboardRenewalCountsQuery());
   const [add, setAdd] = useState(false);
   const today = todayCairo();
   const todayDay = parseISO(today).d;
@@ -59,8 +55,8 @@ function Dashboard() {
   if (stats.error) return <ErrorBox error={stats.error} onRetry={() => stats.refetch()} />;
   const s = stats.data!;
 
-  const activeLines = (customers.data ?? []).flatMap((c) =>
-    c.status === "archived" ? [] : c.subscriptions.filter((l) => l.status === "active"),
+  const activeLines = (renewalCounts.data ?? []).flatMap((customer) =>
+    customer.subscriptions.filter((line) => line.status === "active"),
   );
   const dueToday = todayDay === 1 || todayDay === 15 ? activeLines.filter((l) => l.renewal_day === todayDay).length : 0;
   const nextCount = activeLines.filter((l) => l.renewal_day === next.day).length;
@@ -120,7 +116,7 @@ function Dashboard() {
         </Button>
       </div>
 
-      {renewalOverviewFlag.data === true && !customers.isLoading && (
+      {renewalOverviewFlag.data === true && !renewalCounts.isLoading && (
         <Card className="mt-6 space-y-3 border-primary/30">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
