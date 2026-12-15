@@ -353,7 +353,11 @@ function TenantAppShell() {
 
   const subscriptionEndMs = platformSubscription.data?.ends_at ? new Date(platformSubscription.data.ends_at).getTime() : 0;
   const subscriptionStartMs = platformSubscription.data?.starts_at ? new Date(platformSubscription.data.starts_at).getTime() : 0;
-  const subscriptionExpired = !!subscriptionEndMs && subscriptionEndMs <= Date.now();
+  const subscriptionExpired = platformSubscription.data?.status === "expired" ||
+    (platformSubscription.data?.status === "active" && !!subscriptionEndMs && subscriptionEndMs <= Date.now());
+  const subscriptionGraceDaysLeft = subscriptionExpired && subscriptionEndMs
+    ? Math.max(0, Math.ceil((subscriptionEndMs + 30 * 86400000 - Date.now()) / 86400000))
+    : 0;
   const subscriptionActive = platformSubscription.data?.status === "active" && !!subscriptionEndMs && !subscriptionExpired;
   const subscriptionDaysLeft = subscriptionActive ? Math.max(0, Math.ceil((subscriptionEndMs - Date.now()) / 86400000)) : 0;
   const subscriptionProgress = subscriptionActive && subscriptionStartMs < subscriptionEndMs
@@ -584,13 +588,20 @@ function TenantAppShell() {
                       "shrink-0 font-semibold",
                       subscriptionExpired ? "text-destructive" : subscriptionActive && subscriptionDaysLeft <= 5 ? "text-amber-600" : "text-primary",
                     )}>
-                      {subscriptionExpired ? "جدد الآن ←" : subscriptionActive ? subscriptionDaysLeft + " يوم متبقي · التفاصيل ←" : "اشترك الآن ←"}
+                      {subscriptionExpired ? (subscriptionGraceDaysLeft > 0 ? `متبقي ${subscriptionGraceDaysLeft} يوم للتجديد ←` : "جارٍ الرجوع للخطة المجانية") : subscriptionActive ? subscriptionDaysLeft + " يوم متبقي · التفاصيل ←" : "اشترك الآن ←"}
                     </span>
                   </div>
                   {subscriptionActive && (
                     <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
                       <div className="h-full rounded-full bg-primary/80 transition-all" style={{ width: subscriptionProgress + "%" }} />
                     </div>
+                  )}
+                  {subscriptionExpired && (
+                    <p className="mt-1 text-[11px] text-destructive">
+                      {subscriptionGraceDaysLeft > 0
+                        ? "بياناتك محفوظة بالكامل خلال مهلة التجديد، ولن يتم تقليل العملاء قبل انتهائها."
+                        : "انتهت مهلة الاحتفاظ؛ جارٍ تحويل الحساب للخطة المجانية."}
+                    </p>
                   )}
                 </Link>
               )}
