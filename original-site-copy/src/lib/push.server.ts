@@ -56,16 +56,16 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     .select("user_id").eq("user_id", input.recipientUserId).eq("role", "owner").maybeSingle();
   if (ownerError) throw new Error("تعذر التحقق من صلاحية مستلم الإشعار: " + ownerError.message);
 
-  let activeTenantOwner = false;
+  let activeTenantMember = false;
   if (input.tenantId !== null) {
     const { data: membership, error: membershipError } = await db.from("tenant_memberships")
       .select("user_id").eq("user_id", input.recipientUserId).eq("tenant_id", input.tenantId)
-      .eq("role", "owner").eq("status", "active").maybeSingle();
+      .eq("status", "active").maybeSingle();
     if (membershipError) throw new Error("تعذر التحقق من عضوية مستلم الإشعار: " + membershipError.message);
-    activeTenantOwner = !!membership;
+    activeTenantMember = !!membership;
   }
 
-  if (!isNotificationAudienceScopeValid(input.audience, input.tenantId, !!platformOwner, activeTenantOwner)) {
+  if (!isNotificationAudienceScopeValid(input.audience, input.tenantId, !!platformOwner, activeTenantMember)) {
     if (input.notificationId) {
       const { error: quarantineError } = await db.from("user_notifications").update({
         push_next_attempt_at: null,
