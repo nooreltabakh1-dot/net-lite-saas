@@ -40,7 +40,7 @@ function PlatformSupport() {
         .eq("status", filter).order("created_at", { ascending: false });
       let totalQuery = db.from("merchant_issue_reports").select("id", { count: "exact", head: true }).eq("status", filter);
       if (search.trim()) {
-        const term = search.trim().replace(/[^\\p{L}\\p{N}\\s-]/gu, " ").replace(/\\s+/g, " ").trim();
+        const term = search.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
         if (term) query = query.or(`name.ilike.%${term}%,slug.ilike.%${term}%`, { referencedTable: "tenants" });
       }
       for (const excludedId of excludedTenantIds) {
