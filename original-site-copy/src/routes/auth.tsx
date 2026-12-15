@@ -52,10 +52,13 @@ function safeRedirect(r?: string) {
 }
 
 function AuthPage() {
-  const [deletedAccountNotice, setDeletedAccountNotice] = useState(false);
+  const [deletedAccountNotice, setDeletedAccountNotice] = useState<string | null>(null);
   useEffect(() => {
     markAppReady();
-    try { setDeletedAccountNotice(localStorage.getItem("nl-account-deleted") === "1"); } catch { /* Storage may be unavailable. */ }
+    try {
+      const saved = localStorage.getItem("nl-account-deleted");
+      if (saved === "storage_pending" || saved === "auth_pending" || saved === "completed") setDeletedAccountNotice(saved);
+    } catch { /* Storage may be unavailable. */ }
   }, []);
 
   const { redirect } = Route.useSearch();
@@ -216,8 +219,8 @@ function AuthPage() {
         <div className="w-full max-w-lg">
           <div className="mb-5 flex justify-center"><Logo size="lg" /></div>
           <div className="rounded-3xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-7">
-            <h1 className="text-xl font-bold">تم حذف حسابك نهائيًا</h1>
-            <p className="mt-2 text-sm leading-7 text-slate-600">الحساب ده لم يعد متاحًا لتسجيل الدخول. لو محتاج استفسار أو مراجعة، ابعت رسالة لإدارة المنصة من خلال الدعم المستقل.</p>
+            <h1 className="text-xl font-bold">{deletedAccountNotice === "completed" ? "تم حذف حسابك نهائيًا" : "الحذف النهائي للحساب قيد التنفيذ"}</h1>
+            <p className="mt-2 text-sm leading-7 text-slate-600">{deletedAccountNotice === "completed" ? "الحساب ده لم يعد متاحًا لتسجيل الدخول. لو محتاج استفسار أو مراجعة، ابعت رسالة لإدارة المنصة من خلال الدعم المستقل." : "بدأت عملية حذف الحساب وتم إيقاف مساحة النشاط. تقدر تتواصل مع إدارة المنصة من خلال الدعم المستقل."}</p>
             <AccountAccessSupportForm accountStatus="deleted" />
             <Button className="mt-3 w-full" variant="outline" onClick={() => {
               try { localStorage.removeItem("nl-account-deleted"); } catch { /* Storage may be unavailable. */ }
