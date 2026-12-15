@@ -527,7 +527,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.process_expired_platform_subscriptions()
 FROM PUBLIC, anon, authenticated, service_role;
 
-DO $
+DO $do$
 DECLARE
   v_job_id bigint;
 BEGIN
@@ -553,4 +553,4 @@ BEGIN
     );
   END IF;
 END
-$;
+$do$;
