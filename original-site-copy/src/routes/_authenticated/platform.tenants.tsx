@@ -75,15 +75,20 @@ function PlatformTenants() {
       const now = Date.now();
       return (tenants ?? []).map((tenant: any) => {
         const subscription: any = subscriptionByTenant.get(tenant.id);
-        const trialActive = !!subscription?.trial_ends_at && new Date(subscription.trial_ends_at).getTime() > now;
-        const paidActive = subscription?.status === "active" && (!subscription.ends_at || new Date(subscription.ends_at).getTime() > now);
-        const expired = !!subscription && subscription.status !== "free" && !!subscription.ends_at && new Date(subscription.ends_at).getTime() <= now;
+        const paidActive = subscription?.status === "active"
+          && !!subscription.ends_at
+          && new Date(subscription.ends_at).getTime() > now;
+        const expired = !!subscription
+          && subscription.status !== "free"
+          && !!subscription.ends_at
+          && new Date(subscription.ends_at).getTime() <= now;
         const last_seen_at = lastSeen.get(tenant.id) ?? null;
         return {
           ...tenant,
           business_name: businessNameByTenant.get(tenant.id) || tenant.name,
           subscription: subscription ?? null,
-          subscription_state: paidActive || trialActive ? "subscribed" : expired ? "expired" : "unsubscribed",
+          subscription_state: paidActive ? "subscribed" : expired ? "expired" : "unsubscribed",
+          has_logged_in: lastSeen.has(tenant.id),
           last_seen_at,
           online: isMerchantOnline(tenant.status, last_seen_at),
           customer_count: customerCounts.get(tenant.id) ?? 0,
@@ -140,10 +145,13 @@ function PlatformTenants() {
         return <Card key={merchant.id} className="h-full p-0">
           <a href={`/platform/tenants/${merchant.id}`} className="block space-y-2 rounded-xl p-3 text-start">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-2"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Store className="size-4"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.business_name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{merchant.slug}</p></div></div>
+              <div className="flex min-w-0 items-center gap-2"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Store className="size-4"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.business_name}</h2></div></div>
               <Pill tone={online ? "success" : "muted"}>{online ? "متصل" : "غير متصل"}</Pill>
             </div>
-            <div className="flex flex-wrap gap-1.5"><Pill tone={merchant.subscription_state === "subscribed" ? "success" : merchant.subscription_state === "expired" ? "destructive" : "muted"}>{merchant.subscription_state === "subscribed" ? "مشترك" : merchant.subscription_state === "expired" ? "منتهي" : "غير مشترك"}</Pill><Pill tone={merchant.status === "active" ? "success" : merchant.status === "suspended" ? "destructive" : "warning"}>{merchant.status === "active" ? "نشاط فعال" : merchant.status === "suspended" ? "النشاط موقوف" : merchant.status === "trial" ? "تجريبي" : merchant.status}</Pill></div>
+            <div className="flex flex-wrap gap-1.5">
+              <Pill tone={merchant.subscription_state === "subscribed" ? "success" : merchant.subscription_state === "expired" ? "destructive" : "muted"}>{merchant.subscription_state === "subscribed" ? "مشترك" : merchant.subscription_state === "expired" ? "منتهي" : "غير مشترك"}</Pill>
+              {merchant.status === "suspended" ? <Pill tone="destructive">موقوف</Pill> : !merchant.has_logged_in ? <Pill tone="warning">لم يسجل الدخول بعد</Pill> : null}
+            </div>
             <div className="grid grid-cols-1 gap-x-3 gap-y-1.5 text-[11px] sm:grid-cols-2">
               <div className="flex items-center gap-2 text-muted-foreground"><CalendarDays className="size-3.5 shrink-0"/> التسجيل: {date(merchant.created_at)}</div>
               <div className="flex items-center gap-2 text-muted-foreground"><Users className="size-4 shrink-0"/> العملاء: <strong className="text-foreground">{merchant.customer_count}</strong></div>
