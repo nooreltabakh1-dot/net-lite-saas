@@ -15,7 +15,10 @@ function PushAccountSync() {
 
   useEffect(() => {
     let active = true;
-    void (async () => {
+    let syncing = false;
+    const syncActiveAccount = async () => {
+      if (syncing) return;
+      syncing = true;
       try {
         if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
         if (Notification.permission !== "granted") return;
@@ -36,14 +39,26 @@ function PushAccountSync() {
       } catch (error) {
         // Account/device synchronization is best-effort; never block app startup.
         console.warn("[Push account sync] could not link this device to the active account", error);
+      } finally {
+        syncing = false;
       }
-    })();
-    return () => { active = false; };
+    };
+
+    void syncActiveAccount();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void syncActiveAccount();
+    };
+    window.addEventListener("focus", syncActiveAccount);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", syncActiveAccount);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [saveSubscription]);
 
   return null;
 }
-
 function AuthenticatedApp() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
 
