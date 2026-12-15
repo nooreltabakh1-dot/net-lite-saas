@@ -10,6 +10,11 @@ import { isPlatformOwner } from "@/lib/platform-access";
 
 const LAST_NON_ASSISTANT_PATH_KEY = "nl-last-non-assistant-path-v1";
 
+async function hasOwnerMfaSession(): Promise<boolean> {
+  const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  return !error && data.currentLevel === "aal2" && data.nextLevel === "aal2";
+}
+
 function PushAccountSync() {
   const saveSubscription = useServerFn(savePushSubscription);
 
@@ -93,8 +98,7 @@ export const Route = createFileRoute("/_authenticated")({
     // already carries AAL2. The database independently enforces this claim.
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
-        const { data: assurance, error: assuranceError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-        if (assuranceError || assurance.currentLevel !== "aal2" || assurance.nextLevel !== "aal2") {
+        if (!(await hasOwnerMfaSession())) {
           throw redirect({ to: "/auth", search: { redirect: location.href } });
         }
         if (!isPlatformPath) throw redirect({ to: "/platform" });
@@ -129,15 +133,17 @@ export const Route = createFileRoute("/_authenticated")({
         return { user: data.user };
       }
       if (error && isNetworkUnavailable(error)) {
-        if (readOfflineAppState(sessionUser.id)?.isPlatformOwner && !isPlatformPath) {
-          throw redirect({ to: "/platform" });
+        if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
+          if (!(await hasOwnerMfaSession())) throw redirect({ to: "/auth", search: { redirect: location.href } });
+          if (!isPlatformPath) throw redirect({ to: "/platform" });
         }
         return { user: sessionUser };
       }
     } catch (error) {
       if (isNetworkUnavailable(error)) {
-        if (readOfflineAppState(sessionUser.id)?.isPlatformOwner && !isPlatformPath) {
-          throw redirect({ to: "/platform" });
+        if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
+          if (!(await hasOwnerMfaSession())) throw redirect({ to: "/auth", search: { redirect: location.href } });
+          if (!isPlatformPath) throw redirect({ to: "/platform" });
         }
         return { user: sessionUser };
       }
