@@ -232,7 +232,6 @@ function PlatformMerchantProfile() {
             </div>
           ) : null}
         </div>
-        <p className="break-all text-xs text-muted-foreground" dir="ltr">Tenant ID: {tenant.id} · {tenant.slug}</p>
       </Card>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

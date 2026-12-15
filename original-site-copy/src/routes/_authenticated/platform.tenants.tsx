@@ -32,7 +32,7 @@ function PlatformTenants() {
   const directoryNamesFn = useServerFn(getPlatformMerchantDirectoryNames);
   const merchants = useQuery({
     queryKey: ["platform-tenants-directory"],
-    refetchInterval: 15_000,
+    refetchInterval: 10_000,
     refetchOnWindowFocus: true,
     queryFn: async () => {
       const excludedTenantIds = await getPlatformExcludedTenantIds();
@@ -122,10 +122,7 @@ function PlatformTenants() {
     <Link to="/platform" className="inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرئيسية</Link>
     <PageHeader title="إدارة التجار" subtitle="إدارة حسابات الأنشطة التجارية واشتراكاتها" action={<Button variant="outline" size="icon" onClick={() => void merchants.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button>} />
     <SearchBox value={search} onChange={setSearch} placeholder="ابحث باسم النشاط أو رابطه"/>
-    <Card className="flex items-center justify-between gap-3 p-4">
-      <span className="text-sm text-muted-foreground">إجمالي عدد التجار الكلي</span>
-      <strong className="text-2xl tabular-nums">{counts.all.toLocaleString("ar-EG-u-nu-latn")}</strong>
-    </Card>
+    <p className="text-xs text-muted-foreground">إجمالي عدد التجار: <strong className="font-semibold text-foreground tabular-nums">{counts.all.toLocaleString("ar-EG-u-nu-latn")}</strong></p>
     <Segmented
       value={tab}
       onChange={setTab}
@@ -141,14 +138,14 @@ function PlatformTenants() {
         const subscription = merchant.subscription;
         const online = merchant.online;
         return <Card key={merchant.id} className="h-full p-0">
-          <a href={`/platform/tenants/${merchant.id}`} className="block space-y-3 rounded-xl p-4 text-start">
+          <a href={`/platform/tenants/${merchant.id}`} className="block space-y-2 rounded-xl p-3 text-start">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-5"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.business_name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{merchant.slug}</p></div></div>
+              <div className="flex min-w-0 items-center gap-2"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Store className="size-4"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.business_name}</h2><p className="truncate text-xs text-muted-foreground" dir="ltr">{merchant.slug}</p></div></div>
               <Pill tone={online ? "success" : "muted"}>{online ? "متصل" : "غير متصل"}</Pill>
             </div>
-            <div className="flex flex-wrap gap-2"><Pill tone={merchant.subscription_state === "subscribed" ? "success" : merchant.subscription_state === "expired" ? "destructive" : "muted"}>{merchant.subscription_state === "subscribed" ? "مشترك" : merchant.subscription_state === "expired" ? "منتهي" : "غير مشترك"}</Pill><Pill tone={merchant.status === "active" ? "success" : merchant.status === "suspended" ? "destructive" : "warning"}>{merchant.status === "active" ? "نشاط فعال" : merchant.status === "suspended" ? "النشاط موقوف" : merchant.status === "trial" ? "تجريبي" : merchant.status}</Pill></div>
-            <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-              <div className="flex items-center gap-2 text-muted-foreground"><CalendarDays className="size-4 shrink-0"/> التسجيل: {date(merchant.created_at)}</div>
+            <div className="flex flex-wrap gap-1.5"><Pill tone={merchant.subscription_state === "subscribed" ? "success" : merchant.subscription_state === "expired" ? "destructive" : "muted"}>{merchant.subscription_state === "subscribed" ? "مشترك" : merchant.subscription_state === "expired" ? "منتهي" : "غير مشترك"}</Pill><Pill tone={merchant.status === "active" ? "success" : merchant.status === "suspended" ? "destructive" : "warning"}>{merchant.status === "active" ? "نشاط فعال" : merchant.status === "suspended" ? "النشاط موقوف" : merchant.status === "trial" ? "تجريبي" : merchant.status}</Pill></div>
+            <div className="grid grid-cols-1 gap-x-3 gap-y-1.5 text-[11px] sm:grid-cols-2">
+              <div className="flex items-center gap-2 text-muted-foreground"><CalendarDays className="size-3.5 shrink-0"/> التسجيل: {date(merchant.created_at)}</div>
               <div className="flex items-center gap-2 text-muted-foreground"><Users className="size-4 shrink-0"/> العملاء: <strong className="text-foreground">{merchant.customer_count}</strong></div>
               <div className="flex items-center gap-2 text-muted-foreground"><Clock3 className="size-4 shrink-0"/>{online ? "آخر ظهور: الآن" : "آخر ظهور: " + dateTime(merchant.last_seen_at)}</div>
               <div className="text-muted-foreground">مدة الاشتراك: <strong className="text-foreground">{duration(subscription?.starts_at ?? subscription?.trial_started_at, subscription?.ends_at ?? subscription?.trial_ends_at)}</strong></div>
