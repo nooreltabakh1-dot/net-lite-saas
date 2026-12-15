@@ -104,7 +104,7 @@ export function MerchantPlatformSubscription() {
   const left = active ? daysLeft(current.ends_at) : 0;
   const pending = pendingRequest.data === true;
   const minimumCapacity = Math.max(10, customers.data ?? 0, active ? limit : 10);
-  const renewalCapacityLocked = active && requestMode === "renew";
+  const renewalCapacityLocked = active && requestMode === "early_renew";
   const capacityInputValue = renewalCapacityLocked ? String(limit) : capacity;
   const parsedCapacity = capacityInputValue.trim() === "" ? null : Number(capacityInputValue);
   const capacityValid = renewalCapacityLocked || (parsedCapacity !== null && Number.isInteger(parsedCapacity) && parsedCapacity >= minimumCapacity);
@@ -115,7 +115,7 @@ export function MerchantPlatformSubscription() {
     if (active && chosen > limit) return Math.round((chosen - limit) * exactDaysLeft / totalDays * 100) / 100;
     return chosen;
   }, [active, chosen, limit, exactDaysLeft, totalDays]);
-  const kind = requestMode === "subscribe" ? "subscribe" : requestMode === "renew" ? "renew" : active ? (chosen > limit ? "upgrade" : "renew") : expired ? "renew" : "subscribe";
+  const kind = requestMode === "subscribe" ? "subscribe" : requestMode === "early_renew" ? "early_renew" : requestMode === "renew" ? "renew" : active ? (chosen > limit ? "upgrade" : "early_renew") : expired ? "renew" : "subscribe";
   const request = useMutation({
     mutationFn: async () => {
       if (!tenant.data) throw new Error("تعذر تحديد حساب التاجر");
@@ -206,13 +206,13 @@ export function MerchantPlatformSubscription() {
       <div className="flex justify-start"><Button type="button" variant="outline" onClick={() => navigate({ to: "/dashboard" })}>رجوع</Button></div>
       <div><h2 className="font-bold">ماذا تريد أن تفعل؟</h2><p className="mt-1 text-sm text-muted-foreground">اختر الخطوة المناسبة، وستظهر لك التفاصيل المطلوبة فقط.</p></div>
       {!active && <Button className="w-full" disabled={pending} onClick={() => openRequestPage(expired ? "renew" : "subscribe")}>{expired ? "جدد اشتراكك" : "اشترك في الخطة المدفوعة"}</Button>}
-      {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" disabled={pending} onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button><Button className="w-full" variant="outline" disabled={pending} onClick={() => openRequestPage("renew")}>تجديد الاشتراك</Button></div>}
+      {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" disabled={pending} onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button><Button className="w-full" variant="outline" disabled={pending} onClick={() => openRequestPage("early_renew")}>تجديد مبكر</Button></div>}
       {pending && <p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
       {!methods.data.length && <p className="text-center text-xs text-muted-foreground">طريقة الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
     </Card>}
     {step === 2 && <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex justify-start"><Button type="button" variant="outline" onClick={() => requestPage ? navigate({ to: "/subscription" }) : setStep(1)}>رجوع</Button></div>
-      <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? "تحديد تفاصيل التجديد أو الزيادة" : "تفاصيل الخطة المدفوعة"}</h2></div>
+      <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? (requestMode === "early_renew" ? "تفاصيل التجديد المبكر" : "تحديد تفاصيل الزيادة") : "تفاصيل الخطة المدفوعة"}</h2></div>
       <section className="space-y-3">
         <h3 className="text-base font-extrabold">مزايا الخطة المدفوعة</h3>
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-center">
@@ -233,9 +233,9 @@ export function MerchantPlatformSubscription() {
         {!capacityValid && capacityInputValue.trim() === "" && <p className="text-xs text-muted-foreground">اكتب عدد العملاء المطلوب. الحد الأدنى 10 عملاء.</p>}
         {!capacityValid && capacityInputValue.trim() !== "" && <p className="text-xs text-destructive">لا يمكن اختيار أقل من {minimumCapacity} عميلًا، ويجب إدخال عدد صحيح.</p>}
       </div>
-      {active && <p className="text-xs text-muted-foreground">حدك الحالي {limit} عميل. اكتب عددًا أكبر لطلب الزيادة، أو اتركه كما هو للتجديد. لا يمكن تقليل الحد قبل انتهاء الاشتراك.</p>}
+      {active && <p className="text-xs text-muted-foreground">{requestMode === "early_renew" ? `سيتم تجديد نفس السعة الحالية (${limit} عميل) لمدة شهر إضافي يبدأ بعد انتهاء اشتراكك الحالي.` : `حدك الحالي ${limit} عميل. اكتب عددًا أكبر لطلب زيادة السعة فقط.`}</p>}
       {!active && (customers.data ?? 0) > 10 && <p className="text-xs text-muted-foreground">لديك {customers.data} عميلًا غير مؤرشف. عند التجديد يمكنك تقليل السعة، لكن لا يمكن أن تقل عن عدد عملائك الحاليين.</p>}
-      <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>المبلغ المطلوب تحويله</span><strong className="text-xl text-primary">{capacityValid ? money(amount) : "—"}</strong></div><p className="mt-1 text-xs text-muted-foreground">{!capacityValid ? "أدخل عدد العملاء أولًا ليظهر مبلغ التحويل المطلوب." : kind === "upgrade" ? "قيمة الزيادة حتى موعد انتهاء اشتراكك الحالي." : active ? "قيمة تجديد شهر كامل، ويبدأ بعد انتهاء اشتراكك الحالي إذا جددت مبكرًا." : "قيمة اشتراك شهر واحد، بسعر جنيه واحد لكل عميل."}</p></div>
+      <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>المبلغ المطلوب تحويله</span><strong className="text-xl text-primary">{capacityValid ? money(amount) : "—"}</strong></div><p className="mt-1 text-xs text-muted-foreground">{!capacityValid ? "أدخل عدد العملاء أولًا ليظهر مبلغ التحويل المطلوب." : kind === "upgrade" ? "قيمة زيادة السعة حتى موعد انتهاء اشتراكك الحالي." : kind === "early_renew" ? "قيمة تجديد شهر كامل، يبدأ بعد انتهاء اشتراكك الحالي." : "قيمة اشتراك شهر واحد، بسعر جنيه واحد لكل عميل."}</p></div>
       <Button className="w-full" disabled={!capacityValid || !!pending || methods.data.length===0} onClick={() => setStep(3)}>متابعة للدفع</Button>
     </Card>}
     {step === 3 && <Card className="space-y-4 p-4 sm:p-5">
