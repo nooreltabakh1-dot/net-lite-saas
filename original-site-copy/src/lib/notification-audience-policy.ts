@@ -5,8 +5,8 @@ export function isNotificationAudienceScopeValid(
   audience: NotificationAudience,
   tenantId: string | null,
   isPlatformOwner: boolean,
-  isActiveTenantOwner: boolean,
+  isActiveTenantMember: boolean,
 ): boolean {
   if (audience === "owner") return tenantId === null && isPlatformOwner;
-  return tenantId !== null && !isPlatformOwner && isActiveTenantOwner;
+  return tenantId !== null && !isPlatformOwner && isActiveTenantMember;
 }

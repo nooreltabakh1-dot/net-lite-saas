@@ -15,7 +15,7 @@ export type NotificationCategory =
   | "invoice_created" | "subscription_status" | "subscription_reminder"
   | "customer_activity" | "line_activity" | "whatsapp_status"
   | "merchant_application" | "subscription_request" | "capacity_request"
-  | "problem_report" | "payment_proof" | "platform_announcement"
+  | "problem_report" | "problem_report_update" | "payment_proof" | "platform_announcement"
   | "scheduled_invoice_batch";
 
 
@@ -56,16 +56,16 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     .select("user_id").eq("user_id", input.recipientUserId).eq("role", "owner").maybeSingle();
   if (ownerError) throw new Error("تعذر التحقق من صلاحية مستلم الإشعار: " + ownerError.message);
 
-  let activeTenantOwner = false;
+  let activeTenantMember = false;
   if (input.tenantId !== null) {
     const { data: membership, error: membershipError } = await db.from("tenant_memberships")
       .select("user_id").eq("user_id", input.recipientUserId).eq("tenant_id", input.tenantId)
-      .eq("role", "owner").eq("status", "active").maybeSingle();
+      .eq("status", "active").maybeSingle();
     if (membershipError) throw new Error("تعذر التحقق من عضوية مستلم الإشعار: " + membershipError.message);
-    activeTenantOwner = !!membership;
+    activeTenantMember = !!membership;
   }
 
-  if (!isNotificationAudienceScopeValid(input.audience, input.tenantId, !!platformOwner, activeTenantOwner)) {
+  if (!isNotificationAudienceScopeValid(input.audience, input.tenantId, !!platformOwner, activeTenantMember)) {
     if (input.notificationId) {
       const { error: quarantineError } = await db.from("user_notifications").update({
         push_next_attempt_at: null,
