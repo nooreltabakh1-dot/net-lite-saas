@@ -13,6 +13,11 @@ AS $function$
     AND (auth.jwt() ->> 'aal') = 'aal2'
     AND EXISTS (
       SELECT 1
+      FROM jsonb_array_elements(COALESCE(auth.jwt() -> 'amr', '[]'::jsonb)) AS auth_method
+      WHERE auth_method ->> 'method' = 'totp'
+    )
+    AND EXISTS (
+      SELECT 1
       FROM auth.mfa_factors AS factor
       WHERE factor.user_id = auth.uid()
         AND factor.factor_type = 'totp'
@@ -139,6 +144,11 @@ AS $function$
       )
       OR (
         (auth.jwt() ->> 'aal') = 'aal2'
+    AND EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(COALESCE(auth.jwt() -> 'amr', '[]'::jsonb)) AS auth_method
+      WHERE auth_method ->> 'method' = 'totp'
+    )
         AND EXISTS (
           SELECT 1 FROM auth.mfa_factors factor
           WHERE factor.user_id = auth.uid()
@@ -166,6 +176,11 @@ AS $function$
     AND tm.role = 'owner'
     AND tm.status = 'active'
     AND (auth.jwt() ->> 'aal') = 'aal2'
+    AND EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(COALESCE(auth.jwt() -> 'amr', '[]'::jsonb)) AS auth_method
+      WHERE auth_method ->> 'method' = 'totp'
+    )
     AND EXISTS (
       SELECT 1 FROM auth.mfa_factors factor
       WHERE factor.user_id = auth.uid()
