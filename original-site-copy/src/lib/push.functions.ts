@@ -218,6 +218,44 @@ export const notifyOwnerOfIssueReport = createServerFn({ method: "POST" })
     return { notified: true };
   });
 
+/** Notify the merchant who submitted a report after its status changes. */
+export const notifyMerchantOfIssueReportStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { reportId: string; status: "in_progress" | "resolved" }) => z.object({
+    reportId: z.string().uuid(),
+    status: z.enum(["in_progress", "resolved"]),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const owner = await context.supabase.rpc("is_owner");
+    if (owner.error) throw new Error(owner.error.message);
+    if (owner.data !== true) throw new Error("غير مصرح بإرسال إشعار حالة البلاغ.");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
+    const { data: report, error } = await db.from("merchant_issue_reports")
+      .select("id,tenant_id,submitted_by,status")
+      .eq("id", data.reportId)
+      .maybeSingle();
+    if (error) throw new Error("تعذر تحميل البلاغ لإرسال الإشعار: " + error.message);
+    if (!report || report.status !== data.status) return { notified: false };
+
+    const { createAndSendUserNotification } = await import("./push.server");
+    const inReview = data.status === "in_progress";
+    const result = await createAndSendUserNotification({
+      recipientUserId: report.submitted_by,
+      tenantId: report.tenant_id,
+      audience: "merchant",
+      category: "problem_report_update",
+      title: inReview ? "بلاغك قيد المراجعة" : "تم حل بلاغك",
+      body: inReview
+        ? "بدأ فريق الدعم الفني مراجعة البلاغ الذي أرسلته."
+        : "تم حل المشكلة التي أبلغت عنها. شكرًا لتنبيهنا.",
+      url: "/settings",
+      eventId: "issue-report-status:" + report.id + ":" + data.status,
+    });
+    return { notified: true, notificationId: result.notificationId, pushSent: result.sent > 0 };
+  });
+
 /** Notify the merchant account owner after a new invoice has been created. */
 export const notifyMerchantOfInvoiceCreated = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -310,7 +348,7 @@ const notificationCategorySchema = z.enum([
   "invoice_created", "subscription_status", "subscription_reminder",
   "customer_activity", "line_activity", "whatsapp_status",
   "merchant_application", "subscription_request", "capacity_request",
-  "problem_report", "payment_proof", "scheduled_invoice_batch",
+  "problem_report", "payment_proof", "scheduled_invoice_batch", "problem_report_update",
 ]);
 
 
