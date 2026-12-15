@@ -81,7 +81,17 @@ export const savePushSubscription = createServerFn({ method: "POST" })
     // device follows the last account opened on it.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as unknown as { from: (table: string) => any };
-    const linkedAt = new Date().toISOString();
+    const { data: existingDevice, error: existingDeviceError } = await db.from("push_subscriptions")
+      .select("user_id,tenant_id,account_linked_at")
+      .eq("endpoint", data.endpoint)
+      .maybeSingle();
+    if (existingDeviceError) throw new Error(existingDeviceError.message);
+    const sameAccountScope = existingDevice
+      && existingDevice.user_id === context.userId
+      && (existingDevice.tenant_id ?? null) === tenantId;
+    const linkedAt = sameAccountScope && typeof existingDevice.account_linked_at === "string"
+      ? existingDevice.account_linked_at
+      : new Date().toISOString();
     const { error } = await db.from("push_subscriptions").upsert({
       user_id: context.userId,
       tenant_id: tenantId,
