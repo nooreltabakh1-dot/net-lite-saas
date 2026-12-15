@@ -95,6 +95,7 @@ function PlatformMerchantProfile() {
   const profile = useQuery({
     queryKey: ["platform-merchant-profile", tenantId],
     queryFn: () => detailsFn({ data: { tenantId } }),
+    staleTime: 30_000,
   });
   const operational = useQuery({
     queryKey: ["platform-merchant-profile-operational", tenantId],
