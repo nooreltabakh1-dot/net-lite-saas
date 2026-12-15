@@ -48,7 +48,35 @@ Deno.serve(async (req: Request) => {
   if (!primaryToken) return respond({ error: "يجب تسجيل الدخول بالحساب الحالي أولاً." }, 401);
 
   let body: { secondaryAccessToken?: string };
-  try { body = await req.json(); } catch { return respond({ error: "الطلب غير صحيح." }, 400); }
+  try {
+    const declaredLength = Number(req.headers.get("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > 12_288) {
+      return respond({ error: "حجم الطلب أكبر من المسموح." }, 413);
+    }
+    const reader = req.body?.getReader();
+    if (!reader) return respond({ error: "الطلب غير صحيح." }, 400);
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > 12_288) {
+        await reader.cancel();
+        return respond({ error: "حجم الطلب أكبر من المسموح." }, 413);
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    body = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return respond({ error: "الطلب غير صحيح." }, 400);
+  }
   const secondaryToken = body.secondaryAccessToken?.trim();
   if (!secondaryToken || secondaryToken.length < 20 || secondaryToken.length > 8192) {
     return respond({ error: "تعذر التحقق من الحساب الثاني." }, 400);
