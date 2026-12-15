@@ -93,6 +93,7 @@ export default {
   scheduled(controller: { cron: string; scheduledTime: number }, _env: unknown, context: { waitUntil: (promise: Promise<unknown>) => void }) {
     setPushWorkerEnvironment(_env);
     context.waitUntil((async () => {
+      const { cleanupInvoiceImageQueue } = await import("./lib/invoice-image-cleanup.server");
       const {
         retryPendingPushNotifications,
         issueScheduledRenewalInvoicesAndDispatchPush,
@@ -111,6 +112,7 @@ export default {
           { name: "scheduled renewal invoices", run: issueScheduledRenewalInvoicesAndDispatchPush },
           { name: "subscription reminders", run: sendDailySubscriptionReminders },
           { name: "expired Push cleanup", run: cleanupExpiredPendingApplicationPushSubscriptions },
+          { name: "invoice image cleanup", run: cleanupInvoiceImageQueue },
         );
       }
 
