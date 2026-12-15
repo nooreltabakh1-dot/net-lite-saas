@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ArrowRight, Search, Mail, Phone, CircleCheck, CircleX, RefreshCw, ChevronLeft, ChevronRight, ScanSearch } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedApplicationIds, isPlatformOwner } from "@/lib/platform-access";
-import { Card, ErrorBox, Loading, EmptyState, Pill } from "@/components/app/common";
+import { Card, ErrorBox, Loading, EmptyState, Pill, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { notifyMerchantOfApplicationApproval } from "@/lib/push.functions";
@@ -215,31 +215,20 @@ function PlatformApplications() {
         عدد الطلبات: <strong className="text-foreground tabular-nums">{totalCount.toLocaleString("ar-EG-u-nu-latn")}</strong>
       </p>
 
-      <div className="flex gap-1 overflow-x-auto rounded-2xl bg-muted p-1">
-        {(
-          [
-            { value: "pending" as const, label: "قيد الانتظار", count: pendingCount },
-            { value: "approved" as const, label: "تمت الموافقة", count: approvedCount },
-            { value: "rejected" as const, label: "المرفوض", count: rejectedCount },
-          ] as const
-        ).map((f) => (
-          <button
-            key={f.value}
-            type="button"
-            onClick={() => {
-              setSection(f.value);
-              setPage(0);
-              setRejectingId(null);
-              setRejectReason("");
-            }}
-            className={`flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold ${
-              section === f.value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
-            }`}
-          >
-            {f.label} ({f.count})
-          </button>
-        ))}
-      </div>
+      <Segmented
+        value={section}
+        onChange={(value) => {
+          setSection(value);
+          setPage(0);
+          setRejectingId(null);
+          setRejectReason("");
+        }}
+        options={[
+          { value: "pending", label: "قيد الانتظار", count: pendingCount },
+          { value: "approved", label: "تمت الموافقة", count: approvedCount },
+          { value: "rejected", label: "المرفوض", count: rejectedCount },
+        ]}
+      />
 
       {rows.length === 0 ? (
         <EmptyState title="لا توجد طلبات في هذا القسم" hint="طلبات التجار الجديدة هتظهر هنا." />
