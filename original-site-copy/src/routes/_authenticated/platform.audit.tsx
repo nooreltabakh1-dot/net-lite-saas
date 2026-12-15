@@ -55,7 +55,7 @@ function PlatformAudit() {
     },
   });
 
-  const accumulatedRows = useAccumulatedPages(page, logs.data?.rows);
+  const accumulatedRows = useAccumulatedPages(page, audit.data?.rows);
   if (audit.isLoading) return <Loading label="جارٍ تحميل سجل العمليات..." />;
   if (audit.error) return <ErrorBox error={audit.error} onRetry={() => void audit.refetch()} />;
   const result = audit.data;
@@ -72,7 +72,7 @@ function PlatformAudit() {
     </div>
     <div className="grid grid-cols-2 gap-3">
       <Card><p className="text-xs text-muted-foreground">إجمالي العمليات المسجلة</p><p className="mt-1 text-2xl font-bold">{result.count.toLocaleString("ar-EG-u-nu-latn")}</p></Card>
-      <Card><p className="text-xs text-muted-foreground">الصفحة الحالية</p><p className="mt-1 text-2xl font-bold">{page + 1} / {pages}</p></Card>
+      <Card><p className="text-xs text-muted-foreground">العمليات المعروضة</p><p className="mt-1 text-2xl font-bold">{rows.length.toLocaleString("ar-EG-u-nu-latn")}</p></Card>
     </div>
     <div className="flex flex-col gap-3 sm:flex-row">
       <div className="relative flex-1"><Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pr-9" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="ابحث بنوع السجل أو معرّف السجل" /></div>
@@ -80,7 +80,7 @@ function PlatformAudit() {
         <option value="all">كل العمليات</option><option value="INSERT">إضافة</option><option value="UPDATE">تعديل</option><option value="DELETE">حذف</option>
       </select>
     </div>
-    {!result.rows.length ? <EmptyState title="لا توجد عمليات مسجلة بعد" hint="ستظهر هنا تغييرات المالك على أقسام إدارة المنصة بعد تطبيق ترحيل سجل العمليات." /> : <div className="space-y-3">
+    {!rows.length ? <EmptyState title="لا توجد عمليات مسجلة بعد" hint="ستظهر هنا تغييرات المالك على أقسام إدارة المنصة بعد تطبيق ترحيل سجل العمليات." /> : <div className="space-y-3">
       {rows.map((row: any) => <Card key={row.id} className="space-y-2 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-semibold">{actionLabels[row.action] ?? row.action} · {tableLabels[row.entity_table] ?? row.entity_table}</div>
@@ -92,7 +92,7 @@ function PlatformAudit() {
         </div>
         {(row.old_status !== null || row.new_status !== null) && <p className="text-xs text-muted-foreground">قبل: {row.old_status ?? "—"} · بعد: {row.new_status ?? "—"}</p>}
       </Card>)}
-      {rows.length < result.count && <ScrollSentinel onLoadMore={() => { if (!logs.isFetching) setPage((value) => value + 1); }} /> }
+      {rows.length < result.count && <ScrollSentinel onLoadMore={() => { if (!audit.isFetching) setPage((value) => value + 1); }} /> }
     </div>}
   </div>;
 }
