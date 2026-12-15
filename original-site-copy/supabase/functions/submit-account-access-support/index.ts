@@ -86,7 +86,7 @@ Deno.serve(async (req: Request) => {
   let body: { name?: unknown; email?: unknown; message?: unknown };
   try {
     const declaredLength = Number(req.headers.get("content-length"));
-    if (Number.isFinite(declaredLength) && declaredLength > 4_096) {
+    if (Number.isFinite(declaredLength) && declaredLength > 16_384) {
       return json({ error: "حجم الرسالة أكبر من المسموح." }, 413, corsOrigin);
     }
     // Enforce the body cap while streaming; do not buffer an unbounded
@@ -99,7 +99,7 @@ Deno.serve(async (req: Request) => {
       const { done, value } = await reader.read();
       if (done) break;
       totalBytes += value.byteLength;
-      if (totalBytes > 4_096) {
+      if (totalBytes > 16_384) {
         await reader.cancel();
         return json({ error: "حجم الرسالة أكبر من المسموح." }, 413, corsOrigin);
       }
