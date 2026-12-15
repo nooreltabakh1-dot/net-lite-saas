@@ -68,7 +68,7 @@ function PlatformSubscriptions() {
         else requestQuery=requestQuery.in("tenant_id",matchedTenantIds);
       }
       if(filter==="early_renew") requestQuery=requestQuery.eq("request_type","early_renew");
-      if(filter==="subscribe") requestQuery=requestQuery.in("request_type",["subscribe","renew"]).eq("status","pending");
+      if(filter==="subscribe") requestQuery=requestQuery.in("request_type",["subscribe","renew"]).or("status.eq.pending,proof_path.not.is.null,payment_method_id.not.is.null,payment_method_name_snapshot.not.is.null,payment_method_type_snapshot.not.is.null,payment_account_snapshot.not.is.null,payment_instructions_snapshot.not.is.null");
       if(filter==="upgrade") requestQuery=requestQuery.eq("request_type","upgrade");
 
       const [pageResult,totalResult,pendingResult]=await Promise.all([
