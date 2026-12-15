@@ -22,17 +22,17 @@ const db = supabase as any;
 const money = (n:number) => new Intl.NumberFormat("ar-EG",{maximumFractionDigits:2}).format(n)+" جنيه";
 const date = (v?:string|null) => v ? new Date(v).toLocaleDateString("ar-EG") : "—";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-type RequestFilter = "all" | "early_renew" | "subscribe" | "upgrade";
+type RequestFilter = "early_renew" | "expired" | "subscribe" | "upgrade";
 const requestFilters: {id:RequestFilter;label:string}[] = [
-  {id:"all",label:"الكل"},
   {id:"early_renew",label:"التجديد المبكر"},
+  {id:"expired",label:"منتهي الاشتراك"},
   {id:"subscribe",label:"طلبات الاشتراك"},
   {id:"upgrade",label:"طلبات زيادة العملاء"},
 ];
 
 function PlatformSubscriptions() {
   const qc=useQueryClient();
-  const [filter,setFilter]=useState<RequestFilter>("all");
+  const [filter,setFilter]=useState<RequestFilter>("subscribe");
   const [searchInput,setSearchInput]=useState("");
   const [searchTerm,setSearchTerm]=useState("");
   const [note,setNote]=useState<Record<string,string>>({});
@@ -120,6 +120,70 @@ function PlatformSubscriptions() {
     },
   });
 
+  const expiredMerchants=useQuery({
+    queryKey:["platform-expired-subscriptions",searchTerm],
+    enabled:filter==="expired",
+    queryFn:async()=>{
+      const excludedTenantIds=await getPlatformExcludedTenantIds();
+      let matchedTenantIds:string[]|null=null;
+      if(searchTerm){
+        const term=searchTerm.replace(/[,%()]/g," ").trim();
+        const [byName,bySlug,byId]=await Promise.all([
+          db.from("tenants").select("id").ilike("name",`%${term}%`),
+          db.from("tenants").select("id").ilike("slug",`%${term}%`),
+          uuidPattern.test(term)?db.from("tenants").select("id").eq("id",term):Promise.resolve({data:[],error:null}),
+        ]);
+        for(const result of [byName,bySlug,byId]) if(result.error) throw result.error;
+        matchedTenantIds=[...new Set([
+          ...(byName.data??[]).map((x:any)=>x.id),
+          ...(bySlug.data??[]).map((x:any)=>x.id),
+          ...(byId.data??[]).map((x:any)=>x.id),
+        ].filter(Boolean))].filter(id=>!excludedTenantIds.includes(id));
+      }
+
+      const graceCutoff=new Date(Date.now()-30*86400000).toISOString();
+      let query=db.from("platform_subscriptions")
+        .select("tenant_id,customer_limit,starts_at,ends_at,status",{count:"exact"})
+        .eq("status","expired")
+        .gt("ends_at",graceCutoff)
+        .order("ends_at",{ascending:true});
+      for(const id of excludedTenantIds) query=query.neq("tenant_id",id);
+      if(searchTerm){
+        if(!matchedTenantIds?.length) query=query.eq("tenant_id","00000000-0000-0000-0000-000000000000");
+        else query=query.in("tenant_id",matchedTenantIds);
+      }
+      const {data,error,count}=await query.limit(500);
+      if(error) throw error;
+      const rows=data??[];
+      const ids=[...new Set(rows.map((row:any)=>row.tenant_id))];
+      const [tenantsResult,customerCounts]=await Promise.all([
+        ids.length?db.from("tenants").select("id,name,slug").in("id",ids):Promise.resolve({data:[],error:null}),
+        Promise.all(ids.map(async(tenantId:string)=>{
+          const result=await db.from("customers").select("id",{count:"exact",head:true})
+            .eq("tenant_id",tenantId).neq("status","archived");
+          return {tenantId,...result};
+        })),
+      ]);
+      if(tenantsResult.error) throw tenantsResult.error;
+      for(const result of customerCounts) if(result.error) throw result.error;
+      const tenantMap=new Map((tenantsResult.data??[]).map((row:any)=>[row.id,row]));
+      const countMap=new Map<string,number>(customerCounts.map((row:any)=>[row.tenantId,row.count??0]));
+      return {
+        rows:rows.map((row:any)=>{
+          const graceEndsAt=new Date(new Date(row.ends_at).getTime()+30*86400000).toISOString();
+          return {
+            ...row,
+            tenant:tenantMap.get(row.tenant_id),
+            customerCount:countMap.get(row.tenant_id)??0,
+            graceEndsAt,
+            graceDaysLeft:Math.max(0,Math.ceil((new Date(graceEndsAt).getTime()-Date.now())/86400000)),
+          };
+        }),
+        count:count??rows.length,
+      };
+    },
+  });
+
   const review=useMutation({
     mutationFn:async({id,status}: {id:string;status:"approved"|"rejected"})=>{
       if(status==="approved"){
@@ -166,8 +230,9 @@ function PlatformSubscriptions() {
     }
   }
 
-  if(requests.isLoading)return <Loading label="جارٍ تحميل طلبات الاشتراكات..." />;
+  if(requests.isLoading || (filter==="expired" && expiredMerchants.isLoading))return <Loading label={filter==="expired"?"جارٍ تحميل التجار منتهي الاشتراك...":"جارٍ تحميل طلبات الاشتراكات..."} />;
   if(requests.error)return <ErrorBox error={requests.error} onRetry={()=>void requests.refetch()} />;
+  if(filter==="expired" && expiredMerchants.error)return <ErrorBox error={expiredMerchants.error} onRetry={()=>void expiredMerchants.refetch()} />;
 
   return <div className="space-y-5" dir="rtl">
     <div>
@@ -189,7 +254,7 @@ function PlatformSubscriptions() {
       إجمالي الطلبات: <strong className="text-foreground">{requests.data.totalCount}</strong>
       <span className="mx-2">•</span>
       الطلبات المنتظرة للمراجعة: <strong className="text-foreground">{requests.data.pendingCount}</strong>
-      {searchTerm&&<><span className="mx-2">•</span>نتائج البحث في القسم الحالي: <strong className="text-foreground">{requests.data.count}</strong></>}
+      {searchTerm&&<><span className="mx-2">•</span>نتائج البحث في القسم الحالي: <strong className="text-foreground">{filter==="expired"?(expiredMerchants.data?.count??0):requests.data.count}</strong></>}
     </p>
 
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -197,11 +262,40 @@ function PlatformSubscriptions() {
     </div>
 
     <div className="flex items-center justify-between gap-2">
-      <div><h2 className="font-bold">{requestFilters.find(x=>x.id===filter)?.label}</h2><p className="text-xs text-muted-foreground">الطلبات مرتبة من الأحدث إلى الأقدم.</p></div>
-      <Button size="icon" variant="outline" onClick={()=>void requests.refetch()} aria-label="تحديث الطلبات"><RefreshCw className="size-4"/></Button>
+      <div><h2 className="font-bold">{requestFilters.find(x=>x.id===filter)?.label}</h2><p className="text-xs text-muted-foreground">{filter==="expired"?"التجار داخل مهلة الاحتفاظ البالغة 30 يومًا من تاريخ انتهاء الاشتراك.":"الطلبات مرتبة من الأحدث إلى الأقدم."}</p></div>
+      <Button size="icon" variant="outline" onClick={()=>{void requests.refetch();if(filter==="expired")void expiredMerchants.refetch();}} aria-label="تحديث الطلبات"><RefreshCw className="size-4"/></Button>
     </div>
 
-    {!requests.data.rows.length
+    {filter==="expired" ? (
+      !expiredMerchants.data?.rows.length
+        ? <EmptyState title={searchTerm?"مفيش تجار منتهي اشتراكهم مطابقين للبحث":"لا يوجد تجار داخل مهلة الاحتفاظ حاليًا"} hint="التاجر بيظهر هنا لمدة 30 يومًا من تاريخ انتهاء اشتراكه."/>
+        : <div className="grid gap-3">
+          {expiredMerchants.data.rows.map((r:any)=><Card key={r.tenant_id} className="space-y-3 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="font-bold">{r.tenant?.name??"تاجر غير معروف"}</h3>
+                <p className="mt-1 break-all text-xs text-muted-foreground">{r.tenant?.slug??r.tenant_id}</p>
+              </div>
+              <Pill tone="warning">منتهي الاشتراك</Pill>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+              <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">السعة المدفوعة السابقة</span><strong>{r.customer_limit} عميل</strong></div>
+              <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">العملاء الحاليون</span><strong>{r.customerCount} عميل</strong></div>
+              <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">تاريخ انتهاء الاشتراك</span><strong>{date(r.ends_at)}</strong></div>
+            </div>
+            <div className="rounded-lg border p-3 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">المتبقي من مهلة التجديد</span>
+                <strong className={r.graceDaysLeft<=5?"text-destructive":"text-primary"}>{r.graceDaysLeft} يوم</strong>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">تنتهي المهلة في {date(r.graceEndsAt)}.</p>
+            </div>
+            <p className="rounded-lg bg-amber-500/10 p-3 text-xs leading-6 text-amber-800 dark:text-amber-200">
+              كل بيانات التاجر محفوظة خلال المهلة. إذا لم يجدد، سيتم تحويله للخطة المجانية بحد 10 عملاء، مع الاحتفاظ بأقدم 10 عملاء وحذف العملاء الأحدث وبياناتهم المرتبطة.
+            </p>
+          </Card>)}
+        </div>
+    ) : !requests.data.rows.length
       ? <EmptyState title={searchTerm?"مفيش طلبات مطابقة للبحث":"لا توجد طلبات في هذا القسم"} hint="جرّب تغيير كلمة البحث أو الانتقال لقسم آخر."/>
       : <div className="grid gap-3">
         {requests.data.rows.map((r:any)=>{
@@ -276,7 +370,7 @@ function PlatformSubscriptions() {
       </div>
     }
 
-    {requests.data.count>20&&<div className="flex items-center justify-between rounded-xl border p-3 text-sm">
+    {filter!=="expired" && requests.data.count>20&&<div className="flex items-center justify-between rounded-xl border p-3 text-sm">
       <Button size="sm" variant="outline" disabled={requestPage===0} onClick={()=>setRequestPage(v=>Math.max(0,v-1))}>السابق</Button>
       <span className="text-muted-foreground">صفحة {requestPage+1} من {Math.ceil(requests.data.count/20)}</span>
       <Button size="sm" variant="outline" disabled={(requestPage+1)*20>=requests.data.count} onClick={()=>setRequestPage(v=>v+1)}>التالي</Button>
