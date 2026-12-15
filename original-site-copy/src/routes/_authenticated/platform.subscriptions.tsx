@@ -204,31 +204,6 @@ function PlatformSubscriptions() {
     },
   });
 
-  useEffect(()=>{
-    const candidates=cleanupCandidates.data??[];
-    if(!candidates.length)return;
-    let cancelled=false;
-    void (async()=>{
-      let didCleanup=false;
-      for(const row of candidates){
-        if(cancelled)break;
-        if(autoCleanupAttempted.current.has(row.id))continue;
-        autoCleanupAttempted.current.add(row.id);
-        try{
-          await cleanupReviewedPaymentDetails(row.id,row.proof_path??null);
-          didCleanup=true;
-        }catch(cleanupError){
-          console.warn("Automatic cleanup of a reviewed subscription payment proof failed",row.id,cleanupError);
-        }
-      }
-      if(!cancelled&&didCleanup){
-        void qc.invalidateQueries({queryKey:["platform-reviewed-payment-cleanup-candidates"]});
-        void qc.invalidateQueries({queryKey:["platform-subscription-requests-redesign"]});
-      }
-    })();
-    return ()=>{cancelled=true;};
-  },[cleanupCandidates.data,qc]);
-
   const review=useMutation({
     mutationFn:async({id,status}: {id:string;status:"approved"|"rejected"})=>{
       const decisionNote=(note[id]??"").trim();
