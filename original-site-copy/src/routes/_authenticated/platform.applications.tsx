@@ -183,7 +183,7 @@ function PlatformApplications() {
   if (applications.isLoading) return <Loading label="جارٍ تحميل طلبات الانضمام..." />;
   if (applications.error) return <ErrorBox error={applications.error} onRetry={() => void applications.refetch()} />;
 
-  const { rows, count, pendingCount, approvedCount, rejectedCount, totalCount } = applications.data;
+  const { count, pendingCount, approvedCount, rejectedCount, totalCount } = applications.data;
   const allRows = accumulatedRows;
 
   return (
