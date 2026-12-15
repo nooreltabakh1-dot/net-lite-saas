@@ -85,6 +85,12 @@ Deno.serve(async (req: Request) => {
   const { data: platformRole, error: platformRoleError } = await admin
     .from("user_roles").select("role").eq("user_id", actorUserId).eq("role", "owner").maybeSingle();
   if (platformRoleError) return response({ error: "تعذر التحقق من صلاحيات الحساب." }, 500, corsOrigin);
+  if (platformRole) {
+    const { data: claims, error: claimsError } = await userClient.auth.getClaims(token);
+    if (claimsError || claims?.claims?.aal !== "aal2") {
+      return response({ error: "يجب إكمال التحقق الإضافي بحساب مالك المنصة أولًا." }, 403, corsOrigin);
+    }
+  }
 
   let targetUserId = actorUserId;
   if (platformRole) {
