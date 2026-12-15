@@ -18,6 +18,22 @@ BEGIN
     RAISE EXCEPTION 'service_role is missing account-support RPC execution';
   END IF;
 
+  v_blocked := false;
+  BEGIN
+    PERFORM public.submit_account_access_support(
+      'اختبار', 'invalid-email', 'رسالة اختبار صحيحة', 'deleted'
+    );
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '%بريدًا إلكترونيًا صحيحًا%' THEN
+      v_blocked := true;
+    ELSE
+      RAISE;
+    END IF;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'Malformed email address was accepted';
+  END IF;
+
   FOR v_i IN 1..4 LOOP
     SELECT public.consume_account_access_support_ip_rate_limit(repeat('a', 64))
       INTO v_allowed;
