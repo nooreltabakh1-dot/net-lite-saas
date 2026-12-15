@@ -97,11 +97,10 @@ export const Route = createFileRoute("/_authenticated")({
     // Offline owner access is allowed only when the locally held Auth token
     // already carries AAL2. The database independently enforces this claim.
     if (typeof navigator !== "undefined" && !navigator.onLine) {
+      // Offline tokens prove AAL2 but cannot prove which factor produced it.
+      // Fail closed for the platform owner until the server can verify TOTP.
       if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
-        if (!(await hasOwnerMfaSession())) {
-          throw redirect({ to: "/auth", search: { redirect: location.href } });
-        }
-        if (!isPlatformPath) throw redirect({ to: "/platform" });
+        throw redirect({ to: "/auth", search: { redirect: location.href } });
       }
       return { user: sessionUser };
     }
@@ -136,16 +135,14 @@ export const Route = createFileRoute("/_authenticated")({
       }
       if (error && isNetworkUnavailable(error)) {
         if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
-          if (!(await hasOwnerMfaSession())) throw redirect({ to: "/auth", search: { redirect: location.href } });
-          if (!isPlatformPath) throw redirect({ to: "/platform" });
+          throw redirect({ to: "/auth", search: { redirect: location.href } });
         }
         return { user: sessionUser };
       }
     } catch (error) {
       if (isNetworkUnavailable(error)) {
         if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
-          if (!(await hasOwnerMfaSession())) throw redirect({ to: "/auth", search: { redirect: location.href } });
-          if (!isPlatformPath) throw redirect({ to: "/platform" });
+          throw redirect({ to: "/auth", search: { redirect: location.href } });
         }
         return { user: sessionUser };
       }
