@@ -6,7 +6,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app/shell";
 import { TenantPresenceHeartbeat } from "@/components/app/tenant-presence-heartbeat";
 import { isNetworkUnavailable, readOfflineAppState } from "@/lib/offline-app-state";
-import { isPlatformOwner } from "@/lib/platform-access";
 
 const LAST_NON_ASSISTANT_PATH_KEY = "nl-last-non-assistant-path-v1";
 
@@ -114,17 +113,10 @@ export const Route = createFileRoute("/_authenticated")({
             throw redirect({ to: "/auth", search: { redirect: location.href } });
           }
         }
-        let owner = false;
-        try {
-          owner = await isPlatformOwner();
-        } catch (ownerError) {
-          const cached = readOfflineAppState(sessionUser.id);
-          if (cached?.isPlatformOwner !== undefined && isNetworkUnavailable(ownerError)) {
-            owner = cached.isPlatformOwner;
-          } else {
-            throw ownerError;
-          }
-        }
+        // The role lookup above is authoritative for routing. Avoid a
+        // second cached is_owner() read here: it could still hold the AAL1
+        // result from immediately before a successful TOTP challenge.
+        const owner = !!ownerRole;
         if (owner && !isPlatformPath) throw redirect({ to: "/platform" });
         return { user: data.user };
       }
