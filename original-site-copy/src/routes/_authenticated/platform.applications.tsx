@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ArrowRight, Search, Mail, Phone, CircleCheck, CircleX, RefreshCw, ScanSearch } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedApplicationIds, isPlatformOwner } from "@/lib/platform-access";
+import { formatDateTime } from "@/lib/rules";
 import { Card, ErrorBox, Loading, EmptyState, Pill, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -264,7 +265,7 @@ function PlatformApplications() {
                   <p className="mt-1 text-sm text-muted-foreground">{a.contact_name}</p>
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  {new Date(a.created_at).toLocaleString("ar-EG-u-nu-latn")}
+                  {formatDateTime(a.created_at)}
                 </span>
               </div>
 
