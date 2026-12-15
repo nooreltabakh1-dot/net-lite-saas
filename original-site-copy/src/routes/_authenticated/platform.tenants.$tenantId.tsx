@@ -89,6 +89,7 @@ function PlatformMerchantProfile() {
   const [message, setMessage] = useState("");
   const [deletePending, setDeletePending] = useState(false);
   const [deleteMessage, setDeleteMessage] = useState("");
+  const [deleteReason, setDeleteReason] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
 
   const profile = useQuery({
@@ -110,7 +111,7 @@ function PlatformMerchantProfile() {
   });
 
   const changeStatus = useMutation({
-    mutationFn: (status: "active" | "suspended") => statusFn({ data: { tenantId, status } }),
+    mutationFn: (input: { status: "active" | "suspended"; reason?: string }) => statusFn({ data: { tenantId, ...input } }),
     onSuccess: async (result) => {
       await Promise.all([
         profile.refetch(),
@@ -123,6 +124,7 @@ function PlatformMerchantProfile() {
   });
 
   const handleMerchantDeletion = async () => {
+    let reasonToSave = deleteReason;
     if (!deletePending) {
       const confirmed = window.confirm(
         "تحذير: الحذف النهائي سيمسح مساحة النشاط وبياناته وملفاته وحساب تسجيل الدخول المرتبط به. لا يمكن التراجع عن الحذف. هل تريد المتابعة؟",
@@ -133,12 +135,16 @@ function PlatformMerchantProfile() {
         window.alert("لم يتم الحذف؛ كلمة التأكيد غير مطابقة.");
         return;
       }
+      const reason = window.prompt("سبب الحذف النهائي (اختياري):");
+      if (reason === null) return;
+      reasonToSave = reason.trim();
+      setDeleteReason(reasonToSave);
     }
 
     setDeleteBusy(true);
     try {
       const { data: result, error } = await supabase.functions.invoke("delete-tenant-account", {
-        body: { confirmation: "DELETE", targetTenantId: tenantId },
+        body: { confirmation: "DELETE", targetTenantId: tenantId, reason: reasonToSave },
       });
       if (error) throw error;
       if (result?.success) {
@@ -216,10 +222,16 @@ function PlatformMerchantProfile() {
               disabled={changeStatus.isPending || deleteBusy}
               onClick={() => {
                 const nextStatus = tenant.status === "suspended" ? "active" : "suspended";
-                const prompt = nextStatus === "suspended"
-                  ? "سيتم منع التاجر من الدخول إلى مساحة نشاطه حتى إعادة تفعيله. هل تريد إيقافه؟"
-                  : "سيتم السماح للتاجر بالدخول إلى مساحة نشاطه مرة أخرى. هل تريد إعادة تفعيله؟";
-                if (window.confirm(prompt)) changeStatus.mutate(nextStatus);
+                if (nextStatus === "suspended") {
+                  if (!window.confirm("سيتم منع التاجر من الدخول إلى مساحة نشاطه. هل تريد إيقافه؟")) return;
+                  const reason = window.prompt("سبب الإيقاف (اختياري):");
+                  if (reason === null) return;
+                  changeStatus.mutate({ status: nextStatus, reason: reason.trim() });
+                } else {
+                  if (window.confirm("سيتم السماح للتاجر بالدخول إلى مساحة نشاطه مرة أخرى. هل تريد إعادة تفعيله؟")) {
+                    changeStatus.mutate({ status: nextStatus });
+                  }
+                }
               }}
             >
               {tenant.status === "suspended" ? <ArchiveRestore className="ms-1 size-4" /> : <Archive className="ms-1 size-4" />}

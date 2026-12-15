@@ -205,9 +205,10 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
 /** Change a merchant tenant's access state from the platform-owner console. */
 export const setPlatformMerchantStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { tenantId: string; status: "active" | "suspended" }) => z.object({
+  .inputValidator((input: { tenantId: string; status: "active" | "suspended"; reason?: string }) => z.object({
     tenantId: z.string().uuid(),
     status: z.enum(["active", "suspended"]),
+    reason: z.string().trim().max(1000).optional(),
   }).parse(input))
   .handler(async ({ data, context }) => {
     await requirePlatformOwner(context);
@@ -216,7 +217,11 @@ export const setPlatformMerchantStatus = createServerFn({ method: "POST" })
 
     const db = supabaseAdmin as any;
     const { data: updated, error: updateError } = await db.from("tenants")
-      .update({ status: data.status, updated_at: new Date().toISOString() })
+      .update({
+        status: data.status,
+        suspension_reason: data.status === "suspended" ? (data.reason?.trim() || null) : null,
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", tenant.id)
       .select("id,status")
       .maybeSingle();
