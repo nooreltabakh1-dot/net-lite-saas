@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Upload, User, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck, Megaphone, Rocket } from "lucide-react";
+import { Download, Upload, User, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck, Megaphone, Rocket, CreditCard } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus, whatsappConnect, whatsappDisconnect } from "@/lib/whatsapp.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification } from "@/lib/push.functions";
@@ -56,7 +56,7 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 
 function SettingsPage() {
   const navigate = useNavigate();
-  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "notifications" | "announcements" | "releases" | "legal" | null>(null);
+  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "notifications" | "announcements" | "releases" | "platformPayments" | "legal" | null>(null);
   const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getUser()).data.user });
   const platformOwner = useQuery({
     queryKey: ["platform-owner"],
@@ -66,6 +66,20 @@ function SettingsPage() {
       return !!data;
     },
     staleTime: 5 * 60_000,
+  });
+  const platformPaymentMethods = useQuery({
+    queryKey: ["platform-payment-methods"],
+    enabled: platformOwner.data === true,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("platform_payment_methods")
+        .select("*")
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true });
+      if (error) throw new Error(arabicError(error));
+      return data ?? [];
+    },
+    staleTime: 30_000,
   });
   // Never load merchant workspace settings for the platform owner.
   const sq = useQuery({ ...settingsQuery(), enabled: platformOwner.data === false });
@@ -104,12 +118,34 @@ function SettingsPage() {
   const [result, setResult] = useState<Record<string, Record<string, number>> | null>(null);
   const [exporting, setExporting] = useState(false);
   const [pdfExporting, setPdfExporting] = useState(false);
+  const [platformPaymentForm, setPlatformPaymentForm] = useState({
+    name: "",
+    method_type: "instapay" as "instapay" | "wallet" | "bank",
+    account_number: "",
+    instructions: "",
+    is_active: true,
+  });
+  const [savingPlatformPayment, setSavingPlatformPayment] = useState(false);
   const [pw, setPw] = useState({ current: "", next: "" });
   const [resetBusy, setResetBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteProgressMessage, setDeleteProgressMessage] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const methods = platformPaymentMethods.data ?? [];
+    const configured = methods.find((method: any) => method.is_active) ?? methods[0];
+    if (configured) {
+      setPlatformPaymentForm({
+        name: configured.name ?? "",
+        method_type: configured.method_type ?? "instapay",
+        account_number: configured.account_number ?? "",
+        instructions: configured.instructions ?? "",
+        is_active: configured.is_active === true,
+      });
+    }
+  }, [platformPaymentMethods.data]);
 
   useEffect(() => {
     if (sq.data)
@@ -285,6 +321,49 @@ function SettingsPage() {
     }
   }
 
+  async function savePlatformPaymentMethod(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const name = platformPaymentForm.name.trim();
+    const accountNumber = platformPaymentForm.account_number.trim();
+    if (!name) return void toast.error("اكتب اسم طريقة الدفع");
+    if (!accountNumber) return void toast.error("اكتب رقم التحويل أو الحساب البنكي");
+    setSavingPlatformPayment(true);
+    try {
+      const db = supabase as any;
+      const methods = platformPaymentMethods.data ?? [];
+      const current = methods.find((method: any) => method.is_active) ?? methods[0];
+      const payload = {
+        name,
+        method_type: platformPaymentForm.method_type,
+        account_number: accountNumber,
+        instructions: platformPaymentForm.instructions.trim(),
+        is_active: platformPaymentForm.is_active,
+        sort_order: 0,
+        updated_at: new Date().toISOString(),
+      };
+      if (current) {
+        const { error } = await db.from("platform_payment_methods").update(payload).eq("id", current.id);
+        if (error) throw error;
+        const otherIds = methods.filter((method: any) => method.id !== current.id).map((method: any) => method.id);
+        if (otherIds.length) {
+          const { error: deactivateError } = await db.from("platform_payment_methods")
+            .update({ is_active: false, updated_at: new Date().toISOString() })
+            .in("id", otherIds);
+          if (deactivateError) throw deactivateError;
+        }
+      } else {
+        const { error } = await db.from("platform_payment_methods").insert(payload);
+        if (error) throw error;
+      }
+      await qc.invalidateQueries({ queryKey: ["platform-payment-methods"] });
+      toast.success("تم حفظ طريقة دفع اشتراك المنصة");
+    } catch (error) {
+      toast.error(arabicError(error));
+    } finally {
+      setSavingPlatformPayment(false);
+    }
+  }
+
   async function sendPasswordReset() {
     const email = user.data?.email;
     if (!email) return void toast.error("تعذر تحديد البريد الإلكتروني للحساب");
@@ -348,6 +427,7 @@ function SettingsPage() {
           <button type="button" onClick={() => setActiveSection("notifications")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Bell className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إشعارات الموبايل</b><small className="block truncate text-xs leading-4 text-muted-foreground">تفعيل الإشعارات والتحكم في أنواعها وسجل آخر 5 إشعارات</small></span></button>
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("announcements")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Megaphone className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إعلانات التجار</b><small className="block truncate text-xs leading-4 text-muted-foreground">إرسال إعلان للتجار النشطين ومراجعة آخر إعلان مرسل</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("releases")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Rocket className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إدارة التحديثات</b><small className="block truncate text-xs leading-4 text-muted-foreground">اختبار المزايا الجديدة والتحكم في تعميمها على التجار</small></span></button>}
+          {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformPayments")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><CreditCard className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">طريقة دفع اشتراك المنصة</b><small className="block truncate text-xs leading-4 text-muted-foreground">تعديل بيانات التحويل والتعليمات التي تظهر للتجار</small></span></button>}
           <button type="button" onClick={() => setActiveSection("backup")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><FileText className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">النسخ الاحتياطي</b><small className="block truncate text-xs leading-4 text-muted-foreground">تنزيل واستعادة بيانات نشاطك بصيغة JSON أو استيراد الباقات من CSV</small></span></button>
           {platformOwner.data === false && <button type="button" onClick={() => setActiveSection("legal")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><ShieldCheck className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">الشروط والخصوصية وحقوق المنصة</b><small className="block truncate text-xs leading-4 text-muted-foreground">حقوق Net Lite وحماية بيانات نشاطك وعملائك وسياسة واتساب</small></span></button>}
         </div>
@@ -392,6 +472,48 @@ function SettingsPage() {
       {activeSection === "notifications" && platformOwner.isSuccess && user.data?.id && <Section icon={Bell} title="إشعارات الموبايل"><PushNotificationsPanel userId={user.data.id} isPlatformOwner={platformOwner.data === true} /></Section>}
       {activeSection === "announcements" && platformOwner.data === true && <Section icon={Megaphone} title="إعلانات التجار"><PlatformAnnouncementsPanel /></Section>}
       {activeSection === "releases" && platformOwner.data === true && <PlatformReleases embedded />}
+      {activeSection === "platformPayments" && platformOwner.data === true && <Section icon={CreditCard} title="طريقة دفع اشتراك المنصة">
+        <p className="text-sm text-muted-foreground">اضبط وسيلة التحويل التي تظهر للتاجر عند تقديم طلب الاشتراك أو التجديد. يوجد إعداد واحد فقط؛ وعند الحفظ يتم تعطيل أي طرق قديمة إضافية دون حذفها.</p>
+        {platformPaymentMethods.isLoading ? (
+          <p className="text-sm text-muted-foreground">جارٍ تحميل بيانات طريقة الدفع...</p>
+        ) : platformPaymentMethods.error ? (
+          <div className="space-y-2 rounded-lg border border-destructive/30 p-3 text-sm text-destructive">
+            <p>تعذر تحميل طريقة الدفع الحالية.</p>
+            <Button type="button" variant="outline" onClick={() => void platformPaymentMethods.refetch()}>إعادة المحاولة</Button>
+          </div>
+        ) : (
+          <form className="grid gap-3" onSubmit={savePlatformPaymentMethod}>
+            <Field label="اسم طريقة الدفع" hint="مثال: InstaPay أو فودافون كاش أو تحويل بنكي">
+              <Input value={platformPaymentForm.name} onChange={(e) => setPlatformPaymentForm((v) => ({ ...v, name: e.target.value }))} placeholder="اسم طريقة الدفع" />
+            </Field>
+            <Field label="نوع التحويل">
+              <select
+                className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+                value={platformPaymentForm.method_type}
+                onChange={(e) => setPlatformPaymentForm((v) => ({ ...v, method_type: e.target.value as "instapay" | "wallet" | "bank" }))}
+              >
+                <option value="instapay">إنستا باي</option>
+                <option value="wallet">محفظة إلكترونية</option>
+                <option value="bank">تحويل بنكي</option>
+              </select>
+            </Field>
+            <Field label={platformPaymentForm.method_type === "bank" ? "رقم الحساب البنكي / IBAN" : "رقم الهاتف أو عنوان التحويل"}>
+              <Input dir="ltr" className="text-start" value={platformPaymentForm.account_number} onChange={(e) => setPlatformPaymentForm((v) => ({ ...v, account_number: e.target.value }))} placeholder={platformPaymentForm.method_type === "bank" ? "رقم الحساب أو IBAN" : "رقم الهاتف أو عنوان التحويل"} />
+            </Field>
+            <Field label="تعليمات التحويل للتاجر">
+              <Textarea rows={4} value={platformPaymentForm.instructions} onChange={(e) => setPlatformPaymentForm((v) => ({ ...v, instructions: e.target.value }))} placeholder="اكتب أي تعليمات تظهر أسفل بيانات التحويل..." />
+            </Field>
+            <label className="flex items-center justify-between gap-3 rounded-xl border p-3 text-sm">
+              <span>إظهار طريقة الدفع للتجار</span>
+              <input type="checkbox" checked={platformPaymentForm.is_active} onChange={(e) => setPlatformPaymentForm((v) => ({ ...v, is_active: e.target.checked }))} className="size-4 accent-primary" />
+            </label>
+            <Button type="submit" className="w-full" disabled={savingPlatformPayment || platformPaymentMethods.isFetching}>
+              {savingPlatformPayment ? <Loader2 className="animate-spin" /> : <CreditCard />}
+              حفظ طريقة الدفع
+            </Button>
+          </form>
+        )}
+      </Section>}
 
       {activeSection === "password" && <Section icon={KeyRound} title="تغيير كلمة المرور">
         <form
