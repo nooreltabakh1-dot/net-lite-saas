@@ -201,13 +201,15 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
-    font-feature-settings: "tnum" 1;
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
   }
 
   .num {
     direction: ltr;
     unicode-bidi: isolate;
-    font-variant-numeric: tabular-nums;
+    font-family: inherit;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 }
 
