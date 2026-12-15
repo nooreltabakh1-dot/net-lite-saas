@@ -52,6 +52,8 @@ function PlatformPayments() {
       return { rows, count: count ?? 0, methods: methodResult.data ?? [] };
     },
   });
+  const accumulatedRows = useAccumulatedPages(page, payments.data?.rows);
+
   async function openProof(path: string) {
     // Open a placeholder synchronously while the click still has user activation;
     // browsers may block window.open after the signed-URL request resolves.
@@ -72,7 +74,7 @@ function PlatformPayments() {
   if (payments.error) return <ErrorBox error={payments.error} onRetry={() => void payments.refetch()} />;
   const result = payments.data;
   const methodNames = new Map(result.methods.map((method: any) => [method.id, method.name]));
-  const rows = useAccumulatedPages(page, result.rows);
+  const rows = accumulatedRows;
   const hasMore = rows.length < result.count;
   const confirmedOnPage = rows.filter((row: any) => row.status === "approved").reduce((sum: number, row: any) => sum + Number(row.amount || 0), 0);
   return <div className="space-y-5" dir="rtl">
