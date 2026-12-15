@@ -77,7 +77,7 @@ function PlatformWhatsApp() {
         <div className="grid gap-3 text-sm sm:grid-cols-2"><div className="flex items-center gap-2"><Smartphone className="size-4 text-muted-foreground" /><span>{row.connected_phone || "لم يتم تسجيل رقم متصل"}</span></div><div><span className="text-xs text-muted-foreground">اسم الحساب: </span>{row.connected_name || "—"}</div></div>
         <div className="flex flex-wrap justify-between gap-2 border-t pt-3 text-xs text-muted-foreground"><span>آخر اتصال ناجح: {row.last_connected_at ? new Date(row.last_connected_at).toLocaleString("ar-EG-u-nu-latn") : "لا يوجد"}</span><span>آخر تحديث: {new Date(row.updated_at).toLocaleString("ar-EG-u-nu-latn")}</span></div>
       </Card>; })}
-      {rows.length < data.count && <ScrollSentinel onLoadMore={() => { if (!query.isFetching && rows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
+      {rows.length < data.count && <ScrollSentinel rearmKey={rows.length} onLoadMore={() => { if (!query.isFetching && rows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
     </div>}
   </div>;
 }
