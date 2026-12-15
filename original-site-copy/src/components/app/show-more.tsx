@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Reveals the next local batch automatically when the list approaches the viewport. */
-function ScrollSentinel({ onLoadMore }: { onLoadMore: () => void }) {
+export function ScrollSentinel({ onLoadMore }: { onLoadMore: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -35,4 +35,18 @@ export function useShowMore<T>(items: T[], resetKey: unknown, step = 40) {
   const visible = items.slice(0, n);
   const more = items.length > n ? <ScrollSentinel onLoadMore={loadMore} /> : null;
   return { visible, more };
+}
+
+/** Accumulates server-fetched pages while keeping pagination out of the UI. */
+export function useAccumulatedPages<T extends { id: string }>(page: number, rows: T[] | undefined) {
+  const [items, setItems] = useState<T[]>([]);
+  useEffect(() => {
+    if (!rows) return;
+    setItems((current) => {
+      if (page === 0) return rows;
+      const known = new Set(current.map((item) => item.id));
+      return [...current, ...rows.filter((item) => !known.has(item.id))];
+    });
+  }, [page, rows]);
+  return items;
 }
