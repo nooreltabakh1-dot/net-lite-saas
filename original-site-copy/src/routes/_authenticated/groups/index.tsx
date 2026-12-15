@@ -8,7 +8,7 @@ import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, Pill, SearchBox, 
 import { GroupDialog } from "@/components/app/group-dialog";
 import { copyableNumbers, membersByGroup } from "@/components/app/group-utils";
 import { useShowMore } from "@/components/app/show-more";
-import { customersQuery, groupsQuery } from "@/lib/data";
+import { groupMembersQuery, groupsQuery } from "@/lib/data";
 import { formatDate, todayCairo } from "@/lib/rules";
 import { normalizeQuery } from "@/lib/search";
 
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/groups/")({
 
 function Groups() {
   const gq = useQuery(groupsQuery());
-  const cq = useQuery(customersQuery());
+  const cq = useQuery(groupMembersQuery());
   const [tab, setTab] = useState<"all" | "d1" | "d15">("all");
   const [search, setSearch] = useState("");
   const [add, setAdd] = useState(false);
