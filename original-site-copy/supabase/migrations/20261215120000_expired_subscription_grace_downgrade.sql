@@ -527,14 +527,24 @@ $function$;
 REVOKE ALL ON FUNCTION public.process_expired_platform_subscriptions()
 FROM PUBLIC, anon, authenticated, service_role;
 
-DO $$
+DO $do$
+DECLARE
+  v_job_id bigint;
 BEGIN
-  IF EXISTS (
-    SELECT 1 FROM cron.job WHERE jobname = 'expire-platform-subscriptions'
-  ) THEN
-    UPDATE cron.job
-    SET command = 'SELECT public.process_expired_platform_subscriptions();'
-    WHERE jobname = 'expire-platform-subscriptions';
+  SELECT jobid
+  INTO v_job_id
+  FROM cron.job
+  WHERE jobname = 'expire-platform-subscriptions';
+
+  IF v_job_id IS NOT NULL THEN
+    -- Use pg_cron's supported API. Direct UPDATE on cron.job is blocked by
+    -- Supabase permissions even for the postgres migration role.
+    PERFORM cron.alter_job(
+      job_id := v_job_id,
+      schedule := '*/15 * * * *',
+      command := 'SELECT public.process_expired_platform_subscriptions();',
+      active := true
+    );
   ELSE
     PERFORM cron.schedule(
       'expire-platform-subscriptions',
@@ -543,4 +553,4 @@ BEGIN
     );
   END IF;
 END
-$$;
+$do$;
