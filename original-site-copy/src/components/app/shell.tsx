@@ -467,6 +467,17 @@ function TenantAppShell() {
     navigate({ to: "/auth", replace: true });
   }
 
+  if (owner.data === false && (tenantStatus.isLoading || deletionStatus.isLoading)) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-white px-4 text-slate-700" dir="rtl">
+        <div className="text-center">
+          <Logo size="lg" />
+          <p className="mt-5 text-sm">جارٍ التحقق من حالة الحساب...</p>
+        </div>
+      </div>
+    );
+  }
+
   const deletionStage = deletionStatus.data;
   const accountIsDeleting = deletionStage === "storage_pending" || deletionStage === "auth_pending";
   const accountIsDeleted = deletionStage === "completed";
