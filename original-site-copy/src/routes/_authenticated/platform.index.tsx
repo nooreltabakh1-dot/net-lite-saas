@@ -62,7 +62,9 @@ function PlatformOverview() {
       let activeMerchantsQuery = supabase.from("tenants").select("id,status").in("status", ["active", "trial"]);
       let customersQuery = supabase.from("customers").select("id", { count: "exact", head: true }).neq("status", "archived");
       let requestsQuery = (supabase as any).from("platform_subscription_requests").select("id", { count: "exact", head: true }).eq("status", "pending");
-      let complaintsQuery = (supabase as any).from("merchant_issue_reports").select("id", { count: "exact", head: true });
+      let complaintsQuery = (supabase as any).from("merchant_issue_reports")
+        .select("id", { count: "exact", head: true })
+        .in("status", ["open", "in_progress"]);
       let revenueQuery = (supabase as any).from("platform_subscription_requests")
         .select("amount")
         .eq("status", "approved")
