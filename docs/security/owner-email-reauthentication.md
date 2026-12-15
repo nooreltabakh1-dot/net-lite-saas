@@ -1,46 +1,58 @@
 # Owner email reauthentication — implementation gate
 
-Status: investigation only; no authentication behavior is changed by this document.
+Status: investigation only; no authentication behavior is changed in the Net Lite application.
 
 ## Goal
 
-Allow the single platform-owner account to complete a second verification step using a six-digit code delivered through the existing Supabase Auth email transport, while preserving merchant sign-in and every owner authorization boundary.
+Evaluate whether the single platform-owner account can use a six-digit code delivered through the existing Supabase Auth email transport, without weakening merchant sign-in or any owner authorization boundary.
 
 ## Verified current behavior
 
 - The login route currently sends owner accounts through Supabase TOTP enrollment/challenge.
 - `public.is_owner()` currently requires all of: the self-only owner role, JWT `aal = aal2`, a TOTP entry in JWT `amr`, and a verified TOTP factor in `auth.mfa_factors`.
-- `public.current_tenant_id()`, `public.platform_owner_tenant_id()`, `public.list_linked_accounts()`, owner route guards, and four sensitive Edge Functions also rely on the current TOTP/AAL2 proof.
-- Supabase documents `auth.reauthenticate()` as sending a reauthentication OTP to the signed-in user's email or phone. The email template can render `{{ .Token }}`; the existing Custom SMTP transport can therefore deliver the code without adding a second mail provider.
-- Supabase's Custom Access Token Hook can add custom claims when issuing JWTs, but it does not independently establish that a reauthentication OTP was verified.
+- `public.current_tenant_id()`, `public.platform_owner_tenant_id()`, `public.list_linked_accounts()`, owner route guards, and sensitive Edge Functions also rely on the current TOTP/AAL2 proof.
+- Supabase documents `auth.reauthenticate()` as sending a reauthentication nonce to the signed-in user's email or phone number. The email template can render `{{ .Token }}`.
+- Supabase's Custom Access Token Hook can add custom claims when issuing JWTs, but it does not independently establish that a reauthentication nonce was verified.
 - Email reauthentication is not documented as a native MFA factor that raises the JWT assurance level to `aal2`. We must not forge `aal2` or add `totp` to `amr`.
+
+## Important API correction
+
+- The reauthentication nonce is documented for use with `auth.updateUser({ password, nonce })` when changing a password.
+- The SDK's `verifyOtp()` email types do not define a generic `reauthentication` type. Therefore, the nonce cannot be treated as a standalone OTP verification API for owner login.
+- Verifying the nonce through a password change is not equivalent to establishing a reusable, session-bound MFA proof. It does not provide evidence that an email code can replace TOTP/AAL2 for platform authorization.
+- The test page deployed below only checks whether Supabase Auth accepts a reauthentication-email request and whether the email arrives. It deliberately does not change the test user's password or claim to verify the nonce.
 
 ## Isolated test-project check
 
-- Supabase organization contains a separate project named `net-lite-isolated-test`, distinct from production `net-lite-main`.
-- The isolated project is healthy, but its `auth.users` table currently contains zero users.
-- It has no deployed Edge Functions and its migration history is only a partial test snapshot plus selected migrations; it is not a complete clone of production Auth configuration.
-- The available connected Supabase tools expose database and Edge Function management, but do not expose an Auth Admin user-creation/login operation or an Auth email-template/configuration inspection operation.
-- Therefore the end-to-end sequence (password sign-in → `reauthenticate()` → email OTP verification → inspect resulting JWT and server state) could not be executed in this environment. No credentials were requested or created, and no production endpoint was called.
+- Supabase project `net-lite-isolated-test` (`guqlbwldhxqgaduispav`) is separate from production and is healthy.
+- The isolated project initially had zero Auth users and no deployed Edge Functions.
+- The available connected Supabase tools do not expose Auth Admin user creation or Auth email-template/SMTP configuration inspection.
+- A dedicated public test page is now deployed as Edge Function `email-reauth-mail-check` in the isolated project only:
+  - URL: `https://guqlbwldhxqgaduispav.supabase.co/functions/v1/email-reauth-mail-check`
+  - It uses only the isolated project's publishable key and browser Auth SDK calls.
+  - It supports creating a disposable test account, signing in, and requesting `auth.reauthenticate()`.
+  - It does not contain a service-role key, does not alter passwords, and does not call production.
+  - The function is active and has `verify_jwt=false` because it serves a static test page; Auth operations themselves still require the test user's credentials/session.
+- The isolated project's Custom SMTP and Auth email template still need to be configured in that project's Dashboard before a real delivery test can be completed. Production SMTP/templates remain untouched.
 
 ## Critical proof requirement — unresolved
 
 Before implementing any authorization change, a server-side component must be able to distinguish:
 1. a password-authenticated owner session that has only requested an email code;
-2. the same session after Supabase has successfully verified the reauthentication nonce; and
+2. the same session after a trusted server-side verification of that code; and
 3. a different session, a replayed verification, or a session whose proof has expired/revoked.
 
-A browser-controlled flag, local storage value, arbitrary RPC call, or client-supplied timestamp is not proof. A Custom Access Token Hook can only mint a claim after it can independently read a trustworthy proof record. The available test environment does not currently provide evidence of such a signal.
+A browser-controlled flag, local storage value, arbitrary RPC call, or client-supplied timestamp is not proof. A Custom Access Token Hook can only mint a claim after it can independently read a trustworthy proof record.
 
-A possible architecture to investigate next is a server-mediated verification endpoint: the endpoint authenticates the current owner session, submits the reauthentication OTP to Supabase Auth itself (rather than trusting a browser success flag), and only after Auth returns success writes a short-lived, single-use, session-bound proof record. This remains a hypothesis, not a verified implementation. It must be proven against a disposable test account and tested for session binding, replay, expiry, and revocation before any RLS or Edge Function policy is changed.
+The documented reauthentication nonce flow does not currently provide a generic verification endpoint or reusable MFA proof. A server-mediated endpoint based on that nonce is therefore not an established design. Do not build it unless a separate, supported server-verifiable proof mechanism is demonstrated first.
 
 ## Safe implementation sequence
 
 1. Keep TOTP as the active owner factor.
-2. Obtain a disposable test account in the isolated project and verify that its Auth email configuration can send the reauthentication template without changing production SMTP/templates.
-3. Exercise the exact SDK/Auth API flow and inspect the returned session/JWT and server-side state before and after verification.
-4. Test whether server-mediated verification can reliably bind a successful OTP to the exact caller session. If it cannot, stop and select a different server-verifiable design.
-5. Only after that proof exists, design a private, session-bound, expiring and revocable verification record and a Custom Access Token Hook. Never use `user_metadata` for authorization.
+2. Configure only the isolated test project's email transport/template and use the deployed test page to confirm email delivery.
+3. Treat successful delivery as a mail-transport test only, not proof that email can replace TOTP.
+4. Identify a supported server-verifiable second-factor mechanism that can bind proof to the exact Auth session, prevent replay, expire and revoke safely, and be consumed by SQL/RLS and Edge Functions.
+5. Only after that proof exists, design a private, session-bound, expiring and revocable verification record and any Custom Access Token Hook. Never use `user_metadata` for authorization.
 6. Update the central owner authorization function and all dependent SQL/Edge Function checks together. Keep the existing TOTP branch working during migration.
 7. Add tests for expiry, replay, cross-session use, revoked sessions, non-owner users, brute-force limits, hook failure, token refresh, and all owner-only RPC/Edge Function operations.
 8. Deploy only after review and explicit approval. Do not alter production Auth Hook settings, SMTP templates, migrations, or Edge Functions during this investigation.
@@ -49,9 +61,9 @@ A possible architecture to investigate next is a server-mediated verification en
 
 - Do not remove TOTP enrollment/factors or its recovery path yet.
 - Do not weaken `aal2`, fabricate JWT claims, or let a client assert that email verification succeeded.
-- Do not change merchant login, SMTP settings, password-reset emails, queues/consumers, Worker configuration, or production data.
+- Do not change merchant login, production SMTP settings, password-reset emails, queues/consumers, Worker configuration, or production data.
 - Do not merge or deploy this branch without the owner's separate approval.
 
 ## Current result
 
-A dedicated branch and Draft PR were created for this investigation. This update records that the existing isolated project is not yet provisioned for end-to-end Auth testing. No application code, migration, Edge Function, Supabase setting, SMTP setting, or production data has been changed.
+A dedicated branch and Draft PR track this investigation. A test-only email request page is deployed in the isolated Supabase project, but end-to-end email delivery has not yet been confirmed because isolated SMTP/Auth email settings have not been configured. No application code, SQL migration, production Edge Function, production Auth setting, production SMTP setting, production data, or Worker configuration has been changed.
