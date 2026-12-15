@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard, Store, ClipboardList, Bot, LogOut, Moon, Sun, ShieldCheck,
   LayoutGrid, Users, CalendarClock, Wallet, Menu, Layers, BookmarkPlus, CreditCard,
-  Network, Search, Archive, Tags, Settings, MessageCircle, Bug, Rocket,
+  Network, Search, Archive, Tags, Settings, MessageCircle, Bug, Rocket, ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,6 +23,7 @@ import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from 
 import { isPlatformOwner } from "@/lib/platform-access";
 import { LinkedAccountSwitcher } from "@/components/app/linked-account-switcher";
 import { markAppReady } from "@/lib/app-ready";
+import { AccountAccessSupportForm } from "@/components/app/account-access-support-form";
 
 const items = [
   { to: "/platform", label: "الرئيسية", icon: LayoutDashboard, ready: true },
@@ -315,9 +316,10 @@ function TenantAppShell() {
     queryFn: async () => {
       const { data, error } = await supabase.rpc("current_user_tenant_deletion_status");
       if (error) throw error;
-      return data as "storage_pending" | "auth_pending" | null;
+      return data as "storage_pending" | "auth_pending" | "completed" | null;
     },
-    staleTime: 5_000,
+    staleTime: 0,
+    refetchInterval: 3_000,
     refetchOnReconnect: true,
   });
   const [deletionBusy, setDeletionBusy] = useState(false);
@@ -340,10 +342,18 @@ function TenantAppShell() {
         throw error;
       }
     },
+    enabled: owner.data === false,
     networkMode: "always",
-    staleTime: 30_000,
+    staleTime: 0,
+    refetchInterval: 3_000,
     refetchOnReconnect: true,
   });
+
+  useEffect(() => {
+    if (deletionStatus.data) {
+      try { localStorage.setItem("nl-account-deleted", deletionStatus.data); } catch { /* Storage may be unavailable. */ }
+    }
+  }, [deletionStatus.data]);
 
   const subscriptionEndMs = platformSubscription.data?.ends_at ? new Date(platformSubscription.data.ends_at).getTime() : 0;
   const subscriptionStartMs = platformSubscription.data?.starts_at ? new Date(platformSubscription.data.starts_at).getTime() : 0;
@@ -367,6 +377,8 @@ function TenantAppShell() {
     let disposed = false;
     const syncNow = async () => {
       if (running || !navigator.onLine || disposed) return;
+      if (tenantStatus.isLoading || deletionStatus.isLoading || tenantStatus.isError || deletionStatus.isError) return;
+      if (tenantStatus.data === "suspended" || deletionStatus.data) return;
       running = true;
       try {
         const scope = await resolveOfflineCustomerScope();
@@ -396,7 +408,7 @@ function TenantAppShell() {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("nl:offline-unlocked", onUnlocked);
     };
-  }, [qc]);
+  }, [qc, tenantStatus.data, tenantStatus.isLoading, tenantStatus.isError, deletionStatus.data, deletionStatus.isLoading, deletionStatus.isError]);
 
   // Issue invoices for renewal cycles that are due (idempotent; once per day per device).
   useEffect(() => {
@@ -429,6 +441,7 @@ function TenantAppShell() {
         return;
       }
       if (data?.success !== true) throw new Error(data?.error ?? "لم يؤكد الخادم اكتمال الحذف.");
+      try { localStorage.setItem("nl-account-deleted", "completed"); } catch { /* Storage may be unavailable. */ }
       toast.success("تم حذف الحساب وبيانات النشاط نهائيًا");
       await signOut();
     } catch (error) {
@@ -453,6 +466,76 @@ function TenantAppShell() {
     await qc.cancelQueries();
     qc.clear();
     navigate({ to: "/auth", replace: true });
+  }
+
+  if (owner.data === false && (tenantStatus.isLoading || deletionStatus.isLoading)) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-white px-4 text-slate-700" dir="rtl">
+        <div className="text-center">
+          <Logo size="lg" />
+          <p className="mt-5 text-sm">جارٍ التحقق من حالة الحساب...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const deletionStage = deletionStatus.data;
+  const accountIsDeleting = deletionStage === "storage_pending" || deletionStage === "auth_pending";
+  const accountIsDeleted = deletionStage === "completed";
+  if (owner.data === false && (accountIsDeleting || accountIsDeleted)) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-white px-4 py-8 text-slate-900" dir="rtl">
+        <div className="w-full max-w-lg">
+          <div className="mb-5 flex justify-center"><Logo size="lg" /></div>
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-7">
+            <ShieldAlert className="mx-auto mb-3 size-10 text-destructive" />
+            <h1 className="text-xl font-bold">{accountIsDeleted ? "تم حذف حسابك نهائيًا" : "الحذف النهائي للحساب قيد التنفيذ"}</h1>
+            <p className="mt-2 text-sm leading-7 text-slate-600">
+              {accountIsDeleted
+                ? "تم حذف حساب النشاط وبياناته نهائيًا بناءً على طلب الحذف. لو عندك استفسار أو محتاج مراجعة، تقدر تبعت رسالة لإدارة المنصة من هنا."
+                : "تم إيقاف مساحة النشاط أثناء تنفيذ الحذف النهائي. تقدر تتابع العملية أو تتواصل مع إدارة المنصة لو محتاج مساعدة."}
+            </p>
+            <AccountAccessSupportForm accountStatus="deleted" />
+            {deletionMessage && <p className="mt-3 text-sm text-slate-600">{deletionMessage}</p>}
+            {accountIsDeleting && (
+              <Button className="mt-3 w-full" variant="destructive" disabled={deletionBusy} onClick={() => void resumeAccountDeletion()}>
+                {deletionBusy ? "جارٍ استكمال الحذف..." : "متابعة حذف الحساب"}
+              </Button>
+            )}
+            <Button className="mt-3 w-full" variant="outline" onClick={signOut}>تسجيل الخروج</Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (owner.data === false && tenantStatus.data === "suspended") {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-white px-4 py-8 text-slate-900" dir="rtl">
+        <div className="w-full max-w-lg">
+          <div className="mb-5 flex justify-center"><Logo size="lg" /></div>
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-7">
+            <ShieldAlert className="mx-auto mb-3 size-10 text-destructive" />
+            <h1 className="text-xl font-bold">حسابك موقوف</h1>
+            <p className="mt-2 text-sm leading-7 text-slate-600">تم إيقاف نشاطك من إدارة المنصة، لذلك لا يمكنك استخدام لوحة التحكم حاليًا. يُرجى التواصل مع الإدارة من خلال النموذج التالي.</p>
+            <AccountAccessSupportForm accountStatus="suspended" />
+            <Button className="mt-3 w-full" variant="outline" onClick={signOut}>تسجيل الخروج</Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (owner.data === false && (tenantStatus.isError || deletionStatus.isError)) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-white px-4 py-8 text-slate-900" dir="rtl">
+        <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+          <ShieldAlert className="mx-auto mb-3 size-9 text-destructive" />
+          <h1 className="text-lg font-bold">تعذر التحقق من حالة الحساب</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-600">تم إيقاف فتح لوحة النشاط مؤقتًا لحين التأكد من حالة الحساب. افحص اتصال الإنترنت ثم أعد المحاولة.</p>
+          <Button className="mt-4 w-full" onClick={() => { void tenantStatus.refetch(); void deletionStatus.refetch(); }}>إعادة المحاولة</Button>
+          <Button className="mt-2 w-full" variant="outline" onClick={signOut}>تسجيل الخروج</Button>
+        </div>
+      </div>
+    );
   }
 
   return (

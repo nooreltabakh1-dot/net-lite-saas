@@ -11,6 +11,7 @@ import { Field } from "@/components/app/common";
 import { Logo } from "@/components/app/logo";
 import { getPushPublicKey, notifyOwnerOfNewApplication } from "@/lib/push.functions";
 import { markAppReady } from "@/lib/app-ready";
+import { AccountAccessSupportForm } from "@/components/app/account-access-support-form";
 
 const search = z.object({ redirect: z.string().optional() });
 
@@ -51,8 +52,13 @@ function safeRedirect(r?: string) {
 }
 
 function AuthPage() {
+  const [deletedAccountNotice, setDeletedAccountNotice] = useState<string | null>(null);
   useEffect(() => {
     markAppReady();
+    try {
+      const saved = localStorage.getItem("nl-account-deleted");
+      if (saved === "storage_pending" || saved === "auth_pending" || saved === "completed") setDeletedAccountNotice(saved);
+    } catch { /* Storage may be unavailable. */ }
   }, []);
 
   const { redirect } = Route.useSearch();
@@ -80,6 +86,7 @@ function AuthPage() {
         if (!password) return void toast.error("اكتب كلمة المرور");
         const { error } = await supabase.auth.signInWithPassword({ email: em, password });
         if (error) return void toast.error(authErr(error.message));
+        try { localStorage.removeItem("nl-account-deleted"); } catch { /* Storage may be unavailable. */ }
         navigate({ href: safeRedirect(redirect), replace: true });
       } else if (mode === "request") {
         if (contactName.trim().length < 2) return void toast.error("اكتب اسمك بشكل صحيح");
@@ -204,6 +211,27 @@ function AuthPage() {
     } finally {
       setPushBusy(false);
     }
+  }
+
+  if (deletedAccountNotice) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-white px-4 py-8 text-slate-900" dir="rtl">
+        <div className="w-full max-w-lg">
+          <div className="mb-5 flex justify-center"><Logo size="lg" /></div>
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-7">
+            <h1 className="text-xl font-bold">{deletedAccountNotice === "completed" ? "تم حذف حسابك نهائيًا" : "الحذف النهائي للحساب قيد التنفيذ"}</h1>
+            <p className="mt-2 text-sm leading-7 text-slate-600">{deletedAccountNotice === "completed" ? "الحساب ده لم يعد متاحًا لتسجيل الدخول. لو محتاج استفسار أو مراجعة، ابعت رسالة لإدارة المنصة من خلال الدعم المستقل." : "بدأت عملية حذف الحساب وتم إيقاف مساحة النشاط. تقدر تتواصل مع إدارة المنصة من خلال الدعم المستقل."}</p>
+            <AccountAccessSupportForm accountStatus="deleted" />
+            <Button className="mt-3 w-full" variant="outline" onClick={() => {
+              try { localStorage.removeItem("nl-account-deleted"); } catch { /* Storage may be unavailable. */ }
+              setDeletedAccountNotice(null);
+            }}>
+              تسجيل الدخول بحساب آخر
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const isRequest = mode === "request";
