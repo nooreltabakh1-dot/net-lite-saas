@@ -121,6 +121,7 @@ export const packageSubscriberCountsQuery = () =>
             .from("customers")
             .select("subscriptions!subscriptions_tenant_customer_fkey(package_id,status)")
             .in("status", ["active", "reserved"])
+            .order("created_at", { ascending: false })
             .range(from, to) as unknown as PromiseLike<{ data: PackageSubscriberCustomer[] | null; error: unknown }>,
         );
       } catch (error) {
