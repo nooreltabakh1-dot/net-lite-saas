@@ -12,3 +12,7 @@ verify_jwt = false
 [functions.submit-account-access-support]
 # Public support endpoint; trusted gateway IP throttling is enforced server-side.
 verify_jwt = false
+
+[functions.cleanup-orphaned-storage]
+# Owner-only maintenance endpoint; requires a fresh aal2 session and explicit delete confirmation.
+verify_jwt = true

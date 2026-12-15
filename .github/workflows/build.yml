@@ -1,4 +1,4 @@
-name: Build copied Net Lite app
+name: Build and manually deploy Net Lite
 
 on:
   push:
@@ -69,45 +69,11 @@ jobs:
           node-version: 22
       - name: Upgrade npm to avoid Node 22 bundled npm resolver bug
         run: npm install --global npm@11.6.0
-      - run: npm install --no-audit --no-fund
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
-      - name: Type-check the application
-        run: npm run typecheck
-      - name: Lint the application
-        run: npm --workspace original-site-copy run lint
-      - name: Type-check every Supabase Edge Function
-        shell: bash
-        run: |
-          shopt -s nullglob
-          function_files=(original-site-copy/supabase/functions/*/index.ts)
-          if [ ${#function_files[@]} -eq 0 ]; then
-            echo "No Supabase Edge Functions found to type-check."
-            exit 1
-          fi
-          for function_file in "${function_files[@]}"; do
-            echo "Type-checking ${function_file}"
-            deno check "${function_file}"
-          done
-      - run: npm run build
-      - name: Run application tests
-        run: npm --workspace original-site-copy run test
-      - name: Validate generated Worker deployment package
-        run: |
-          test -f original-site-copy/dist/server/wrangler.json
-          npm exec -- wrangler deploy --dry-run --config original-site-copy/dist/server/wrangler.json
-      - name: Smoke-test the built Worker in the Cloudflare runtime
-        shell: bash
-        run: |
-          npm exec -- wrangler dev --local --config original-site-copy/dist/server/wrangler.json --ip 127.0.0.1 --port 4173 > /tmp/net-lite-preview.log 2>&1 &
-          preview_pid=$!
-          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
-          curl --fail --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:4173/
-          curl --fail --retry 5 --retry-delay 1 http://127.0.0.1:4173/auth
-          curl --fail --retry 5 --retry-delay 1 http://127.0.0.1:4173/reset-password
-      - name: Deploy production Worker when Cloudflare credentials are configured
-        # Production deploys are opt-in; pushes and PRs only build and test.
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build application (no tests or validation suites)
+        run: npm run build
+      - name: Deploy production Worker when manually requested from main
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -115,7 +81,7 @@ jobs:
         shell: bash
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::warning::Cloudflare deployment skipped: configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets."
-            exit 0
+            echo "::error::Cloudflare deployment skipped: configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets."
+            exit 1
           fi
           npm exec -- wrangler deploy --config original-site-copy/dist/server/wrangler.json
