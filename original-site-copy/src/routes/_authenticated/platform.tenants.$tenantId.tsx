@@ -232,7 +232,7 @@ function PlatformMerchantProfile() {
             </div>
           ) : null}
         </div>
-        </Card>
+      </Card>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric label="عدد العملاء الحالي" value={usedCapacity.toLocaleString("ar-EG-u-nu-latn")} icon={Users} />
