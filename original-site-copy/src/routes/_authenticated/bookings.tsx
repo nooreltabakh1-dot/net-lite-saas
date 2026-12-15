@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Copy, Plus, Send, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, SearchBox, Segmented, copyText } from "@/components/app/common";
+import { EmptyState, ErrorBox, Loading, Num, PageHeader, SearchBox, Segmented, copyText } from "@/components/app/common";
 import { CustomerCard, lineSummary } from "@/components/app/customer-card";
 import { CustomerDialog } from "@/components/app/customer-dialog";
 import { ActivateDialog } from "@/components/app/activate-dialog";
@@ -48,10 +48,12 @@ function Bookings() {
           </Button>
         }
       />
-      <Card className="mb-3 flex items-center justify-between">
-        <span className="text-muted-foreground">عدد العملاء في قسم الحجز</span>
-        <Num className="text-3xl font-bold text-info">{reserved.length}</Num>
-      </Card>
+      <div className="mb-2">
+        <SearchBox value={search} onChange={setSearch} />
+      </div>
+      <p className="mb-3 text-xs text-muted-foreground">
+        عدد العملاء الحاجزين: <Num className="font-semibold">{reserved.length}</Num>
+      </p>
       <Segmented
         value={tab}
         onChange={setTab}
@@ -60,9 +62,6 @@ function Bookings() {
           { value: "d15", label: "حجز تفعيل يوم 15", count: countFor(15) },
         ]}
       />
-      <div className="mt-3">
-        <SearchBox value={search} onChange={setSearch} />
-      </div>
       <div className="mt-3">
         {q.isLoading ? (
           <Loading />
