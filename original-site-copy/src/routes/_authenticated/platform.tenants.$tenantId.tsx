@@ -16,6 +16,7 @@ import {
   setPlatformMerchantStatus,
 } from "@/lib/platform-merchant.functions";
 import { isMerchantOnline } from "@/lib/tenant-presence";
+import { formatDate, formatDateTime } from "@/lib/rules";
 
 export const Route = createFileRoute("/_authenticated/platform/tenants/$tenantId")({
   // This route inherits the platform-owner check from the authenticated parent route.
@@ -23,10 +24,8 @@ export const Route = createFileRoute("/_authenticated/platform/tenants/$tenantId
   component: PlatformMerchantProfile,
 });
 
-const date = (value?: string | null) =>
-  value ? new Date(value).toLocaleDateString("ar-EG-u-nu-latn") : "—";
-const dateTime = (value?: string | null) =>
-  value ? new Date(value).toLocaleString("ar-EG-u-nu-latn") : "—";
+const date = (value?: string | null) => value ? formatDate(value) : "—";
+const dateTime = (value?: string | null) => value ? formatDateTime(value) : "—";
 const money = (value?: number | string | null) =>
   value == null ? "—" : Number(value).toLocaleString("ar-EG-u-nu-latn", { style: "currency", currency: "EGP", maximumFractionDigits: 2 });
 const STATUS_LABELS: Record<string, string> = {
