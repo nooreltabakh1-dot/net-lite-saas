@@ -55,6 +55,10 @@ function PlatformOverview() {
       const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
 
       let merchantsQuery = supabase.from("tenants").select("id", { count: "exact", head: true });
+      let paidMerchantsQuery = (supabase as any).from("platform_subscriptions")
+        .select("tenant_id", { count: "exact", head: true })
+        .eq("status", "active")
+        .gt("ends_at", now.toISOString());
       let activeMerchantsQuery = supabase.from("tenants").select("id,status").in("status", ["active", "trial"]);
       let customersQuery = supabase.from("customers").select("id", { count: "exact", head: true }).neq("status", "archived");
       let requestsQuery = (supabase as any).from("platform_subscription_requests").select("id", { count: "exact", head: true }).eq("status", "pending");
@@ -66,14 +70,16 @@ function PlatformOverview() {
         .lt("reviewed_at", nextMonthStart);
 
       merchantsQuery = excludeTenantRows(merchantsQuery);
+      paidMerchantsQuery = excludeTenants(paidMerchantsQuery);
       activeMerchantsQuery = excludeTenantRows(activeMerchantsQuery);
       customersQuery = excludeTenants(customersQuery);
       requestsQuery = excludeTenants(requestsQuery);
       complaintsQuery = excludeTenants(complaintsQuery);
       revenueQuery = excludeTenants(revenueQuery);
 
-      const [merchants, eligibleMerchants, customers, requests, complaints, revenue] = await Promise.all([
+      const [merchants, paidMerchants, eligibleMerchants, customers, requests, complaints, revenue] = await Promise.all([
         merchantsQuery,
+        paidMerchantsQuery,
         activeMerchantsQuery,
         customersQuery,
         requestsQuery,
@@ -81,7 +87,7 @@ function PlatformOverview() {
         revenueQuery,
       ]);
 
-      for (const result of [merchants, eligibleMerchants, customers, requests, complaints, revenue]) {
+      for (const result of [merchants, paidMerchants, eligibleMerchants, customers, requests, complaints, revenue]) {
         if (result.error) throw result.error;
       }
 
@@ -109,6 +115,7 @@ function PlatformOverview() {
 
       return {
         merchants: merchants.count ?? 0,
+        paidMerchants: paidMerchants.count ?? 0,
         activeMerchants: onlineMerchants,
         subscriptionRequests: requests.count ?? 0,
         complaints: complaints.count ?? 0,
@@ -131,6 +138,7 @@ function PlatformOverview() {
       <PageHeader title="الرئيسية" subtitle="ملخص أداء المنصة وحسابات التجار" />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <Metric title="إجمالي عدد التجار" value={data.merchants} icon={Building2} />
+        <Metric title="التجار المشتركين في الخطة المدفوعة" value={data.paidMerchants} icon={Wallet} />
         <Metric title="التجار الناشطون حاليًا" value={data.activeMerchants} icon={Users} />
         <Metric title="طلبات الاشتراك قيد المراجعة" value={data.subscriptionRequests} icon={ClipboardList} />
         <Metric title="الشكاوى" value={data.complaints} icon={MessageSquareWarning} />
