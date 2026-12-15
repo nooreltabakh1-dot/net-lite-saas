@@ -202,7 +202,6 @@ function PlatformSupport() {
             </Card>;
           })}
         </div>}
-    </section>
     </section>}
   </div>;
 }
