@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { openInvoicesQuery } from "@/lib/data";
+import { paymentMapInvoicesQuery } from "@/lib/data";
 import { paymentStateFor, type DeadlineInvoice, type PaymentState } from "@/lib/rules";
 
 import { useClock } from "./use-clock";
@@ -8,7 +8,7 @@ import { useClock } from "./use-clock";
 /** Map of customer id -> payment state, from the open (unpaid) invoices. */
 export function usePaymentMap() {
   const now = useClock();
-  const open = useQuery(openInvoicesQuery());
+  const open = useQuery(paymentMapInvoicesQuery());
   return useMemo(() => {
     const by = new Map<string, DeadlineInvoice[]>();
     for (const i of open.data ?? []) {
