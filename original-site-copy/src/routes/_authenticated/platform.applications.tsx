@@ -2,12 +2,13 @@ import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowRight, Search, Mail, Phone, CircleCheck, CircleX, RefreshCw, ChevronLeft, ChevronRight, ScanSearch } from "lucide-react";
+import { ArrowRight, Search, Mail, Phone, CircleCheck, CircleX, RefreshCw, ScanSearch } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedApplicationIds, isPlatformOwner } from "@/lib/platform-access";
 import { Card, ErrorBox, Loading, EmptyState, Pill, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScrollSentinel, useAccumulatedPages } from "@/components/app/show-more";
 import { notifyMerchantOfApplicationApproval } from "@/lib/push.functions";
 
 export const Route = createFileRoute("/_authenticated/platform/applications")({
@@ -114,6 +115,8 @@ function PlatformApplications() {
     },
   });
 
+  const accumulatedRows = useAccumulatedPages(page, applications.data?.rows);
+
   const review = useMutation({
     mutationFn: async ({
       id,
@@ -181,7 +184,7 @@ function PlatformApplications() {
   if (applications.error) return <ErrorBox error={applications.error} onRetry={() => void applications.refetch()} />;
 
   const { rows, count, pendingCount, approvedCount, rejectedCount, totalCount } = applications.data;
-  const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
+  const allRows = accumulatedRows;
 
   return (
     <div className="space-y-5" dir="rtl">
@@ -230,11 +233,11 @@ function PlatformApplications() {
         ]}
       />
 
-      {rows.length === 0 ? (
+      {allRows.length === 0 ? (
         <EmptyState title="لا توجد طلبات في هذا القسم" hint="طلبات التجار الجديدة هتظهر هنا." />
       ) : (
         <div className="grid gap-3">
-          {rows.map((a) => (
+          {allRows.map((a) => (
             <Card key={a.id} className="space-y-3 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
@@ -409,22 +412,7 @@ function PlatformApplications() {
         </div>
       )}
 
-      <div className="flex items-center justify-between rounded-xl border p-3 text-sm">
-        <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((v) => Math.max(0, v - 1))}>
-          <ChevronRight className="ms-1 size-4" /> السابق
-        </Button>
-        <span className="text-muted-foreground">
-          صفحة {page + 1} من {pages} · {count} طلب
-        </span>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={page + 1 >= pages}
-          onClick={() => setPage((v) => Math.min(pages - 1, v + 1))}
-        >
-          التالي <ChevronLeft className="me-1 size-4" />
-        </Button>
-      </div>
+      {allRows.length < count && <ScrollSentinel onLoadMore={() => { if (!applications.isFetching) setPage((value) => value + 1); }} /> }
     </div>
   );
 }
