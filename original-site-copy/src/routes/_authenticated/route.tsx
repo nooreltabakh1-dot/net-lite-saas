@@ -88,8 +88,8 @@ export const Route = createFileRoute("/_authenticated")({
     const isPlatformPath = location.pathname === "/platform" || location.pathname.startsWith("/platform/") || location.pathname === "/assistant" || location.pathname.startsWith("/assistant/") || location.pathname === "/settings";
 
     // Keep the owner out of every merchant route, including direct URLs.
-    // Offline owner access is allowed only when the locally held Auth token
-    // already carries AAL2. The database independently enforces this claim.
+    // Owner access requires an online server-side TOTP check; offline cached
+    // state is never sufficient to open platform data.
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       // Offline tokens prove AAL2 but cannot prove which factor produced it.
       // Fail closed for the platform owner until the server can verify TOTP.
