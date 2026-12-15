@@ -1,3 +1,4 @@
+import { nowIsoMinute } from "@/lib/rules";
 import type { Thread } from './contracts';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -82,7 +83,7 @@ export async function deleteTenantThread(threadId: string): Promise<void> {
 }
 
 export function createThread(): Thread {
-  return { id: crypto.randomUUID(), title: 'محادثة جديدة', updatedAt: new Date().toISOString(), messages: [], contents: [] };
+  return { id: crypto.randomUUID(), title: 'محادثة جديدة', updatedAt: nowIsoMinute(), messages: [], contents: [] };
 }
 
 export function ensureThread(ownerId: string, id?: string): { threads: Thread[]; thread: Thread } {
