@@ -36,12 +36,17 @@ function Stat({ icon: Icon, label, value, tone, to }: { icon: typeof Users; labe
 
 function Dashboard() {
   const stats = useQuery(statsQuery());
-  const customers = useQuery(customersQuery());
   const renewalOverviewFlag = useQuery({
     queryKey: ["platform-feature-enabled", "renewal_overview_card"],
     queryFn: () => isPlatformFeatureEnabled("renewal_overview_card"),
     staleTime: 30_000,
     retry: false,
+  });
+  // Avoid downloading every customer and subscription for the dashboard
+  // unless the optional renewal overview card is enabled.
+  const customers = useQuery({
+    ...customersQuery(),
+    enabled: renewalOverviewFlag.data === true,
   });
   const [add, setAdd] = useState(false);
   const today = todayCairo();
