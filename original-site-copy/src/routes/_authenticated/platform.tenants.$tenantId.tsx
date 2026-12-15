@@ -46,8 +46,24 @@ const REQUEST_LABELS: Record<string, string> = {
   renewal: "تجديد اشتراك",
   increase_capacity: "زيادة سعة العملاء",
 };
+const SECTION_LABELS: Record<string, string> = {
+  "/dashboard": "الرئيسية",
+  "/customers": "العملاء",
+  "/groups": "خطوط العائلة",
+  "/bookings": "الحجوزات والتفعيل",
+  "/renewals": "التجديدات",
+  "/debts": "المديونيات",
+  "/archive": "الأرشيف",
+  "/packages": "الباقات والأسعار",
+  "/search": "البحث المتقدم",
+  "/settings": "الإعدادات",
+  "/subscription": "اشتراك المنصة",
+  "/assistant": "المساعد الذكي",
+  "/other": "قسم آخر",
+};
 const statusLabel = (value?: string | null) => STATUS_LABELS[value ?? ""] ?? value ?? "غير محدد";
 const requestLabel = (value?: string | null) => REQUEST_LABELS[value ?? ""] ?? value ?? "طلب اشتراك";
+const sectionLabel = (path?: string | null) => (path ? SECTION_LABELS[path] ?? path : null);
 
 function Metric({ label, value, icon: Icon }: { label: string; value: string | number; icon: typeof Users }) {
   return (
@@ -83,6 +99,8 @@ function PlatformMerchantProfile() {
   const operational = useQuery({
     queryKey: ["platform-merchant-profile-operational", tenantId],
     queryFn: () => operationalFn({ data: { tenantId } }),
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
   });
   const sendMessage = useMutation({
     mutationFn: (body: string) => messageFn({ data: { tenantId, message: body } }),
@@ -153,6 +171,7 @@ function PlatformMerchantProfile() {
   const data = operational.data;
   const subscription = data.subscription;
   const online = isMerchantOnline(tenant.status, data.presence?.last_seen_at ?? null);
+  const currentSection = online ? sectionLabel(data.presence?.current_path) : null;
   const trialActive = !!subscription?.trial_ends_at && new Date(subscription.trial_ends_at).getTime() > Date.now();
   const subscriptionState = trialActive ? "تجربة مجانية" : statusLabel(subscription?.status);
   const usedCapacity = data.customerCount;
@@ -206,6 +225,13 @@ function PlatformMerchantProfile() {
           <div className="flex items-center gap-2"><Phone className="size-4 text-muted-foreground" /><span className="text-muted-foreground">هاتف النشاط:</span><b dir="ltr">{data.businessPhone || "غير مسجل"}</b></div>
           <div className="flex items-center gap-2"><CalendarDays className="size-4 text-muted-foreground" /><span className="text-muted-foreground">تاريخ التسجيل:</span><b>{date(tenant.created_at)}</b></div>
           <div className="flex items-center gap-2"><Clock3 className="size-4 text-muted-foreground" /><span className="text-muted-foreground">آخر ظهور:</span><b>{online ? "الآن" : dateTime(data.presence?.last_seen_at)}</b></div>
+          {currentSection ? (
+            <div className="flex items-center gap-2 sm:col-span-2">
+              <Activity className="size-4 text-muted-foreground" />
+              <span className="text-muted-foreground">القسم الحالي:</span>
+              <b>{currentSection}</b>
+            </div>
+          ) : null}
         </div>
         <p className="break-all text-xs text-muted-foreground" dir="ltr">Tenant ID: {tenant.id} · {tenant.slug}</p>
       </Card>
@@ -288,31 +314,6 @@ function PlatformMerchantProfile() {
           {sendMessage.error ? <p className="text-xs text-destructive">{sendMessage.error.message}</p> : null}
           {sendMessage.isSuccess ? <p className="text-xs text-emerald-600">تم إرسال الرسالة للتاجر.</p> : null}
         </form>
-        <div className="space-y-2">
-          {data.notifications.length ? data.notifications.map((item: any) => (
-            <div key={item.id} className="rounded-lg border p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2"><b className="text-sm">{item.title}</b><span className="text-xs text-muted-foreground">{dateTime(item.created_at)}</span></div>
-              <p className="mt-1 whitespace-pre-wrap text-sm">{item.body}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{item.read_at ? "قرأها التاجر" : "لم تُقرأ بعد"}</p>
-            </div>
-          )) : <p className="text-sm text-muted-foreground">لا توجد رسائل أو إشعارات محفوظة لهذا التاجر.</p>}
-        </div>
-      </Card>
-
-      <Card className="space-y-3 p-4">
-        <div className="flex items-center gap-2"><Activity className="size-4 text-muted-foreground" /><h2 className="font-bold">سجل الإجراءات الإدارية</h2></div>
-        {data.audit.length ? data.audit.map((item: any) => (
-          <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 text-sm last:border-0">
-            <div><b>{item.action}</b><p className="text-xs text-muted-foreground">{item.entity_table} · {item.old_status ?? "—"} ← {item.new_status ?? "—"}</p></div>
-            <span className="text-xs text-muted-foreground">{dateTime(item.created_at)}</span>
-          </div>
-        )) : <p className="text-sm text-muted-foreground">لا توجد إجراءات إدارية مسجلة.</p>}
-      </Card>
-
-      <Card className="space-y-2 p-4">
-        <h2 className="flex items-center gap-2 text-lg font-bold"><Activity className="size-5" /> حالة الحساب</h2>
-        <p className="text-sm">حالة نشاط التاجر الحالية: <b>{statusLabel(tenant.status)}</b></p>
-        <p className="text-xs text-muted-foreground">إيقاف النشاط يمنع الوصول لمساحة التاجر مع الاحتفاظ ببياناته. الحذف النهائي يمسح بيانات النشاط وملفاته وحساب الدخول المرتبط به بعد تأكيد صريح، ويمكن استكماله على دفعات إذا استغرق وقتًا.</p>
       </Card>
     </main>
   );
