@@ -73,11 +73,17 @@ Deno.serve(async (req: Request) => {
       bytes.set(chunk, offset);
       offset += chunk.byteLength;
     }
-    body = JSON.parse(new TextDecoder().decode(bytes));
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return respond({ error: "الطلب غير صحيح." }, 400);
+    }
+    body = parsed as typeof body;
   } catch {
     return respond({ error: "الطلب غير صحيح." }, 400);
   }
-  const secondaryToken = body.secondaryAccessToken?.trim();
+  const secondaryToken = typeof body.secondaryAccessToken === "string"
+    ? body.secondaryAccessToken.trim()
+    : "";
   if (!secondaryToken || secondaryToken.length < 20 || secondaryToken.length > 8192) {
     return respond({ error: "تعذر التحقق من الحساب الثاني." }, 400);
   }
