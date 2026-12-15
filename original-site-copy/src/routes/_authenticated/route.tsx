@@ -6,7 +6,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app/shell";
 import { TenantPresenceHeartbeat } from "@/components/app/tenant-presence-heartbeat";
 import { isNetworkUnavailable, readOfflineAppState } from "@/lib/offline-app-state";
-import { isPlatformOwner } from "@/lib/platform-access";
 
 const LAST_NON_ASSISTANT_PATH_KEY = "nl-last-non-assistant-path-v1";
 
@@ -89,10 +88,13 @@ export const Route = createFileRoute("/_authenticated")({
     const isPlatformPath = location.pathname === "/platform" || location.pathname.startsWith("/platform/") || location.pathname === "/assistant" || location.pathname.startsWith("/assistant/") || location.pathname === "/settings";
 
     // Keep the owner out of every merchant route, including direct URLs.
-    // When offline, use only this user's cached owner flag; never share it across accounts.
+    // Owner access requires an online server-side TOTP check; offline cached
+    // state is never sufficient to open platform data.
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      if (readOfflineAppState(sessionUser.id)?.isPlatformOwner && !isPlatformPath) {
-        throw redirect({ to: "/platform" });
+      // Offline tokens prove AAL2 but cannot prove which factor produced it.
+      // Fail closed for the platform owner until the server can verify TOTP.
+      if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
+        throw redirect({ to: "/auth", search: { redirect: location.href } });
       }
       return { user: sessionUser };
     }
@@ -100,30 +102,38 @@ export const Route = createFileRoute("/_authenticated")({
     try {
       const { data, error } = await supabase.auth.getUser();
       if (data.user) {
-        let owner = false;
-        try {
-          owner = await isPlatformOwner();
-        } catch (ownerError) {
-          const cached = readOfflineAppState(sessionUser.id);
-          if (cached?.isPlatformOwner !== undefined && isNetworkUnavailable(ownerError)) {
-            owner = cached.isPlatformOwner;
-          } else {
-            throw ownerError;
+        // has_role() safely checks only the current user's role and remains
+        // callable while the owner is still at AAL1, before the TOTP challenge.
+        const { data: ownerRole, error: ownerRoleError } = await supabase.rpc("has_role", {
+          _user_id: data.user.id,
+          _role: "owner",
+        });
+        if (ownerRoleError) throw ownerRoleError;
+        if (ownerRole === true) {
+          // Require the same verified TOTP-backed owner check used by database
+          // policies; AAL2 from a different factor must not unlock the platform.
+          const { data: ownerVerified, error: ownerVerifyError } = await supabase.rpc("is_owner");
+          if (ownerVerifyError || ownerVerified !== true) {
+            throw redirect({ to: "/auth", search: { redirect: location.href } });
           }
         }
+        // The role lookup above is authoritative for routing. Avoid a
+        // second cached is_owner() read here: it could still hold the AAL1
+        // result from immediately before a successful TOTP challenge.
+        const owner = ownerRole === true;
         if (owner && !isPlatformPath) throw redirect({ to: "/platform" });
         return { user: data.user };
       }
       if (error && isNetworkUnavailable(error)) {
-        if (readOfflineAppState(sessionUser.id)?.isPlatformOwner && !isPlatformPath) {
-          throw redirect({ to: "/platform" });
+        if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
+          throw redirect({ to: "/auth", search: { redirect: location.href } });
         }
         return { user: sessionUser };
       }
     } catch (error) {
       if (isNetworkUnavailable(error)) {
-        if (readOfflineAppState(sessionUser.id)?.isPlatformOwner && !isPlatformPath) {
-          throw redirect({ to: "/platform" });
+        if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
+          throw redirect({ to: "/auth", search: { redirect: location.href } });
         }
         return { user: sessionUser };
       }

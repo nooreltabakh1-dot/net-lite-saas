@@ -55,8 +55,17 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  const { data: claimsData, error: claimsError } = await userClient.auth.getClaims(token);
+  if (claimsError || claimsData?.claims?.aal !== "aal2") {
+    return respond({ error: "يلزم إكمال التحقق الإضافي بحساب المالك أولًا." }, 403);
+  }
   const { data: userData, error: userError } = await userClient.auth.getUser(token);
   if (userError || !userData.user) return respond({ error: "جلسة الدخول غير صالحة." }, 401);
+
+  const { data: ownerMfaVerified, error: ownerMfaError } = await userClient.rpc("is_owner");
+  if (ownerMfaError || ownerMfaVerified !== true) {
+    return respond({ error: "يجب التحقق باستخدام تطبيق المصادقة الخاص بمالك المنصة." }, 403);
+  }
 
   const { data: role, error: roleError } = await admin
     .from("user_roles")
@@ -67,7 +76,35 @@ Deno.serve(async (req: Request) => {
   if (roleError || !role) return respond({ error: "هذه العملية متاحة لمالك المنصة فقط." }, 403);
 
   let body: { applicationId?: string };
-  try { body = await req.json(); } catch { return respond({ error: "الطلب غير صحيح." }, 400); }
+  try {
+    const declaredLength = Number(req.headers.get("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > 4096) return respond({ error: "حجم الطلب أكبر من المسموح." }, 413);
+    const reader = req.body?.getReader();
+    if (!reader) return respond({ error: "الطلب غير صحيح." }, 400);
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > 4096) {
+        await reader.cancel();
+        return respond({ error: "حجم الطلب أكبر من المسموح." }, 413);
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return respond({ error: "الطلب غير صحيح." }, 400);
+    body = parsed as typeof body;
+  } catch {
+    return respond({ error: "الطلب غير صحيح." }, 400);
+  }
   if (!body.applicationId || !/^[0-9a-f-]{36}$/i.test(body.applicationId)) {
     return respond({ error: "رقم الطلب غير صحيح." }, 400);
   }
@@ -114,6 +151,28 @@ Deno.serve(async (req: Request) => {
           : "تعذر استكمال فحص حسابات البريد؛ أوقفنا إعادة المحاولة حفاظًا على سلامة الحسابات.",
       }, 409);
     }
+  }
+
+  const { data: targetApplication, error: targetApplicationError } = await admin
+    .from("tenant_applications")
+    .select("id,status")
+    .eq("id", body.applicationId)
+    .maybeSingle();
+  if (targetApplicationError) return respond({ error: "تعذر التحقق من حالة الطلب." }, 500);
+  if (!targetApplication || targetApplication.status !== "pending") {
+    return respond({ error: "الطلب غير متاح للموافقة أو تمت مراجعته بالفعل." }, 409);
+  }
+
+  const { data: inviteAllowed, error: inviteLimitError } = await admin.rpc(
+    "consume_owner_email_invite_rate_limit",
+    { p_owner_id: userData.user.id },
+  );
+  if (inviteLimitError) {
+    console.error("Owner invitation rate-limit check failed", inviteLimitError.message);
+    return respond({ error: "تعذر التحقق من حد إرسال الدعوات. حاول مرة أخرى." }, 503);
+  }
+  if (inviteAllowed !== true) {
+    return respond({ error: "تم الوصول إلى الحد المسموح لدعوات البريد: 5 دعوات في الساعة." }, 429);
   }
 
   const { data: application, error: claimError } = await admin

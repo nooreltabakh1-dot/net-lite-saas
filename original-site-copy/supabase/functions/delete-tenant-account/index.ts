@@ -60,7 +60,35 @@ Deno.serve(async (req: Request) => {
   if (!token) return response({ error: "يجب تسجيل الدخول أولاً." }, 401, corsOrigin);
 
   let body: { confirmation?: string; targetTenantId?: string; reason?: string };
-  try { body = await req.json(); } catch { return response({ error: "الطلب غير صحيح." }, 400, corsOrigin); }
+  try {
+    const declaredLength = Number(req.headers.get("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > 8192) return response({ error: "حجم الطلب أكبر من المسموح." }, 413, corsOrigin);
+    const reader = req.body?.getReader();
+    if (!reader) return response({ error: "الطلب غير صحيح." }, 400, corsOrigin);
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > 8192) {
+        await reader.cancel();
+        return response({ error: "حجم الطلب أكبر من المسموح." }, 413, corsOrigin);
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return response({ error: "الطلب غير صحيح." }, 400, corsOrigin);
+    body = parsed as typeof body;
+  } catch {
+    return response({ error: "الطلب غير صحيح." }, 400, corsOrigin);
+  }
   if (body.confirmation !== "DELETE") return response({ error: "تأكيد الحذف غير صحيح." }, 400, corsOrigin);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -85,6 +113,16 @@ Deno.serve(async (req: Request) => {
   const { data: platformRole, error: platformRoleError } = await admin
     .from("user_roles").select("role").eq("user_id", actorUserId).eq("role", "owner").maybeSingle();
   if (platformRoleError) return response({ error: "تعذر التحقق من صلاحيات الحساب." }, 500, corsOrigin);
+  if (platformRole) {
+    const { data: claims, error: claimsError } = await userClient.auth.getClaims(token);
+    if (claimsError || claims?.claims?.aal !== "aal2") {
+      return response({ error: "يجب إكمال التحقق الإضافي بحساب مالك المنصة أولًا." }, 403, corsOrigin);
+    }
+    const { data: ownerMfaVerified, error: ownerMfaError } = await userClient.rpc("is_owner");
+    if (ownerMfaError || ownerMfaVerified !== true) {
+      return response({ error: "يجب التحقق باستخدام تطبيق المصادقة الخاص بمالك المنصة." }, 403, corsOrigin);
+    }
+  }
 
   let targetUserId = actorUserId;
   if (platformRole) {
@@ -92,7 +130,7 @@ Deno.serve(async (req: Request) => {
       return response({ error: "يجب تحديد النشاط المراد حذفه." }, 400, corsOrigin);
     }
     const [{ data: ownerTenantId, error: ownerTenantError }, { data: releaseSettings, error: releaseError }] = await Promise.all([
-      admin.rpc("platform_owner_tenant_id"),
+      userClient.rpc("platform_owner_tenant_id"),
       admin.from("platform_release_settings").select("test_tenant_id").eq("id", true).maybeSingle(),
     ]);
     if (ownerTenantError || releaseError) return response({ error: "تعذر التحقق من الحسابات المستثناة." }, 500, corsOrigin);

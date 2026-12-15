@@ -8,3 +8,7 @@ verify_jwt = false
 [functions.submit-tenant-application]
 # Public endpoint; applies trusted-gateway IP rate limiting before the restricted submission RPC.
 verify_jwt = false
+
+[functions.submit-account-access-support]
+# Public support endpoint; trusted gateway IP throttling is enforced server-side.
+verify_jwt = false

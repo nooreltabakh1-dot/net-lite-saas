@@ -29,7 +29,7 @@ export const recordSchema = z.object({ entity: z.enum(['customers','subscription
 export const geminiPartSchema = z.object({ text: z.string().optional(), thought: z.boolean().optional(), thoughtSignature: z.string().optional(), functionCall: z.object({ name: z.string(), args: z.record(z.unknown()).default({}), id: z.string().optional() }).optional(), functionResponse: z.object({ name: z.string(), response: z.record(z.unknown()), id: z.string().optional() }).optional() }).strict();
 export const contentSchema = z.object({ role: z.enum(['user','model']), parts: z.array(geminiPartSchema) });
 export type GeminiContent = z.infer<typeof contentSchema>;
-export const chatInputSchema = z.object({ threadId: z.string().uuid(), contents: z.array(contentSchema).min(1) });
+export const chatInputSchema = z.object({ threadId: z.string().uuid(), contents: z.array(contentSchema).min(1).max(200) });
 export interface ActionPreview { id: string; kind: string; title: string; detail: string; recipients?: { name: string; phone: string; text: string }[]; count?: number; state: string }
 export interface ToolRecord { id: string; name: string; title: string; input: unknown; output?: unknown; error?: string; state: 'input-available'|'output-available'|'output-error' }
 export type ChatMessage = UIMessage<never, { operation: ToolRecord; approval: ActionPreview }>;

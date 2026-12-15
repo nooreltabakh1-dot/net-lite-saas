@@ -48,8 +48,42 @@ Deno.serve(async (req: Request) => {
   if (!primaryToken) return respond({ error: "يجب تسجيل الدخول بالحساب الحالي أولاً." }, 401);
 
   let body: { secondaryAccessToken?: string };
-  try { body = await req.json(); } catch { return respond({ error: "الطلب غير صحيح." }, 400); }
-  const secondaryToken = body.secondaryAccessToken?.trim();
+  try {
+    const declaredLength = Number(req.headers.get("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > 12_288) {
+      return respond({ error: "حجم الطلب أكبر من المسموح." }, 413);
+    }
+    const reader = req.body?.getReader();
+    if (!reader) return respond({ error: "الطلب غير صحيح." }, 400);
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > 12_288) {
+        await reader.cancel();
+        return respond({ error: "حجم الطلب أكبر من المسموح." }, 413);
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return respond({ error: "الطلب غير صحيح." }, 400);
+    }
+    body = parsed as typeof body;
+  } catch {
+    return respond({ error: "الطلب غير صحيح." }, 400);
+  }
+  const secondaryToken = typeof body.secondaryAccessToken === "string"
+    ? body.secondaryAccessToken.trim()
+    : "";
   if (!secondaryToken || secondaryToken.length < 20 || secondaryToken.length > 8192) {
     return respond({ error: "تعذر التحقق من الحساب الثاني." }, 400);
   }
@@ -61,6 +95,10 @@ Deno.serve(async (req: Request) => {
 
   const primaryClient = createClient(url, publishableKey, {
     global: { headers: { Authorization: `Bearer ${primaryToken}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const secondaryClient = createClient(url, publishableKey, {
+    global: { headers: { Authorization: `Bearer ${secondaryToken}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const admin = createClient(url, secretKey, {
@@ -88,6 +126,27 @@ Deno.serve(async (req: Request) => {
   if ([primaryOwner, primaryMembership, secondaryOwner, secondaryMembership].some(result => result.error)) {
     return respond({ error: "تعذر التحقق من صلاحيات الحسابين." }, 500);
   }
+  if (primaryOwner.data) {
+    const { data: claims, error: claimsError } = await primaryClient.auth.getClaims(primaryToken);
+    if (claimsError || claims?.claims?.aal !== "aal2") {
+      return respond({ error: "يجب إكمال التحقق الإضافي بحساب مالك المنصة أولًا." }, 403);
+    }
+    const { data: ownerMfaVerified, error: ownerMfaError } = await primaryClient.rpc("is_owner");
+    if (ownerMfaError || ownerMfaVerified !== true) {
+      return respond({ error: "يجب التحقق باستخدام تطبيق المصادقة الخاص بمالك المنصة." }, 403);
+    }
+  }
+  if (secondaryOwner.data) {
+    const { data: claims, error: claimsError } = await secondaryClient.auth.getClaims(secondaryToken);
+    if (claimsError || claims?.claims?.aal !== "aal2") {
+      return respond({ error: "يجب إكمال التحقق الإضافي بحساب المالك في الحساب الثاني أولًا." }, 403);
+    }
+    const { data: ownerMfaVerified, error: ownerMfaError } = await secondaryClient.rpc("is_owner");
+    if (ownerMfaError || ownerMfaVerified !== true) {
+      return respond({ error: "يجب التحقق باستخدام تطبيق المصادقة الخاص بمالك المنصة في الحساب الثاني." }, 403);
+    }
+  }
+
   const primaryAllowed = !!primaryOwner.data || !!primaryMembership.data;
   const secondaryAllowed = !!secondaryOwner.data || !!secondaryMembership.data;
   if (!primaryAllowed || !secondaryAllowed) {
