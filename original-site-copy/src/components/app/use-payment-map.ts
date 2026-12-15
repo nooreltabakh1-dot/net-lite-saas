@@ -6,9 +6,9 @@ import { paymentStateFor, type DeadlineInvoice, type PaymentState } from "@/lib/
 import { useClock } from "./use-clock";
 
 /** Map of customer id -> payment state, from the open (unpaid) invoices. */
-export function usePaymentMap() {
+export function usePaymentMap(enabled = true) {
   const now = useClock();
-  const open = useQuery(paymentMapInvoicesQuery());
+  const open = useQuery({ ...paymentMapInvoicesQuery(), enabled });
   return useMemo(() => {
     const by = new Map<string, DeadlineInvoice[]>();
     for (const i of open.data ?? []) {
