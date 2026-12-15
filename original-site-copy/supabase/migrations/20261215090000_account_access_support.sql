@@ -65,7 +65,7 @@ begin
   if char_length(v_message) < 5 or char_length(v_message) > 3000 then
     raise exception 'اكتب رسالة من 5 إلى 3000 حرف.';
   end if;
-  if p_account_status not in ('suspended', 'deleted') then
+  if p_account_status is null or p_account_status not in ('suspended', 'deleted') then
     raise exception 'حالة الحساب غير صحيحة.';
   end if;
 
