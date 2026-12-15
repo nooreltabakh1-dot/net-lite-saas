@@ -48,5 +48,5 @@ export function useAccumulatedPages<T>(page: number, rows: T[] | undefined, keyF
       return [...current, ...rows.filter((item) => !known.has(String((item as any)[keyField])))];
     });
   }, [page, rows, keyField]);
-  return items;
+  return page === 0 ? rows ?? [] : items;
 }
