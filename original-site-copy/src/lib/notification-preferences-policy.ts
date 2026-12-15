@@ -14,6 +14,7 @@ const merchantPreferenceCategories = new Set([
   "invoice_created",
   "customer_activity",
   "line_activity",
+  "problem_report_update",
 ]);
 
 /** Owner scope is represented by a null tenant; merchant scope requires a tenant ID. */
