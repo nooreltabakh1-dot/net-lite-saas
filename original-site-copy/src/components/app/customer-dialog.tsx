@@ -62,7 +62,7 @@ export function CustomerDialog({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.name.trim()) return void toast.error("اكتب اسم العميل");
-    if (form.whatsapp_number && form.whatsapp_number.replace(/\\D/g, "").length < 10) return void toast.error("رقم واتساب غير صحيح");
+    if (form.whatsapp_number && form.whatsapp_number.replace(/\D/g, "").length < 10) return void toast.error("رقم واتساب غير صحيح");
     if (!editing) {
       if (!line.package_id) return void toast.error("اختر الباقة قبل حفظ العميل");
       if (!line.activation_number.trim()) return void toast.error("رقم التفعيل مطلوب قبل حفظ العميل");
