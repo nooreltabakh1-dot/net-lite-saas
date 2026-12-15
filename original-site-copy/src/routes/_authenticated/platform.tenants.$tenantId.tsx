@@ -24,11 +24,11 @@ export const Route = createFileRoute("/_authenticated/platform/tenants/$tenantId
 });
 
 const date = (value?: string | null) =>
-  value ? new Date(value).toLocaleDateString("ar-EG") : "—";
+  value ? new Date(value).toLocaleDateString("ar-EG-u-nu-latn") : "—";
 const dateTime = (value?: string | null) =>
-  value ? new Date(value).toLocaleString("ar-EG") : "—";
+  value ? new Date(value).toLocaleString("ar-EG-u-nu-latn") : "—";
 const money = (value?: number | string | null) =>
-  value == null ? "—" : Number(value).toLocaleString("ar-EG", { style: "currency", currency: "EGP", maximumFractionDigits: 2 });
+  value == null ? "—" : Number(value).toLocaleString("ar-EG-u-nu-latn", { style: "currency", currency: "EGP", maximumFractionDigits: 2 });
 const STATUS_LABELS: Record<string, string> = {
   active: "نشط",
   free: "مجاني",
@@ -237,10 +237,10 @@ function PlatformMerchantProfile() {
       </Card>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric label="عدد العملاء الحالي" value={usedCapacity.toLocaleString("ar-EG")} icon={Users} />
-        <Metric label="سجلات اشتراك المنصة" value={data.subscriptionRecordCount.toLocaleString("ar-EG")} icon={CreditCard} />
-        <Metric label="طلبات الاشتراك والتجديد" value={data.requests.length.toLocaleString("ar-EG")} icon={CalendarDays} />
-        <Metric label="الشكاوى المسجلة" value={data.issues.length.toLocaleString("ar-EG")} icon={MessageSquare} />
+        <Metric label="عدد العملاء الحالي" value={usedCapacity.toLocaleString("ar-EG-u-nu-latn")} icon={Users} />
+        <Metric label="سجلات اشتراك المنصة" value={data.subscriptionRecordCount.toLocaleString("ar-EG-u-nu-latn")} icon={CreditCard} />
+        <Metric label="طلبات الاشتراك والتجديد" value={data.requests.length.toLocaleString("ar-EG-u-nu-latn")} icon={CalendarDays} />
+        <Metric label="الشكاوى المسجلة" value={data.issues.length.toLocaleString("ar-EG-u-nu-latn")} icon={MessageSquare} />
       </div>
 
       <Card className="space-y-3 p-4">
@@ -254,7 +254,7 @@ function PlatformMerchantProfile() {
           <div><p className="text-xs text-muted-foreground">نهاية الاشتراك المدفوع</p><b>{date(subscription?.ends_at)}</b></div>
           <div><p className="text-xs text-muted-foreground">بداية الفترة التجريبية</p><b>{date(subscription?.trial_started_at)}</b></div>
           <div><p className="text-xs text-muted-foreground">نهاية الفترة التجريبية</p><b>{date(subscription?.trial_ends_at)}</b></div>
-          <div><p className="text-xs text-muted-foreground">العملاء المستخدمون من السعة</p><b>{usedCapacity.toLocaleString("ar-EG")} / {maxCapacity ? maxCapacity.toLocaleString("ar-EG") : "—"}</b></div>
+          <div><p className="text-xs text-muted-foreground">العملاء المستخدمون من السعة</p><b>{usedCapacity.toLocaleString("ar-EG-u-nu-latn")} / {maxCapacity ? maxCapacity.toLocaleString("ar-EG-u-nu-latn") : "—"}</b></div>
           <div><p className="text-xs text-muted-foreground">حالة سجل الاشتراك</p><b>{statusLabel(subscription?.status)}</b></div>
         </div>
       </Card>
