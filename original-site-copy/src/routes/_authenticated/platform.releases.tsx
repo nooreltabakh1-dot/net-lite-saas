@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ArrowRight, Beaker, Check, CirclePause, Flag, FlaskConical, Plus, Rocket, ShieldCheck, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
+import { formatDateTime } from "@/lib/rules";
 import { Card, ErrorBox, Loading, EmptyState, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -193,7 +194,7 @@ function PlatformReleases() {
             <Button size="sm" variant="destructive" disabled={deleteFeature.isPending || updateFeature.isPending} onClick={() => { if (window.confirm("تأكيد حذف التحديث نهائيًا من سجل الإطلاق؟ إذا كان قيد الاختبار أو معمّمًا فسيتم إيقافه لجميع التجار. كود الميزة البرمجي لن يُحذف من الموقع.")) deleteFeature.mutate({id: feature.id}); }}><Trash2 className="ms-1 size-4"/> حذف التحديث</Button>
             {feature.status === "released" && <span className="flex items-center gap-1 text-xs text-success"><Check className="size-4"/> مفعّلة لجميع التجار</span>}
           </div>
-          <p className="text-[11px] text-muted-foreground">آخر تعديل: {new Date(feature.updated_at).toLocaleString("ar-EG-u-nu-latn")}</p>
+          <p className="text-[11px] text-muted-foreground">آخر تعديل: {formatDateTime(feature.updated_at)}</p>
         </Card>
       ))}
     </section>
