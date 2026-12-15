@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Activity, ChevronLeft, ChevronRight, RefreshCw, Search } from "lucide-react";
+import { ArrowRight, Activity, RefreshCw, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformOwner } from "@/lib/platform-access";
 import { Card, EmptyState, ErrorBox, Loading } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScrollSentinel, useAccumulatedPages } from "@/components/app/show-more";
 
 export const Route = createFileRoute("/_authenticated/platform/audit")({
   beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
@@ -54,10 +55,11 @@ function PlatformAudit() {
     },
   });
 
+  const accumulatedRows = useAccumulatedPages(page, logs.data?.rows);
   if (audit.isLoading) return <Loading label="جارٍ تحميل سجل العمليات..." />;
   if (audit.error) return <ErrorBox error={audit.error} onRetry={() => void audit.refetch()} />;
   const result = audit.data;
-  const pages = Math.max(1, Math.ceil(result.count / PAGE_SIZE));
+  const rows = accumulatedRows;
 
   return <div className="space-y-5" dir="rtl">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -79,7 +81,7 @@ function PlatformAudit() {
       </select>
     </div>
     {!result.rows.length ? <EmptyState title="لا توجد عمليات مسجلة بعد" hint="ستظهر هنا تغييرات المالك على أقسام إدارة المنصة بعد تطبيق ترحيل سجل العمليات." /> : <div className="space-y-3">
-      {result.rows.map((row: any) => <Card key={row.id} className="space-y-2 p-4">
+      {rows.map((row: any) => <Card key={row.id} className="space-y-2 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-semibold">{actionLabels[row.action] ?? row.action} · {tableLabels[row.entity_table] ?? row.entity_table}</div>
           <span className="text-xs text-muted-foreground">{new Date(row.created_at).toLocaleString("ar-EG-u-nu-latn")}</span>
@@ -90,11 +92,7 @@ function PlatformAudit() {
         </div>
         {(row.old_status !== null || row.new_status !== null) && <p className="text-xs text-muted-foreground">قبل: {row.old_status ?? "—"} · بعد: {row.new_status ?? "—"}</p>}
       </Card>)}
-      <div className="flex items-center justify-between rounded-xl border p-3 text-sm">
-        <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronRight className="ms-1 size-4" /> السابق</Button>
-        <span className="text-muted-foreground">صفحة {page + 1} من {pages}</span>
-        <Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(value => Math.min(pages - 1, value + 1))}>التالي <ChevronLeft className="me-1 size-4" /></Button>
-      </div>
+      {rows.length < result.count && <ScrollSentinel onLoadMore={() => { if (!logs.isFetching) setPage((value) => value + 1); }} /> }
     </div>}
   </div>;
 }
