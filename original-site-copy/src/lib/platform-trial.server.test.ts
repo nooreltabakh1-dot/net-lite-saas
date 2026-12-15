@@ -63,6 +63,24 @@ describe("tenant premium access", () => {
     expect(query.eq).toHaveBeenCalledWith("tenant_id", "regular-merchant");
   });
 
+  it("keeps expired paid subscriptions locked out of premium features", async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({
+      data: { status: "expired", ends_at: "2026-11-01T00:00:00.000Z", trial_ends_at: null },
+      error: null,
+    });
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle,
+    };
+    const merchantFrom = vi.fn().mockReturnValue(query);
+    const { getTenantPremiumAccess } = await import("./platform-trial.server");
+
+    await expect(
+      getTenantPremiumAccess({ from: merchantFrom }, "expired-merchant"),
+    ).resolves.toEqual({ allowed: false, trialEndsAt: null, isTrial: false });
+  });
+
   it("fails closed if the owner-controlled test tenant setting cannot be checked", async () => {
     settingsMaybeSingle.mockResolvedValue({
       data: null,
