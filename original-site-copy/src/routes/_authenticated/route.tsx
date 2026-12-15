@@ -4,7 +4,6 @@ import { useServerFn } from "@tanstack/react-start";
 import { savePushSubscription } from "@/lib/push.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app/shell";
-import { TenantPresenceHeartbeat } from "@/components/app/tenant-presence-heartbeat";
 import { isNetworkUnavailable, readOfflineAppState } from "@/lib/offline-app-state";
 
 const LAST_NON_ASSISTANT_PATH_KEY = "nl-last-non-assistant-path-v1";
@@ -72,7 +71,7 @@ function AuthenticatedApp() {
     }
   }, [pathname]);
 
-  return <><PushAccountSync /><TenantPresenceHeartbeat /><AppShell /></>;
+  return <><PushAccountSync /><AppShell /></>;
 }
 
 export const Route = createFileRoute("/_authenticated")({
