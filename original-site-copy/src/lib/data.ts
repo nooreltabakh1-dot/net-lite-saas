@@ -104,6 +104,38 @@ export const customersQuery = () =>
     staleTime: 5 * 60_000,
   });
 
+/** Fetch only the customer states needed by a section; keep the encrypted
+ * offline snapshot owned exclusively by customersQuery (the complete list). */
+export const customersByStatusQuery = (statuses: Array<Customer["status"]>) => {
+  const normalizedStatuses = [...new Set(statuses)].sort();
+  return queryOptions({
+    queryKey: ["customers", "statuses", normalizedStatuses],
+    networkMode: "always" as const,
+    queryFn: async () => {
+      const scope = await resolveOfflineCustomerScope();
+      try {
+        return await fetchAll<CustomerWithLines>((from, to) =>
+          supabase
+            .from("customers")
+            .select("*, subscriptions!subscriptions_tenant_customer_fkey(*)")
+            .in("status", normalizedStatuses)
+            .order("created_at", { ascending: false })
+            .range(from, to) as unknown as PromiseLike<{ data: CustomerWithLines[] | null; error: unknown }>,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const offline = typeof navigator !== "undefined" && !navigator.onLine;
+        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+        if (!scope || (!offline && !networkFailure)) throw error;
+        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+        if (cached) return cached.filter((customer) => normalizedStatuses.includes(customer.status));
+        throw error;
+      }
+    },
+    staleTime: 5 * 60_000,
+  });
+};
+
 export const openInvoicesQuery = () =>
   queryOptions({
     queryKey: ["invoices", "open"],
