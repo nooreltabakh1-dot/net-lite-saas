@@ -6,6 +6,7 @@ import { ArrowRight, Store, RefreshCw, Users, CalendarDays, Clock3 } from "lucid
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { isMerchantOnline } from "@/lib/tenant-presence";
+import { formatDate, formatDateTime } from "@/lib/rules";
 import { getPlatformMerchantDirectoryNames } from "@/lib/platform-merchant.functions";
 import { Card, ErrorBox, Loading, EmptyState, Pill, PageHeader, SearchBox, Segmented } from "@/components/app/common";
 import { useShowMore } from "@/components/app/show-more";
@@ -18,8 +19,8 @@ export const Route = createFileRoute("/_authenticated/platform/tenants")({
 });
 
 type MerchantTab = "all" | "subscribed" | "unsubscribed" | "expired";
-const date = (value?: string | null) => value ? new Date(value).toLocaleDateString("ar-EG-u-nu-latn") : "—";
-const dateTime = (value?: string | null) => value ? new Date(value).toLocaleString("ar-EG-u-nu-latn") : "—";
+const date = (value?: string | null) => value ? formatDate(value) : "—";
+const dateTime = (value?: string | null) => value ? formatDateTime(value) : "—";
 const duration = (start?: string | null, end?: string | null) => start && end
   ? Math.max(0, Math.ceil((new Date(end).getTime() - new Date(start).getTime()) / 86_400_000)) + " يوم"
   : "—";

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ArrowRight, Bug, CheckCircle2, Clock3, RefreshCw, Search, RotateCcw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
+import { formatDateTime } from "@/lib/rules";
 import { Card, EmptyState, ErrorBox, Loading, Pill, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -91,7 +92,7 @@ function PlatformSupport() {
         const actionLabel = row.status === "open" ? "بدء المتابعة" : row.status === "in_progress" ? "تحديد كمحلول" : "إعادة فتح البلاغ";
         const ActionIcon = row.status === "open" ? Clock3 : row.status === "in_progress" ? CheckCircle2 : RotateCcw;
         return <Card key={row.id} className="space-y-3 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="font-bold">{tenant?.name ?? "تاجر"}</h2><p className="text-xs text-muted-foreground">{tenant?.slug ?? ""} · {new Date(row.created_at).toLocaleString("ar-EG-u-nu-latn")}</p></div><Pill tone={row.status === "resolved" ? "success" : row.status === "in_progress" ? "warning" : "destructive"}>{statusLabel[row.status] ?? row.status}</Pill></div>
+          <div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="font-bold">{tenant?.name ?? "تاجر"}</h2><p className="text-xs text-muted-foreground">{tenant?.slug ?? ""} · {formatDateTime(row.created_at)}</p></div><Pill tone={row.status === "resolved" ? "success" : row.status === "in_progress" ? "warning" : "destructive"}>{statusLabel[row.status] ?? row.status}</Pill></div>
           <div className="rounded-lg bg-muted/60 p-3"><p className="mb-1 text-xs font-semibold text-muted-foreground">وصف المشكلة</p><p className="whitespace-pre-wrap text-sm leading-6">{row.issue_description}</p></div>
           <div className="rounded-lg bg-muted/60 p-3"><p className="mb-1 text-xs font-semibold text-muted-foreground">مكان ظهور المشكلة</p><p className="whitespace-pre-wrap text-sm">{row.issue_location}</p></div>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><p className="text-[11px] text-muted-foreground">رقم البلاغ: {row.id}</p><Button size="sm" variant={row.status === "resolved" ? "outline" : "default"} disabled={updateStatus.isPending} onClick={() => updateStatus.mutate({ id: row.id, currentStatus: row.status, nextStatus })}><ActionIcon className="ms-1 size-4" />{actionLabel}</Button></div>

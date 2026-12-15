@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Activity, ArrowRight, Building2, CheckCircle2, Clock3, Database, RefreshCw, ShieldAlert, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedApplicationIds, getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
+import { formatDateTime } from "@/lib/rules";
 import { Card, ErrorBox, Loading } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 
@@ -128,7 +129,7 @@ function PlatformMonitoring() {
           <span className="flex size-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600"><CheckCircle2 className="size-5" /></span>
           <div><p className="font-semibold">الاتصال بقاعدة البيانات يعمل</p><p className="text-xs text-muted-foreground">اكتملت استعلامات الفحص دون أخطاء.</p></div>
         </div>
-        <p className="text-xs text-muted-foreground">آخر فحص: {new Date(data.checkedAt).toLocaleString("ar-EG-u-nu-latn")}</p>
+        <p className="text-xs text-muted-foreground">آخر فحص: {formatDateTime(data.checkedAt)}</p>
       </Card>
 
       <section className="space-y-3">

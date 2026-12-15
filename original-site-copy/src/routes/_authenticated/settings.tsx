@@ -20,7 +20,7 @@ import { importBackup, importMerchantBackup, saveSettings } from "@/lib/actions"
 import { parseCSV } from "@/lib/csv";
 import { DEFAULT_BOOKING_TEMPLATE, DEFAULT_PAID_TEMPLATE, DEFAULT_PAYMENT_TEMPLATE } from "@/lib/messages";
 import { MerchantLegalSection } from "@/components/app/merchant-legal-section";
-import { formatDateTime } from "@/lib/rules";
+import { formatDate, formatDateTime } from "@/lib/rules";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({ meta: [{ title: "الإعدادات | Net Lite" }, { name: "description", content: "الإعدادات وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "الإعدادات | Net Lite" }, { property: "og:description", content: "الإعدادات وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -226,7 +226,7 @@ function SettingsPage() {
         if (value === null || value === undefined || value === "") return "—";
         if (typeof value === "boolean") return value ? "نعم" : "لا";
         if (key.endsWith("_at") || key.endsWith("_date") || ["due_date","billing_period"].includes(key)) {
-          return escapeHtml(new Date(String(value)).toLocaleDateString("ar-EG-u-nu-latn"));
+          return escapeHtml((key.endsWith("_at") ? formatDateTime(String(value)) : formatDate(String(value))));
         }
         return escapeHtml(value);
       };
@@ -263,7 +263,7 @@ function SettingsPage() {
       article{border:1px solid #dbe2ea;border-radius:6px;margin:8px 0;padding:5px 9px;break-inside:avoid}table{width:100%;border-collapse:collapse;font-size:11px}
       th,td{text-align:right;padding:4px 7px;border-bottom:1px solid #edf0f4;vertical-align:top}th{width:32%;color:#475569;font-weight:600}tr:last-child th,tr:last-child td{border-bottom:0}
       .empty{color:#64748b;font-size:12px}footer{margin-top:25px;border-top:1px solid #cbd5e1;padding-top:9px;color:#64748b;font-size:10px;text-align:center}
-      </style></head><body><header><h1>النسخة الاحتياطية لبيانات النشاط</h1><p>${escapeHtml(businessName)}</p><p>تاريخ إنشاء النسخة: ${escapeHtml(new Date().toLocaleString("ar-EG-u-nu-latn"))}</p></header>
+      </style></head><body><header><h1>النسخة الاحتياطية لبيانات النشاط</h1><p>${escapeHtml(businessName)}</p><p>تاريخ إنشاء النسخة: ${escapeHtml(formatDateTime(new Date().toISOString()))}</p></header>
       ${renderSection("العملاء",customers,customerColumns)}
       ${renderSection("الخطوط والاشتراكات",lineRows,lineColumns)}
       ${renderSection("الفواتير",invoiceRows,invoiceColumns)}

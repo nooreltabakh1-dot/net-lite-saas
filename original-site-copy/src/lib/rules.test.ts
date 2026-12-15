@@ -19,6 +19,9 @@ import {
   subscribedPhone,
   invoiceDaysText,
   bookingSendBlocked,
+  formatDate,
+  formatDateTime,
+  nowIsoMinute,
 } from "./rules";
 
 describe("renewal cycles (day 1 and 15)", () => {
@@ -147,5 +150,18 @@ describe("whatsapp", () => {
   });
   it("fills message placeholders", () => {
     expect(fillTemplate("مرحبًا {الاسم} مبلغ {المبلغ}", { الاسم: "أحمد", المبلغ: 330 })).toBe("مرحبًا أحمد مبلغ 330");
+  });
+});
+
+
+describe("date and timestamp formatting", () => {
+  it("formats dates as YYYY/MM/DD", () => {
+    expect(formatDate("2026-12-15")).toBe("2026/12/15");
+  });
+  it("formats Cairo date-times without seconds", () => {
+    expect(formatDateTime("2026-12-15T12:35:47.000Z")).toBe("2026/12/15 - 14:35");
+  });
+  it("rounds saved timestamps down to the minute", () => {
+    expect(nowIsoMinute(new Date("2026-12-15T12:35:47.987Z"))).toBe("2026-12-15T12:35:00.000Z");
   });
 });

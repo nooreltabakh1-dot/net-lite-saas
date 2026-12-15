@@ -10,6 +10,7 @@ import { chatEventSchema, explicitDecision, type Thread, type ChatMessage, type 
 import { loadThreads, saveThreads, saveTenantThread } from '@/lib/assistant/storage';
 import { confirmAssistantAction, sendAssistantBatch } from '@/lib/assistant/actions.functions';
 import { refreshData } from '@/lib/data';
+import { nowIsoMinute } from '@/lib/rules';
 import { Button } from '@/components/ui/button';
 import { Conversation, ConversationContent, ConversationScrollButton } from '@/components/ai-elements/conversation';
 import { Message, MessageContent, MessageResponse, MessageActions, MessageAction } from '@/components/ai-elements/message';
@@ -48,7 +49,7 @@ export function AssistantChat({initial,ownerId,scope='tenant'}:{initial:Thread;o
   function change(fn:(t:Thread)=>Thread,persist=false){const next=fn(current.current);current.current=next;setThread(next);if(persist){if(scope==='platform'){try{const threads=loadThreads(ownerId);const found=threads.some(t=>t.id===next.id);if(!found)return;saveThreads(ownerId,threads.map(t=>t.id===next.id?next:t).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)));}catch{setError('تعذر حفظ محادثة إدارة المنصة في هذا المتصفح.');}}else{void saveTenantThread(next).catch(e=>setError(e instanceof Error?e.message:'تعذر حفظ المحادثة على الخادم'));}}}
   function appendText(id:string,text:string){change(t=>({...t,messages:t.messages.map(m=>m.id===id?{...m,parts:m.parts.some(p=>p.type==='text')?m.parts.map(p=>p.type==='text'?{...p,text:p.text+text}:p):[{type:'text',text},...m.parts]}:m)}));}
   function actionState(id:string,state:string){change(t=>({...t,messages:t.messages.map(m=>({...m,parts:m.parts.map(p=>p.type==='data-approval'&&p.data.id===id?{...p,data:{...p.data,state}}:p)}))}),true);}
-  function addResult(text:string){const message:ChatMessage={id:crypto.randomUUID(),role:'assistant',parts:[{type:'text',text}]};change(t=>({...t,messages:[...t.messages,message],contents:[...t.contents,{role:'model',parts:[{text}]}],updatedAt:new Date().toISOString()}),true);}
+  function addResult(text:string){const message:ChatMessage={id:crypto.randomUUID(),role:'assistant',parts:[{type:'text',text}]};change(t=>({...t,messages:[...t.messages,message],contents:[...t.contents,{role:'model',parts:[{text}]}],updatedAt:nowIsoMinute()}),true);}
   async function decide(action:ActionPreview,approve:boolean,consentText?:string){
     if(scope==='tenant'&&current.current.messages.length+(consentText?2:1)>20){setError('وصلت للحد الأقصى وهو 20 رسالة في هذه المحادثة. ابدأ محادثة جديدة للمتابعة.');return;}
     if(busy.current)return;busy.current=true;setStatus('submitted');setError('');
@@ -74,7 +75,7 @@ export function AssistantChat({initial,ownerId,scope='tenant'}:{initial:Thread;o
     if(scope==='tenant'&&current.current.messages.length+2>20){setError('وصلت للحد الأقصى وهو 20 رسالة في هذه المحادثة. ابدأ محادثة جديدة للمتابعة.');return;}
     busy.current=true;setStatus('submitted');setError('');setInput('');textarea.current?.focus();
     const user:ChatMessage={id:crypto.randomUUID(),role:'user',parts:[{type:'text',text:clean}]};const assistant:ChatMessage={id:crypto.randomUUID(),role:'assistant',parts:[]};
-    change(t=>({...t,title:t.messages.length?t.title:clean.slice(0,45),updatedAt:new Date().toISOString(),messages:[...t.messages,user,assistant],contents:[...t.contents,{role:'user',parts:[{text:clean}]}]}),true);
+    change(t=>({...t,title:t.messages.length?t.title:clean.slice(0,45),updatedAt:nowIsoMinute(),messages:[...t.messages,user,assistant],contents:[...t.contents,{role:'user',parts:[{text:clean}]}]}),true);
     abort.current=new AbortController();let failed=false;let done=false;let timedOut=false;const streamTimeout=window.setTimeout(()=>{timedOut=true;abort.current?.abort();},90_000);
     try{
       const session=await supabase.auth.getSession();if(!session.data.session)throw new Error('انتهت جلسة الدخول');
@@ -95,7 +96,7 @@ export function AssistantChat({initial,ownerId,scope='tenant'}:{initial:Thread;o
       try{for(;;){const chunk=await reader.read();if(chunk.done)break;buffer+=decoder.decode(chunk.value,{stream:true});let index=buffer.indexOf('\n');while(index>=0){process(buffer.slice(0,index).replace(/\r$/,''));buffer=buffer.slice(index+1);index=buffer.indexOf('\n');}}buffer+=decoder.decode();if(buffer.trim())process(buffer.replace(/\r$/,''));}finally{reader.releaseLock();}
       if(!done&&!failed){failed=true;setError('انقطع الرد قبل اكتماله؛ آخر الرسائل محفوظة.');}
     }catch(e){failed=true;setError(timedOut?'تأخر رد المساعد أكثر من 90 ثانية؛ أوقفنا الاتصال بدل استمرار التحميل. جرّب إرسال رسالتك مرة أخرى.':e instanceof Error&&e.name==='AbortError'?'تم إيقاف الرد؛ لم يتم تأكيد أي عملية جديدة.':e instanceof Error?e.message:'تعذر إكمال الرد');}
-    finally{window.clearTimeout(streamTimeout);change(t=>({...t,updatedAt:new Date().toISOString()}),true);busy.current=false;setStatus(failed?'error':'ready');abort.current=null;textarea.current?.focus();}
+    finally{window.clearTimeout(streamTimeout);change(t=>({...t,updatedAt:nowIsoMinute()}),true);busy.current=false;setStatus(failed?'error':'ready');abort.current=null;textarea.current?.focus();}
   }
   return <div className="flex min-h-0 flex-1 flex-col"><Conversation className="min-h-0" aria-label="محادثة مساعد NET LITE"><ConversationContent className="gap-5 px-1 py-3 pb-28 lg:pb-3">
     {!thread.messages.length&&<div className="flex min-h-40 flex-col items-center justify-center gap-4 py-3 text-center"><p className="text-sm text-muted-foreground">اكتب طلبك أو اختر اختصارًا للبدء</p><div className="flex flex-wrap justify-center gap-2">{scope === "platform" ? <><Button variant="outline" onClick={()=>void submit("اعرض ملخص المنصة وأعداد التجار والطلبات")}>ملخص المنصة</Button><Button variant="outline" onClick={()=>void submit("اعرض حسابات التجار وحالاتها")}>حسابات التجار</Button><Button variant="outline" onClick={()=>void submit("اعرض طلبات الانضمام الجديدة")}>طلبات الانضمام</Button></> : <><Button variant="outline" onClick={()=>void submit("اعرض لي ملخص العملاء والمدفوعات هذا الشهر")}>ملخص النشاط</Button><Button variant="outline" onClick={()=>void submit("اعرض العملاء اللي عليهم فلوس")}>العملاء غير المسددين</Button><Button variant="outline" onClick={()=>void submit("اعرض الحجوزات الجديدة")}>الحجوزات</Button></>}</div></div>}

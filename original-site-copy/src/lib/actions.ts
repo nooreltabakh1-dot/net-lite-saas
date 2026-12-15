@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { TablesUpdate, Json } from "@/integrations/supabase/types";
 import { arabicError, type CustomerWithLines } from "./data";
-import { todayCairo } from "./rules";
+import { nowIsoMinute, todayCairo } from "./rules";
 import { notifyMerchantOfInvoiceCreated } from "./push.functions";
 import { queueOfflineCustomerMutation, resolveOfflineCustomerScope } from "./offline-customer-cache";
 
@@ -122,7 +122,7 @@ export async function updateCustomer(id: string, c: Partial<CustomerInput>) {
 }
 
 export async function archiveCustomer(id: string, currentStatus: string) {
-  const payload = { previousStatus: currentStatus, archivedAt: new Date().toISOString() };
+  const payload = { previousStatus: currentStatus, archivedAt: nowIsoMinute() };
   if (shouldQueueOffline()) return queueCustomerChange(id, "archive", payload);
   try {
     ok(await supabase.from("customers").update({
@@ -163,7 +163,7 @@ export async function activateCustomer(id: string, activation: { activation_date
     if (clean(num)) patch.activation_number = clean(num);
     ok(await supabase.from("subscriptions").update(patch).eq("id", lineId));
   }
-  ok(await supabase.from("customers").update({ status: "active", activated_at: new Date().toISOString() }).eq("id", id));
+  ok(await supabase.from("customers").update({ status: "active", activated_at: nowIsoMinute() }).eq("id", id));
 }
 
 // ---------- Lines ----------
@@ -235,7 +235,7 @@ export async function markPaid(id: string, opts: { notes?: string; transfer_from
       .from("invoices")
       .update({
         status: "paid",
-        paid_at: new Date().toISOString(),
+        paid_at: nowIsoMinute(),
         payment_notes: clean(opts.notes),
         transfer_from: clean(opts.transfer_from),
       })
@@ -255,7 +255,7 @@ export async function deleteInvoice(id: string) {
 
 export async function markRequestSent(ids: string[]) {
   if (!ids.length) return;
-  ok(await supabase.from("invoices").update({ payment_request_sent_at: new Date().toISOString() }).in("id", ids));
+  ok(await supabase.from("invoices").update({ payment_request_sent_at: nowIsoMinute() }).in("id", ids));
 }
 
 export async function generateInvoices(period: string) {

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
+import { formatDate } from "@/lib/rules";
 import { isPlatformOwner } from "@/lib/platform-access";
 
 export const Route = createFileRoute("/_authenticated/subscription")({
@@ -23,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/subscription")({
 
 const db = supabase as any;
 const money = (n: number) => new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumFractionDigits: 2 }).format(n) + " جنيه";
-const date = (v?: string | null) => v ? new Date(v).toLocaleDateString("ar-EG-u-nu-latn") : "—";
+const date = (v?: string | null) => v ? formatDate(v) : "—";
 const daysLeft = (v?: string | null) => v ? Math.max(0, Math.ceil((new Date(v).getTime() - Date.now()) / 86400000)) : 0;
 
 export function MerchantPlatformSubscription() {
