@@ -396,7 +396,16 @@ BEGIN
   WHERE ps.status = 'active'
     AND ps.ends_at IS NOT NULL
     AND ps.ends_at <= now()
-    AND ps.tenant_id IS DISTINCT FROM public.platform_owner_tenant_id()
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.tenant_memberships owner_membership
+      JOIN public.user_roles owner_role
+        ON owner_role.user_id = owner_membership.user_id
+       AND owner_role.role = 'owner'
+      WHERE owner_membership.tenant_id = ps.tenant_id
+        AND owner_membership.role = 'owner'
+        AND owner_membership.status = 'active'
+    )
     AND NOT EXISTS (
       SELECT 1
       FROM public.platform_release_settings prs
@@ -412,7 +421,16 @@ BEGIN
     WHERE ps.status = 'expired'
       AND ps.ends_at IS NOT NULL
       AND ps.ends_at <= now() - interval '30 days'
-      AND ps.tenant_id IS DISTINCT FROM public.platform_owner_tenant_id()
+      AND NOT EXISTS (
+      SELECT 1
+      FROM public.tenant_memberships owner_membership
+      JOIN public.user_roles owner_role
+        ON owner_role.user_id = owner_membership.user_id
+       AND owner_role.role = 'owner'
+      WHERE owner_membership.tenant_id = ps.tenant_id
+        AND owner_membership.role = 'owner'
+        AND owner_membership.status = 'active'
+    )
       AND NOT EXISTS (
         SELECT 1
         FROM public.platform_release_settings prs
