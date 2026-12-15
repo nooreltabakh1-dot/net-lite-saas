@@ -66,7 +66,35 @@ Deno.serve(async (req: Request) => {
   if (!owner) return send({ error: "هذه العملية متاحة لمالك المنصة فقط." }, 403);
 
   let body: { applicationId?: string };
-  try { body = await req.json(); } catch { return send({ error: "الطلب غير صحيح." }, 400); }
+  try {
+    const declaredLength = Number(req.headers.get("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > 4096) return send({ error: "حجم الطلب أكبر من المسموح." }, 413);
+    const reader = req.body?.getReader();
+    if (!reader) return send({ error: "الطلب غير صحيح." }, 400);
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > 4096) {
+        await reader.cancel();
+        return send({ error: "حجم الطلب أكبر من المسموح." }, 413);
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return send({ error: "الطلب غير صحيح." }, 400);
+    body = parsed as typeof body;
+  } catch {
+    return send({ error: "الطلب غير صحيح." }, 400);
+  }
   if (!body.applicationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.applicationId)) {
     return send({ error: "رقم الطلب غير صحيح." }, 400);
   }
