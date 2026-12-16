@@ -123,7 +123,7 @@ function AuthPage() {
   const turnstileWidgetRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (mode !== "request" && mode !== "forgot") {
+    if (mode !== "request" && mode !== "forgot" && mode !== "login") {
       setTurnstileToken("");
       return;
     }
@@ -133,7 +133,7 @@ function AuthPage() {
       if (cancelled || !turnstileContainerRef.current || !window.turnstile || turnstileWidgetRef.current) return;
       turnstileWidgetRef.current = window.turnstile.render(turnstileContainerRef.current, {
         sitekey: TURNSTILE_SITE_KEY,
-        action: mode === "request" ? "tenant_application" : "password_recovery",
+        action: mode === "request" ? "tenant_application" : mode === "login" ? "login" : "password_recovery",
         callback: (token) => setTurnstileToken(token),
         "expired-callback": () => setTurnstileToken(""),
         "error-callback": () => setTurnstileToken(""),
@@ -292,7 +292,12 @@ function AuthPage() {
     try {
       if (mode === "login") {
         if (!password) return void toast.error("اكتب كلمة المرور");
-        const { data: loginData, error } = await supabase.auth.signInWithPassword({ email: em, password });
+        if (!turnstileToken) return void toast.error("أكمل اختبار الحماية أولًا.");
+        const { data: loginData, error } = await supabase.auth.signInWithPassword({
+          email: em,
+          password,
+          options: { captchaToken: turnstileToken },
+        });
         if (error) return void toast.error(authErr(error.message));
         if (await isOwnerAccount(loginData.user.id)) {
           await beginOwnerMfa();
@@ -346,7 +351,7 @@ function AuthPage() {
         setSent("إذا كان البريد مسجلًا ستصلك رسالة لإعادة تعيين كلمة المرور.");
       }
     } catch (error) {
-      if (mode === "request" || mode === "forgot") {
+      if (mode === "request" || mode === "forgot" || mode === "login") {
         setTurnstileToken("");
         if (turnstileWidgetRef.current && window.turnstile) window.turnstile.reset(turnstileWidgetRef.current);
       }
@@ -563,7 +568,7 @@ function AuthPage() {
                   <p className="text-xs text-muted-foreground">إرسال الطلب لا ينشئ حسابًا تلقائيًا. دخول المنصة متاح بعد مراجعة الطلب والموافقة عليه.</p>
                 </>
               )}
-              {mode === "forgot" && (
+              {(mode === "forgot" || mode === "login") && (
                 <div ref={turnstileContainerRef} className="flex min-h-16 justify-center" />
               )}
               {mode !== "forgot" && !isRequest && (
@@ -571,7 +576,7 @@ function AuthPage() {
                   <Input type="password" dir="ltr" className="text-start" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
                 </Field>
               )}
-              <Button type="submit" size="lg" className="w-full" disabled={busy || ((isRequest || mode === "forgot") && !turnstileToken)}>
+              <Button type="submit" size="lg" className="w-full" disabled={busy || ((isRequest || mode === "forgot" || mode === "login") && !turnstileToken)}>
                 {busy && <Loader2 className="animate-spin" />}
                 {mode === "login" ? "دخول" : isRequest ? "إرسال طلب الانضمام" : "إرسال رابط الاستعادة"}
               </Button>
