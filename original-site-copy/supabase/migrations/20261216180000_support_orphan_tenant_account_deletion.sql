@@ -290,6 +290,11 @@ begin
     delete from public.tenant_applications where id = v_application_id;
   end if;
 
+  -- Remove any legacy onboarding mapping even when its application record is
+  -- ambiguous and intentionally retained for manual review.
+  delete from public.tenant_application_onboarding
+  where tenant_id = v_job.tenant_id;
+
   -- Other tenant-owned records (settings, notifications, WhatsApp sessions,
   -- presence, subscription history and memberships) are removed by their
   -- existing tenant_id foreign keys with ON DELETE CASCADE.
