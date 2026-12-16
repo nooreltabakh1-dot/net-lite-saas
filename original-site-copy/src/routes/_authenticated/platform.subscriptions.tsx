@@ -246,6 +246,9 @@ function PlatformSubscriptions() {
     },
     onSuccess:(_result,v)=>{
       toast.success(v.status==="approved"?"تم قبول الطلب وحذف بطاقة الطلب بالكامل.":"تم رفض الطلب وحذف بطاقة الطلب بالكامل.");
+      // The accumulated-page hook keeps earlier pages in local state. Reset to
+      // the first page so a deleted reviewed request cannot remain as a stale card.
+      setRequestPage(0);
       void qc.invalidateQueries({queryKey:["platform-subscription-requests-redesign"]});
       void qc.invalidateQueries({queryKey:["merchant-platform-subscription"]});
     },
