@@ -181,11 +181,13 @@ export async function activateCustomer(id: string, activation: { activation_date
 // ---------- Lines ----------
 export async function createLine(customerId: string, l: LineInput) {
   assertRequiredLineDetails(l);
-  const customer = ok(await supabase.from("customers").select("status,is_vip").eq("id", customerId).single())!;
+  const tenantId = await requireCurrentTenantId();
+  const customer = ok(await supabase.from("customers").select("status,is_vip").eq("id", customerId).eq("tenant_id", tenantId).single())!;
   const { count, error } = await supabase
     .from("subscriptions")
     .select("id", { count: "exact", head: true })
-    .eq("customer_id", customerId);
+    .eq("customer_id", customerId)
+    .eq("tenant_id", tenantId);
   if (error) throw new Error(arabicError(error));
   const lineLimit = customer.is_vip ? 20 : 5;
   if ((count ?? 0) >= lineLimit) {
@@ -194,24 +196,28 @@ export async function createLine(customerId: string, l: LineInput) {
       : "العميل العادي وصل للحد الأقصى وهو 5 خطوط. احذف خطًا قبل إضافة خط جديد.");
   }
   const created = ok(await supabase.from("subscriptions")
-    .insert({ ...lineRow(l), activation_date: customer.status === "active" ? todayCairo() : null, customer_id: customerId })
+    .insert({ ...lineRow(l), activation_date: customer.status === "active" ? todayCairo() : null, customer_id: customerId, tenant_id: tenantId })
     .select("id").single())!;
 }
 export async function updateLine(customerId: string, id: string, l: LineInput) {
   assertRequiredLineDetails(l);
-  ok(await supabase.from("subscriptions").update(lineRow(l)).eq("id", id).eq("customer_id", customerId));
+  const tenantId = await requireCurrentTenantId();
+  ok(await supabase.from("subscriptions").update(lineRow(l)).eq("id", id).eq("customer_id", customerId).eq("tenant_id", tenantId));
 }
 export async function setLineStatus(customerId: string, id: string, status: "active" | "archived") {
-  ok(await supabase.from("subscriptions").update({ status }).eq("id", id).eq("customer_id", customerId));
+  const tenantId = await requireCurrentTenantId();
+  ok(await supabase.from("subscriptions").update({ status }).eq("id", id).eq("customer_id", customerId).eq("tenant_id", tenantId));
 }
 export async function deleteLine(customerId: string, id: string) {
-  ok(await supabase.from("subscriptions").delete().eq("id", id).eq("customer_id", customerId));
+  const tenantId = await requireCurrentTenantId();
+  ok(await supabase.from("subscriptions").delete().eq("id", id).eq("customer_id", customerId).eq("tenant_id", tenantId));
 }
 
 // ---------- Invoices ----------
 export type InvoiceInput = InvoiceCreationPayload & { id: string };
 
 export async function createInvoice(i: InvoiceInput) {
+  const tenantId = await requireCurrentTenantId();
   const payload = normalizeInvoiceCreationPayload(i);
   const inserted = await supabase
     .from("invoices")
@@ -219,6 +225,7 @@ export async function createInvoice(i: InvoiceInput) {
       id: i.id,
       invoice_number: "",
       ...payload,
+      tenant_id: tenantId,
     })
     .select("id")
     .single();
@@ -234,6 +241,7 @@ export async function createInvoice(i: InvoiceInput) {
         .from("invoices")
         .select("id,customer_id,subscription_id,amount,due_date,billing_period,payment_notes")
         .eq("id", i.id)
+        .eq("tenant_id", tenantId)
         .maybeSingle(),
     );
     if (!existing) throw new Error(arabicError(inserted.error));
@@ -250,8 +258,9 @@ export async function createInvoice(i: InvoiceInput) {
 }
 
 export async function updateInvoice(customerId: string, id: string, patch: TablesUpdate<"invoices">) {
+  const tenantId = await requireCurrentTenantId();
   const updated = ok(
-    await supabase.from("invoices").update(patch).eq("id", id).eq("customer_id", customerId).eq("status", "pending").select("id").maybeSingle(),
+    await supabase.from("invoices").update(patch).eq("id", id).eq("customer_id", customerId).eq("tenant_id", tenantId).eq("status", "pending").select("id").maybeSingle(),
   );
   if (!updated) throw new Error("لا يمكن تعديل فاتورة بعد تأكيد الدفع.");
 }
@@ -263,6 +272,7 @@ export async function invoiceImageUrl(path: string) {
 }
 
 export async function markPaid(customerId: string, id: string, opts: { notes?: string; transfer_from?: string }) {
+  const tenantId = await requireCurrentTenantId();
   const updated = ok(
     await supabase
       .from("invoices")
@@ -274,6 +284,7 @@ export async function markPaid(customerId: string, id: string, opts: { notes?: s
       })
       .eq("id", id)
       .eq("customer_id", customerId)
+      .eq("tenant_id", tenantId)
       .eq("status", "pending")
       .select("id")
       .maybeSingle(),
@@ -284,7 +295,8 @@ export async function markPaid(customerId: string, id: string, opts: { notes?: s
 export async function deleteInvoice(customerId: string, id: string) {
   // The database trigger enqueues the image path in the same transaction as
   // the invoice deletion, so a failed Storage request remains retryable.
-  ok(await supabase.from("invoices").delete().eq("id", id).eq("customer_id", customerId));
+  const tenantId = await requireCurrentTenantId();
+  ok(await supabase.from("invoices").delete().eq("id", id).eq("customer_id", customerId).eq("tenant_id", tenantId));
 }
 
 export async function markRequestSent(ids: string[]) {
