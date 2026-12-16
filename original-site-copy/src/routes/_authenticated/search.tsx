@@ -29,6 +29,7 @@ function SearchPage() {
   const cq = useQuery({ ...advancedSearchCustomersQuery(), enabled: anyFilter });
   const pq = useQuery(packagesQuery());
   const pay = usePaymentMap(anyFilter);
+  const paymentFilter = payment === "all" ? null : pay;
   const results = useMemo(() => {
     const nq = normalizeQuery(q);
     const digits = nq.replace(/\D/g, "");
