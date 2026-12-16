@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
 import { formatDate } from "@/lib/rules";
 import { isPlatformOwner } from "@/lib/platform-access";
+import { clearSavedSubscriptionProof, restoreSubscriptionProof, saveSubscriptionProof } from "@/components/app/subscription-proof-picker";
 
 export const Route = createFileRoute("/_authenticated/subscription")({
   beforeLoad: async () => {
@@ -46,6 +47,8 @@ export function MerchantPlatformSubscription() {
   const [transferFrom, setTransferFrom] = useState("");
   const [bankTransfer, setBankTransfer] = useState(false);
   const [proof, setProof] = useState<File | null>(null);
+  const [proofSaving, setProofSaving] = useState(false);
+  const [proofSaveError, setProofSaveError] = useState("");
   const [notes, setNotes] = useState("");
   const tenant = useQuery({ queryKey: ["platform-subscription-tenant"], queryFn: async () => {
     const { data, error } = await supabase.rpc("current_tenant_id");
@@ -53,6 +56,18 @@ export function MerchantPlatformSubscription() {
     if (!data) throw new Error("تعذر تحديد حساب التاجر الحالي");
     return data as string;
   }, staleTime: 5 * 60_000 });
+  // Keep a selected proof on this device so a mobile browser/PWA reload
+  // while returning from the system file picker does not silently lose it.
+  useEffect(() => {
+    if (!tenant.data || proof) return;
+    let active = true;
+    void restoreSubscriptionProof(tenant.data).then((restored) => {
+      if (active && restored) setProof(restored);
+    }).catch((error) => {
+      console.warn("Could not restore selected subscription proof", error);
+    });
+    return () => { active = false; };
+  }, [tenant.data, proof]);
   const testTenant = useQuery({ queryKey: ["platform-test-tenant", tenant.data], enabled: !!tenant.data, queryFn: async () => {
     const { data, error } = await supabase.rpc("is_platform_test_tenant");
     if (error) throw error;
@@ -281,11 +296,14 @@ export function MerchantPlatformSubscription() {
       <section className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
         <h3 className="font-extrabold text-emerald-800 dark:text-emerald-200">إثبات التحويل</h3>
         <div className="space-y-2"><Label htmlFor="transfer-from">{bankTransfer ? "رقم الحساب البنكي الذي تم التحويل منه" : "رقم الهاتف الذي تم التحويل منه"}</Label><Input id="transfer-from" inputMode={bankTransfer ? "text" : "tel"} dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder={bankTransfer ? "اكتب رقم الحساب البنكي" : "01xxxxxxxxx"} /></div>
-<div className="space-y-2"><Label htmlFor="proof">إرفاق صورة إثبات التحويل (أو ملف PDF)</Label><input id="proof" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{ const file=e.currentTarget.files?.item(0) ?? null; setProof(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
+<div className="space-y-2"><Label htmlFor="proof">إرفاق صورة إثبات التحويل (أو ملف PDF)</Label><input id="proof" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{ const input=e.currentTarget; const file=input.files?.item(0) ?? null; input.value=""; setProof(file); setProofSaveError(""); if(file && tenant.data){ setProofSaving(true); void saveSubscriptionProof(tenant.data,file).catch(error=>{ console.warn("Could not persist selected subscription proof",error); setProofSaveError("الصورة اتحددت، لكن تعذر حفظ نسخة منها على الجهاز."); }).finally(()=>setProofSaving(false)); } else if(!file && tenant.data){ void clearSavedSubscriptionProof(tenant.data).catch(error=>console.warn("Could not clear saved subscription proof",error)); } }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
         {proof && <p className="text-xs text-muted-foreground">الملف المختار: {proof.name}</p>}
+        {proofSaving && <p className="text-xs text-primary">جارٍ حفظ نسخة من الصورة على الجهاز لحمايتها لو الصفحة أعادت التحميل...</p>}
+        {proofSaveError && <p className="text-xs text-amber-700">{proofSaveError}</p>}
+        {proof && <Button type="button" size="sm" variant="outline" onClick={()=>{ setProof(null); setProofSaveError(""); if(tenant.data) void clearSavedSubscriptionProof(tenant.data).catch(error=>console.warn("Could not clear saved subscription proof",error)); }}>إزالة الملف المختار</Button>}
 </div>
         <div className="space-y-2"><Label htmlFor="payment-notes">ملاحظات إضافية (اختياري)</Label><Textarea id="payment-notes" value={notes} onChange={e=>setNotes(e.target.value)} rows={2} /></div>
-        <Button className="w-full" disabled={request.isPending || !!pending || methods.data.length===0 || !methodId || !proof} onClick={()=>request.mutate()}>{request.isPending?<RefreshCw className="ms-2 size-4 animate-spin"/>:<Upload className="ms-2 size-4"/>} إرسال طلب الاشتراك</Button>
+        <Button className="w-full" disabled={request.isPending || proofSaving || !!pending || methods.data.length===0 || !methodId || !proof} onClick={()=>request.mutate()}>{request.isPending?<RefreshCw className="ms-2 size-4 animate-spin"/>:<Upload className="ms-2 size-4"/>} إرسال طلب الاشتراك</Button>
       </section>
       {pending&&<p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
     </Card>}

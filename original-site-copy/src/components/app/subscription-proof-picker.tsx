@@ -36,7 +36,7 @@ function openProofDb(): Promise<IDBDatabase> {
   });
 }
 
-async function saveProof(tenantId: string, file: File) {
+export async function saveSubscriptionProof(tenantId: string, file: File) {
   const db = await openProofDb();
   try {
     await new Promise<void>((resolve, reject) => {
@@ -57,7 +57,7 @@ async function saveProof(tenantId: string, file: File) {
   }
 }
 
-async function restoreProof(tenantId: string): Promise<File | null> {
+export async function restoreSubscriptionProof(tenantId: string): Promise<File | null> {
   const db = await openProofDb();
   try {
     const saved = await new Promise<SavedProof | undefined>((resolve, reject) => {
@@ -112,7 +112,7 @@ export function SubscriptionProofPicker({ tenantId, file, onFileChange }: Props)
       skipNextRestore.current = false;
       return;
     }
-    void restoreProof(tenantId).then((restored) => {
+    void restoreSubscriptionProof(tenantId).then((restored) => {
       if (!active || !restored) return;
       onFileChange(restored);
       setRestoreMessage("تم استعادة الصورة المختارة بعد إعادة تحميل الصفحة.");
@@ -143,7 +143,7 @@ export function SubscriptionProofPicker({ tenantId, file, onFileChange }: Props)
       });
       return;
     }
-    void saveProof(tenantId, next).catch((error) => {
+    void saveSubscriptionProof(tenantId, next).catch((error) => {
       console.warn("Could not persist subscription proof across reloads", error);
       setLocalSaveWarning("الصورة مختارة، لكن تعذر حفظ نسخة مؤقتة لاستعادتها لو الصفحة أعادت التحميل.");
     });
