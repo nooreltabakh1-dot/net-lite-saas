@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Bell, Send, Loader2 } from "lucide-react";
@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, Pill, SearchBox, Segmented, VipCrown } from "@/components/app/common";
 import { PaymentRequestButtons } from "@/components/app/whatsapp";
-import { PayDialog } from "@/components/app/invoice-dialogs";
+const PayDialog = lazy(() => import("@/components/app/invoice-dialogs").then((module) => ({ default: module.PayDialog })));
 import { useShowMore } from "@/components/app/show-more";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { ConfirmDialog } from "@/components/app/confirm";
@@ -193,7 +193,11 @@ function Debts() {
         )}
         {more}
       </div>
-      <PayDialog open={!!pay} onOpenChange={(v) => !v && setPay(null)} invoice={pay} />
+      {pay && (
+        <Suspense fallback={null}>
+          <PayDialog open={!!pay} onOpenChange={(v) => !v && setPay(null)} invoice={pay} />
+        </Suspense>
+      )}
       <ConfirmDialog
         open={bulkOpen}
         onOpenChange={setBulkOpen}
