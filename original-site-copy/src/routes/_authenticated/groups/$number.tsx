@@ -140,7 +140,7 @@ function GroupPage() {
         confirmLabel="حذف"
         onConfirm={async () => {
           if (!group) return;
-          const r = await run(() => deleteGroup(group.id), "تم حذف خط العائله");
+          const r = await run(() => deleteGroup(group.id), "تم حذف خط العائله", ["groups"]);
           if (r !== undefined) navigate({ to: "/groups", replace: true });
         }}
       />
