@@ -47,13 +47,88 @@ export function MerchantPlatformSubscription() {
   const [bankTransfer, setBankTransfer] = useState(false);
   const [proof, setProof] = useState<File | null>(null);
   const proofInputRef = useRef<HTMLInputElement | null>(null);
-  // Keep the selected File synchronously as well as in React state for mobile pickers.
-  const proofFileRef = useRef<File | null>(null);
-  const captureProofFile = (input: HTMLInputElement) => {
+  const proofPathRef = useRef<string | null>(null);
+  const proofUploadAttemptRef = useRef(0);
+  const [proofUploadStatus, setProofUploadStatus] = useState<"idle" | "uploading" | "uploaded" | "error">("idle");
+  const [proofUploadError, setProofUploadError] = useState("");
+  const captureProofFile = async (input: HTMLInputElement) => {
     const file = input.files?.item(0) ?? null;
-    proofFileRef.current = file;
+    if (!file) return;
+    // Clear the native input after capturing the File so choosing the same image again fires change.
+    input.value = "";
+    const attempt = ++proofUploadAttemptRef.current;
     setProof(file);
+    setProofUploadError("");
+
+    const extension = file.name.split(".").pop()?.toLowerCase() || "";
+    const mimeByExtension: Record<string, string> = {
+      jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png",
+      webp: "image/webp", pdf: "application/pdf",
+    };
+    const contentType = ["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.type)
+      ? file.type
+      : mimeByExtension[extension];
+    if (!contentType) {
+      setProofUploadStatus("error");
+      setProofUploadError("نوع الملف غير مدعوم. استخدم JPG أو PNG أو WEBP أو PDF.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setProofUploadStatus("error");
+      setProofUploadError("حجم الملف أكبر من 5 ميجابايت.");
+      return;
+    }
+    if (!tenant.data) {
+      setProofUploadStatus("error");
+      setProofUploadError("تعذر تحديد حساب التاجر. حدّث الصفحة وحاول مرة أخرى.");
+      return;
+    }
+
+    setProofUploadStatus("uploading");
+    try {
+      const user = await supabase.auth.getUser();
+      if (!user.data.user) throw new Error("انتهت الجلسة؛ سجّل الدخول مرة أخرى");
+      const storagePath = tenant.data + "/" + crypto.randomUUID() + "." + (extension || "jpg");
+      const uploaded = await supabase.storage.from("platform-subscription-proofs").upload(storagePath, file, {
+        upsert: false,
+        contentType,
+      });
+      if (uploaded.error) throw uploaded.error;
+
+      if (attempt !== proofUploadAttemptRef.current) {
+        await supabase.storage.from("platform-subscription-proofs").remove([storagePath]);
+        return;
+      }
+
+      const previousPath = proofPathRef.current;
+      proofPathRef.current = storagePath;
+      setProofUploadStatus("uploaded");
+      if (previousPath && previousPath !== storagePath) {
+        const removed = await supabase.storage.from("platform-subscription-proofs").remove([previousPath]);
+        if (removed.error) console.warn("Could not remove replaced temporary subscription proof", removed.error);
+      }
+      toast.success("تم رفع إثبات التحويل بنجاح");
+    } catch (error) {
+      if (attempt === proofUploadAttemptRef.current) {
+        setProofUploadStatus("error");
+        setProofUploadError(error instanceof Error ? error.message : "تعذر رفع الصورة. حاول مرة أخرى.");
+      }
+    }
   };
+  useEffect(() => {
+    if (!requestPage) return;
+    return () => {
+      proofUploadAttemptRef.current += 1;
+      const temporaryPath = proofPathRef.current;
+      proofPathRef.current = null;
+      if (temporaryPath) {
+        void supabase.storage.from("platform-subscription-proofs").remove([temporaryPath])
+          .then(({ error }) => {
+            if (error) console.warn("Could not remove abandoned temporary subscription proof", error);
+          });
+      }
+    };
+  }, [requestPage]);
   const [notes, setNotes] = useState("");
   const tenant = useQuery({ queryKey: ["platform-subscription-tenant"], queryFn: async () => {
     const { data, error } = await supabase.rpc("current_tenant_id");
@@ -132,27 +207,13 @@ export function MerchantPlatformSubscription() {
       if (!tenant.data) throw new Error("تعذر تحديد حساب التاجر");
       if (kind === "renew" && !graceRenewal) throw new Error("انتهت مهلة التجديد البالغة 30 يومًا. انتظر اكتمال الرجوع للخطة المجانية ثم قدم طلب اشتراك جديد.");
       if (!methodId) throw new Error("اختر طريقة الدفع");
-      // Read the actual file input at submit time as a reliable fallback to React state.
-      // This prevents a selected mobile file from being lost if the state update did not persist.
-      const selectedProof = proofFileRef.current ?? proofInputRef.current?.files?.item(0) ?? proof;
-      if (!selectedProof) throw new Error("لم يتم استلام ملف من أداة اختيار الصور. اختار الصورة مرة تانية وانتظر ظهور اسمها تحت زر الإرفاق.");
-      const proofMimeByExtension: Record<string, string> = {
-        jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png",
-        webp: "image/webp", pdf: "application/pdf",
-      };
-      const proofExtension = selectedProof.name.split(".").pop()?.toLowerCase() || "";
-      const proofContentType = ["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(selectedProof.type)
-        ? selectedProof.type
-        : proofMimeByExtension[proofExtension];
-      if (!proofContentType) throw new Error("نوع الملف غير مدعوم. استخدم JPG أو PNG أو WEBP أو PDF.");
-      if (selectedProof.size > 5 * 1024 * 1024) throw new Error("حجم الملف أكبر من 5 ميجابايت.");
+      const path = proofPathRef.current;
+      if (!path || proofUploadStatus !== "uploaded") {
+        throw new Error("ارفع صورة إثبات التحويل وانتظر تأكيد نجاح الرفع قبل إرسال الطلب.");
+      }
       if (!transferFrom.trim()) throw new Error(bankTransfer ? "اكتب رقم الحساب البنكي الذي تم التحويل منه" : "اكتب رقم الهاتف الذي تم التحويل منه");
       const user = await supabase.auth.getUser();
       if (!user.data.user) throw new Error("انتهت الجلسة؛ سجّل الدخول مرة أخرى");
-      const ext = proofExtension || "jpg";
-      const path = tenant.data + "/" + crypto.randomUUID() + "." + ext;
-      const uploaded = await supabase.storage.from("platform-subscription-proofs").upload(path, selectedProof, { upsert: false, contentType: proofContentType });
-      if (uploaded.error) throw uploaded.error;
       const inserted = await db.from("platform_subscription_requests").insert({
         tenant_id: tenant.data,
         requested_by: user.data.user.id,
@@ -171,17 +232,20 @@ export function MerchantPlatformSubscription() {
         // committed request can never be left pointing at a deleted object.
         if (inserted.error.code === "23505") {
           await supabase.storage.from("platform-subscription-proofs").remove([path]);
+          if (proofPathRef.current === path) proofPathRef.current = null;
           throw new Error("لديك بالفعل طلب اشتراك أو تجديد قيد المراجعة. انتظر قرار الإدارة قبل إرسال طلب جديد.");
         }
         throw inserted.error;
       }
+      // The proof is now referenced by a saved request; route cleanup must keep it.
+      if (proofPathRef.current === path) proofPathRef.current = null;
       try { await notifyOwnerOfSubscriptionRequest({ data: { requestId: inserted.data.id } }); }
       catch (notificationError) { console.warn("Could not notify platform owner about subscription request", notificationError); }
       return inserted.data;
     },
     onSuccess: () => {
       toast.success("تم إرسال طلب الاشتراك. ستراجعه إدارة المنصة قبل التفعيل.");
-      setProof(null); proofFileRef.current = null; setNotes(""); setTransferFrom("");
+      setProof(null); setProofUploadStatus("idle"); setProofUploadError(""); setNotes(""); setTransferFrom("");
       if (proofInputRef.current) proofInputRef.current.value = "";
       void qc.invalidateQueries({ queryKey: ["merchant-subscription-requests", tenant.data] });
       void qc.invalidateQueries({ queryKey: ["merchant-pending-subscription-request", tenant.data] });
@@ -282,10 +346,13 @@ export function MerchantPlatformSubscription() {
       <section className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
         <h3 className="font-extrabold text-emerald-800 dark:text-emerald-200">إثبات التحويل</h3>
         <div className="space-y-2"><Label htmlFor="transfer-from">{bankTransfer ? "رقم الحساب البنكي الذي تم التحويل منه" : "رقم الهاتف الذي تم التحويل منه"}</Label><Input id="transfer-from" inputMode={bankTransfer ? "text" : "tel"} dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder={bankTransfer ? "اكتب رقم الحساب البنكي" : "01xxxxxxxxx"} /></div>
-        <div className="space-y-2"><Label htmlFor="proof">إرفاق صورة إثبات التحويل (أو ملف PDF)</Label><input ref={proofInputRef} id="proof" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" onChange={e=>captureProofFile(e.currentTarget)} onInput={e=>captureProofFile(e.currentTarget)} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
-        {(proof || proofFileRef.current || proofInputRef.current?.files?.item(0)) && <p className="text-xs font-medium text-emerald-700">تم إرفاق الملف: {(proofFileRef.current ?? proof ?? proofInputRef.current?.files?.item(0))?.name}</p>}</div>
+        <div className="space-y-2"><Label htmlFor="proof">إرفاق صورة إثبات التحويل (أو ملف PDF)</Label><input ref={proofInputRef} id="proof" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" onChange={e=>void captureProofFile(e.currentTarget)} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
+        {proof && <p className="text-xs text-muted-foreground">الملف المختار: {proof.name}</p>}
+        {proofUploadStatus === "uploading" && <p className="text-xs font-medium text-sky-700">جارٍ رفع الصورة تلقائيًا...</p>}
+        {proofUploadStatus === "uploaded" && <p className="text-xs font-medium text-emerald-700">تم رفع الصورة بنجاح، وجاهزة لإرسال الطلب.</p>}
+        {proofUploadStatus === "error" && <p className="text-xs font-medium text-destructive">{proofUploadError}</p>}</div>
         <div className="space-y-2"><Label htmlFor="payment-notes">ملاحظات إضافية (اختياري)</Label><Textarea id="payment-notes" value={notes} onChange={e=>setNotes(e.target.value)} rows={2} /></div>
-        <Button className="w-full" disabled={request.isPending || !!pending || methods.data.length===0 || !methodId} onClick={()=>request.mutate()}>{request.isPending?<RefreshCw className="ms-2 size-4 animate-spin"/>:<Upload className="ms-2 size-4"/>} إرسال طلب الاشتراك</Button>
+        <Button className="w-full" disabled={request.isPending || !!pending || methods.data.length===0 || !methodId || proofUploadStatus !== "uploaded" || !proofPathRef.current} onClick={()=>request.mutate()}>{request.isPending?<RefreshCw className="ms-2 size-4 animate-spin"/>:<Upload className="ms-2 size-4"/>} إرسال طلب الاشتراك</Button>
       </section>
       {pending&&<p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
     </Card>}
