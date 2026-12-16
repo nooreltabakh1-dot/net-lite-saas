@@ -17,7 +17,7 @@ export function LineDialog({
   open: boolean;
   onOpenChange: (v: boolean) => void;
   customerId: string;
-  line?: Subscription | null;
+  line?: Pick<Subscription, "package_id" | "package_type" | "package_name" | "size_gb" | "price" | "label" | "activation_number" | "line_number" | "imei" | "family_number" | "activation_date" | "renewal_day" | "notes"> | null;
   isVip?: boolean;
 }) {
   const [value, setValue] = useState<LineInput>(emptyLine());
