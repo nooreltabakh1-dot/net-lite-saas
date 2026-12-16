@@ -14,6 +14,18 @@ export type PackageHistory = Tables<"package_history">;
 
 export type CustomerWithLines = Customer & { subscriptions: Subscription[] };
 
+/** Minimal archived-customer rows for the archive cards and restore action. */
+export type ArchivedCustomerListLine = Pick<
+  Subscription,
+  "status" | "price" | "renewal_day" | "package_name" | "package_type" | "size_gb" | "label" |
+  "activation_number" | "line_number" | "family_number" | "imei"
+>;
+export type ArchivedCustomerListItem = Pick<
+  Customer,
+  "id" | "name" | "notes" | "whatsapp_number" | "renewal_number" | "status" | "is_vip" |
+  "archived_at" | "previous_status"
+> & { subscriptions: ArchivedCustomerListLine[] };
+
 export type ActiveCustomerListLine = Pick<
   Subscription,
   "id" | "status" | "renewal_day" | "package_name" | "package_type" | "size_gb" | "price" |
@@ -427,6 +439,35 @@ export const customersByStatusQuery = (statuses: Array<Customer["status"]>) => {
     staleTime: 5 * 60_000,
   });
 };
+
+/** Download only the fields needed to render, search, restore, and retain archived customers. */
+export const archivedCustomerListQuery = () =>
+  queryOptions({
+    queryKey: ["customers", "archived-list"],
+    networkMode: "always" as const,
+    queryFn: async () => {
+      const scope = await resolveOfflineCustomerScope();
+      try {
+        return await fetchAll<ArchivedCustomerListItem>((from, to) =>
+          supabase
+            .from("customers")
+            .select("id,name,notes,whatsapp_number,renewal_number,status,is_vip,archived_at,previous_status,subscriptions!subscriptions_tenant_customer_fkey(status,price,renewal_day,package_name,package_type,size_gb,label,activation_number,line_number,family_number,imei)")
+            .eq("status", "archived")
+            .order("created_at", { ascending: false })
+            .range(from, to) as unknown as PromiseLike<{ data: ArchivedCustomerListItem[] | null; error: unknown }>,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const offline = typeof navigator !== "undefined" && !navigator.onLine;
+        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+        if (!scope || (!offline && !networkFailure)) throw error;
+        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+        if (cached) return cached.filter((customer) => customer.status === "archived");
+        throw error;
+      }
+    },
+    staleTime: 5 * 60_000,
+  });
 
 type DeadlinePaymentMapInvoice = DeadlineInvoice & { customer_id: string };
 
