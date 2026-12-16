@@ -171,7 +171,7 @@ export function PlatformShell() {
     </div>
   );
 }
-export function AppShell() {
+export function AppShell({ initialOwner }: { initialOwner: { userId: string; isOwner: boolean } }) {
   const qc = useQueryClient();
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -196,6 +196,7 @@ export function AppShell() {
   const owner = useQuery({
     queryKey: ["is-platform-owner", authUserId],
     enabled: authReady,
+    initialData: initialOwner.userId === authUserId ? initialOwner.isOwner : undefined,
     queryFn: async () => {
       const { data: sessionData } = await supabase.auth.getSession();
       const userId = sessionData.session?.user.id;
@@ -215,6 +216,12 @@ export function AppShell() {
     staleTime: 30_000,
     refetchOnReconnect: true,
   });
+  useEffect(() => {
+    if (authReady && authUserId === initialOwner.userId) {
+      writeOfflineAppState(authUserId, { isPlatformOwner: initialOwner.isOwner });
+    }
+  }, [authReady, authUserId, initialOwner.userId, initialOwner.isOwner]);
+
   useEffect(() => {
     if (authReady && !owner.isLoading) {
       markAppReady();
