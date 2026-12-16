@@ -123,7 +123,7 @@ function AuthPage() {
   const turnstileWidgetRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (mode !== "request") {
+    if (mode !== "request" && mode !== "forgot") {
       setTurnstileToken("");
       return;
     }
@@ -133,7 +133,7 @@ function AuthPage() {
       if (cancelled || !turnstileContainerRef.current || !window.turnstile || turnstileWidgetRef.current) return;
       turnstileWidgetRef.current = window.turnstile.render(turnstileContainerRef.current, {
         sitekey: TURNSTILE_SITE_KEY,
-        action: "tenant_application",
+        action: mode === "request" ? "tenant_application" : "password_recovery",
         callback: (token) => setTurnstileToken(token),
         "expired-callback": () => setTurnstileToken(""),
         "error-callback": () => setTurnstileToken(""),
@@ -337,12 +337,16 @@ function AuthPage() {
         setPushEnabled(false);
         setSent("وصل طلبك بنجاح. هنراجع بياناتك، ولو تمت الموافقة هنتواصل معاك على البريد الإلكتروني.");
       } else {
-        const { error } = await supabase.auth.resetPasswordForEmail(em, { redirectTo: `${window.location.origin}/reset-password?flow=recovery` });
-        if (error) return void toast.error(authErr(error.message));
+        if (!turnstileToken) return void toast.error("أكمل اختبار الحماية أولًا.");
+        const { error } = await supabase.auth.resetPasswordForEmail(em, {
+          redirectTo: window.location.origin + "/reset-password?flow=recovery",
+          captchaToken: turnstileToken,
+        });
+        if (error) throw error;
         setSent("إذا كان البريد مسجلًا ستصلك رسالة لإعادة تعيين كلمة المرور.");
       }
     } catch (error) {
-      if (mode === "request") {
+      if (mode === "request" || mode === "forgot") {
         setTurnstileToken("");
         if (turnstileWidgetRef.current && window.turnstile) window.turnstile.reset(turnstileWidgetRef.current);
       }
@@ -559,12 +563,15 @@ function AuthPage() {
                   <p className="text-xs text-muted-foreground">إرسال الطلب لا ينشئ حسابًا تلقائيًا. دخول المنصة متاح بعد مراجعة الطلب والموافقة عليه.</p>
                 </>
               )}
+              {mode === "forgot" && (
+                <div ref={turnstileContainerRef} className="flex min-h-16 justify-center" />
+              )}
               {mode !== "forgot" && !isRequest && (
                 <Field label="كلمة المرور">
                   <Input type="password" dir="ltr" className="text-start" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
                 </Field>
               )}
-              <Button type="submit" size="lg" className="w-full" disabled={busy || (isRequest && !turnstileToken)}>
+              <Button type="submit" size="lg" className="w-full" disabled={busy || ((isRequest || mode === "forgot") && !turnstileToken)}>
                 {busy && <Loader2 className="animate-spin" />}
                 {mode === "login" ? "دخول" : isRequest ? "إرسال طلب الانضمام" : "إرسال رابط الاستعادة"}
               </Button>
