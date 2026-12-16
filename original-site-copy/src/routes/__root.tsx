@@ -206,6 +206,16 @@ function RootComponent() {
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
+      // Supabase emits PASSWORD_RECOVERY only after a recovery link establishes
+      // the recovery flow. Keep a short-lived tab marker for the reset route,
+      // which may mount after this root listener receives the event.
+      if (event === "PASSWORD_RECOVERY") {
+        try { sessionStorage.setItem("nl-password-recovery-authorized-at", String(Date.now())); } catch { /* Storage may be unavailable. */ }
+        return;
+      }
+      if (event === "SIGNED_OUT") {
+        try { sessionStorage.removeItem("nl-password-recovery-authorized-at"); } catch { /* Storage may be unavailable. */ }
+      }
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       router.invalidate();
       if (event === "SIGNED_OUT" || event === "SIGNED_IN") {
