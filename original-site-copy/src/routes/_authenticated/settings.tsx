@@ -163,6 +163,7 @@ function SettingsPage() {
   });
   const [pending, setPending] = useState<{ name: string; payload: Payload } | null>(null);
   const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
   const [result, setResult] = useState<Record<string, Record<string, number>> | null>(null);
   const [exporting, setExporting] = useState(false);
   const [pdfExporting, setPdfExporting] = useState(false);
@@ -216,41 +217,76 @@ function SettingsPage() {
   if (sq.isLoading || platformOwner.isLoading || invoiceFeatureCheckLoading) return <Loading />;
   if (platformOwner.isError) return <div className="p-6 text-center text-sm text-destructive">تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.</div>;
 
+  async function readImportFile(file: File): Promise<string> {
+    // FileReader is used instead of File.text() for broader compatibility with
+    // Android file pickers and embedded browsers.
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === "string"
+        ? resolve(reader.result)
+        : reject(new Error("تعذر تحويل الملف إلى نص قابل للقراءة"));
+      reader.onerror = () => reject(new Error("تعذرت قراءة الملف من الجهاز. جرّب اختيار الملف مرة أخرى."));
+      reader.onabort = () => reject(new Error("تم إلغاء قراءة الملف قبل اكتمالها."));
+      reader.readAsText(file, "UTF-8");
+    });
+  }
+
   async function onFile(file: File) {
+    setImportError(null);
+    setPending(null);
     try {
+      if (!file.size) throw new Error("الملف فارغ");
       if (file.size > 8 * 1024 * 1024) throw new Error("حجم الملف أكبر من الحد المسموح (8 ميجابايت)");
-      const text = await file.text();
+      const fileName = file.name.toLowerCase();
+      if (!fileName.endsWith(".json") && !fileName.endsWith(".csv")) {
+        throw new Error("اختار ملف JSON للنسخة الاحتياطية أو CSV للباقات فقط");
+      }
+      const text = await readImportFile(file);
       let payload: Payload;
-      if (file.name.toLowerCase().endsWith(".csv")) {
+      if (fileName.endsWith(".csv")) {
         const rows = parseCSV(text);
-        if (!rows.length || !("price" in rows[0]!)) throw new Error("ملف CSV غير معروف — المدعوم حاليًا ملف الباقات (name, price, size_gb, type)");
+        if (!rows.length || !("price" in rows[0]!)) throw new Error("ملف CSV غير معروف — المدعوم ملف الباقات بالأعمدة (name, price, size_gb, type)");
         payload = { packages: rows };
       } else {
-        const j = JSON.parse(text);
+        const parsed: unknown = JSON.parse(text);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("محتوى ملف JSON غير صالح؛ يجب أن يحتوي على كائن النسخة الاحتياطية");
+        }
+        const source = parsed as Payload;
+        // Keep backup metadata (format and tenant_id) so the database can
+        // verify that a merchant is restoring their own export.
         payload = {
-          packages: j.packages ?? [],
-          family_lines: j.family_lines ?? j.family_groups ?? [],
-          customers: j.customers ?? [],
-          subscriptions: j.subscriptions ?? [],
-          invoices: j.invoices ?? [],
-          settings: j.settings ?? null,
+          ...source,
+          packages: source.packages ?? [],
+          family_lines: source.family_lines ?? source.family_groups ?? [],
+          customers: source.customers ?? [],
+          subscriptions: source.subscriptions ?? [],
+          invoices: source.invoices ?? [],
+          settings: source.settings ?? null,
         };
         for (const key of ["packages", "family_lines", "customers", "subscriptions", "invoices"]) {
           if (!Array.isArray(payload[key])) throw new Error("تنسيق بيانات النسخة الاحتياطية غير صالح");
         }
-        if (payload.settings !== null && (typeof payload.settings !== "object" || Array.isArray(payload.settings))) throw new Error("إعدادات النسخة الاحتياطية غير صالحة");
-        if (!Object.values(payload).some((value) => Array.isArray(value) && value.length > 0)) throw new Error("الملف لا يحتوي على بيانات قابلة للاستيراد");
+        if (payload.settings !== null && (typeof payload.settings !== "object" || Array.isArray(payload.settings))) {
+          throw new Error("إعدادات النسخة الاحتياطية غير صالحة");
+        }
+        if (!Object.keys(payload).some((key) => ["packages", "family_lines", "customers", "subscriptions", "invoices"].includes(key) && Array.isArray(payload[key]) && payload[key].length > 0)) {
+          throw new Error("الملف لا يحتوي على بيانات قابلة للاستيراد");
+        }
       }
       setResult(null);
       setPending({ name: file.name, payload });
     } catch (e) {
-      toast.error(e instanceof SyntaxError ? "الملف ليس JSON صحيحًا" : arabicError(e));
+      const message = e instanceof SyntaxError ? "الملف ليس JSON صحيحًا أو محفوظًا بترميز غير مدعوم" : arabicError(e);
+      setImportError(message);
+      toast.error(message);
     }
   }
 
   async function doImport() {
     if (!pending) return;
     setImporting(true);
+    setImportError(null);
     try {
       const r = platformOwner.data ? await importBackup(pending.payload) : await importMerchantBackup(pending.payload);
       setResult(r);
@@ -258,7 +294,9 @@ function SettingsPage() {
       toast.success("تم الاستيراد بنجاح");
       await refreshData(qc);
     } catch (e) {
-      toast.error(arabicError(e));
+      const message = arabicError(e);
+      setImportError(message);
+      toast.error(message);
     } finally {
       setImporting(false);
     }
@@ -680,6 +718,7 @@ function SettingsPage() {
           <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={importing}>
             {importing ? <Loader2 className="animate-spin" /> : <Upload />} اختيار ملف للاستيراد
           </Button>
+          {importError && <p role="alert" className="text-sm text-destructive">{importError}</p>}
         </div>
         {result && (
           <div className="rounded-xl bg-success-soft p-3 text-sm">
@@ -714,7 +753,7 @@ function SettingsPage() {
         description={
           pending
             ? `سيتم استيراد: ${Object.entries(pending.payload)
-                .filter(([, v]) => v.length)
+                .filter(([k, v]) => ["packages", "family_lines", "customers", "subscriptions", "invoices"].includes(k) && Array.isArray(v) && v.length > 0)
                 .map(([k, v]) => `${v.length} ${LABELS[k === "family_lines" ? "groups" : k] ?? k}`)
                 .join("، ")}. البيانات الموجودة لن تتكرر.`
             : ""
