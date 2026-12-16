@@ -159,15 +159,25 @@ export function SubscriptionProofPicker({ tenantId, file, onFileChange }: Props)
         <p className="mt-1 text-xs text-muted-foreground">اختار صورة من المعرض أو الملفات (JPG أو PNG أو WEBP أو PDF) بحد أقصى 5 ميجابايت.</p>
       </div>
 
-      <label className="flex min-h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-primary px-4 py-3 text-center text-sm font-bold text-primary-foreground">
-        {file ? "اختيار صورة مختلفة" : "اختيار صورة الإثبات"}
+      <div className="space-y-2">
+        <label htmlFor="subscription-proof-file" className="block text-sm font-semibold">
+          {file ? "اختيار صورة مختلفة" : "اختيار صورة الإثبات"}
+        </label>
         <input
+          id="subscription-proof-file"
           type="file"
           accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
-          className="sr-only"
-          onChange={(event) => chooseFile(event.currentTarget.files?.item(0) ?? null)}
+          className="block min-h-12 w-full cursor-pointer rounded-xl border border-input bg-background px-3 py-2 text-sm file:me-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:font-semibold file:text-primary-foreground"
+          onChange={(event) => {
+            const input = event.currentTarget;
+            const selectedFile = input.files?.item(0) ?? null;
+            if (selectedFile) chooseFile(selectedFile);
+            // Allow selecting the same file again after removing it.
+            input.value = "";
+          }}
         />
-      </label>
+        <p className="text-xs text-muted-foreground">بعد الاختيار المفروض يظهر اسم الملف ومعاينته تحت الحقل مباشرة.</p>
+      </div>
 
       {file && (
         <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
