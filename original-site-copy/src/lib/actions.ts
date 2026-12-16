@@ -169,7 +169,18 @@ export async function activateCustomer(id: string, activation: { activation_date
 // ---------- Lines ----------
 export async function createLine(customerId: string, l: LineInput) {
   assertRequiredLineDetails(l);
-  const customer = ok(await supabase.from("customers").select("status").eq("id", customerId).single())!;
+  const customer = ok(await supabase.from("customers").select("status,is_vip").eq("id", customerId).single())!;
+  const { count, error } = await supabase
+    .from("subscriptions")
+    .select("id", { count: "exact", head: true })
+    .eq("customer_id", customerId);
+  if (error) throw new Error(arabicError(error));
+  const lineLimit = customer.is_vip ? 20 : 5;
+  if ((count ?? 0) >= lineLimit) {
+    throw new Error(customer.is_vip
+      ? "العميل VIP وصل للحد الأقصى وهو 20 خط. احذف خطًا قبل إضافة خط جديد."
+      : "العميل العادي وصل للحد الأقصى وهو 5 خطوط. احذف خطًا قبل إضافة خط جديد.");
+  }
   const created = ok(await supabase.from("subscriptions")
     .insert({ ...lineRow(l), activation_date: customer.status === "active" ? todayCairo() : null, customer_id: customerId })
     .select("id").single())!;
