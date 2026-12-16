@@ -181,6 +181,44 @@ export const dashboardRenewalCountsQuery = () =>
     staleTime: 5 * 60_000,
   });
 
+/** Lightweight rows for the advanced search screen; customer details remain on-demand. */
+export type SearchCustomerListLine = Pick<
+  Subscription,
+  "id" | "status" | "renewal_day" | "package_id" | "package_name" | "package_type" | "size_gb" | "price" |
+  "activation_number" | "line_number" | "family_number" | "imei" | "label"
+>;
+export type SearchCustomerListItem = Pick<
+  Customer,
+  "id" | "name" | "whatsapp_number" | "renewal_number" | "notes" | "status" | "is_vip"
+> & { subscriptions: SearchCustomerListLine[] };
+
+export const advancedSearchCustomersQuery = () =>
+  queryOptions({
+    queryKey: ["customers", "advanced-search-list"],
+    networkMode: "always" as const,
+    queryFn: async () => {
+      const scope = await resolveOfflineCustomerScope();
+      try {
+        return await fetchAll<SearchCustomerListItem>((from, to) =>
+          supabase
+            .from("customers")
+            .select("id,name,whatsapp_number,renewal_number,notes,status,is_vip,subscriptions!subscriptions_tenant_customer_fkey(id,status,renewal_day,package_id,package_name,package_type,size_gb,price,activation_number,line_number,family_number,imei,label)")
+            .order("created_at", { ascending: false })
+            .range(from, to) as unknown as PromiseLike<{ data: SearchCustomerListItem[] | null; error: unknown }>,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const offline = typeof navigator !== "undefined" && !navigator.onLine;
+        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+        if (!scope || (!offline && !networkFailure)) throw error;
+        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+        if (cached) return cached;
+        throw error;
+      }
+    },
+    staleTime: 5 * 60_000,
+  });
+
 /** Minimal subscription fields for package subscriber counts. */
 export type PackageSubscriberLine = Pick<Subscription, "package_id" | "status">;
 export type PackageSubscriberCustomer = { subscriptions: PackageSubscriberLine[] };
