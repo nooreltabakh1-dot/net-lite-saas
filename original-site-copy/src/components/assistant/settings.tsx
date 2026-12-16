@@ -7,11 +7,13 @@ import { getAssistantSettings, saveAssistantSettings } from '@/lib/assistant/set
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/app/native-select';
+const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite';
 export function AssistantSettings(){
   const get=useServerFn(getAssistantSettings);const save=useServerFn(saveAssistantSettings);const qc=useQueryClient();
   const query=useQuery({queryKey:['assistant-settings'],queryFn:()=>get()});
   const [key,setKey]=useState('');const [model,setModel]=useState('');const [busy,setBusy]=useState(false);
-  async function submit(e:React.FormEvent){e.preventDefault();setBusy(true);try{await save({data:{model:model||query.data?.model||'gemini-2.5-flash',...(key?{apiKey:key}:{})}});setKey('');await qc.invalidateQueries({queryKey:['assistant-settings']});toast.success('تم حفظ إعدادات المساعد بأمان');}catch(e){toast.error(e instanceof Error?e.message:'تعذر حفظ الإعدادات');}finally{setBusy(false);}}
+  const selectedModel=model||query.data?.model||DEFAULT_GEMINI_MODEL;
+  async function submit(e:React.FormEvent){e.preventDefault();setBusy(true);try{await save({data:{model:selectedModel,...(key?{apiKey:key}:{})}});setKey('');await qc.invalidateQueries({queryKey:['assistant-settings']});toast.success('تم حفظ إعدادات المساعد بأمان');}catch(e){toast.error(e instanceof Error?e.message:'تعذر حفظ الإعدادات');}finally{setBusy(false);}}
   return <form onSubmit={submit} className="space-y-6 py-4"><h2 className="flex items-center gap-2 text-lg font-bold"><KeyRound className="size-5"/>Gemini</h2>
     <div className="flex items-center gap-2 text-sm">{query.data?.hasKey?<><CheckCircle2 className="size-4 text-success"/>المفتاح محفوظ</>:'لم يتم إضافة المفتاح'}<Button type="button" variant="ghost" size="icon" title="فحص الاتصال" aria-label="فحص اتصال Gemini" disabled={query.isFetching} onClick={()=>void query.refetch()}><RefreshCw className={query.isFetching?'animate-spin':''}/></Button></div>
     <div className="space-y-2"><label htmlFor="gemini-key" className="text-sm font-medium">مفتاح Gemini جديد</label><Input id="gemini-key" type="password" autoComplete="new-password" value={key} onChange={e=>setKey(e.target.value)} placeholder="Google AI Studio" dir="ltr"/><p className="text-xs text-muted-foreground">اتركه فارغًا للاحتفاظ بالمفتاح المحفوظ.</p></div>
@@ -29,7 +31,7 @@ export function AssistantSettings(){
       </a>
       <p className="text-xs text-muted-foreground">مهم: المفتاح خاص بيك، ما تبعتوش لأي شخص وما تشاركوش في رسائل أو صور. استخدام Gemini بيكون مرتبط بحسابك وحدود الاستخدام الخاصة بيك.</p>
     </div>
-    <div className="space-y-2"><label htmlFor="gemini-model" className="text-sm font-medium">الموديل</label><NativeSelect id="gemini-model" value={model||query.data?.model||'gemini-2.5-flash'} onChange={e=>setModel(e.target.value)}>{!(query.data?.models||[]).some(m=>m.id===(model||query.data?.model||'gemini-2.5-flash'))&&<option value={model||query.data?.model||'gemini-2.5-flash'}>{model||query.data?.model||'gemini-2.5-flash'}</option>}{query.data?.models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</NativeSelect></div>
+    <div className="space-y-2"><label htmlFor="gemini-model" className="text-sm font-medium">الموديل</label><NativeSelect id="gemini-model" value={selectedModel} onChange={e=>setModel(e.target.value)}>{!(query.data?.models||[]).some(m=>m.id===selectedModel)&&<option value={selectedModel}>{selectedModel}</option>}{query.data?.models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</NativeSelect></div>
     {query.data?.error&&<p role="alert" className="text-sm text-destructive">{query.data.error}</p>}{query.error&&<p role="alert" className="text-sm text-destructive">تعذر قراءة الإعدادات</p>}
     <Button disabled={busy||query.isLoading} type="submit"><Save/>{busy?'جارٍ الحفظ':'حفظ الإعدادات'}</Button>
   </form>;
