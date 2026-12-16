@@ -376,6 +376,8 @@ function AuthPage() {
         } else {
           toast.error("تعذر إرسال الطلب حاليًا. حاول مرة أخرى، ولو استمرت المشكلة تواصل مع الإدارة.");
         }
+      } else if (mode === "forgot" && /تجاوز الحد المسموح|عدد المحاولات|مصدر الطلب/.test(message)) {
+        toast.error(message);
       } else {
         toast.error(authErr(message));
       }
