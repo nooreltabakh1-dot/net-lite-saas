@@ -827,7 +827,7 @@ function TenantAppShell() {
               <Link
                 key={n.to}
                 to={n.to}
-                  onClick={() => setMore(false)}
+                onClick={() => setMore(false)}
                 className={cn(
                   "flex flex-col items-center gap-2 rounded-2xl border p-3 text-center text-xs font-medium",
                   isActive(path, n.to) ? "border-primary bg-primary text-primary-foreground" : "bg-card",
