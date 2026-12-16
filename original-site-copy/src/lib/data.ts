@@ -192,6 +192,46 @@ export type RenewalListCustomer = Pick<
   "id" | "name" | "is_vip" | "status" | "whatsapp_number" | "renewal_number"
 > & { subscriptions: RenewalListLine[] };
 
+/** Lightweight subscription directory rows; full line details remain available in the customer detail query. */
+export type SubscriptionListLine = Pick<
+  Subscription,
+  "id" | "status" | "package_id" | "package_name" | "package_type" | "size_gb" | "price" |
+  "renewal_day" | "activation_number" | "family_number" | "line_number" | "imei" | "label" |
+  "activation_date" | "notes"
+>;
+export type SubscriptionListCustomer = Pick<Customer, "id" | "name" | "is_vip" | "status"> & {
+  subscriptions: SubscriptionListLine[];
+};
+
+export const subscriptionListQuery = () =>
+  queryOptions({
+    queryKey: ["customers", "subscription-list"],
+    networkMode: "always" as const,
+    queryFn: async () => {
+      const scope = await resolveOfflineCustomerScope();
+      try {
+        return await fetchAll<SubscriptionListCustomer>((from, to) =>
+          supabase
+            .from("customers")
+            .select("id,name,is_vip,status,subscriptions!subscriptions_tenant_customer_fkey(id,status,package_id,package_name,package_type,size_gb,price,renewal_day,activation_number,family_number,line_number,imei,label,activation_date,notes)")
+            .in("status", ["active", "reserved"])
+            .order("created_at", { ascending: false })
+            .range(from, to) as unknown as PromiseLike<{ data: SubscriptionListCustomer[] | null; error: unknown }>,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const offline = typeof navigator !== "undefined" && !navigator.onLine;
+        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+        if (!scope || (!offline && !networkFailure)) throw error;
+        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+        if (cached) return cached
+          .filter((customer) => customer.status === "active" || customer.status === "reserved");
+        throw error;
+      }
+    },
+    staleTime: 5 * 60_000,
+  });
+
 export const renewalCustomersQuery = () =>
   queryOptions({
     queryKey: ["customers", "renewals-list"],
