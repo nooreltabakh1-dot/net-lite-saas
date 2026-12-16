@@ -5,10 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Field } from "./common";
 import { useRun } from "./use-run";
 import { activateCustomer } from "@/lib/actions";
-import type { CustomerWithLines } from "@/lib/data";
+import type { BookingCustomerListItem } from "@/lib/data";
 import { packageLabel, todayCairo } from "@/lib/rules";
 
-export function ActivateDialog({ open, onOpenChange, customer }: { open: boolean; onOpenChange: (v: boolean) => void; customer: CustomerWithLines | null }) {
+export function ActivateDialog({ open, onOpenChange, customer }: { open: boolean; onOpenChange: (v: boolean) => void; customer: BookingCustomerListItem | null }) {
   const [date, setDate] = useState(todayCairo());
   const [nums, setNums] = useState<Record<string, string>>({});
   const { run, busy } = useRun();
