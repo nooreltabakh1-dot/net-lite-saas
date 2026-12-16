@@ -392,8 +392,11 @@ function TenantAppShell() {
     },
     enabled: owner.data === false,
     networkMode: "always",
-    staleTime: 0,
-    refetchInterval: 3_000,
+    // Status changes are still enforced by server-side policies. Avoid polling
+    // every merchant session every 3 seconds; refresh on foreground/reconnect.
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   });
   const suspensionReason = useQuery({
