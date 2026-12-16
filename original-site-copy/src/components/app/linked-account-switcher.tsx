@@ -43,20 +43,34 @@ export function LinkedAccountSwitcher() {
       if (error) throw error;
       // RLS exposes only direct relationships involving the current user.
       // Use that list to avoid offering unlink actions for transitive group members.
-      const [{ data: currentUserData }, { data: directLinks, error: directLinksError }] = await Promise.all([
+      const [{ data: currentUserData, error: currentUserError }, { data: directLinks, error: directLinksError }] = await Promise.all([
         supabase.auth.getUser(),
         (supabase as any).from("platform_account_links").select("user_a_id,user_b_id"),
       ]);
       if (directLinksError) throw directLinksError;
-      const currentUserId = currentUserData.user?.id;
+
+      // getUser() can briefly return no user during an auth transition even
+      // while the linked-account RPC has already completed. Fall back to the
+      // current local session so direct unlink actions are not silently hidden.
+      let currentUserId = currentUserData.user?.id;
+      if (!currentUserId || currentUserError) {
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        currentUserId = sessionData.session?.user.id;
+      }
+      if (!currentUserId) throw new Error("تعذر تحديد الحساب الحالي لعرض خيارات فك الربط.");
+
+      const normalizedCurrentUserId = currentUserId.toLowerCase();
       const directlyLinkedIds = new Set<string>(
         (directLinks ?? []).map((link: { user_a_id: string; user_b_id: string }) =>
-          link.user_a_id === currentUserId ? link.user_b_id : link.user_a_id
+          (link.user_a_id.toLowerCase() === normalizedCurrentUserId
+            ? link.user_b_id
+            : link.user_a_id).toLowerCase()
         )
       );
       setAccounts(((data ?? []) as Omit<LinkedAccount, "can_unlink">[]).map((account) => ({
         ...account,
-        can_unlink: directlyLinkedIds.has(account.user_id),
+        can_unlink: directlyLinkedIds.has(account.user_id.toLowerCase()),
       })));
     } catch {
       toast.error("تعذر تحميل الحسابات المرتبطة.");
