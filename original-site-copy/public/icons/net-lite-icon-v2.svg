@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#000"/>
+  <g fill="#fff" shape-rendering="geometricPrecision">
+    <path d="M220 330h90v320h-90z M292 330h98l200 320h-98z M572 330h90v320h-90z"/>
+    <path d="M720 330h90v235h110v85H720z"/>
+  </g>
+  <rect x="330" y="755" width="364" height="57" rx="28.5" fill="#00e65c"/>
+</svg>
