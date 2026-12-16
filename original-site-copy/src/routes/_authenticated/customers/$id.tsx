@@ -1,14 +1,15 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Archive, ArchiveRestore, Pencil, Plus, Trash2, UserCheck, History, Receipt, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CustomerStatusBadge, EmptyState, ErrorBox, Loading, Num, Pill, VipCrown } from "@/components/app/common";
-import { CustomerDialog } from "@/components/app/customer-dialog";
-import { LineDialog } from "@/components/app/line-dialog";
-import { ActivateDialog } from "@/components/app/activate-dialog";
 import { ConfirmDialog } from "@/components/app/confirm";
 import { InvoiceFormDialog, InvoiceRow } from "@/components/app/invoice-dialogs";
+
+const CustomerDialog = lazy(() => import("@/components/app/customer-dialog").then((module) => ({ default: module.CustomerDialog })));
+const LineDialog = lazy(() => import("@/components/app/line-dialog").then((module) => ({ default: module.LineDialog })));
+const ActivateDialog = lazy(() => import("@/components/app/activate-dialog").then((module) => ({ default: module.ActivateDialog })));
 import { PaymentRequestButtons, WhatsAppIconLink } from "@/components/app/whatsapp";
 import { useRun } from "@/components/app/use-run";
 import { customerInvoicesQuery, customerQuery, historyQuery, type Subscription } from "@/lib/data";
@@ -242,10 +243,16 @@ function CustomerPage() {
         )}
       </Card>
 
-      <CustomerDialog open={edit} onOpenChange={setEdit} customer={c} />
-      <LineDialog open={lineDlg.open} onOpenChange={(v) => setLineDlg((s) => ({ ...s, open: v }))} customerId={c.id} line={lineDlg.line} isVip={c.is_vip} />
+      {(edit || lineDlg.open || activate) && (
+        <Suspense fallback={null}>
+          <>
+            {edit && <CustomerDialog open={edit} onOpenChange={setEdit} customer={c} />}
+            {lineDlg.open && <LineDialog open={lineDlg.open} onOpenChange={(v) => setLineDlg((s) => ({ ...s, open: v }))} customerId={c.id} line={lineDlg.line} isVip={c.is_vip} />}
+            {activate && <ActivateDialog open={activate} onOpenChange={setActivate} customer={c} />}
+          </>
+        </Suspense>
+      )}
       <InvoiceFormDialog open={newInv} onOpenChange={setNewInv} customerId={c.id} lines={c.subscriptions} />
-      <ActivateDialog open={activate} onOpenChange={setActivate} customer={c} />
       <ConfirmDialog
         open={confirm === "archive"}
         onOpenChange={(v) => !v && setConfirm(null)}
