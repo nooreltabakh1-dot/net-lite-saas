@@ -461,8 +461,12 @@ export function MerchantPlatformSubscription() {
         <h3 className="font-extrabold text-emerald-800 dark:text-emerald-200">إثبات التحويل</h3>
         <div className="space-y-2"><Label htmlFor="transfer-from">{bankTransfer ? "رقم الحساب البنكي الذي تم التحويل منه" : "رقم الهاتف الذي تم التحويل منه"}</Label><Input id="transfer-from" inputMode={bankTransfer ? "text" : "tel"} dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder={bankTransfer ? "اكتب رقم الحساب البنكي" : "01xxxxxxxxx"} /></div>
 <div className="space-y-3">
-          <Label htmlFor="proof">إرفاق صورة إثبات التحويل (أو ملف PDF)</Label>
-          <input id="proof" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" disabled={proofUploading || request.isPending} onChange={e => { const input=e.currentTarget; const file=input.files?.item(0) ?? null; input.value=""; handleProofSelection(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
+          <Label htmlFor="proof">اختار صورة إثبات التحويل من المعرض</Label>
+          <input id="proof" type="file" accept="image/*" disabled={proofUploading || request.isPending} onChange={e => { const input=e.currentTarget; const file=input.files?.item(0) ?? null; input.value=""; handleProofSelection(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
+          <div className="mt-2">
+            <label htmlFor="proof-pdf" className="cursor-pointer text-sm font-medium text-primary underline">لو إثباتك PDF اختاره من هنا</label>
+            <input id="proof-pdf" type="file" accept="application/pdf,.pdf" disabled={proofUploading || request.isPending} onChange={e => { const input=e.currentTarget; const file=input.files?.item(0) ?? null; input.value=""; handleProofSelection(file); }} className="sr-only" />
+          </div>
           {proofUploadError && <p role="alert" className="text-xs text-destructive">{proofUploadError}</p>}
           {proofFile && <div className="space-y-2 rounded-lg border bg-background p-3">
             {proofPreviewUrl && /^image\//.test(proofFile.type) && <img src={proofPreviewUrl} alt="معاينة إثبات التحويل" className="mx-auto max-h-56 max-w-full rounded-lg object-contain" />}
