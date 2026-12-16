@@ -13,6 +13,45 @@ export type AppSettings = Tables<"tenant_settings">;
 export type PackageHistory = Tables<"package_history">;
 
 export type CustomerWithLines = Customer & { subscriptions: Subscription[] };
+
+export type ActiveCustomerListLine = Pick<
+  Subscription,
+  "id" | "status" | "renewal_day" | "package_name" | "package_type" | "size_gb" | "price" |
+  "activation_number" | "line_number" | "family_number" | "imei" | "label"
+>;
+export type ActiveCustomerListItem = Pick<
+  Customer,
+  "id" | "name" | "whatsapp_number" | "renewal_number" | "notes" | "status" | "is_vip"
+> & { subscriptions: ActiveCustomerListLine[] };
+
+/** Lightweight payload for the active-customer directory; details load on demand. */
+export const activeCustomerListQuery = () =>
+  queryOptions({
+    queryKey: ["customers", "active-list"],
+    networkMode: "always" as const,
+    queryFn: async () => {
+      const scope = await resolveOfflineCustomerScope();
+      try {
+        return await fetchAll<ActiveCustomerListItem>((from, to) =>
+          supabase
+            .from("customers")
+            .select("id,name,whatsapp_number,renewal_number,notes,status,is_vip,subscriptions!subscriptions_tenant_customer_fkey(id,status,renewal_day,package_name,package_type,size_gb,price,activation_number,line_number,family_number,imei,label)")
+            .eq("status", "active")
+            .order("created_at", { ascending: false })
+            .range(from, to) as unknown as PromiseLike<{ data: ActiveCustomerListItem[] | null; error: unknown }>,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const offline = typeof navigator !== "undefined" && !navigator.onLine;
+        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+        if (!scope || (!offline && !networkFailure)) throw error;
+        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+        if (cached) return cached.filter((customer) => customer.status === "active");
+        throw error;
+      }
+    },
+    staleTime: 5 * 60_000,
+  });
 export type InvoiceWithRefs = Invoice & {
   customer: Pick<Customer, "id" | "name" | "whatsapp_number" | "renewal_number" | "status" | "is_vip"> | null;
   subscription: Pick<

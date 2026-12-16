@@ -8,7 +8,7 @@ import { CustomerCard } from "@/components/app/customer-card";
 import { CustomerDialog } from "@/components/app/customer-dialog";
 import { usePaymentMap } from "@/components/app/use-payment-map";
 import { useShowMore } from "@/components/app/show-more";
-import { customersByStatusQuery } from "@/lib/data";
+import { activeCustomerListQuery } from "@/lib/data";
 import { customerMatches } from "@/lib/search";
 
 export const Route = createFileRoute("/_authenticated/customers/")({
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/customers/")({
 type Tab = "active" | "d1" | "d15" | "vip";
 
 function CustomersPage() {
-  const q = useQuery(customersByStatusQuery(["active"]));
+  const q = useQuery(activeCustomerListQuery());
   const pay = usePaymentMap();
   const [tab, setTab] = useState<Tab>("active");
   const [search, setSearch] = useState("");
