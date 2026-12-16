@@ -162,7 +162,7 @@ export async function activateCustomer(id: string, activation: { activation_date
   for (const [lineId, num] of Object.entries(activation.numbers)) {
     const patch: TablesUpdate<"subscriptions"> = { activation_date: activation.activation_date };
     if (clean(num)) patch.activation_number = clean(num);
-    ok(await supabase.from("subscriptions").update(patch).eq("id", lineId));
+    ok(await supabase.from("subscriptions").update(patch).eq("id", lineId).eq("customer_id", id));
   }
   ok(await supabase.from("customers").update({ status: "active", activated_at: nowIsoMinute() }).eq("id", id));
 }
