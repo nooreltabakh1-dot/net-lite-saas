@@ -12,7 +12,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
 import { formatDate } from "@/lib/rules";
 import { isPlatformOwner } from "@/lib/platform-access";
-import { SubscriptionProofPicker, clearSavedSubscriptionProof } from "@/components/app/subscription-proof-picker";
 
 export const Route = createFileRoute("/_authenticated/subscription")({
   beforeLoad: async () => {
@@ -282,7 +281,9 @@ export function MerchantPlatformSubscription() {
       <section className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
         <h3 className="font-extrabold text-emerald-800 dark:text-emerald-200">إثبات التحويل</h3>
         <div className="space-y-2"><Label htmlFor="transfer-from">{bankTransfer ? "رقم الحساب البنكي الذي تم التحويل منه" : "رقم الهاتف الذي تم التحويل منه"}</Label><Input id="transfer-from" inputMode={bankTransfer ? "text" : "tel"} dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder={bankTransfer ? "اكتب رقم الحساب البنكي" : "01xxxxxxxxx"} /></div>
-        <SubscriptionProofPicker tenantId={tenant.data!} file={proof} onFileChange={setProof} />
+<div className="space-y-2"><Label htmlFor="proof">إرفاق صورة إثبات التحويل (أو ملف PDF)</Label><input id="proof" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{ const file=e.currentTarget.files?.item(0) ?? null; setProof(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
+        {proof && <p className="text-xs text-muted-foreground">الملف المختار: {proof.name}</p>}
+</div>
         <div className="space-y-2"><Label htmlFor="payment-notes">ملاحظات إضافية (اختياري)</Label><Textarea id="payment-notes" value={notes} onChange={e=>setNotes(e.target.value)} rows={2} /></div>
         <Button className="w-full" disabled={request.isPending || !!pending || methods.data.length===0 || !methodId || !proof} onClick={()=>request.mutate()}>{request.isPending?<RefreshCw className="ms-2 size-4 animate-spin"/>:<Upload className="ms-2 size-4"/>} إرسال طلب الاشتراك</Button>
       </section>
