@@ -240,10 +240,15 @@ export function MerchantPlatformSubscription() {
   const pending = pendingRequest.data === true;
   const minimumCapacity = Math.max(10, customers.data ?? 0, active ? limit : 10);
   const renewalCapacityLocked = (active && requestMode === "early_renew") || (graceRenewal && requestMode === "renew");
+  const isCapacityIncrease = active && requestMode === "upgrade";
   const capacityInputValue = renewalCapacityLocked ? String(limit) : capacity;
   const parsedCapacity = capacityInputValue.trim() === "" ? null : Number(capacityInputValue);
-  const capacityValid = renewalCapacityLocked || (parsedCapacity !== null && Number.isInteger(parsedCapacity) && parsedCapacity >= minimumCapacity);
-  const chosen = capacityValid && parsedCapacity !== null ? parsedCapacity : minimumCapacity;
+  const capacityValid = renewalCapacityLocked || (isCapacityIncrease
+    ? parsedCapacity !== null && Number.isInteger(parsedCapacity) && parsedCapacity >= 1
+    : parsedCapacity !== null && Number.isInteger(parsedCapacity) && parsedCapacity >= minimumCapacity);
+  const chosen = renewalCapacityLocked ? limit : isCapacityIncrease
+    ? limit + (capacityValid && parsedCapacity !== null ? parsedCapacity : 0)
+    : capacityValid && parsedCapacity !== null ? parsedCapacity : minimumCapacity;
   const totalDays = active && current?.starts_at && current?.ends_at ? Math.max(1, (new Date(current.ends_at).getTime() - new Date(current.starts_at).getTime()) / 86400000) : 30;
   const exactDaysLeft = active && current?.ends_at ? Math.max(0, (new Date(current.ends_at).getTime() - Date.now()) / 86400000) : 0;
   const amount = useMemo(() => {
@@ -370,60 +375,59 @@ export function MerchantPlatformSubscription() {
     </Card>}
     {step === 2 && <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex justify-start"><Button type="button" variant="outline" onClick={() => requestPage ? navigate({ to: "/subscription" }) : setStep(1)}>رجوع</Button></div>
-      <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? (requestMode === "early_renew" ? "تفاصيل التجديد المبكر" : "تحديد تفاصيل الزيادة") : graceRenewal ? "استعادة اشتراكك السابق" : "تفاصيل الخطة المدفوعة"}</h2></div>
-      <section className="space-y-3">
-        <h3 className="text-base font-extrabold">مزايا الخطة المدفوعة</h3>
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-center">
-          <p className="text-lg font-extrabold text-emerald-700 dark:text-emerald-300">العميل الواحد بجنيه واحد فقط شهريًا</p>
-          <p className="mt-1 text-xs text-muted-foreground">ادفع على قد عدد العملاء اللي تختاره، بدون باقات إجبارية كبيرة.</p>
+      {requestMode === "early_renew" ? <>
+        <div><h2 className="font-bold">التجديد المبكر</h2><p className="mt-1 text-sm text-muted-foreground">جدد اشتراكك بنفس السعة الحالية، ويبدأ الشهر الجديد بعد انتهاء اشتراكك الحالي.</p></div>
+        <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>سعر التجديد المطلوب</span><strong className="text-xl text-primary">{money(amount)}</strong></div><p className="mt-1 text-xs text-muted-foreground">{limit} عميل × 1 جنيه شهريًا · شهر إضافي يبدأ بعد انتهاء اشتراكك الحالي.</p></div>
+        <section className="space-y-3 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4">
+          <h3 className="font-extrabold text-sky-800 dark:text-sky-200">طريقة التحويل</h3>
+          {selectedMethod ? <div className="space-y-2 rounded-lg bg-background/80 p-3">
+            <div className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="font-bold">{selectedMethod.name}</p><p className="mt-1 break-all text-lg font-extrabold" dir="ltr">{selectedMethod.account_number || "بيانات التحويل غير متاحة"}</p></div>
+              <Button type="button" size="sm" variant="outline" disabled={!selectedMethod.account_number} onClick={() => { void navigator.clipboard.writeText(selectedMethod.account_number); toast.success("تم نسخ رقم التحويل"); }}>نسخ</Button>
+            </div>
+            {selectedMethod.instructions && <p className="whitespace-pre-wrap border-t pt-2 text-sm text-muted-foreground">{selectedMethod.instructions}</p>}
+          </div> : <p className="rounded-lg bg-background/80 p-3 text-sm text-muted-foreground">طريقة الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
+        </section>
+        <section className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
+          <h3 className="font-extrabold text-emerald-800 dark:text-emerald-200">إثبات الدفع</h3>
+          <div className="space-y-2"><Label htmlFor="transfer-from">{bankTransfer ? "رقم الحساب البنكي الذي تم التحويل منه" : "رقم الهاتف الذي تم التحويل منه"}</Label><Input id="transfer-from" inputMode={bankTransfer ? "text" : "tel"} dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder={bankTransfer ? "اكتب رقم الحساب البنكي" : "01xxxxxxxxx"} /></div>
+          <div className="space-y-3"><Label htmlFor="proof">اختار صورة إثبات التحويل من المعرض</Label>
+            <input id="proof" type="file" accept="image/*" disabled={proofUploading || request.isPending} onChange={e => { const input=e.currentTarget; const file=input.files?.item(0) ?? null; input.value=""; handleProofSelection(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
+            {proofUploadError && <p role="alert" className="text-xs text-destructive">{proofUploadError}</p>}
+            {proofFile && <div className="space-y-2 rounded-lg border bg-background p-3">{proofPreviewUrl && /^image\//.test(proofFile.type) && <img src={proofPreviewUrl} alt="معاينة إثبات التحويل" className="mx-auto max-h-56 max-w-full rounded-lg object-contain" />}<p className="break-all text-center text-sm font-semibold">{proofFile.name}</p><p className="text-center text-xs text-muted-foreground">تم اختيار الملف. هيتم رفعه عند إرسال الطلب.</p><Button type="button" size="sm" variant="outline" disabled={proofUploading || request.isPending} onClick={removeSelectedProof}>إزالة الملف المختار</Button></div>}
+          </div>
+          <Button className="w-full" disabled={request.isPending || proofUploading || !draftReady || !!pending || methods.data.length===0 || !methodId || !proofFile || !transferFrom.trim()} onClick={()=>request.mutate()}>{proofUploading ? "جارٍ رفع الصورة وإرسال الطلب..." : "إرسال طلب التجديد"}</Button>
+        </section>
+        {pending&&<p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
+      </> : <>
+        <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? "تحديد تفاصيل الزيادة" : graceRenewal ? "استعادة اشتراكك السابق" : "تفاصيل الخطة المدفوعة"}</h2></div>
+        <section className="space-y-3">
+          <h3 className="text-base font-extrabold">مزايا الخطة المدفوعة</h3>
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-center"><p className="text-lg font-extrabold text-emerald-700 dark:text-emerald-300">العميل الواحد بجنيه واحد فقط شهريًا</p><p className="mt-1 text-xs text-muted-foreground">ادفع على قد عدد العملاء اللي تختاره، بدون باقات إجبارية كبيرة.</p></div>
+          <ul className="grid gap-2 rounded-xl bg-muted/50 p-3 text-sm sm:grid-cols-2"><li>✓ مساعد ذكاء اصطناعي</li><li>✓ ربط واتساب</li><li>✓ دعم فني</li><li>✓ تحديد عدد العملاء حسب اختيارك</li><li>✓ تعدد الحسابات</li><li>✓ إصدار الفواتير تلقائيًا يوم 12 ويوم 28</li></ul>
+        </section>
+        <div className="space-y-2"><Label htmlFor="customer-capacity">{isCapacityIncrease ? "اكتب عدد العملاء الإضافيين" : "حدد عدد العملاء المطلوبين"}</Label>
+          <Input id="customer-capacity" type="number" min={isCapacityIncrease ? 1 : minimumCapacity} step={1} disabled={renewalCapacityLocked} value={capacityInputValue} placeholder={isCapacityIncrease ? "اكتب العدد الإضافي (1 أو 10 أو أي عدد)" : `اكتب عدد العملاء (الحد الأدنى ${minimumCapacity})`} onChange={e=>setCapacity(e.target.value)} />
+          {!capacityValid && capacityInputValue.trim() === "" && <p className="text-xs text-muted-foreground">{isCapacityIncrease ? "اكتب عدد العملاء الإضافيين، والحد الأدنى عميل واحد." : "اكتب عدد العملاء المطلوب. الحد الأدنى 10 عملاء."}</p>}
+          {!capacityValid && capacityInputValue.trim() !== "" && <p className="text-xs text-destructive">{isCapacityIncrease ? "اكتب عددًا صحيحًا يبدأ من 1 عميل إضافي." : `لا يمكن اختيار أقل من ${minimumCapacity} عميلًا، ويجب إدخال عدد صحيح.`}</p>}
         </div>
-        <ul className="grid gap-2 rounded-xl bg-muted/50 p-3 text-sm sm:grid-cols-2">
-          <li>✓ مساعد ذكاء اصطناعي</li>
-          <li>✓ ربط واتساب</li>
-          <li>✓ دعم فني</li>
-          <li>✓ تحديد عدد العملاء حسب اختيارك</li>
-          <li>✓ تعدد الحسابات</li>
-          <li>✓ إصدار الفواتير تلقائيًا يوم 12 ويوم 28</li>
-        </ul>
-      </section>
-      <div className="space-y-2">
-        <Label htmlFor="customer-capacity">حدد عدد العملاء المطلوبين</Label>
-        <Input id="customer-capacity" type="number" min={minimumCapacity} step={1} disabled={renewalCapacityLocked} value={capacityInputValue} placeholder={`اكتب عدد العملاء (الحد الأدنى ${minimumCapacity})`} onChange={e=>setCapacity(e.target.value)} />
-        {!capacityValid && capacityInputValue.trim() === "" && <p className="text-xs text-muted-foreground">اكتب عدد العملاء المطلوب. الحد الأدنى 10 عملاء.</p>}
-        {!capacityValid && capacityInputValue.trim() !== "" && <p className="text-xs text-destructive">لا يمكن اختيار أقل من {minimumCapacity} عميلًا، ويجب إدخال عدد صحيح.</p>}
-      </div>
-      {active && <p className="text-xs text-muted-foreground">{requestMode === "early_renew" ? `سيتم تجديد نفس السعة الحالية (${limit} عميل) لمدة شهر إضافي يبدأ بعد انتهاء اشتراكك الحالي.` : `حدك الحالي ${limit} عميل. اكتب عددًا أكبر لطلب زيادة السعة فقط.`}</p>}
-      {graceRenewal && <p className="text-xs text-muted-foreground">سيتم استعادة سعتك المدفوعة السابقة ({limit} عميل) كما كانت، مع الاحتفاظ بكل بياناتك خلال مهلة التجديد.</p>}
-      {!active && !graceRenewal && (customers.data ?? 0) > 10 && <p className="text-xs text-muted-foreground">لديك {customers.data} عميلًا غير مؤرشف. عند الاشتراك الجديد يجب ألا تقل السعة عن عدد عملائك الحاليين.</p>}
-      <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>المبلغ المطلوب تحويله</span><strong className="text-xl text-primary">{capacityValid ? money(amount) : "—"}</strong></div><p className="mt-1 text-xs text-muted-foreground">{!capacityValid ? "أدخل عدد العملاء أولًا ليظهر مبلغ التحويل المطلوب." : kind === "upgrade" ? "قيمة زيادة السعة حتى موعد انتهاء اشتراكك الحالي." : kind === "early_renew" ? "قيمة تجديد شهر كامل، يبدأ بعد انتهاء اشتراكك الحالي." : "قيمة اشتراك شهر واحد، بسعر جنيه واحد لكل عميل."}</p></div>
-      <Button className="w-full" disabled={!capacityValid || !!pending || methods.data.length===0 || (kind === "renew" && !graceRenewal)} onClick={() => setStep(3)}>متابعة للدفع</Button>
+        {active && <p className="text-xs text-muted-foreground">حدك الحالي {limit} عميل. اكتب عدد العملاء الإضافيين فقط؛ مثال: 1 أو 10. السعة الجديدة ستكون {chosen} عميل.</p>}
+        {graceRenewal && <p className="text-xs text-muted-foreground">سيتم استعادة سعتك المدفوعة السابقة ({limit} عميل) كما كانت، مع الاحتفاظ بكل بياناتك خلال مهلة التجديد.</p>}
+        {!active && !graceRenewal && (customers.data ?? 0) > 10 && <p className="text-xs text-muted-foreground">لديك {customers.data} عميلًا غير مؤرشف. عند الاشتراك الجديد يجب ألا تقل السعة عن عدد عملائك الحاليين.</p>}
+        <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>المبلغ المطلوب تحويله</span><strong className="text-xl text-primary">{capacityValid ? money(amount) : "—"}</strong></div><p className="mt-1 text-xs text-muted-foreground">{!capacityValid ? "أدخل عدد العملاء أولًا ليظهر مبلغ التحويل المطلوب." : kind === "upgrade" ? "قيمة زيادة العملاء الإضافيين حتى موعد انتهاء اشتراكك الحالي." : "قيمة اشتراك شهر واحد، بسعر جنيه واحد لكل عميل."}</p></div>
+        <Button className="w-full" disabled={!capacityValid || !!pending || methods.data.length===0 || (kind === "renew" && !graceRenewal)} onClick={() => setStep(3)}>متابعة للدفع</Button>
+      </>}
     </Card>}
     {step === 3 && <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex justify-start"><Button type="button" variant="outline" onClick={() => setStep(2)}>رجوع</Button></div>
       <div><p className="text-xs text-muted-foreground">الخطوة ٣ من ٣</p><h2 className="font-bold">استكمال طلب الاشتراك</h2><p className="mt-1 text-xs text-muted-foreground">المبلغ المطلوب تحويله: {money(amount)} · {chosen} عميل · جنيه واحد لكل عميل شهريًا</p></div>
-      <section className="space-y-3 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4">
-        <h3 className="font-extrabold text-sky-800 dark:text-sky-200">طريقة الدفع</h3>
-        {selectedMethod ? <div className="space-y-2 rounded-lg bg-background/80 p-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0"><p className="font-bold">{selectedMethod.name}</p><p className="mt-1 break-all text-lg font-extrabold" dir="ltr">{selectedMethod.account_number || "بيانات التحويل غير متاحة"}</p></div>
-            <Button type="button" size="sm" variant="outline" disabled={!selectedMethod.account_number} onClick={() => { void navigator.clipboard.writeText(selectedMethod.account_number); toast.success("تم نسخ رقم التحويل"); }}>نسخ</Button>
-          </div>
-          {selectedMethod.instructions && <p className="whitespace-pre-wrap border-t pt-2 text-sm text-muted-foreground">{selectedMethod.instructions}</p>}
-        </div> : <p className="rounded-lg bg-background/80 p-3 text-sm text-muted-foreground">طريقة الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
+      <section className="space-y-3 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4"><h3 className="font-extrabold text-sky-800 dark:text-sky-200">طريقة الدفع</h3>
+        {selectedMethod ? <div className="space-y-2 rounded-lg bg-background/80 p-3"><div className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="font-bold">{selectedMethod.name}</p><p className="mt-1 break-all text-lg font-extrabold" dir="ltr">{selectedMethod.account_number || "بيانات التحويل غير متاحة"}</p></div><Button type="button" size="sm" variant="outline" disabled={!selectedMethod.account_number} onClick={() => { void navigator.clipboard.writeText(selectedMethod.account_number); toast.success("تم نسخ رقم التحويل"); }}>نسخ</Button></div>{selectedMethod.instructions && <p className="whitespace-pre-wrap border-t pt-2 text-sm text-muted-foreground">{selectedMethod.instructions}</p>}</div> : <p className="rounded-lg bg-background/80 p-3 text-sm text-muted-foreground">طريقة الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
       </section>
-      <section className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
-        <h3 className="font-extrabold text-emerald-800 dark:text-emerald-200">إثبات التحويل</h3>
+      <section className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4"><h3 className="font-extrabold text-emerald-800 dark:text-emerald-200">إثبات التحويل</h3>
         <div className="space-y-2"><Label htmlFor="transfer-from">{bankTransfer ? "رقم الحساب البنكي الذي تم التحويل منه" : "رقم الهاتف الذي تم التحويل منه"}</Label><Input id="transfer-from" inputMode={bankTransfer ? "text" : "tel"} dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder={bankTransfer ? "اكتب رقم الحساب البنكي" : "01xxxxxxxxx"} /></div>
-<div className="space-y-3">
-          <Label htmlFor="proof">اختار صورة إثبات التحويل من المعرض</Label>
-          <input id="proof" type="file" accept="image/*" disabled={proofUploading || request.isPending} onChange={e => { const input=e.currentTarget; const file=input.files?.item(0) ?? null; input.value=""; handleProofSelection(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
+        <div className="space-y-3"><Label htmlFor="proof">اختار صورة إثبات التحويل من المعرض</Label><input id="proof" type="file" accept="image/*" disabled={proofUploading || request.isPending} onChange={e => { const input=e.currentTarget; const file=input.files?.item(0) ?? null; input.value=""; handleProofSelection(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
           {proofUploadError && <p role="alert" className="text-xs text-destructive">{proofUploadError}</p>}
-          {proofFile && <div className="space-y-2 rounded-lg border bg-background p-3">
-            {proofPreviewUrl && /^image\//.test(proofFile.type) && <img src={proofPreviewUrl} alt="معاينة إثبات التحويل" className="mx-auto max-h-56 max-w-full rounded-lg object-contain" />}
-            <p className="break-all text-center text-sm font-semibold">{proofFile.name}</p>
-            <p className="text-center text-xs text-muted-foreground">تم اختيار الملف. هيتم رفعه عند إرسال الطلب.</p>
-            <Button type="button" size="sm" variant="outline" disabled={proofUploading || request.isPending} onClick={removeSelectedProof}>إزالة الملف المختار</Button>
-          </div>}
+          {proofFile && <div className="space-y-2 rounded-lg border bg-background p-3">{proofPreviewUrl && /^image\//.test(proofFile.type) && <img src={proofPreviewUrl} alt="معاينة إثبات التحويل" className="mx-auto max-h-56 max-w-full rounded-lg object-contain" />}<p className="break-all text-center text-sm font-semibold">{proofFile.name}</p><p className="text-center text-xs text-muted-foreground">تم اختيار الملف. هيتم رفعه عند إرسال الطلب.</p><Button type="button" size="sm" variant="outline" disabled={proofUploading || request.isPending} onClick={removeSelectedProof}>إزالة الملف المختار</Button></div>}
         </div>
         <div className="space-y-2"><Label htmlFor="payment-notes">ملاحظات إضافية (اختياري)</Label><Textarea id="payment-notes" value={notes} onChange={e=>setNotes(e.target.value)} rows={2} /></div>
         <Button className="w-full" disabled={request.isPending || proofUploading || !draftReady || !!pending || methods.data.length===0 || !methodId || !proofFile} onClick={()=>request.mutate()}>{request.isPending?<RefreshCw className="ms-2 size-4 animate-spin"/>:proofUploading?<RefreshCw className="ms-2 size-4 animate-spin"/>:<Upload className="ms-2 size-4"/>} {proofUploading ? "جارٍ رفع الصورة وإرسال الطلب..." : "إرسال طلب الاشتراك"}</Button>
