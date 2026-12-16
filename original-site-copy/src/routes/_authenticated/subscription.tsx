@@ -56,6 +56,7 @@ export function MerchantPlatformSubscription() {
     if (!file) return;
     // Clear the native input after capturing the File so choosing the same image again fires change.
     input.value = "";
+    const attempt = ++proofUploadAttemptRef.current;
     setProof(file);
     setProofUploadError("");
 
@@ -83,7 +84,6 @@ export function MerchantPlatformSubscription() {
       return;
     }
 
-    const attempt = ++proofUploadAttemptRef.current;
     setProofUploadStatus("uploading");
     try {
       const user = await supabase.auth.getUser();
