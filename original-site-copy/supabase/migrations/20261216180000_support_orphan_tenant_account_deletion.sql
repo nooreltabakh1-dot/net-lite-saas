@@ -19,8 +19,7 @@ set search_path = pg_catalog, public
 as $function$
 declare
   v_job_id uuid;
-  v_platform_owner_tenant_id uuid;
-  v_test_tenant_id uuid;
+    v_test_tenant_id uuid;
   v_active_owner_count integer;
   v_matching_owner_count integer;
 begin
@@ -43,16 +42,19 @@ begin
     return v_job_id;
   end if;
 
-  select public.platform_owner_tenant_id()
-    into v_platform_owner_tenant_id;
-
   select test_tenant_id
     into v_test_tenant_id
   from public.platform_release_settings
   where id = true;
 
-  if p_tenant_id = v_platform_owner_tenant_id
-     or p_tenant_id = v_test_tenant_id then
+  if p_tenant_id = v_test_tenant_id or exists (
+    select 1
+    from public.tenant_memberships tm
+    join public.user_roles ur on ur.user_id = tm.user_id and ur.role = 'owner'
+    where tm.tenant_id = p_tenant_id
+      and tm.role = 'owner'
+      and tm.status = 'active'
+  ) then
     raise exception 'Platform owner and test tenants cannot be deleted';
   end if;
 
