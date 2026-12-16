@@ -113,10 +113,6 @@ export function MerchantPlatformSubscription() {
   const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
   const [proofUploading, setProofUploading] = useState(false);
   const [proofUploadError, setProofUploadError] = useState("");
-  const [diagnosticBusy, setDiagnosticBusy] = useState(false);
-  const [diagnosticError, setDiagnosticError] = useState("");
-  const [diagnosticName, setDiagnosticName] = useState("");
-  const [diagnosticPath, setDiagnosticPath] = useState("");
   const [notes, setNotes] = useState("");
   const [draftReady, setDraftReady] = useState(false);
   const tenant = useQuery({ queryKey: ["platform-subscription-tenant"], queryFn: async () => {
@@ -170,9 +166,9 @@ export function MerchantPlatformSubscription() {
     setProofUploadError("");
     if (!file) return;
     const extension = file.name.split(".").pop()?.toLowerCase() || "";
-    const mimeByExtension: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf" };
-    const contentType = ["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.type) ? file.type : mimeByExtension[extension];
-    if (!contentType) { setProofUploadError("نوع الملف غير مدعوم. استخدم JPG أو PNG أو WEBP أو PDF."); return; }
+    const mimeByExtension: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
+    const contentType = ["image/jpeg", "image/png", "image/webp"].includes(file.type) ? file.type : mimeByExtension[extension];
+    if (!contentType) { setProofUploadError("نوع الملف غير مدعوم. استخدم صورة JPG أو PNG أو WEBP."); return; }
     if (file.size > 5 * 1024 * 1024) { setProofUploadError("حجم الملف أكبر من 5 ميجابايت."); return; }
     setProofFile(file);
     if (draftKey) {
@@ -181,49 +177,6 @@ export function MerchantPlatformSubscription() {
         setProofUploadError("الصورة مختارة، لكن تعذر حفظ نسخة احتياطية منها. خليك في الصفحة لحد إرسال الطلب.");
       });
     }
-  }
-
-  async function uploadDiagnosticImage(file: File | null) {
-    if (!file) return;
-    setDiagnosticError("");
-    const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-    const mimeByExtension: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
-    const mime = ["image/jpeg", "image/png", "image/webp"].includes(file.type) ? file.type : mimeByExtension[extension];
-    if (!mime) { setDiagnosticError("اختار صورة JPG أو PNG أو WEBP فقط."); return; }
-    if (file.size > 5 * 1024 * 1024) { setDiagnosticError("حجم الصورة لازم يكون 5 ميجابايت أو أقل."); return; }
-    if (!tenant.data) { setDiagnosticError("تعذر تحديد حساب التاجر. حدّث الصفحة وحاول تاني."); return; }
-    setDiagnosticBusy(true);
-    try {
-      if (diagnosticPath) {
-        const { error } = await supabase.storage.from("platform-subscription-proofs").remove([diagnosticPath]);
-        if (error) throw new Error("تعذر حذف صورة الاختبار السابقة: " + error.message);
-      }
-      setDiagnosticPath("");
-      setDiagnosticName("");
-      const extensionName = mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : "webp";
-      const path = tenant.data + "/diagnostic-" + crypto.randomUUID() + "." + extensionName;
-      const { error } = await supabase.storage.from("platform-subscription-proofs").upload(path, file, { upsert: false, contentType: mime });
-      if (error) throw new Error("فشل رفع صورة الاختبار: " + error.message);
-      setDiagnosticPath(path);
-      setDiagnosticName(file.name);
-      toast.success("نجح رفع صورة الاختبار إلى التخزين.");
-    } catch (error) {
-      setDiagnosticError(error instanceof Error ? error.message : "تعذر رفع صورة الاختبار.");
-    } finally { setDiagnosticBusy(false); }
-  }
-
-  async function removeDiagnosticImage() {
-    if (!diagnosticPath) return;
-    setDiagnosticBusy(true);
-    try {
-      const { error } = await supabase.storage.from("platform-subscription-proofs").remove([diagnosticPath]);
-      if (error) throw error;
-      setDiagnosticPath("");
-      setDiagnosticName("");
-      toast.success("تم حذف صورة الاختبار.");
-    } catch (error) {
-      setDiagnosticError(error instanceof Error ? error.message : "تعذر حذف صورة الاختبار.");
-    } finally { setDiagnosticBusy(false); }
   }
 
   function removeSelectedProof() {
@@ -315,8 +268,8 @@ export function MerchantPlatformSubscription() {
       setProofUploading(true);
       setProofUploadError("");
       const extension = (proofFile.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-      const mimeByExtension: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf" };
-      const contentType = ["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(proofFile.type) ? proofFile.type : mimeByExtension[extension];
+      const mimeByExtension: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
+      const contentType = ["image/jpeg", "image/png", "image/webp"].includes(proofFile.type) ? proofFile.type : mimeByExtension[extension];
       if (!contentType) throw new Error("نوع الملف غير مدعوم.");
       const storagePath = tenant.data + "/" + crypto.randomUUID() + "." + extension;
       const upload = await supabase.storage.from("platform-subscription-proofs").upload(storagePath, proofFile, { upsert: false, contentType });
@@ -463,10 +416,6 @@ export function MerchantPlatformSubscription() {
 <div className="space-y-3">
           <Label htmlFor="proof">اختار صورة إثبات التحويل من المعرض</Label>
           <input id="proof" type="file" accept="image/*" disabled={proofUploading || request.isPending} onChange={e => { const input=e.currentTarget; const file=input.files?.item(0) ?? null; input.value=""; handleProofSelection(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
-          <div className="mt-2">
-            <label htmlFor="proof-pdf" className="cursor-pointer text-sm font-medium text-primary underline">لو إثباتك PDF اختاره من هنا</label>
-            <input id="proof-pdf" type="file" accept="application/pdf,.pdf" disabled={proofUploading || request.isPending} onChange={e => { const input=e.currentTarget; const file=input.files?.item(0) ?? null; input.value=""; handleProofSelection(file); }} className="sr-only" />
-          </div>
           {proofUploadError && <p role="alert" className="text-xs text-destructive">{proofUploadError}</p>}
           {proofFile && <div className="space-y-2 rounded-lg border bg-background p-3">
             {proofPreviewUrl && /^image\//.test(proofFile.type) && <img src={proofPreviewUrl} alt="معاينة إثبات التحويل" className="mx-auto max-h-56 max-w-full rounded-lg object-contain" />}
@@ -477,15 +426,6 @@ export function MerchantPlatformSubscription() {
         </div>
         <div className="space-y-2"><Label htmlFor="payment-notes">ملاحظات إضافية (اختياري)</Label><Textarea id="payment-notes" value={notes} onChange={e=>setNotes(e.target.value)} rows={2} /></div>
         <Button className="w-full" disabled={request.isPending || proofUploading || !draftReady || !!pending || methods.data.length===0 || !methodId || !proofFile} onClick={()=>request.mutate()}>{request.isPending?<RefreshCw className="ms-2 size-4 animate-spin"/>:proofUploading?<RefreshCw className="ms-2 size-4 animate-spin"/>:<Upload className="ms-2 size-4"/>} {proofUploading ? "جارٍ رفع الصورة وإرسال الطلب..." : "إرسال طلب الاشتراك"}</Button>
-      </section>
-      <section className="space-y-3 rounded-xl border border-dashed border-violet-500/40 p-4">
-        <div><h3 className="font-bold">اختبار رفع صورة مستقل</h3><p className="mt-1 text-xs text-muted-foreground">اختبار مباشر لمساحة التخزين من غير إنشاء طلب دفع.</p></div>
-        <label htmlFor="legacy-payment-upload-diagnostic" className="flex min-h-20 cursor-pointer items-center justify-center gap-3 rounded-xl border-2 border-dashed border-violet-500/40 bg-violet-500/[0.03] p-4 text-center">
-          <span className="font-semibold">{diagnosticBusy ? "جارٍ رفع صورة الاختبار..." : diagnosticPath ? "اختار صورة تانية للاختبار" : "اختار صورة لاختبار الرفع"}</span>
-          <input id="legacy-payment-upload-diagnostic" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" className="sr-only" disabled={diagnosticBusy} onChange={event => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void uploadDiagnosticImage(file); }} />
-        </label>
-        {diagnosticError && <p role="alert" className="text-xs text-destructive">{diagnosticError}</p>}
-        {diagnosticPath && <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/50 p-3"><div className="min-w-0"><p className="text-sm font-semibold text-emerald-700">تم رفع الصورة بنجاح</p><p className="break-all text-xs text-muted-foreground">{diagnosticName}</p></div><Button type="button" size="sm" variant="outline" disabled={diagnosticBusy} onClick={() => void removeDiagnosticImage()}>حذف صورة الاختبار</Button></div>}
       </section>
       {pending&&<p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
     </Card>}

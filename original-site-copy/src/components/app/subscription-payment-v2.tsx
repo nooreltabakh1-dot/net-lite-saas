@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowRight, CheckCircle2, Copy, FileImage, FileText, ImagePlus, Loader2, RefreshCw, UploadCloud, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Copy, FileImage, FileText, Loader2, RefreshCw, UploadCloud, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
 import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
@@ -41,7 +41,7 @@ async function removeProofDraft(key: string): Promise<void> {
   finally { database.close(); }
 }
 const allowedTypes: Record<string, string> = {
-  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf",
+  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
 };
 
 export function SubscriptionPaymentRequest() {
@@ -58,11 +58,6 @@ export function SubscriptionPaymentRequest() {
   const [proofBusy, setProofBusy] = useState(false);
   const [proofError, setProofError] = useState("");
   const [draftReady, setDraftReady] = useState(false);
-  const [diagnosticPath, setDiagnosticPath] = useState("");
-  const [diagnosticName, setDiagnosticName] = useState("");
-  const [diagnosticUrl, setDiagnosticUrl] = useState("");
-  const [diagnosticBusy, setDiagnosticBusy] = useState(false);
-  const [diagnosticError, setDiagnosticError] = useState("");
 
   const tenant = useQuery({
     queryKey: ["payment-v2-tenant"],
@@ -194,8 +189,8 @@ export function SubscriptionPaymentRequest() {
     if (!file) return;
     setProofError("");
     const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-    const mime = allowedTypes[file.type] ? file.type : (ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : ext === "pdf" ? "application/pdf" : "");
-    if (!mime || !allowedTypes[mime]) { setProofError("الملف غير مدعوم. اختار صورة JPG أو PNG أو WEBP أو ملف PDF."); return; }
+    const mime = allowedTypes[file.type] ? file.type : (ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "");
+    if (!mime || !allowedTypes[mime]) { setProofError("الملف غير مدعوم. اختار صورة JPG أو PNG أو WEBP."); return; }
     if (file.size > 5 * 1024 * 1024) { setProofError("حجم الملف لازم يكون 5 ميجابايت أو أقل."); return; }
     if (!tenantId) { setProofError("لسه بنحدد حسابك. حاول تاني بعد لحظات."); return; }
 
@@ -223,54 +218,6 @@ export function SubscriptionPaymentRequest() {
     } catch (error) {
       setProofError(error instanceof Error ? error.message : "تعذر رفع إثبات التحويل");
     } finally { setProofBusy(false); }
-  }
-
-  async function uploadDiagnosticImage(file: File | null) {
-    if (!file) return;
-    setDiagnosticError("");
-    const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-    const mime = file.type || (extension === "jpg" || extension === "jpeg" ? "image/jpeg" : extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "");
-    const extensions: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
-    if (!extensions[mime]) { setDiagnosticError("اختار صورة JPG أو PNG أو WEBP فقط."); return; }
-    if (file.size > 5 * 1024 * 1024) { setDiagnosticError("حجم الصورة لازم يكون 5 ميجابايت أو أقل."); return; }
-    if (!tenantId) { setDiagnosticError("تعذر تحديد حساب التاجر. حدّث الصفحة وحاول تاني."); return; }
-
-    setDiagnosticBusy(true);
-    try {
-      if (diagnosticPath) {
-        const { error: cleanupError } = await supabase.storage.from("platform-subscription-proofs").remove([diagnosticPath]);
-        if (cleanupError) throw new Error("تعذر تنظيف صورة الاختبار السابقة: " + cleanupError.message);
-      }
-      setDiagnosticPath("");
-      setDiagnosticName("");
-      setDiagnosticUrl("");
-      const path = tenantId + "/diagnostic-" + crypto.randomUUID() + "." + extensions[mime];
-      const { error } = await supabase.storage.from("platform-subscription-proofs").upload(path, file, { upsert: false, contentType: mime });
-      if (error) throw new Error("فشل رفع الصورة للتخزين: " + error.message);
-      setDiagnosticPath(path);
-      setDiagnosticName(file.name);
-      const { data, error: urlError } = await supabase.storage.from("platform-subscription-proofs").createSignedUrl(path, 300);
-      if (urlError || !data?.signedUrl) throw new Error("الصورة اترفعت، لكن تعذر فتح رابط معاينتها: " + (urlError?.message ?? "خطأ غير معروف"));
-      setDiagnosticUrl(data.signedUrl);
-      toast.success("نجح رفع الصورة التجريبية إلى التخزين.");
-    } catch (error) {
-      setDiagnosticError(error instanceof Error ? error.message : "تعذر رفع الصورة التجريبية.");
-    } finally { setDiagnosticBusy(false); }
-  }
-
-  async function removeDiagnosticImage() {
-    if (!diagnosticPath) return;
-    setDiagnosticBusy(true);
-    try {
-      const { error } = await supabase.storage.from("platform-subscription-proofs").remove([diagnosticPath]);
-      if (error) throw error;
-      setDiagnosticPath("");
-      setDiagnosticName("");
-      setDiagnosticUrl("");
-      toast.success("تم حذف صورة الاختبار.");
-    } catch (error) {
-      setDiagnosticError(error instanceof Error ? error.message : "تعذر حذف صورة الاختبار.");
-    } finally { setDiagnosticBusy(false); }
   }
 
   async function removeProof() {
@@ -366,21 +313,6 @@ export function SubscriptionPaymentRequest() {
       <div className="space-y-2"><Label htmlFor="transfer-from-v2">{bank ? "رقم الحساب البنكي المحوّل منه" : "رقم الهاتف المحوّل منه"}</Label><Input id="transfer-from-v2" dir="ltr" inputMode={bank ? "text" : "tel"} value={transferFrom} onChange={event => setTransferFrom(event.target.value)} placeholder={bank ? "رقم الحساب" : "01xxxxxxxxx"}/></div>
     </Card>
 
-    <Card className="space-y-3 border-dashed p-4 sm:p-5">
-      <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-violet-500/10 text-violet-700"><ImagePlus className="size-5"/></span><div><h2 className="font-bold">اختبار رفع صورة مستقل</h2><p className="text-xs text-muted-foreground">اختبار مباشر للتخزين فقط، من غير إنشاء طلب دفع أو ربط الصورة بأي سجل.</p></div></div>
-      <label htmlFor="payment-upload-diagnostic" className="flex min-h-24 cursor-pointer items-center justify-center gap-3 rounded-xl border-2 border-dashed border-violet-500/40 bg-violet-500/[0.03] p-4 text-center hover:bg-violet-500/[0.07]">
-        {diagnosticBusy ? <Loader2 className="size-6 animate-spin text-violet-600"/> : <ImagePlus className="size-6 text-violet-600"/>}
-        <span className="font-semibold">{diagnosticBusy ? "جارٍ تنفيذ الاختبار..." : diagnosticPath ? "اختار صورة تانية للاختبار" : "اختار صورة عادية وارفعها للموقع"}</span>
-        <input id="payment-upload-diagnostic" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" className="sr-only" disabled={diagnosticBusy} onChange={event => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void uploadDiagnosticImage(file); }}/>
-      </label>
-      {diagnosticError && <p role="alert" className="text-sm text-destructive">{diagnosticError}</p>}
-      {diagnosticPath && <div className="space-y-2 rounded-xl border bg-muted/30 p-3">
-        <div className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="text-sm font-semibold text-emerald-700">تم رفع الصورة بنجاح</p><p className="break-all text-xs text-muted-foreground">{diagnosticName}</p></div><Button type="button" size="sm" variant="outline" disabled={diagnosticBusy} onClick={() => void removeDiagnosticImage()}>حذف صورة الاختبار</Button></div>
-        {diagnosticUrl && <img src={diagnosticUrl} alt="معاينة صورة الاختبار المرفوعة" className="mx-auto max-h-56 max-w-full rounded-lg border object-contain"/>}
-      </div>}
-      <p className="text-xs text-muted-foreground">الصورة بتترفع في مساحة التخزين الخاصة بإثباتات الدفع داخل مجلد حسابك، ومش بتدخل في أي طلب اشتراك.</p>
-    </Card>
-
     <Card className="space-y-4 p-4 sm:p-6">
       <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-700"><UploadCloud className="size-5"/></span><div><h2 className="font-bold">إثبات التحويل</h2><p className="text-xs text-muted-foreground">اختار الصورة من المعرض، وهيترفع ويتحفظ قبل إرسال الطلب</p></div></div>
       <label htmlFor="payment-proof-v2" className="flex min-h-36 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary/40 bg-primary/[0.03] p-5 text-center transition-colors hover:bg-primary/[0.07]">
@@ -389,10 +321,6 @@ export function SubscriptionPaymentRequest() {
         <span className="text-xs text-muted-foreground">صور JPG · PNG · WEBP — حتى 5 ميجابايت</span>
         <input id="payment-proof-v2" type="file" accept="image/*" className="sr-only" disabled={proofBusy || submit.isPending} onChange={event => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void selectProof(file); }}/>
       </label>
-      <div className="mt-2 text-center">
-        <label htmlFor="payment-proof-pdf-v2" className="cursor-pointer text-sm font-medium text-primary underline">لو إثباتك PDF اختاره من هنا</label>
-        <input id="payment-proof-pdf-v2" type="file" accept="application/pdf,.pdf" className="sr-only" disabled={proofBusy || submit.isPending} onChange={event => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void selectProof(file); }}/>
-      </div>
       {proofError && <p role="alert" className="text-sm text-destructive">{proofError}</p>}
       {proofPath && <div className="flex items-center gap-3 rounded-xl border bg-muted/30 p-3">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-background">{proofName.toLowerCase().endsWith(".pdf") ? <FileText className="size-5"/> : <FileImage className="size-5"/>}</span>
