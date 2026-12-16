@@ -1,22 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { createFileRoute, useLocation, useNavigate, Link, redirect } from "@tanstack/react-router";
+import { useLocation, useNavigate, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, CheckCircle2, Copy, FileImage, FileText, Loader2, RefreshCw, UploadCloud, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { isPlatformOwner } from "@/lib/platform-access";
 import { formatDate } from "@/lib/rules";
 import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-
-export const Route = createFileRoute("/_authenticated/subscription/request")({
-  beforeLoad: async () => { if (await isPlatformOwner()) throw redirect({ to: "/platform" }); },
-  head: () => ({ meta: [{ title: "إتمام الدفع | Net Lite" }] }),
-  component: SubscriptionPaymentRequest,
-});
 
 const db = supabase as any;
 const DRAFT_PREFIX = "net-lite-payment-v2:";
