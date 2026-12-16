@@ -30,6 +30,7 @@ DECLARE
   v_now timestamptz := pg_catalog.now();
   v_attempts_30m integer;
   v_attempts_24h integer;
+  v_global_attempts integer;
   v_blocked_until timestamptz;
 BEGIN
   IF p_ip_fingerprint IS NULL OR p_ip_fingerprint !~ '^[0-9a-f]{64}$' THEN
@@ -127,9 +128,31 @@ BEGIN
   RETURNING attempts, cardinality(attempt_timestamps), blocked_until
   INTO v_attempts_30m, v_attempts_24h, v_blocked_until;
 
-  RETURN v_blocked_until IS NULL
-    AND v_attempts_30m <= 3
-    AND v_attempts_24h <= 8;
+  -- Keep the existing platform-wide emergency ceiling (60/hour) intact.
+  -- Per-IP violations do not consume the global bucket.
+  IF v_blocked_until IS NOT NULL
+    OR v_attempts_30m > 3
+    OR v_attempts_24h > 8 THEN
+    RETURN false;
+  END IF;
+
+  INSERT INTO private.tenant_application_global_rate_limits AS current_global (
+    bucket_key, window_started_at, attempts, updated_at
+  ) VALUES ('all', v_now, 1, v_now)
+  ON CONFLICT (bucket_key) DO UPDATE
+  SET
+    window_started_at = CASE
+      WHEN current_global.window_started_at <= v_now - interval '1 hour' THEN v_now
+      ELSE current_global.window_started_at
+    END,
+    attempts = CASE
+      WHEN current_global.window_started_at <= v_now - interval '1 hour' THEN 1
+      ELSE LEAST(current_global.attempts + 1, 61)
+    END,
+    updated_at = v_now
+  RETURNING attempts INTO v_global_attempts;
+
+  RETURN v_global_attempts <= 60;
 END;
 $function$;
 
