@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type SavedProof = {
   blob: Blob;
@@ -103,10 +103,15 @@ export function SubscriptionProofPicker({ tenantId, file, onFileChange }: Props)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [restoreMessage, setRestoreMessage] = useState("");
   const [localSaveWarning, setLocalSaveWarning] = useState("");
+  const skipNextRestore = useRef(false);
 
   useEffect(() => {
     let active = true;
     if (file || !tenantId) return;
+    if (skipNextRestore.current) {
+      skipNextRestore.current = false;
+      return;
+    }
     void restoreProof(tenantId).then((restored) => {
       if (!active || !restored) return;
       onFileChange(restored);
@@ -132,6 +137,7 @@ export function SubscriptionProofPicker({ tenantId, file, onFileChange }: Props)
     setLocalSaveWarning("");
     onFileChange(next);
     if (!next) {
+      skipNextRestore.current = true;
       void clearSavedSubscriptionProof(tenantId).catch((error) => {
         console.warn("Could not clear local subscription proof", error);
       });
