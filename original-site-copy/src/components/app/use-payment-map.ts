@@ -9,13 +9,19 @@ import { useClock } from "./use-clock";
 export function usePaymentMap(enabled = true) {
   const now = useClock();
   const open = useQuery({ ...paymentMapInvoicesQuery(), enabled });
-  return useMemo(() => {
+  // Index invoices only when query data changes, not on every clock tick.
+  const byCustomer = useMemo(() => {
     const by = new Map<string, DeadlineInvoice[]>();
-    for (const i of open.data ?? []) {
-      const arr = by.get(i.customer_id) ?? [];
-      arr.push(i);
-      by.set(i.customer_id, arr);
+    for (const invoice of open.data ?? []) {
+      const invoices = by.get(invoice.customer_id) ?? [];
+      invoices.push(invoice);
+      by.set(invoice.customer_id, invoices);
     }
-    return (id: string): PaymentState => paymentStateFor(by.get(id) ?? [], now);
-  }, [open.data, now]);
+    return by;
+  }, [open.data]);
+
+  return useMemo(
+    () => (id: string): PaymentState => paymentStateFor(byCustomer.get(id) ?? [], now),
+    [byCustomer, now],
+  );
 }
