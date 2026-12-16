@@ -124,51 +124,71 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  let targetUserId = actorUserId;
+  let targetUserId: string | null = actorUserId;
+  let targetTenantId: string | null = null;
   if (platformRole) {
     if (!body.targetTenantId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.targetTenantId)) {
       return response({ error: "يجب تحديد النشاط المراد حذفه." }, 400, corsOrigin);
     }
+    targetTenantId = body.targetTenantId;
     const [{ data: ownerTenantId, error: ownerTenantError }, { data: releaseSettings, error: releaseError }] = await Promise.all([
       userClient.rpc("platform_owner_tenant_id"),
       admin.from("platform_release_settings").select("test_tenant_id").eq("id", true).maybeSingle(),
     ]);
     if (ownerTenantError || releaseError) return response({ error: "تعذر التحقق من الحسابات المستثناة." }, 500, corsOrigin);
-    if (body.targetTenantId === ownerTenantId || body.targetTenantId === releaseSettings?.test_tenant_id) {
+    if (targetTenantId === ownerTenantId || targetTenantId === releaseSettings?.test_tenant_id) {
       return response({ error: "لا يمكن حذف حساب مالك المنصة أو الحساب التجريبي." }, 403, corsOrigin);
     }
-    // A resumable deletion removes the tenant and membership before it
-    // removes the Auth user. Resolve an existing open job first so the owner
-    // can safely continue the final Auth cleanup after relational deletion.
+
+    // An open job is authoritative on retries, including orphan jobs whose
+    // user_id is intentionally NULL after the tenant row has been removed.
     const { data: openJob, error: openJobError } = await admin.from("tenant_account_deletion_jobs")
-      .select("user_id").eq("tenant_id", body.targetTenantId).neq("status", "completed").maybeSingle();
+      .select("id,user_id").eq("tenant_id", targetTenantId).neq("status", "completed").maybeSingle();
     if (openJobError) return response({ error: "تعذر التحقق من عملية الحذف السابقة." }, 500, corsOrigin);
-    if (openJob?.user_id) {
+    if (openJob) {
       targetUserId = openJob.user_id;
     } else {
-      const { data: tenant, error: tenantError } = await admin.from("tenants").select("id,status").eq("id", body.targetTenantId).maybeSingle();
+      const { data: tenant, error: tenantError } = await admin.from("tenants").select("id,status").eq("id", targetTenantId).maybeSingle();
       if (tenantError) return response({ error: "تعذر التحقق من النشاط المطلوب." }, 500, corsOrigin);
       if (!tenant) return response({ error: "النشاط المطلوب غير موجود." }, 404, corsOrigin);
+
       const { data: membership, error: membershipError } = await admin.from("tenant_memberships")
-        .select("user_id").eq("tenant_id", body.targetTenantId).eq("role", "owner").eq("status", "active").maybeSingle();
+        .select("user_id").eq("tenant_id", targetTenantId).eq("role", "owner").eq("status", "active").maybeSingle();
       if (membershipError) return response({ error: "تعذر تحديد مالك النشاط." }, 500, corsOrigin);
-      if (!membership) return response({ error: "لا يوجد مالك نشط مرتبط بهذا النشاط؛ أوقفنا الحذف لحماية البيانات." }, 409, corsOrigin);
-      targetUserId = membership.user_id;
+
+      if (membership) {
+        targetUserId = membership.user_id;
+      } else {
+        const { data: anyMembership, error: anyMembershipError } = await admin.from("tenant_memberships")
+          .select("tenant_id").eq("tenant_id", targetTenantId).limit(1);
+        if (anyMembershipError) return response({ error: "تعذر التحقق من عضويات النشاط." }, 500, corsOrigin);
+        if (anyMembership?.length) {
+          return response({ error: "النشاط يحتوي على عضويات غير نشطة أو غير مكتملة؛ أوقفنا الحذف لمراجعتها أولًا." }, 409, corsOrigin);
+        }
+        targetUserId = null;
+      }
     }
   } else if (body.targetTenantId) {
     return response({ error: "غير مصرح بحذف نشاط تاجر آخر." }, 403, corsOrigin);
   }
 
-  const { data: targetPlatformRole, error: targetRoleError } = await admin
-    .from("user_roles").select("role").eq("user_id", targetUserId).eq("role", "owner").maybeSingle();
-  if (targetRoleError) return response({ error: "تعذر التحقق من حساب مالك النشاط." }, 500, corsOrigin);
-  if (targetPlatformRole) return response({ error: "لا يمكن حذف حساب مالك المنصة." }, 403, corsOrigin);
+  if (targetUserId) {
+    const { data: targetPlatformRole, error: targetRoleError } = await admin
+      .from("user_roles").select("role").eq("user_id", targetUserId).eq("role", "owner").maybeSingle();
+    if (targetRoleError) return response({ error: "تعذر التحقق من حساب مالك النشاط." }, 500, corsOrigin);
+    if (targetPlatformRole) return response({ error: "لا يمكن حذف حساب مالك المنصة." }, 403, corsOrigin);
+  }
 
-  // The RPC validates the merchant owner, freezes tenant writes, snapshots
-  // Storage objects, and returns the existing open job on retries.
-  const { data: jobId, error: beginError } = await admin.rpc("begin_tenant_account_deletion", {
-    p_user_id: targetUserId,
-  });
+  // Platform deletion is tenant-scoped and supports a true orphan with NULL
+  // user_id. Merchant self-service keeps its existing RPC contract.
+  const { data: jobId, error: beginError } = platformRole
+    ? await admin.rpc("begin_tenant_account_deletion_for_tenant", {
+        p_tenant_id: targetTenantId,
+        p_user_id: targetUserId,
+      })
+    : await admin.rpc("begin_tenant_account_deletion", {
+        p_user_id: targetUserId,
+      });
   if (beginError || typeof jobId !== "string") {
     console.error("[Tenant account deletion] could not begin/resume job", beginError);
     return response({ error: "تعذر بدء أو استكمال عملية حذف النشاط. لم يتم تأكيد اكتمال الحذف." }, 500, corsOrigin);
@@ -264,28 +284,32 @@ Deno.serve(async (req: Request) => {
       "finalize_tenant_account_deletion_data",
       { p_job_id: jobId },
     );
-    if (finalizeError || deletionUserId !== targetUserId) {
+    if (finalizeError || (deletionUserId && deletionUserId !== targetUserId)) {
       throw new Error("تعذر إكمال حذف بيانات النشاط: " + (finalizeError?.message ?? "تعذر مطابقة الحساب"));
     }
 
-    const { data: targetAuth, error: targetAuthLookupError } = await admin.auth.admin.getUserById(targetUserId);
-    if (targetAuthLookupError && targetAuthLookupError.status !== 404) {
-      await releaseJob(targetAuthLookupError.message);
-      return response({
-        pending: true,
-        stage: "auth_pending",
-        message: "تم حذف بيانات النشاط والملفات، وتعذر التحقق من إغلاق حساب الدخول. اضغط «متابعة الحذف» لإعادة المحاولة.",
-      }, 202, corsOrigin);
-    }
-    if (targetAuth?.user) {
-      const { error: deleteUserError } = await admin.auth.admin.deleteUser(targetUserId);
-      if (deleteUserError) {
-        await releaseJob(deleteUserError.message);
+    // The finalizer returns a user id only when that Auth identity has no
+    // remaining tenant memberships. Shared identities are intentionally kept.
+    if (deletionUserId) {
+      const { data: targetAuth, error: targetAuthLookupError } = await admin.auth.admin.getUserById(deletionUserId);
+      if (targetAuthLookupError && targetAuthLookupError.status !== 404) {
+        await releaseJob(targetAuthLookupError.message);
         return response({
           pending: true,
           stage: "auth_pending",
-          message: "تم حذف بيانات النشاط والملفات، ويتبقى إغلاق حساب تسجيل الدخول. اضغط «متابعة الحذف» لإعادة المحاولة.",
+          message: "تم حذف بيانات النشاط والملفات، وتعذر التحقق من إغلاق حساب الدخول. اضغط «متابعة الحذف» لإعادة المحاولة.",
         }, 202, corsOrigin);
+      }
+      if (targetAuth?.user) {
+        const { error: deleteUserError } = await admin.auth.admin.deleteUser(deletionUserId);
+        if (deleteUserError) {
+          await releaseJob(deleteUserError.message);
+          return response({
+            pending: true,
+            stage: "auth_pending",
+            message: "تم حذف بيانات النشاط والملفات، ويتبقى إغلاق حساب تسجيل الدخول. اضغط «متابعة الحذف» لإعادة المحاولة.",
+          }, 202, corsOrigin);
+        }
       }
     }
 
