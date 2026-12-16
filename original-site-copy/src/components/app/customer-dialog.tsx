@@ -119,6 +119,11 @@ export function CustomerDialog({
             <Field label="رقم واتساب">
               <Input inputMode="tel" dir="ltr" className="text-start" value={form.whatsapp_number} onChange={(e) => set({ whatsapp_number: e.target.value })} />
             </Field>
+            {editing && (
+              <Field label="رقم التجديد">
+                <Input inputMode="tel" dir="ltr" className="text-start" value={form.renewal_number} onChange={(e) => set({ renewal_number: e.target.value })} />
+              </Field>
+            )}
             <div className="sm:col-span-2">
               <Field label="ملاحظات">
                 <Textarea rows={2} value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
