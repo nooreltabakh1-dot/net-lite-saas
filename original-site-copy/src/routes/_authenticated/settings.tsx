@@ -83,6 +83,54 @@ function SettingsPage() {
   });
   // Never load merchant workspace settings for the platform owner.
   const sq = useQuery({ ...settingsQuery(), enabled: platformOwner.data === false });
+  const invoiceTenant = useQuery({
+    queryKey: ["invoice-feature-tenant"],
+    enabled: platformOwner.data === false,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("current_tenant_id");
+      if (error) throw new Error(arabicError(error));
+      return data as string | null;
+    },
+    staleTime: 5 * 60_000,
+  });
+  const invoiceTestTenant = useQuery({
+    queryKey: ["invoice-feature-test-tenant", invoiceTenant.data],
+    enabled: platformOwner.data === false && !!invoiceTenant.data,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("is_platform_test_tenant");
+      if (error) throw new Error(arabicError(error));
+      return data === true;
+    },
+    staleTime: 5 * 60_000,
+  });
+  const invoiceSubscription = useQuery({
+    queryKey: ["invoice-feature-subscription", invoiceTenant.data],
+    enabled: platformOwner.data === false && !!invoiceTenant.data && invoiceTestTenant.data === false,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("platform_subscriptions")
+        .select("status,ends_at,trial_ends_at")
+        .eq("tenant_id", invoiceTenant.data)
+        .maybeSingle();
+      if (error) throw new Error(arabicError(error));
+      return data;
+    },
+    staleTime: 30_000,
+  });
+  const invoiceFeatureCheckLoading = platformOwner.data === false && (
+    invoiceTenant.isLoading ||
+    (!!invoiceTenant.data && invoiceTestTenant.isLoading) ||
+    (invoiceTestTenant.data === false && invoiceSubscription.isLoading)
+  );
+  const invoiceFeatureCheckFailed = invoiceTenant.isError || invoiceTestTenant.isError || invoiceSubscription.isError;
+  const invoiceFeatureSubscription = invoiceSubscription.data;
+  const invoiceFeatureAccess = invoiceTestTenant.data === true ||
+    (invoiceFeatureSubscription?.status === "active" &&
+      !!invoiceFeatureSubscription.ends_at &&
+      new Date(invoiceFeatureSubscription.ends_at).getTime() > Date.now()) ||
+    (invoiceFeatureSubscription?.status === "free" &&
+      !!invoiceFeatureSubscription.trial_ends_at &&
+      new Date(invoiceFeatureSubscription.trial_ends_at).getTime() > Date.now());
   const tenantMembership = useQuery({
     queryKey: ["account-tenant-membership", user.data?.id],
     enabled: !!user.data?.id && platformOwner.data === false,
@@ -165,7 +213,7 @@ function SettingsPage() {
       });
   }, [sq.data]);
 
-  if (sq.isLoading || platformOwner.isLoading) return <Loading />;
+  if (sq.isLoading || platformOwner.isLoading || invoiceFeatureCheckLoading) return <Loading />;
   if (platformOwner.isError) return <div className="p-6 text-center text-sm text-destructive">تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.</div>;
 
   async function onFile(file: File) {
@@ -570,13 +618,20 @@ function SettingsPage() {
               <Input value={f.invoice_footer} onChange={(e) => setF({ ...f, invoice_footer: e.target.value })} />
             </Field>
           </div>
-          <label className="flex items-center justify-between gap-3 rounded-xl border p-3 sm:col-span-2">
-            <span className="text-sm">
-              إصدار الفواتير تلقائيًا يوم 12 ويوم 28
-              <span className="block text-xs text-muted-foreground">يوم 12 لفواتير تجديد 15، ويوم 28 لفواتير تجديد 1 من الشهر التالي. تصدر تلقائيًا حتى مع إغلاق التطبيق بقيمة باقة العميل، بدون تكرار، وتشمل المحجوزين.</span>
-            </span>
-            <Switch checked={f.auto_generate_invoices} onCheckedChange={(v) => setF({ ...f, auto_generate_invoices: v })} />
-          </label>
+          {invoiceFeatureAccess ? (
+            <label className="flex items-center justify-between gap-3 rounded-xl border p-3 sm:col-span-2">
+              <span className="text-sm">
+                إصدار الفواتير تلقائيًا يوم 12 ويوم 28
+                <span className="block text-xs text-muted-foreground">ميزة متاحة أثناء الاشتراك المدفوع أو التجربة المجانية لمدة 3 أيام. تصدر الفواتير حتى مع إغلاق التطبيق، بدون تكرار، وتشمل المحجوزين.</span>
+              </span>
+              <Switch checked={f.auto_generate_invoices} onCheckedChange={(v) => setF({ ...f, auto_generate_invoices: v })} />
+            </label>
+          ) : (
+            <div className="rounded-xl border border-dashed p-3 text-sm sm:col-span-2">
+              <p className="font-semibold">إصدار الفواتير تلقائيًا يوم 12 ويوم 28</p>
+              <p className="mt-1 text-xs text-muted-foreground">{invoiceFeatureCheckFailed ? "تعذر التحقق من صلاحية الاشتراك؛ الميزة متوقفة مؤقتًا حفاظًا على صلاحية الخطة." : "الميزة متاحة في الخطة المدفوعة، ومجانًا خلال فترة التجربة لمدة 3 أيام."}</p>
+            </div>
+          )}
         </div>
       </Section>}
 
