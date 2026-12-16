@@ -6,7 +6,7 @@ import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 const OMDAA = "https://omdaa.com/api/v1";
 
 class OmdaaApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly providerMessage = "") {
     super(message);
     this.name = "OmdaaApiError";
   }
@@ -28,7 +28,6 @@ async function assertPaidSubscription(context: Ctx) {
 }
 
 function providerError(status: number, body: unknown): string {
-  const msg = body && typeof body === "object" && "message" in body ? String((body as { message: unknown }).message) : "";
   if (status === 401 || status === 403) return "تعذر إكمال ربط واتساب من خلال نت لايت. حاول مرة أخرى أو تواصل مع الدعم.";
   if (status === 404) return "تعذر العثور على اتصال واتساب الخاص بنشاطك. أعد الربط من خلال نت لايت.";
   return "تعذر إكمال طلب واتساب من خلال نت لايت. حاول مرة أخرى أو تواصل مع الدعم.";
@@ -42,7 +41,7 @@ async function omdaaJson(path: string, init: RequestInit = {}) {
     headers: { Authorization: `Bearer ${key}`, Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...init.headers },
   });
   const body = await res.json().catch(() => null) as any;
-  if (!res.ok || body?.success === false) throw new OmdaaApiError(res.status, providerError(res.status, body));
+  if (!res.ok || body?.success === false) throw new OmdaaApiError(res.status, providerError(res.status, body), String(body?.message ?? ""));
   return body;
 }
 
@@ -52,12 +51,12 @@ const QR_NOT_READY_DELAYS_MS = [500, 750, 1_000, 1_500, 2_000, 2_500, 3_000] as 
 function isOmdaaQrNotReady(error: unknown): boolean {
   return error instanceof OmdaaApiError &&
     error.status === 400 &&
-    /qr\s*code\s*not\s*generated\s*yet/i.test(error.message);
+    /qr\s*code\s*not\s*generated\s*yet/i.test(error.providerMessage);
 }
 
 async function getQrImage(sessionId: string): Promise<string> {
   const key = process.env["OMDAA_API_KEY"];
-  if (!key) throw new Error("مفتاح Omdaa غير مضبوط على الخادم");
+  if (!key) throw new Error("خدمة واتساب غير متاحة حاليًا من خلال نت لايت. تواصل مع الدعم.");
 
   for (let attempt = 0; ; attempt++) {
     try {
