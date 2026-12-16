@@ -33,7 +33,9 @@ function Debts() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulk, setBulk] = useState<{ done: number; total: number; failed: number } | null>(null);
 
-  const groups = useMemo(() => {
+  // Group invoices only when server data changes; the live clock should only
+  // refresh deadline status, not rebuild every customer's invoice group.
+  const grouped = useMemo(() => {
     const m = new Map<string, Group>();
     for (const i of q.data ?? []) {
       if (!i.customer || i.customer.status === "archived") continue;
@@ -51,12 +53,18 @@ function Debts() {
         } as Group);
       g.invoices.push(i);
       g.total += Number(i.amount);
-      if (isOverdue(i, now)) g.overdue = true;
       if (i.payment_request_sent_at && (!g.lastSent || i.payment_request_sent_at > g.lastSent)) g.lastSent = i.payment_request_sent_at;
       m.set(i.customer_id, g);
     }
-    return Array.from(m.values()).sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.total - a.total);
-  }, [q.data, now]);
+    return Array.from(m.values());
+  }, [q.data]);
+
+  const groups = useMemo(
+    () => grouped
+      .map((group) => ({ ...group, overdue: group.invoices.some((invoice) => isOverdue(invoice, now)) }))
+      .sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.total - a.total),
+    [grouped, now],
+  );
 
   const list = useMemo(() => {
     const s = normalizeQuery(search);
