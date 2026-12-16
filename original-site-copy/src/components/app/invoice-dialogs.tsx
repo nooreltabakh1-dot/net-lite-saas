@@ -106,7 +106,7 @@ export function InvoiceFormDialog({
     const r = await run(
       async () => {
         if (invoice)
-          await updateInvoice(invoice.id, {
+          await updateInvoice(customerId, invoice.id, {
             subscription_id: subId || null,
             amount,
             due_date: due,
@@ -225,7 +225,7 @@ export function PayDialog({ open, onOpenChange, invoice }: { open: boolean; onOp
     const inv = invoice;
     if (!inv) return;
     const r = await run(
-      () => markPaid(inv.id, { notes, transfer_from: from }),
+      () => markPaid(invoice.customer_id, inv.id, { notes, transfer_from: from }),
       "تم تأكيد الدفع",
     );
     if (r === undefined) return;
@@ -396,7 +396,7 @@ export function InvoiceRow({ invoice, lines, showCustomer }: { invoice: InvoiceW
         title="حذف الفاتورة؟"
         description={`سيتم حذف الفاتورة ${invoice.invoice_number} نهائيًا${invoice.billing_period ? " ولن يُعاد إصدارها تلقائيًا لنفس الدورة" : ""}.`}
         confirmLabel="حذف"
-        onConfirm={() => run(() => deleteInvoice(invoice.id), "تم حذف الفاتورة")}
+        onConfirm={() => run(() => deleteInvoice(invoice.customer_id, invoice.id), "تم حذف الفاتورة")}
       />
 
     </Card>
