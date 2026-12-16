@@ -346,9 +346,8 @@ function AuthPage() {
         setSent("وصل طلبك بنجاح. هنراجع بياناتك، ولو تمت الموافقة هنتواصل معاك على البريد الإلكتروني.");
       } else {
         if (!turnstileToken) return void toast.error("أكمل اختبار الحماية أولًا.");
-        const { error } = await supabase.auth.resetPasswordForEmail(em, {
-          redirectTo: window.location.origin + "/reset-password?flow=recovery",
-          captchaToken: turnstileToken,
+        const { error } = await supabase.functions.invoke("request-password-recovery", {
+          body: { email: em, turnstileToken },
         });
         if (error) throw error;
         setSent("إذا كان البريد مسجلًا ستصلك رسالة لإعادة تعيين كلمة المرور.");
@@ -377,6 +376,8 @@ function AuthPage() {
         } else {
           toast.error("تعذر إرسال الطلب حاليًا. حاول مرة أخرى، ولو استمرت المشكلة تواصل مع الإدارة.");
         }
+      } else if (mode === "forgot" && /تجاوز الحد المسموح|عدد المحاولات|مصدر الطلب/.test(message)) {
+        toast.error(message);
       } else {
         toast.error(authErr(message));
       }
