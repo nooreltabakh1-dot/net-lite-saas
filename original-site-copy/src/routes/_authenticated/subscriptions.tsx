@@ -7,7 +7,7 @@ import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, Pill, SearchBox, 
 import { NativeSelect } from "@/components/app/native-select";
 import { LineDialog } from "@/components/app/line-dialog";
 import { useShowMore } from "@/components/app/show-more";
-import { subscriptionListQuery, packagesQuery, type Subscription } from "@/lib/data";
+import { subscriptionListQuery, packagesQuery, type SubscriptionListLine } from "@/lib/data";
 import { money, packageLabel } from "@/lib/rules";
 import { normalizeQuery } from "@/lib/search";
 
@@ -24,7 +24,7 @@ function Subscriptions() {
   const [type, setType] = useState("all");
   const [status, setStatus] = useState("active");
   const [search, setSearch] = useState("");
-  const [edit, setEdit] = useState<{ line: Subscription; customerId: string; vip: boolean } | null>(null);
+  const [edit, setEdit] = useState<{ line: SubscriptionListLine; customerId: string; vip: boolean } | null>(null);
 
   const rows = useMemo(
     () =>
