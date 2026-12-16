@@ -1,11 +1,10 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Copy, Pencil, Trash2, CalendarClock } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, Loading, Num, Pill, copyText } from "@/components/app/common";
-import { GroupDialog } from "@/components/app/group-dialog";
 import { ConfirmDialog } from "@/components/app/confirm";
 import { WhatsAppIconLink } from "@/components/app/whatsapp";
 import { copyableNumbers, membersByGroup } from "@/components/app/group-utils";
@@ -13,6 +12,8 @@ import { useRun } from "@/components/app/use-run";
 import { groupMembersQuery, groupsQuery } from "@/lib/data";
 import { deleteGroup } from "@/lib/actions";
 import { formatDate, money, packageLabel } from "@/lib/rules";
+
+const GroupDialog = lazy(() => import("@/components/app/group-dialog").then((module) => ({ default: module.GroupDialog })));
 
 export const Route = createFileRoute("/_authenticated/groups/$number")({
   head: () => ({ meta: [{ title: "تفاصيل خط العائله | Net Lite" }, { name: "description", content: "تفاصيل خط العائله وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "تفاصيل خط العائله | Net Lite" }, { property: "og:description", content: "تفاصيل خط العائله وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -130,7 +131,11 @@ function GroupPage() {
       )}
       {members.length === 0 && <EmptyState title="لا يوجد عملاء في هذه المجموعة بعد" />}
 
-      <GroupDialog open={edit} onOpenChange={setEdit} group={group} />
+      {edit && (
+        <Suspense fallback={null}>
+          <GroupDialog open={edit} onOpenChange={setEdit} group={group} />
+        </Suspense>
+      )}
       <ConfirmDialog
         open={del}
         onOpenChange={setDel}
