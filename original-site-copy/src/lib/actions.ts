@@ -238,9 +238,9 @@ export async function createInvoice(i: InvoiceInput) {
   return id;
 }
 
-export async function updateInvoice(id: string, patch: TablesUpdate<"invoices">) {
+export async function updateInvoice(customerId: string, id: string, patch: TablesUpdate<"invoices">) {
   const updated = ok(
-    await supabase.from("invoices").update(patch).eq("id", id).eq("status", "pending").select("id").maybeSingle(),
+    await supabase.from("invoices").update(patch).eq("id", id).eq("customer_id", customerId).eq("status", "pending").select("id").maybeSingle(),
   );
   if (!updated) throw new Error("لا يمكن تعديل فاتورة بعد تأكيد الدفع.");
 }
@@ -251,7 +251,7 @@ export async function invoiceImageUrl(path: string) {
   return res.data.signedUrl;
 }
 
-export async function markPaid(id: string, opts: { notes?: string; transfer_from?: string }) {
+export async function markPaid(customerId: string, id: string, opts: { notes?: string; transfer_from?: string }) {
   const updated = ok(
     await supabase
       .from("invoices")
@@ -262,6 +262,7 @@ export async function markPaid(id: string, opts: { notes?: string; transfer_from
         transfer_from: clean(opts.transfer_from),
       })
       .eq("id", id)
+      .eq("customer_id", customerId)
       .eq("status", "pending")
       .select("id")
       .maybeSingle(),
@@ -269,10 +270,10 @@ export async function markPaid(id: string, opts: { notes?: string; transfer_from
   if (!updated) throw new Error("الفاتورة لم تعد معلقة أو تم تأكيد دفعها بالفعل.");
 }
 
-export async function deleteInvoice(id: string) {
+export async function deleteInvoice(customerId: string, id: string) {
   // The database trigger enqueues the image path in the same transaction as
   // the invoice deletion, so a failed Storage request remains retryable.
-  ok(await supabase.from("invoices").delete().eq("id", id));
+  ok(await supabase.from("invoices").delete().eq("id", id).eq("customer_id", customerId));
 }
 
 export async function markRequestSent(ids: string[]) {
