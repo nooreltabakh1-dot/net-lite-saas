@@ -25,7 +25,7 @@ export function emptyLine(): LineInput {
   };
 }
 
-export function lineFromSub(s: Subscription): LineInput {
+export function lineFromSub(s: Pick<Subscription, "package_id" | "package_type" | "package_name" | "size_gb" | "price" | "label" | "activation_number" | "line_number" | "imei" | "family_number" | "activation_date" | "renewal_day" | "notes">): LineInput {
   return {
     package_id: s.package_id,
     package_type: s.package_type as "mobile" | "air",
