@@ -46,19 +46,27 @@ export function MerchantPlatformSubscription() {
   const [transferFrom, setTransferFrom] = useState("");
   const [bankTransfer, setBankTransfer] = useState(false);
   const [proof, setProof] = useState<File | null>(null);
+  const proofFileRef = useRef<File | null>(null);
   const proofInputRef = useRef<HTMLInputElement | null>(null);
   const proofPathRef = useRef<string | null>(null);
   const proofUploadAttemptRef = useRef(0);
+  const capturedProofFilesRef = useRef<WeakSet<File>>(new WeakSet());
   const [proofUploadStatus, setProofUploadStatus] = useState<"idle" | "uploading" | "uploaded" | "error">("idle");
   const [proofUploadError, setProofUploadError] = useState("");
-  const captureProofFile = async (input: HTMLInputElement) => {
+  const captureProofFile = (input: HTMLInputElement) => {
     const file = input.files?.item(0) ?? null;
-    if (!file) return;
-    // Clear the native input after capturing the File so choosing the same image again fires change.
-    input.value = "";
+    if (!file || capturedProofFilesRef.current.has(file)) return;
+
+    // Mobile browsers may dispatch both input and change for one selection.
+    // Capture synchronously, then reset after the event pair has been dispatched.
+    capturedProofFilesRef.current.add(file);
+    proofFileRef.current = file;
     const attempt = ++proofUploadAttemptRef.current;
     setProof(file);
     setProofUploadError("");
+    window.setTimeout(() => {
+      if (input.files?.item(0) === file) input.value = "";
+    }, 0);
 
     const extension = file.name.split(".").pop()?.toLowerCase() || "";
     const mimeByExtension: Record<string, string> = {
@@ -119,6 +127,7 @@ export function MerchantPlatformSubscription() {
     if (!requestPage) return;
     return () => {
       proofUploadAttemptRef.current += 1;
+      proofFileRef.current = null;
       const temporaryPath = proofPathRef.current;
       proofPathRef.current = null;
       if (temporaryPath) {
@@ -245,7 +254,7 @@ export function MerchantPlatformSubscription() {
     },
     onSuccess: () => {
       toast.success("تم إرسال طلب الاشتراك. ستراجعه إدارة المنصة قبل التفعيل.");
-      setProof(null); setProofUploadStatus("idle"); setProofUploadError(""); setNotes(""); setTransferFrom("");
+      setProof(null); proofFileRef.current = null; setProofUploadStatus("idle"); setProofUploadError(""); setNotes(""); setTransferFrom("");
       if (proofInputRef.current) proofInputRef.current.value = "";
       void qc.invalidateQueries({ queryKey: ["merchant-subscription-requests", tenant.data] });
       void qc.invalidateQueries({ queryKey: ["merchant-pending-subscription-request", tenant.data] });
@@ -346,7 +355,7 @@ export function MerchantPlatformSubscription() {
       <section className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
         <h3 className="font-extrabold text-emerald-800 dark:text-emerald-200">إثبات التحويل</h3>
         <div className="space-y-2"><Label htmlFor="transfer-from">{bankTransfer ? "رقم الحساب البنكي الذي تم التحويل منه" : "رقم الهاتف الذي تم التحويل منه"}</Label><Input id="transfer-from" inputMode={bankTransfer ? "text" : "tel"} dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder={bankTransfer ? "اكتب رقم الحساب البنكي" : "01xxxxxxxxx"} /></div>
-        <div className="space-y-2"><Label htmlFor="proof">إرفاق صورة إثبات التحويل (أو ملف PDF)</Label><input ref={proofInputRef} id="proof" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" onChange={e=>void captureProofFile(e.currentTarget)} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
+        <div className="space-y-2"><Label htmlFor="proof">إرفاق صورة إثبات التحويل (أو ملف PDF)</Label><input ref={proofInputRef} id="proof" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" onInput={e=>captureProofFile(e.currentTarget)} onChange={e=>captureProofFile(e.currentTarget)} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
         {proof && <p className="text-xs text-muted-foreground">الملف المختار: {proof.name}</p>}
         {proofUploadStatus === "uploading" && <p className="text-xs font-medium text-sky-700">جارٍ رفع الصورة تلقائيًا...</p>}
         {proofUploadStatus === "uploaded" && <p className="text-xs font-medium text-emerald-700">تم رفع الصورة بنجاح، وجاهزة لإرسال الطلب.</p>}
