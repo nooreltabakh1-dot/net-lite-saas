@@ -167,24 +167,20 @@ function CustomerPage() {
                   </div>
                 </div>
                 {(l.activation_number || l.family_number) && (
-                  <div className="mt-3 grid grid-cols-2 gap-2">
+                  <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
                     {l.activation_number && (
-                      <div className="min-w-0 rounded-lg bg-muted/60 px-3 py-2">
-                        <p className="text-xs font-medium text-muted-foreground">رقم التفعيل</p>
-                        <p className="mt-1 break-all text-lg font-bold leading-tight tracking-wide text-foreground">
-                          <Num>{l.activation_number}</Num>
-                        </p>
-                      </div>
+                      <span className="whitespace-nowrap">
+                        <span className="text-muted-foreground">رقم التفعيل </span>
+                        <Num className="font-medium text-foreground">{l.activation_number}</Num>
+                      </span>
                     )}
                     {l.family_number && (
-                      <div className="min-w-0 rounded-lg bg-muted/60 px-3 py-2">
-                        <p className="text-xs font-medium text-muted-foreground">رقم العيلة</p>
-                        <p className="mt-1 break-all text-lg font-bold leading-tight tracking-wide text-foreground">
-                          <Link to="/groups/$number" params={{ number: l.family_number }} className="underline underline-offset-2">
-                            <Num>{l.family_number}</Num>
-                          </Link>
-                        </p>
-                      </div>
+                      <span className="whitespace-nowrap">
+                        <span className="text-muted-foreground">رقم العيلة </span>
+                        <Link to="/groups/$number" params={{ number: l.family_number }} className="font-medium text-foreground underline underline-offset-2">
+                          <Num>{l.family_number}</Num>
+                        </Link>
+                      </span>
                     )}
                   </div>
                 )}
