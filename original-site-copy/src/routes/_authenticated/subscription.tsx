@@ -53,7 +53,7 @@ export function MerchantPlatformSubscription() {
   const capturedProofFilesRef = useRef<WeakSet<File>>(new WeakSet());
   const [proofUploadStatus, setProofUploadStatus] = useState<"idle" | "uploading" | "uploaded" | "error">("idle");
   const [proofUploadError, setProofUploadError] = useState("");
-  const captureProofFile = (input: HTMLInputElement) => {
+  const captureProofFile = async (input: HTMLInputElement) => {
     const file = input.files?.item(0) ?? null;
     if (!file || capturedProofFilesRef.current.has(file)) return;
 
