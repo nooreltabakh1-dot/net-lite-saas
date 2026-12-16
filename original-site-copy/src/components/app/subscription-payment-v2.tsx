@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, CheckCircle2, Copy, FileImage, FileText, Loader2, RefreshCw, UploadCloud, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
 import { formatDate } from "@/lib/rules";
 import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
@@ -217,6 +218,8 @@ export function SubscriptionPaymentRequest() {
         merchant_note: notes.trim(),
       }).select("id").single();
       if (error) throw error;
+      try { await notifyOwnerOfSubscriptionRequest({ data: { requestId: data.id } }); }
+      catch (notificationError) { console.warn("Could not notify platform owner about subscription request", notificationError); }
       return data;
     },
     onSuccess: () => {
