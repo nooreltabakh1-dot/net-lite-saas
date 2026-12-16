@@ -16,6 +16,32 @@ const db = supabase as any;
 const DRAFT_PREFIX = "net-lite-payment-v2:";
 const money = (n: number) => new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumFractionDigits: 2 }).format(n) + " جنيه";
 const date = (v?: string | null) => v ? formatDate(v) : "—";
+const PROOF_DRAFT_DB = "net-lite-subscription-proof-drafts";
+const PROOF_DRAFT_STORE = "proofs";
+function openProofDraftDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") { reject(new Error("تخزين الملفات غير متاح")); return; }
+    const request = indexedDB.open(PROOF_DRAFT_DB, 1);
+    request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains(PROOF_DRAFT_STORE)) request.result.createObjectStore(PROOF_DRAFT_STORE, { keyPath: "key" }); };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("تعذر فتح التخزين المحلي"));
+  });
+}
+async function saveProofDraft(key: string, file: File): Promise<void> {
+  const database = await openProofDraftDb();
+  try { await new Promise<void>((resolve, reject) => { const tx = database.transaction(PROOF_DRAFT_STORE, "readwrite"); tx.objectStore(PROOF_DRAFT_STORE).put({ key, file }); tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error); }); }
+  finally { database.close(); }
+}
+async function readProofDraft(key: string): Promise<File | null> {
+  const database = await openProofDraftDb();
+  try { return await new Promise<File | null>((resolve, reject) => { const tx = database.transaction(PROOF_DRAFT_STORE, "readonly"); const request = tx.objectStore(PROOF_DRAFT_STORE).get(key); request.onsuccess = () => { const file = request.result?.file; resolve(file instanceof Blob ? new File([file], file instanceof File ? file.name : "payment-proof", { type: file.type }) : null); }; request.onerror = () => reject(request.error); }); }
+  finally { database.close(); }
+}
+async function removeProofDraft(key: string): Promise<void> {
+  const database = await openProofDraftDb();
+  try { await new Promise<void>((resolve, reject) => { const tx = database.transaction(PROOF_DRAFT_STORE, "readwrite"); tx.objectStore(PROOF_DRAFT_STORE).delete(key); tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); }); }
+  finally { database.close(); }
+}
 const allowedTypes: Record<string, string> = {
   "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf",
 };
@@ -97,6 +123,7 @@ export function SubscriptionPaymentRequest() {
 
   useEffect(() => {
     if (!draftKey) return;
+    let existingPath = "";
     try {
       const raw = sessionStorage.getItem(draftKey);
       if (raw) {
@@ -104,9 +131,12 @@ export function SubscriptionPaymentRequest() {
         if (typeof draft.capacity === "string") setCapacity(draft.capacity);
         if (typeof draft.transferFrom === "string") setTransferFrom(draft.transferFrom);
         if (typeof draft.notes === "string") setNotes(draft.notes);
-        if (typeof draft.proofPath === "string") setProofPath(draft.proofPath);
+        if (typeof draft.proofPath === "string") { setProofPath(draft.proofPath); existingPath = draft.proofPath; }
         if (typeof draft.proofName === "string") setProofName(draft.proofName);
       }
+      const legacyKey = "net-lite-subscription-request:" + tenantId;
+      if (!existingPath) { const savedFile = await readProofDraft(legacyKey); if (savedFile) void selectProof(savedFile); }
+      else await removeProofDraft(legacyKey).catch(() => undefined);
     } catch (error) { console.warn("Could not restore payment draft", error); }
     finally { setDraftReady(true); }
   }, [draftKey]);
@@ -163,6 +193,8 @@ export function SubscriptionPaymentRequest() {
 
     setProofBusy(true);
     try {
+      const legacyKey = "net-lite-subscription-request:" + tenantId;
+      await saveProofDraft(legacyKey, file);
       const path = tenantId + "/" + crypto.randomUUID() + "." + allowedTypes[mime];
       const { error } = await supabase.storage.from("platform-subscription-proofs").upload(path, file, { upsert: false, contentType: mime });
       if (error) throw new Error("فشل رفع الإثبات: " + error.message);
@@ -170,6 +202,7 @@ export function SubscriptionPaymentRequest() {
       setProofPath(path);
       setProofName(file.name);
       persistDraft({ proofPath: path, proofName: file.name });
+      await removeProofDraft("net-lite-subscription-request:" + tenantId).catch((error) => console.warn("Could not clear local proof backup", error));
       if (previous && previous !== path) {
         const removed = await supabase.storage.from("platform-subscription-proofs").remove([previous]);
         if (removed.error) console.warn("Could not remove replaced payment proof", removed.error);
@@ -189,6 +222,7 @@ export function SubscriptionPaymentRequest() {
       setProofPath("");
       setProofName("");
       setProofUrl("");
+      await removeProofDraft("net-lite-subscription-request:" + tenantId).catch(() => undefined);
       persistDraft({ proofPath: "", proofName: "" });
       toast.success("تمت إزالة الإثبات");
     } catch (error) { toast.error(error instanceof Error ? error.message : "تعذر إزالة الإثبات"); }
