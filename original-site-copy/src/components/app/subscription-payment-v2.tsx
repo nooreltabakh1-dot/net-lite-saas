@@ -202,7 +202,11 @@ export function SubscriptionPaymentRequest() {
     setProofBusy(true);
     try {
       const legacyKey = "net-lite-subscription-request:" + tenantId;
-      await saveProofDraft(legacyKey, file);
+      try {
+        await saveProofDraft(legacyKey, file);
+      } catch (backupError) {
+        console.warn("Could not save local payment proof backup; continuing with direct upload", backupError);
+      }
       const path = tenantId + "/" + crypto.randomUUID() + "." + allowedTypes[mime];
       const { error } = await supabase.storage.from("platform-subscription-proofs").upload(path, file, { upsert: false, contentType: mime });
       if (error) throw new Error("فشل رفع الإثبات: " + error.message);

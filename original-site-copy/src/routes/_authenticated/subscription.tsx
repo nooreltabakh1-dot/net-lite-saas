@@ -113,6 +113,10 @@ export function MerchantPlatformSubscription() {
   const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
   const [proofUploading, setProofUploading] = useState(false);
   const [proofUploadError, setProofUploadError] = useState("");
+  const [diagnosticBusy, setDiagnosticBusy] = useState(false);
+  const [diagnosticError, setDiagnosticError] = useState("");
+  const [diagnosticName, setDiagnosticName] = useState("");
+  const [diagnosticPath, setDiagnosticPath] = useState("");
   const [notes, setNotes] = useState("");
   const [draftReady, setDraftReady] = useState(false);
   const tenant = useQuery({ queryKey: ["platform-subscription-tenant"], queryFn: async () => {
@@ -177,6 +181,49 @@ export function MerchantPlatformSubscription() {
         setProofUploadError("الصورة مختارة، لكن تعذر حفظ نسخة احتياطية منها. خليك في الصفحة لحد إرسال الطلب.");
       });
     }
+  }
+
+  async function uploadDiagnosticImage(file: File | null) {
+    if (!file) return;
+    setDiagnosticError("");
+    const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+    const mimeByExtension: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
+    const mime = ["image/jpeg", "image/png", "image/webp"].includes(file.type) ? file.type : mimeByExtension[extension];
+    if (!mime) { setDiagnosticError("اختار صورة JPG أو PNG أو WEBP فقط."); return; }
+    if (file.size > 5 * 1024 * 1024) { setDiagnosticError("حجم الصورة لازم يكون 5 ميجابايت أو أقل."); return; }
+    if (!tenant.data) { setDiagnosticError("تعذر تحديد حساب التاجر. حدّث الصفحة وحاول تاني."); return; }
+    setDiagnosticBusy(true);
+    try {
+      if (diagnosticPath) {
+        const { error } = await supabase.storage.from("platform-subscription-proofs").remove([diagnosticPath]);
+        if (error) throw new Error("تعذر حذف صورة الاختبار السابقة: " + error.message);
+      }
+      setDiagnosticPath("");
+      setDiagnosticName("");
+      const extensionName = mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : "webp";
+      const path = tenant.data + "/diagnostic-" + crypto.randomUUID() + "." + extensionName;
+      const { error } = await supabase.storage.from("platform-subscription-proofs").upload(path, file, { upsert: false, contentType: mime });
+      if (error) throw new Error("فشل رفع صورة الاختبار: " + error.message);
+      setDiagnosticPath(path);
+      setDiagnosticName(file.name);
+      toast.success("نجح رفع صورة الاختبار إلى التخزين.");
+    } catch (error) {
+      setDiagnosticError(error instanceof Error ? error.message : "تعذر رفع صورة الاختبار.");
+    } finally { setDiagnosticBusy(false); }
+  }
+
+  async function removeDiagnosticImage() {
+    if (!diagnosticPath) return;
+    setDiagnosticBusy(true);
+    try {
+      const { error } = await supabase.storage.from("platform-subscription-proofs").remove([diagnosticPath]);
+      if (error) throw error;
+      setDiagnosticPath("");
+      setDiagnosticName("");
+      toast.success("تم حذف صورة الاختبار.");
+    } catch (error) {
+      setDiagnosticError(error instanceof Error ? error.message : "تعذر حذف صورة الاختبار.");
+    } finally { setDiagnosticBusy(false); }
   }
 
   function removeSelectedProof() {
@@ -426,6 +473,15 @@ export function MerchantPlatformSubscription() {
         </div>
         <div className="space-y-2"><Label htmlFor="payment-notes">ملاحظات إضافية (اختياري)</Label><Textarea id="payment-notes" value={notes} onChange={e=>setNotes(e.target.value)} rows={2} /></div>
         <Button className="w-full" disabled={request.isPending || proofUploading || !draftReady || !!pending || methods.data.length===0 || !methodId || !proofFile} onClick={()=>request.mutate()}>{request.isPending?<RefreshCw className="ms-2 size-4 animate-spin"/>:proofUploading?<RefreshCw className="ms-2 size-4 animate-spin"/>:<Upload className="ms-2 size-4"/>} {proofUploading ? "جارٍ رفع الصورة وإرسال الطلب..." : "إرسال طلب الاشتراك"}</Button>
+      </section>
+      <section className="space-y-3 rounded-xl border border-dashed border-violet-500/40 p-4">
+        <div><h3 className="font-bold">اختبار رفع صورة مستقل</h3><p className="mt-1 text-xs text-muted-foreground">اختبار مباشر لمساحة التخزين من غير إنشاء طلب دفع.</p></div>
+        <label htmlFor="legacy-payment-upload-diagnostic" className="flex min-h-20 cursor-pointer items-center justify-center gap-3 rounded-xl border-2 border-dashed border-violet-500/40 bg-violet-500/[0.03] p-4 text-center">
+          <span className="font-semibold">{diagnosticBusy ? "جارٍ رفع صورة الاختبار..." : diagnosticPath ? "اختار صورة تانية للاختبار" : "اختار صورة لاختبار الرفع"}</span>
+          <input id="legacy-payment-upload-diagnostic" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" className="sr-only" disabled={diagnosticBusy} onChange={event => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void uploadDiagnosticImage(file); }} />
+        </label>
+        {diagnosticError && <p role="alert" className="text-xs text-destructive">{diagnosticError}</p>}
+        {diagnosticPath && <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/50 p-3"><div className="min-w-0"><p className="text-sm font-semibold text-emerald-700">تم رفع الصورة بنجاح</p><p className="break-all text-xs text-muted-foreground">{diagnosticName}</p></div><Button type="button" size="sm" variant="outline" disabled={diagnosticBusy} onClick={() => void removeDiagnosticImage()}>حذف صورة الاختبار</Button></div>}
       </section>
       {pending&&<p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
     </Card>}

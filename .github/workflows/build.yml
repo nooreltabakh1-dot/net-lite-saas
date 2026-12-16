@@ -34,6 +34,10 @@ jobs:
             echo "Version-only commit detected; no additional version bump."
             exit 0
           fi
+          if git diff-tree --no-commit-id --name-only -r HEAD | grep -qx "original-site-copy/package.json"; then
+            echo "App version was explicitly updated in this commit; no additional version bump."
+            exit 0
+          fi
           existing_branch="$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --state open --json headRefName --jq '[.[] | select(.headRefName | startswith("chore/release-version-"))] | length')"
           if [[ "$existing_branch" != "0" ]]; then
             echo "An app-version bump PR is already open; skipping a duplicate."
