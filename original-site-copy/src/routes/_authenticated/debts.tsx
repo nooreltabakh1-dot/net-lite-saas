@@ -89,7 +89,7 @@ function Debts() {
       });
       if (err) {
         failed++;
-        if (i === 0 && /Omdaa|مفتاح|جلسة/.test(err)) {
+        if (i === 0 && /تعذر إكمال طلب واتساب|خدمة واتساب/.test(err)) {
           toast.error(err);
           break;
         }
@@ -190,7 +190,7 @@ function Debts() {
         open={bulkOpen}
         onOpenChange={setBulkOpen}
         title={`إرسال طلب دفع لـ ${notSent.length} عميل؟`}
-        description="ستُرسل الرسائل تلقائيًا من رقم واتساب النشاط عبر Omdaa، رسالة كل بضع ثوانٍ. اترك الصفحة مفتوحة حتى ينتهي الإرسال."
+        description="ستُرسل الرسائل تلقائيًا من رقم واتساب النشاط من خلال نت لايت، رسالة كل بضع ثوانٍ. اترك الصفحة مفتوحة حتى ينتهي الإرسال."
         confirmLabel="إرسال"
         onConfirm={() => void sendBulk()}
       />

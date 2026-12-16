@@ -61,7 +61,7 @@ export function AssistantChat({initial,ownerId,scope='tenant'}:{initial:Thread;o
       if(action.kind==='send_whatsapp'&&['confirmed','running','completed'].includes(result.state)){
         let report=await sendBatch({data:{id:action.id}});
         while(!report.done){addProgress(action.id,report.accepted,report.failed,report.pending);report=await sendBatch({data:{id:action.id}});}
-        actionState(action.id,'completed');addResult(`**تقرير الإرسال**\n\n- قبل Omdaa: ${report.accepted} رسالة.\n- فشل الإرسال: ${report.failed}.\n- نتيجة غير محسومة: ${report.unknown}.\n\nقبول الرسالة لا يثبت وصولها. لن تُعاد المحاولات غير المحسومة تلقائيًا.`);
+        actionState(action.id,'completed');addResult(`**تقرير الإرسال**\n\n- تم قبول ${report.accepted} رسالة للإرسال.\n- فشل الإرسال: ${report.failed}.\n- نتيجة غير محسومة: ${report.unknown}.\n\nقبول الرسالة لا يثبت وصولها. لن تُعاد المحاولات غير المحسومة تلقائيًا.`);
       }else if(result.state==='completed'){addResult(`تم تنفيذ **${action.title}** بنجاح.\n\n${result.result?JSON.stringify(result.result):''}`);}else{addResult(`حالة العملية: ${result.state}؛ لم يُسجل نجاح بعد.`);}
       await refreshData(qc);
     }catch(e){setError(e instanceof Error?e.message:'تعذر تأكيد العملية');addResult('تعذر إكمال الطلب؛ تحقق من حالة العملية قبل تكرارها، حتى لا تُرسل الرسالة مرتين.');}finally{busy.current=false;setStatus('ready');textarea.current?.focus();}

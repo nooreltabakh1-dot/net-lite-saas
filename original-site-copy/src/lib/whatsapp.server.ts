@@ -18,14 +18,14 @@ export async function getTenantWhatsappCredentials(context: OwnerContext): Promi
     throw new Error("اربط رقم واتساب الخاص بنشاطك من الإعدادات أولًا");
   }
   const key = process.env["OMDAA_API_KEY"];
-  if (!key) throw new Error("مفتاح Omdaa غير مضبوط على الخادم");
+  if (!key) throw new Error("خدمة واتساب غير متاحة حاليًا من خلال نت لايت. تواصل مع الدعم.");
   return { key, session: data.omdaa_session_id };
 }
 function providerError(status: number, body: unknown): string {
   const msg = body && typeof body === "object" && "message" in body ? String((body as { message: unknown }).message) : "";
-  if (status === 401 || status === 403) return "مفتاح Omdaa غير صحيح أو منتهي — حدّثه من الإعدادات";
-  if (status === 404) return "جلسة واتساب غير موجودة في Omdaa — تأكد من رقم الجلسة";
-  return `تعذر الإرسال عبر Omdaa (${status})${msg ? `: ${msg}` : ""}`;
+  if (status === 401 || status === 403) return "تعذر إكمال طلب واتساب من خلال نت لايت. حاول مرة أخرى أو تواصل مع الدعم.";
+  if (status === 404) return "تعذر العثور على اتصال واتساب الخاص بنشاطك. أعد ربط واتساب من خلال نت لايت.";
+  return "تعذر إرسال الرسالة من خلال نت لايت. حاول مرة أخرى أو تواصل مع الدعم.";
 }
 export async function sendOmdaa(data: z.infer<typeof sendSchema>, context: OwnerContext, credentials: {key: string | undefined; session: string | undefined}) {
 
@@ -45,7 +45,7 @@ export async function sendOmdaa(data: z.infer<typeof sendSchema>, context: Owner
     let bookingClaimed = false;
     let bookingBodyHash = "";
 
-    if (!key || !session) error = "بيانات Omdaa غير مضبوطة";
+    if (!key || !session) error = "خدمة واتساب غير متاحة حاليًا من خلال نت لايت. تواصل مع الدعم.";
     else if (to.length < 10) error = "رقم واتساب غير صحيح";
 
     // Keep only a non-reversible content fingerprint for booking duplicate prevention.
@@ -80,7 +80,7 @@ export async function sendOmdaa(data: z.infer<typeof sendSchema>, context: Owner
       } catch (e) {
         console.error("omdaa send threw", e);
         uncertain = true;
-        error = "تعذر الوصول إلى خدمة Omdaa";
+        error = "تعذر الوصول إلى خدمة واتساب من خلال نت لايت. حاول مرة أخرى.";
       }
     }
 
@@ -99,7 +99,7 @@ export async function sendOmdaa(data: z.infer<typeof sendSchema>, context: Owner
         if (claimDeleteError) console.error("WhatsApp booking dedupe claim cleanup failed", claimDeleteError.message);
       }
     }
-    if (!ok && /Omdaa|بيانات Omdaa|جلسة واتساب|الوصول إلى خدمة Omdaa/.test(error)) {
+    if (!ok && /تعذر إكمال طلب واتساب|تعذر العثور على اتصال واتساب|خدمة واتساب غير متاحة|تعذر الوصول إلى خدمة واتساب/.test(error)) {
       try {
         const { notifyMerchantTenantOwner } = await import("./push.server");
         await notifyMerchantTenantOwner(

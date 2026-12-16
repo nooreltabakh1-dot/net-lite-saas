@@ -6,7 +6,7 @@ import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 const OMDAA = "https://omdaa.com/api/v1";
 
 class OmdaaApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly providerMessage = "") {
     super(message);
     this.name = "OmdaaApiError";
   }
@@ -27,22 +27,21 @@ async function assertPaidSubscription(context: Ctx) {
   return tenant.data as string;
 }
 
-function providerError(status: number, body: unknown): string {
-  const msg = body && typeof body === "object" && "message" in body ? String((body as { message: unknown }).message) : "";
-  if (status === 401 || status === 403) return "مفتاح Omdaa غير صحيح أو لا يملك الصلاحيات المطلوبة";
-  if (status === 404) return "جلسة واتساب غير موجودة في Omdaa";
-  return `تعذر الاتصال بخدمة Omdaa (${status})${msg ? `: ${msg}` : ""}`;
+function providerError(status: number, _body: unknown): string {
+  if (status === 401 || status === 403) return "تعذر إكمال ربط واتساب من خلال نت لايت. حاول مرة أخرى أو تواصل مع الدعم.";
+  if (status === 404) return "تعذر العثور على اتصال واتساب الخاص بنشاطك. أعد الربط من خلال نت لايت.";
+  return "تعذر إكمال طلب واتساب من خلال نت لايت. حاول مرة أخرى أو تواصل مع الدعم.";
 }
 
 async function omdaaJson(path: string, init: RequestInit = {}) {
   const key = process.env["OMDAA_API_KEY"];
-  if (!key) throw new Error("مفتاح Omdaa غير مضبوط على الخادم");
+  if (!key) throw new Error("خدمة واتساب غير متاحة حاليًا من خلال نت لايت. تواصل مع الدعم.");
   const res = await fetch(`${OMDAA}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${key}`, Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...init.headers },
   });
   const body = await res.json().catch(() => null) as any;
-  if (!res.ok || body?.success === false) throw new OmdaaApiError(res.status, providerError(res.status, body));
+  if (!res.ok || body?.success === false) throw new OmdaaApiError(res.status, providerError(res.status, body), String(body?.message ?? ""));
   return body;
 }
 
@@ -52,12 +51,12 @@ const QR_NOT_READY_DELAYS_MS = [500, 750, 1_000, 1_500, 2_000, 2_500, 3_000] as 
 function isOmdaaQrNotReady(error: unknown): boolean {
   return error instanceof OmdaaApiError &&
     error.status === 400 &&
-    /qr\s*code\s*not\s*generated\s*yet/i.test(error.message);
+    /qr\s*code\s*not\s*generated\s*yet/i.test(error.providerMessage);
 }
 
 async function getQrImage(sessionId: string): Promise<string> {
   const key = process.env["OMDAA_API_KEY"];
-  if (!key) throw new Error("مفتاح Omdaa غير مضبوط على الخادم");
+  if (!key) throw new Error("خدمة واتساب غير متاحة حاليًا من خلال نت لايت. تواصل مع الدعم.");
 
   for (let attempt = 0; ; attempt++) {
     try {
@@ -67,7 +66,7 @@ async function getQrImage(sessionId: string): Promise<string> {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        throw new OmdaaApiError(res.status, providerError(res.status, body));
+        throw new OmdaaApiError(res.status, providerError(res.status, body), String(body?.message ?? ""));
       }
       const type = res.headers.get("content-type") || "";
       if (type.includes("image/")) {
@@ -79,11 +78,11 @@ async function getQrImage(sessionId: string): Promise<string> {
       const body = await res.json().catch(() => null) as any;
       const qr = body?.data?.qr ?? body?.data?.qrCode ?? body?.qr ?? body?.qrCode;
       if (typeof qr === "string" && qr.startsWith("data:image/")) return qr;
-      throw new Error("Omdaa لم تُرجع صورة QR صالحة؛ حاول تحديث الرمز");
+      throw new Error("تعذر تجهيز رمز ربط واتساب. حاول تحديث الرمز من خلال نت لايت.");
     } catch (error) {
       if (!isOmdaaQrNotReady(error) || attempt >= QR_NOT_READY_RETRIES) {
         if (isOmdaaQrNotReady(error)) {
-          throw new Error("Omdaa استغرقت وقتًا أطول من المعتاد في تجهيز رمز QR. الجلسة محفوظة؛ انتظر قليلًا ثم اضغط تحديث رمز QR.");
+          throw new Error("استغرق تجهيز رمز ربط واتساب وقتًا أطول من المعتاد. انتظر قليلًا ثم اضغط تحديث الرمز.");
         }
         throw error;
       }
@@ -104,7 +103,7 @@ async function createOmdaaSession(tenantId: string, supabaseAdmin: any): Promise
   const data = created?.data ?? created;
   const sessionId = data.sessionId ?? data.id ?? data.session?.id;
   if (typeof sessionId !== "string" || !sessionId) {
-    throw new Error("Omdaa لم تُرجع رقم الجلسة بعد الإنشاء");
+    throw new Error("تعذر إنشاء اتصال واتساب. حاول مرة أخرى من خلال نت لايت.");
   }
 
   const saved = await supabaseAdmin.from("tenant_whatsapp_sessions").upsert({
@@ -113,7 +112,7 @@ async function createOmdaaSession(tenantId: string, supabaseAdmin: any): Promise
     connection_status: "qr_pending",
     updated_at: new Date().toISOString(),
   }, { onConflict: "tenant_id" });
-  if (saved.error) throw new Error("تم إنشاء جلسة Omdaa لكن تعذر حفظ ربطها بالنشاط");
+  if (saved.error) throw new Error("تعذر حفظ ربط واتساب بالنشاط. حاول مرة أخرى.");
   return sessionId;
 }
 
@@ -131,7 +130,7 @@ export const whatsappStatus = createServerFn({ method: "GET" })
       .eq("tenant_id", tenantId).maybeSingle();
     if (error) throw new Error("تعذر قراءة ربط واتساب الخاص بالنشاط");
     const base = { hasKey: !!key, hasSession: !!saved?.omdaa_session_id, connected: false, needsSetup: !saved, state: saved?.connection_status ?? "not_created", phone: saved?.connected_phone ?? "", name: saved?.connected_name ?? "", error: "" };
-    if (!key) return { ...base, error: "مفتاح Omdaa غير مضبوط على الخادم" };
+    if (!key) return { ...base, error: "خدمة واتساب غير متاحة حاليًا من خلال نت لايت. تواصل مع الدعم." };
     if (!saved?.omdaa_session_id) return { ...base, error: "اربط رقم واتساب الخاص بنشاطك للبدء" };
     try {
       const body = await omdaaJson(`/sessions/${encodeURIComponent(saved.omdaa_session_id)}/status`, {
@@ -163,7 +162,7 @@ export const whatsappConnect = createServerFn({ method: "POST" })
     const tenantId = await assertPaidSubscription(ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const key = process.env["OMDAA_API_KEY"];
-    if (!key) throw new Error("مفتاح Omdaa غير مضبوط على الخادم");
+    if (!key) throw new Error("خدمة واتساب غير متاحة حاليًا من خلال نت لايت. تواصل مع الدعم.");
     const { data: saved, error } = await supabaseAdmin.from("tenant_whatsapp_sessions")
       .select("omdaa_session_id,connection_status").eq("tenant_id", tenantId).maybeSingle();
     if (error) throw new Error("تعذر قراءة جلسة واتساب الحالية");
@@ -235,7 +234,7 @@ export const whatsappDisconnect = createServerFn({ method: "POST" })
         throw new Error("انتهت مهلة فصل واتساب ولم نتمكن من تأكيد حالة الجلسة. حدّث الحالة وحاول مرة أخرى.");
       }
       if (remoteConnected) {
-        throw new Error("Omdaa لم تؤكد فصل واتساب خلال 10 ثوانٍ؛ الجلسة ما زالت متصلة. حاول مرة أخرى.");
+        throw new Error("لم نتمكن من تأكيد فصل واتساب. حدّث الحالة وحاول مرة أخرى من خلال نت لايت.");
       }
     }
     const updated = await supabaseAdmin.from("tenant_whatsapp_sessions").update({
