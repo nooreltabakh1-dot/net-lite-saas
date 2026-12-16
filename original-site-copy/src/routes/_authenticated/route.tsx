@@ -20,8 +20,10 @@ function PushAccountSync() {
       try {
         if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
         if (Notification.permission !== "granted") return;
-        const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-        await navigator.serviceWorker.ready;
+        // The root app already registers and updates /sw.js. Reuse its active
+        // registration instead of issuing a second registration on every
+        // authenticated app mount.
+        const registration = await navigator.serviceWorker.ready;
         const subscription = await registration.pushManager.getSubscription();
         if (!active || !subscription) return;
         const json = subscription.toJSON();
