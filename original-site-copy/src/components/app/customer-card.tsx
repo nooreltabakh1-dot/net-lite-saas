@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { MessageCircle, Phone } from "lucide-react";
 import { Card, CustomerStatusBadge, Num, PaymentBadge, VipCrown } from "./common";
-import type { ActiveCustomerListItem, ArchivedCustomerListItem, CustomerWithLines, SearchCustomerListItem } from "@/lib/data";
+import type { ActiveCustomerListItem, ArchivedCustomerListItem, BookingCustomerListItem, CustomerWithLines, SearchCustomerListItem } from "@/lib/data";
 import { money, packageLabel, type PaymentState } from "@/lib/rules";
 
-export function lineSummary(c: Pick<CustomerWithLines, "subscriptions"> | ActiveCustomerListItem | ArchivedCustomerListItem | SearchCustomerListItem) {
+export function lineSummary(c: Pick<CustomerWithLines, "subscriptions"> | ActiveCustomerListItem | ArchivedCustomerListItem | BookingCustomerListItem | SearchCustomerListItem) {
   const lines = c.subscriptions.filter((l) => l.status === "active");
   if (lines.length === 0) return { text: "بدون خطوط نشطة", days: "" };
   const total = lines.reduce((s, l) => s + Number(l.price), 0);
