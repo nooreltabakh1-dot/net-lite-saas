@@ -396,7 +396,7 @@ export function InvoiceRow({ invoice, lines, showCustomer }: { invoice: InvoiceW
         title="حذف الفاتورة؟"
         description={`سيتم حذف الفاتورة ${invoice.invoice_number} نهائيًا${invoice.billing_period ? " ولن يُعاد إصدارها تلقائيًا لنفس الدورة" : ""}.`}
         confirmLabel="حذف"
-        onConfirm={() => run(() => deleteInvoice(invoice.customer_id, invoice.id), "تم حذف الفاتورة")}
+        onConfirm={() => run(() => deleteInvoice(invoice.customer_id, invoice.id), "تم حذف الفاتورة", ["invoices", "stats"])}
       />
 
     </Card>
