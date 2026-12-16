@@ -74,7 +74,7 @@ function CustomerPage() {
               <Pencil />
             </Button>
             {c.status === "archived" ? (
-              <Button variant="outline" size="icon" disabled={busy} onClick={() => run(() => restoreCustomer(c.id, c.previous_status), "تمت إعادة العميل من الأرشيف")} aria-label="استرجاع">
+              <Button variant="outline" size="icon" disabled={busy} onClick={() => run(() => restoreCustomer(c.id, c.previous_status), "تمت إعادة العميل من الأرشيف", ["customers", "stats"])} aria-label="استرجاع">
                 <ArchiveRestore />
               </Button>
             ) : (
@@ -156,7 +156,7 @@ function CustomerPage() {
                       variant="ghost"
                       size="icon"
                       disabled={busy}
-                      onClick={() => run(() => setLineStatus(c.id, l.id, l.status === "active" ? "archived" : "active"), l.status === "active" ? "تم إيقاف الخط" : "تم تنشيط الخط")}
+                      onClick={() => run(() => setLineStatus(c.id, l.id, l.status === "active" ? "archived" : "active"), l.status === "active" ? "تم إيقاف الخط" : "تم تنشيط الخط", ["customers", "stats"])}
                       aria-label={l.status === "active" ? "إيقاف الخط" : "تنشيط الخط"}
                     >
                       {l.status === "active" ? <Archive /> : <ArchiveRestore />}
@@ -252,7 +252,7 @@ function CustomerPage() {
         title="أرشفة العميل؟"
         description="سيختفي من القوائم النشطة ولن تصدر له فواتير جديدة. يمكنك استرجاعه من الأرشيف في أي وقت."
         confirmLabel="أرشفة"
-        onConfirm={() => run(() => archiveCustomer(c.id, c.status), "تم نقل العميل إلى الأرشيف")}
+        onConfirm={() => run(() => archiveCustomer(c.id, c.status), "تم نقل العميل إلى الأرشيف", ["customers", "stats"])}
       />
       <ConfirmDialog
         open={confirm === "delete"}
@@ -262,7 +262,7 @@ function CustomerPage() {
         description="سيتم حذف العميل وكل خطوطه وفواتيره وصورها نهائيًا ولا يمكن التراجع. للاحتفاظ بالبيانات استخدم الأرشفة."
         confirmLabel="حذف نهائي"
         onConfirm={async () => {
-          const r = await run(() => deleteCustomer(c.id), "تم حذف العميل");
+          const r = await run(() => deleteCustomer(c.id), "تم حذف العميل", ["customers", "invoices", "stats"]);
           if (r !== undefined) navigate({ to: "/customers", replace: true });
         }}
       />
@@ -274,7 +274,7 @@ function CustomerPage() {
         description="سيتم حذف الخط نهائيًا. الفواتير السابقة تبقى محفوظة على العميل."
         confirmLabel="حذف"
         onConfirm={async () => {
-          if (typeof confirm === "object" && confirm) await run(() => deleteLine(c.id, confirm.line.id), "تم حذف الخط");
+          if (typeof confirm === "object" && confirm) await run(() => deleteLine(c.id, confirm.line.id), "تم حذف الخط", ["customers", "stats"]);
         }}
       />
     </div>
