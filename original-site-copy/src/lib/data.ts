@@ -26,6 +26,17 @@ export type ArchivedCustomerListItem = Pick<
   "archived_at" | "previous_status"
 > & { subscriptions: ArchivedCustomerListLine[] };
 
+/** Minimal reserved-customer rows for booking cards, messages, and activation. */
+export type BookingCustomerListLine = Pick<
+  Subscription,
+  "id" | "status" | "renewal_day" | "package_name" | "package_type" | "size_gb" | "price" |
+  "activation_number" | "line_number" | "family_number" | "label" | "imei"
+>;
+export type BookingCustomerListItem = Pick<
+  Customer,
+  "id" | "name" | "notes" | "whatsapp_number" | "renewal_number" | "status" | "is_vip"
+> & { subscriptions: BookingCustomerListLine[] };
+
 export type ActiveCustomerListLine = Pick<
   Subscription,
   "id" | "status" | "renewal_day" | "package_name" | "package_type" | "size_gb" | "price" |
@@ -439,6 +450,35 @@ export const customersByStatusQuery = (statuses: Array<Customer["status"]>) => {
     staleTime: 5 * 60_000,
   });
 };
+
+/** Download only the reserved-customer fields used by booking and activation workflows. */
+export const bookingCustomersQuery = () =>
+  queryOptions({
+    queryKey: ["customers", "booking-list"],
+    networkMode: "always" as const,
+    queryFn: async () => {
+      const scope = await resolveOfflineCustomerScope();
+      try {
+        return await fetchAll<BookingCustomerListItem>((from, to) =>
+          supabase
+            .from("customers")
+            .select("id,name,notes,whatsapp_number,renewal_number,status,is_vip,subscriptions!subscriptions_tenant_customer_fkey(id,status,renewal_day,package_name,package_type,size_gb,price,activation_number,line_number,family_number,label,imei)")
+            .eq("status", "reserved")
+            .order("created_at", { ascending: false })
+            .range(from, to) as unknown as PromiseLike<{ data: BookingCustomerListItem[] | null; error: unknown }>,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const offline = typeof navigator !== "undefined" && !navigator.onLine;
+        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+        if (!scope || (!offline && !networkFailure)) throw error;
+        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+        if (cached) return cached.filter((customer) => customer.status === "reserved");
+        throw error;
+      }
+    },
+    staleTime: 5 * 60_000,
+  });
 
 /** Download only the fields needed to render, search, restore, and retain archived customers. */
 export const archivedCustomerListQuery = () =>
