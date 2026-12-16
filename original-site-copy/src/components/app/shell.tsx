@@ -223,10 +223,12 @@ export function AppShell({ initialOwner }: { initialOwner: { userId: string; isO
   }, [authReady, authUserId, initialOwner.userId, initialOwner.isOwner]);
 
   useEffect(() => {
-    if (authReady && !owner.isLoading) {
+    // Platform owners can enter after the role check. Merchants keep the
+    // startup overlay until their account status and deletion checks finish.
+    if (authReady && !owner.isLoading && owner.data !== false) {
       markAppReady();
     }
-  }, [authReady, owner.isLoading]);
+  }, [authReady, owner.isLoading, owner.data]);
 
   if (!authReady || owner.isLoading) return <Loading />;
   if (owner.error) return <div className="p-6 text-center text-sm text-destructive">تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.</div>;
@@ -406,6 +408,14 @@ function TenantAppShell() {
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   });
+  useEffect(() => {
+    // Keep the startup screen visible until merchant access checks settle;
+    // errors also settle into an explicit blocked/retry UI below.
+    if (!tenantStatus.isLoading && !deletionStatus.isLoading) {
+      markAppReady();
+    }
+  }, [tenantStatus.isLoading, deletionStatus.isLoading]);
+
   const suspensionReason = useQuery({
     queryKey: ["current-user-tenant-suspension-reason"],
     queryFn: async () => {
