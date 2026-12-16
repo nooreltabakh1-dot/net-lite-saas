@@ -891,8 +891,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
         </div>
       )}
       <p className="text-xs text-muted-foreground">
-        كل تاجر يربط رقم واتساب الخاص بنشاطه من هنا. رمز QR يظهر داخل موقعك فقط، ومفتاح Omdaa محفوظ على الخادم ولا يظهر للتاجر.
-        {st && !st.hasKey && " مفتاح Omdaa غير مضبوط على الخادم."}
+        اربط رقم واتساب الخاص بنشاطك من خلال نت لايت. سيظهر رمز الربط داخل الموقع، واتبع التعليمات لإكمال الاتصال.
       </p>
       {!st?.connected && (
         <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
@@ -921,7 +920,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
           <p className="text-xs text-muted-foreground">لو الرمز انتهت صلاحيته أو لم تتم قراءته، اضغط «تحديث رمز QR» لعرض رمز جديد. خليك فاتح صفحة الإعدادات لحد ما الاتصال يكتمل.</p>
         </div>
       )}
-      {toggle("whatsapp_direct", "إرسال الرسائل مباشرة من التطبيق", "زر «إرسال طلب دفع» و«رسالة الحجز» يرسلان فورًا عبر Omdaa بدل فتح واتساب.")}
+      {toggle("whatsapp_direct", "إرسال الرسائل مباشرة من التطبيق", "زر «إرسال طلب دفع» و«رسالة الحجز» يرسلان مباشرة من خلال نت لايت بدل فتح واتساب.")}
       {toggle("whatsapp_auto_booking", "إرسال رسالة الحجز تلقائيًا", "عند تسجيل حجز جديد تُرسل رسالة الحجز للعميل مباشرة.")}
       {toggle("whatsapp_auto_paid", "إرسال تأكيد استلام المبلغ تلقائيًا", "يكون مفعّلًا افتراضيًا في نافذة تأكيد الدفع، ويمكن إلغاؤه لكل فاتورة.")}
       <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
@@ -947,7 +946,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
           {savingTestNumber ? <Loader2 className="animate-spin" /> : null} حفظ رقم الاختبار
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">تُحفظ مفاتيح الإرسال تلقائيًا عند تغييرها، ورقم الاختبار يُحفظ من الزر المجاور له.</p>
+      <p className="text-xs text-muted-foreground">تُحفظ إعدادات واتساب تلقائيًا عند تغييرها، ورقم الاختبار يُحفظ من الزر المجاور له.</p>
     </Section>
   );
 }
