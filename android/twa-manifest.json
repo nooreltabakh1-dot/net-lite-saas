@@ -1,0 +1,25 @@
+{
+  "packageId": "com.netlite.app",
+  "host": "https://net.lite1.workers.dev",
+  "name": "Net Lite – نت لايت",
+  "launcherName": "نت لايت",
+  "display": "standalone",
+  "orientation": "portrait",
+  "startUrl": "/dashboard",
+  "webManifestUrl": "https://net.lite1.workers.dev/manifest.webmanifest",
+  "iconUrl": "https://net.lite1.workers.dev/icons/icon-512.png",
+  "maskableIconUrl": "https://net.lite1.workers.dev/icons/net-lite-maskable-v2.svg",
+  "themeColor": "#111111",
+  "themeColorDark": "#111111",
+  "navigationColor": "#111111",
+  "navigationColorDark": "#111111",
+  "backgroundColor": "#000000",
+  "splashScreenFadeOutDuration": 300,
+  "enableNotifications": true,
+  "appVersion": "1.0.0",
+  "appVersionCode": 1,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "netlite"
+  }
+}
