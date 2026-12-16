@@ -58,7 +58,7 @@ function ArchivePage() {
                   payment={pay(c.id) === "paid" ? undefined : pay(c.id)}
                   footer={
                     <div className="grid grid-cols-2 gap-2">
-                      <Button variant="whatsapp-outline" disabled={busy} onClick={() => run(() => restoreCustomer(c.id, c.previous_status), "تمت إعادة العميل من الأرشيف")}>
+                      <Button variant="whatsapp-outline" disabled={busy} onClick={() => run(() => restoreCustomer(c.id, c.previous_status), "تمت إعادة العميل من الأرشيف", ["customers", "stats"])}>
                         <ArchiveRestore /> إعادة من الأرشيف
                       </Button>
                       <Button variant="destructive-outline" onClick={() => setDel(c)}>
@@ -81,7 +81,7 @@ function ArchivePage() {
         description="سيتم حذف العميل وكل خطوطه وفواتيره نهائيًا ولا يمكن التراجع."
         confirmLabel="حذف نهائي"
         onConfirm={async () => {
-          if (del) await run(() => deleteCustomer(del.id), "تم حذف العميل");
+          if (del) await run(() => deleteCustomer(del.id), "تم حذف العميل", ["customers", "invoices", "stats"]);
         }}
       />
     </div>
