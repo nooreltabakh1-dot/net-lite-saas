@@ -26,7 +26,7 @@ export async function runGemini(context:OwnerContext,threadId:string,contents:Ge
       const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:streamGenerateContent?alt=sse`,{method:'POST',headers:{'x-goog-api-key':config.apiKey,'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:history,tools:[{functionDeclarations:context.scope==='platform'?platformToolDeclarations:toolDeclarations}]}),...(signal?{signal}:{})});
       if(!res.ok){
         const providerError=await res.json().catch(()=>null) as {error?:{message?:unknown;status?:unknown;details?:unknown[]}}|null;
-        const providerMessage=typeof providerError?.error?.message==='string'?providerError.error.message.replace(/[\\r\\n]+/g,' ').slice(0,500):'';
+        const providerMessage=typeof providerError?.error?.message==='string'?providerError.error.message.replace(/[\r\n]+/g,' ').slice(0,500):'';
         const providerStatus=typeof providerError?.error?.status==='string'?providerError.error.status:'';
         console.error('[Gemini API] generation request failed',{status:res.status,model:config.model,providerStatus,providerMessage});
         throw new Error(res.status===429?'وصل مفتاح Gemini إلى حد الاستخدام؛ انتظر قبل المحاولة من جديد':res.status===400?'رفض Gemini الطلب أو الموديل المختار؛ راجع إعدادات المساعد':res.status===401||res.status===403?'رفض Gemini صلاحية المفتاح؛ حدّثه من إعدادات المساعد':res.status===404?'موديل Gemini المحدد غير متاح لهذا المفتاح حاليًا (404). افتح إعدادات المساعد واختر موديلًا آخر متاحًا. لم نغيّر اختيارك تلقائيًا.':`تعذر إكمال رد Gemini (${res.status})`);
