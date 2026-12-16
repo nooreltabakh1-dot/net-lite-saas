@@ -35,6 +35,7 @@ export function LineDialog({
     const r = await run(
       () => (line ? updateLine(customerId, line.id, value) : createLine(customerId, value)),
       line ? "تم تعديل الخط" : "تمت إضافة الخط",
+      ["customers", "stats"],
     );
     if (r !== undefined) onOpenChange(false);
   }
