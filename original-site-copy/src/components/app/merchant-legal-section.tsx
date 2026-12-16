@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { BookOpen, Copyright, ShieldCheck } from "lucide-react";
+import { MerchantGuideSection } from "@/components/app/merchant-guide-section";
 import { Card } from "@/components/app/common";
 
 type MerchantLegalSectionProps = { version: string };
@@ -15,7 +17,36 @@ function LegalArticle({ title, children }: { title: string; children: React.Reac
 }
 
 export function MerchantLegalSection({ version }: MerchantLegalSectionProps) {
+  const [activeTab, setActiveTab] = useState<"legal" | "guide">("legal");
+
   return (
+    <div className="space-y-4">
+      <Card className="space-y-3">
+        <div className="flex items-center gap-2 text-lg font-bold">
+          <ShieldCheck className="size-5" /> الشروط والأحكام ودليل الاستخدام
+        </div>
+        <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted p-1" role="tablist" aria-label="محتوى معلومات المنصة">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "legal"}
+            onClick={() => setActiveTab("legal")}
+            className={`min-h-10 rounded-lg px-2 text-sm font-semibold transition-colors ${activeTab === "legal" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            الشروط والأحكام
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "guide"}
+            onClick={() => setActiveTab("guide")}
+            className={`min-h-10 rounded-lg px-2 text-sm font-semibold transition-colors ${activeTab === "guide" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            دليل الاستخدام
+          </button>
+        </div>
+      </Card>
+      {activeTab === "guide" ? <MerchantGuideSection /> : (
     <Card className="space-y-5">
       <div className="space-y-1">
         <div className="flex items-center gap-2 text-lg font-bold"><ShieldCheck className="size-5" /> الشروط والخصوصية وحقوق المنصة</div>
@@ -61,5 +92,7 @@ export function MerchantLegalSection({ version }: MerchantLegalSectionProps) {
         <p className="flex items-center gap-2 pt-1"><Copyright className="size-3.5" /> جميع الحقوق محفوظة لـ Net Lite – نت لايت.</p>
       </div>
     </Card>
+      )}
+    </div>
   );
 }
