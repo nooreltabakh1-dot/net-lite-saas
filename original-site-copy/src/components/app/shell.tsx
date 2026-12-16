@@ -268,13 +268,17 @@ function isActive(path: string, to: string) {
 }
 
 function OfflineNotice() {
+  const qc = useQueryClient();
   const [online, setOnline] = useState(
     () => typeof navigator === "undefined" || navigator.onLine,
   );
 
   useEffect(() => {
     const handleOffline = () => setOnline(false);
-    const handleOnline = () => window.location.reload();
+    const handleOnline = () => {
+      setOnline(true);
+      void qc.invalidateQueries();
+    };
 
     window.addEventListener("offline", handleOffline);
     window.addEventListener("online", handleOnline);
@@ -282,7 +286,7 @@ function OfflineNotice() {
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("online", handleOnline);
     };
-  }, []);
+  }, [qc]);
 
   if (online) return null;
 
