@@ -27,6 +27,69 @@ const money = (n: number) => new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumF
 const date = (v?: string | null) => v ? formatDate(v) : "—";
 const daysLeft = (v?: string | null) => v ? Math.max(0, Math.ceil((new Date(v).getTime() - Date.now()) / 86400000)) : 0;
 
+
+const PROOF_DRAFT_DB = "net-lite-subscription-proof-drafts";
+const PROOF_DRAFT_STORE = "proofs";
+
+function openProofDraftDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("تخزين الملفات غير متاح في هذا المتصفح"));
+      return;
+    }
+    const request = indexedDB.open(PROOF_DRAFT_DB, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(PROOF_DRAFT_STORE)) {
+        db.createObjectStore(PROOF_DRAFT_STORE, { keyPath: "key" });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("تعذر فتح تخزين إثبات الدفع"));
+  });
+}
+
+async function saveProofDraft(key: string, file: File): Promise<void> {
+  const db = await openProofDraftDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PROOF_DRAFT_STORE, "readwrite");
+      tx.objectStore(PROOF_DRAFT_STORE).put({ key, file });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("تعذر حفظ صورة الإثبات"));
+      tx.onabort = () => reject(tx.error ?? new Error("تم إلغاء حفظ صورة الإثبات"));
+    });
+  } finally { db.close(); }
+}
+
+async function readProofDraft(key: string): Promise<File | null> {
+  const db = await openProofDraftDb();
+  try {
+    return await new Promise<File | null>((resolve, reject) => {
+      const tx = db.transaction(PROOF_DRAFT_STORE, "readonly");
+      const request = tx.objectStore(PROOF_DRAFT_STORE).get(key);
+      request.onsuccess = () => {
+        const value = request.result?.file;
+        resolve(value instanceof Blob ? new File([value], value instanceof File ? value.name : "payment-proof", { type: value.type }) : null);
+      };
+      request.onerror = () => reject(request.error ?? new Error("تعذر استعادة صورة الإثبات"));
+    });
+  } finally { db.close(); }
+}
+
+async function removeProofDraft(key: string): Promise<void> {
+  const db = await openProofDraftDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PROOF_DRAFT_STORE, "readwrite");
+      tx.objectStore(PROOF_DRAFT_STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("تعذر حذف نسخة إثبات الدفع"));
+      tx.onabort = () => reject(tx.error ?? new Error("تم إلغاء حذف نسخة إثبات الدفع"));
+    });
+  } finally { db.close(); }
+}
+
 export function MerchantPlatformSubscription() {
   const navigate = useNavigate();
   const openRequestPage = (mode: string) => navigate({ to: "/subscription/request", search: { mode } as any });
@@ -63,17 +126,27 @@ export function MerchantPlatformSubscription() {
   // matching the original invoice flow; it must be reselected after a full reload.
   useEffect(() => {
     if (!draftKey || !requestPage || draftReady) return;
-    try {
-      const raw = sessionStorage.getItem(draftKey);
-      if (raw) {
-        const draft = JSON.parse(raw) as { capacity?: string; transferFrom?: string; notes?: string; step?: 2 | 3 };
-        if (typeof draft.capacity === "string") setCapacity(draft.capacity);
-        if (typeof draft.transferFrom === "string") setTransferFrom(draft.transferFrom);
-        if (typeof draft.notes === "string") setNotes(draft.notes);
-        if (draft.step === 2 || draft.step === 3) setStep(draft.step);
+    let cancelled = false;
+    const restoreDraft = async () => {
+      try {
+        const raw = sessionStorage.getItem(draftKey);
+        if (raw) {
+          const draft = JSON.parse(raw) as { capacity?: string; transferFrom?: string; notes?: string; step?: 2 | 3 };
+          if (typeof draft.capacity === "string") setCapacity(draft.capacity);
+          if (typeof draft.transferFrom === "string") setTransferFrom(draft.transferFrom);
+          if (typeof draft.notes === "string") setNotes(draft.notes);
+          if (draft.step === 2 || draft.step === 3) setStep(draft.step);
+        }
+        const savedFile = await readProofDraft(draftKey);
+        if (!cancelled && savedFile) setProofFile(savedFile);
+      } catch (error) {
+        console.warn("Could not restore subscription request draft", error);
+      } finally {
+        if (!cancelled) setDraftReady(true);
       }
-    } catch (error) { console.warn("Could not restore subscription request draft", error); }
-    setDraftReady(true);
+    };
+    void restoreDraft();
+    return () => { cancelled = true; };
   }, [draftKey, requestPage, draftReady]);
 
   useEffect(() => {
@@ -98,11 +171,18 @@ export function MerchantPlatformSubscription() {
     if (!contentType) { setProofUploadError("نوع الملف غير مدعوم. استخدم JPG أو PNG أو WEBP أو PDF."); return; }
     if (file.size > 5 * 1024 * 1024) { setProofUploadError("حجم الملف أكبر من 5 ميجابايت."); return; }
     setProofFile(file);
+    if (draftKey) {
+      void saveProofDraft(draftKey, file).catch((error) => {
+        console.warn("Could not persist selected subscription proof", error);
+        setProofUploadError("الصورة مختارة، لكن تعذر حفظ نسخة احتياطية منها. خليك في الصفحة لحد إرسال الطلب.");
+      });
+    }
   }
 
   function removeSelectedProof() {
     setProofFile(null);
     setProofUploadError("");
+    if (draftKey) void removeProofDraft(draftKey).catch((error) => console.warn("Could not remove saved subscription proof", error));
   }
 
   const testTenant = useQuery({ queryKey: ["platform-test-tenant", tenant.data], enabled: !!tenant.data, queryFn: async () => {
@@ -213,6 +293,7 @@ export function MerchantPlatformSubscription() {
           const cleanup = await supabase.storage.from("platform-subscription-proofs").remove([storagePath]);
           if (cleanup.error) console.warn("Could not remove rejected subscription proof", cleanup.error);
           setProofFile(null);
+          if (draftKey) await removeProofDraft(draftKey).catch((error) => console.warn("Could not remove rejected subscription proof draft", error));
           throw new Error("لديك بالفعل طلب اشتراك أو تجديد قيد المراجعة. انتظر قرار الإدارة قبل إرسال طلب جديد.");
         }
         // For an ambiguous network/database error, retain the object. The insert
@@ -227,6 +308,7 @@ export function MerchantPlatformSubscription() {
       setProofUploading(false);
       toast.success("تم إرسال طلب الاشتراك. ستراجعه إدارة المنصة قبل التفعيل.");
       setProofFile(null); setProofPreviewUrl(null);
+      if (draftKey) void removeProofDraft(draftKey).catch((error) => console.warn("Could not clear submitted subscription proof draft", error));
       setNotes(""); setTransferFrom("");
       if (draftKey) {
         try { sessionStorage.removeItem(draftKey); }
