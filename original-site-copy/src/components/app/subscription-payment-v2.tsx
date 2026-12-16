@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import { ArrowRight, CheckCircle2, Copy, FileImage, FileText, Loader2, RefreshCw, UploadCloud, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
-import { formatDate } from "@/lib/rules";
 import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +14,6 @@ import { Textarea } from "@/components/ui/textarea";
 const db = supabase as any;
 const DRAFT_PREFIX = "net-lite-payment-v2:";
 const money = (n: number) => new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumFractionDigits: 2 }).format(n) + " جنيه";
-const date = (v?: string | null) => v ? formatDate(v) : "—";
 const PROOF_DRAFT_DB = "net-lite-subscription-proof-drafts";
 const PROOF_DRAFT_STORE = "proofs";
 function openProofDraftDb(): Promise<IDBDatabase> {
