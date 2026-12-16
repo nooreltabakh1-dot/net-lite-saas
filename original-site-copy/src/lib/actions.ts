@@ -186,15 +186,15 @@ export async function createLine(customerId: string, l: LineInput) {
     .insert({ ...lineRow(l), activation_date: customer.status === "active" ? todayCairo() : null, customer_id: customerId })
     .select("id").single())!;
 }
-export async function updateLine(id: string, l: LineInput) {
+export async function updateLine(customerId: string, id: string, l: LineInput) {
   assertRequiredLineDetails(l);
-  ok(await supabase.from("subscriptions").update(lineRow(l)).eq("id", id));
+  ok(await supabase.from("subscriptions").update(lineRow(l)).eq("id", id).eq("customer_id", customerId));
 }
-export async function setLineStatus(id: string, status: "active" | "archived") {
-  ok(await supabase.from("subscriptions").update({ status }).eq("id", id));
+export async function setLineStatus(customerId: string, id: string, status: "active" | "archived") {
+  ok(await supabase.from("subscriptions").update({ status }).eq("id", id).eq("customer_id", customerId));
 }
-export async function deleteLine(id: string) {
-  ok(await supabase.from("subscriptions").delete().eq("id", id));
+export async function deleteLine(customerId: string, id: string) {
+  ok(await supabase.from("subscriptions").delete().eq("id", id).eq("customer_id", customerId));
 }
 
 // ---------- Invoices ----------

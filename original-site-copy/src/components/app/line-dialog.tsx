@@ -33,7 +33,7 @@ export function LineDialog({
     if (!value.family_number.trim()) return void toast.error("رقم المجموعة العائلية / Emerald مطلوب");
     if (value.renewal_day !== 1 && value.renewal_day !== 15) return void toast.error("حدد موعد التجديد يوم 1 أو 15");
     const r = await run(
-      () => (line ? updateLine(line.id, value) : createLine(customerId, value)),
+      () => (line ? updateLine(customerId, line.id, value) : createLine(customerId, value)),
       line ? "تم تعديل الخط" : "تمت إضافة الخط",
     );
     if (r !== undefined) onOpenChange(false);
