@@ -154,6 +154,8 @@ declare
   v_application_count integer := 0;
   v_tenant_created_at timestamptz;
   v_tenant_business_name text;
+  v_active_owner_count integer := 0;
+  v_matching_owner_count integer := 0;
   v_return_user_id uuid;
 begin
   select * into v_job
@@ -183,16 +185,22 @@ begin
   end if;
 
   if v_job.user_id is not null then
-    -- Preserve the existing guarded deletion path for normal merchant accounts.
-    perform public.delete_tenant_account_data(v_job.user_id);
-
-    -- A shared Auth identity may still belong to another tenant. Keep that
-    -- identity alive; the Edge Function only deletes Auth users returned here.
-    if not exists (
-      select 1 from public.tenant_memberships
-      where user_id = v_job.user_id
+    if exists (
+      select 1 from public.user_roles
+      where user_id = v_job.user_id and role = 'owner'
     ) then
-      v_return_user_id := v_job.user_id;
+      raise exception 'Platform owner accounts cannot be deleted';
+    end if;
+
+    select
+      count(*) filter (where role = 'owner' and status = 'active'),
+      count(*) filter (where user_id = v_job.user_id and role = 'owner' and status = 'active')
+    into v_active_owner_count, v_matching_owner_count
+    from public.tenant_memberships
+    where tenant_id = v_job.tenant_id;
+
+    if v_active_owner_count <> 1 or v_matching_owner_count <> 1 then
+      raise exception 'The deletion job does not match exactly one active tenant owner';
     end if;
   else
     if exists (
@@ -201,69 +209,80 @@ begin
     ) then
       raise exception 'Orphan tenant acquired a membership before finalization';
     end if;
+  end if;
 
-    select t.created_at, coalesce(nullif(ts.business_name, ''), t.name)
-      into v_tenant_created_at, v_tenant_business_name
-    from public.tenants t
-    left join public.tenant_settings ts on ts.tenant_id = t.id
-    where t.id = v_job.tenant_id
-    for update of t;
+  select t.created_at, coalesce(nullif(ts.business_name, ''), t.name)
+    into v_tenant_created_at, v_tenant_business_name
+  from public.tenants t
+  left join public.tenant_settings ts on ts.tenant_id = t.id
+  where t.id = v_job.tenant_id
+  for update of t;
 
-    if not found then
-      raise exception 'Tenant not found before relational cleanup';
-    end if;
+  if not found then
+    raise exception 'Tenant not found before relational cleanup';
+  end if;
 
-    -- Prefer the exact onboarding relation. Legacy applications without an
-    -- onboarding row are matched only when exactly one approved application
-    -- has the same business name and was reviewed within two minutes of the
-    -- tenant creation timestamp. Ambiguous matches are deliberately retained.
-    select count(*), (array_agg(application_id))[1]
+  -- Prefer the exact onboarding relation. Legacy applications without an
+  -- onboarding row are matched only when exactly one approved application
+  -- has the same business name and was reviewed within two minutes of the
+  -- tenant creation timestamp. Ambiguous matches are deliberately retained.
+  select count(*), (array_agg(application_id))[1]
+    into v_application_count, v_application_id
+  from public.tenant_application_onboarding
+  where tenant_id = v_job.tenant_id;
+
+  if v_application_count > 1 then
+    raise exception 'Multiple onboarding applications match the tenant';
+  elsif v_application_count = 0 then
+    select count(*), (array_agg(a.id))[1]
       into v_application_count, v_application_id
-    from public.tenant_application_onboarding
-    where tenant_id = v_job.tenant_id;
+    from public.tenant_applications a
+    where a.business_name = v_tenant_business_name
+      and a.status = 'approved'
+      and a.reviewed_at between v_tenant_created_at - interval '2 minutes'
+                            and v_tenant_created_at + interval '2 minutes'
+      and not exists (
+        select 1
+        from public.platform_release_settings prs
+        where prs.id = true and prs.test_application_id = a.id
+      );
 
-    if v_application_count > 1 then
-      raise exception 'Multiple onboarding applications match the tenant';
-    elsif v_application_count = 0 then
-      select count(*), (array_agg(a.id))[1]
-        into v_application_count, v_application_id
-      from public.tenant_applications a
-      where a.business_name = v_tenant_business_name
-        and a.status = 'approved'
-        and a.reviewed_at between v_tenant_created_at - interval '2 minutes'
-                              and v_tenant_created_at + interval '2 minutes'
-        and not exists (
-          select 1
-          from public.platform_release_settings prs
-          where prs.id = true and prs.test_application_id = a.id
-        );
-
-      if v_application_count <> 1 then
-        v_application_id := null;
-      end if;
+    if v_application_count <> 1 then
+      v_application_id := null;
     end if;
+  end if;
 
-    delete from public.invoice_image_cleanup_queue where tenant_id = v_job.tenant_id;
-    delete from public.assistant_recipients where tenant_id = v_job.tenant_id;
-    delete from public.invoice_skips where tenant_id = v_job.tenant_id;
-    delete from public.package_history where tenant_id = v_job.tenant_id;
-    delete from public.invoices where tenant_id = v_job.tenant_id;
-    delete from public.whatsapp_booking_send_claims where tenant_id = v_job.tenant_id;
-    delete from public.assistant_actions where tenant_id = v_job.tenant_id;
-    delete from public.assistant_settings where tenant_id = v_job.tenant_id;
-    delete from public.subscriptions where tenant_id = v_job.tenant_id;
-    delete from public.customers where tenant_id = v_job.tenant_id;
-    delete from public.packages where tenant_id = v_job.tenant_id;
-    delete from public.family_groups where tenant_id = v_job.tenant_id;
+  delete from public.invoice_image_cleanup_queue where tenant_id = v_job.tenant_id;
+  delete from public.assistant_recipients where tenant_id = v_job.tenant_id;
+  delete from public.invoice_skips where tenant_id = v_job.tenant_id;
+  delete from public.package_history where tenant_id = v_job.tenant_id;
+  delete from public.invoices where tenant_id = v_job.tenant_id;
+  delete from public.whatsapp_booking_send_claims where tenant_id = v_job.tenant_id;
+  delete from public.assistant_actions where tenant_id = v_job.tenant_id;
+  delete from public.assistant_settings where tenant_id = v_job.tenant_id;
+  delete from public.subscriptions where tenant_id = v_job.tenant_id;
+  delete from public.customers where tenant_id = v_job.tenant_id;
+  delete from public.packages where tenant_id = v_job.tenant_id;
+  delete from public.family_groups where tenant_id = v_job.tenant_id;
 
-    if v_application_id is not null then
-      delete from public.tenant_applications where id = v_application_id;
-    end if;
+  if v_application_id is not null then
+    delete from public.tenant_applications where id = v_application_id;
+  end if;
 
-    delete from public.tenants where id = v_job.tenant_id;
-    if not found then
-      raise exception 'Tenant relational cleanup did not remove the target tenant';
-    end if;
+  -- Other tenant-owned records (settings, notifications, WhatsApp sessions,
+  -- presence, subscription history and memberships) are removed by their
+  -- existing tenant_id foreign keys with ON DELETE CASCADE.
+  delete from public.tenants where id = v_job.tenant_id;
+  if not found then
+    raise exception 'Tenant relational cleanup did not remove the target tenant';
+  end if;
+
+  -- Do not delete a shared Auth identity that still belongs to another tenant.
+  if v_job.user_id is not null and not exists (
+    select 1 from public.tenant_memberships
+    where user_id = v_job.user_id
+  ) then
+    v_return_user_id := v_job.user_id;
   end if;
 
   update public.tenant_account_deletion_jobs
