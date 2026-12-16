@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Download, Printer, Loader2 } from "lucide-react";
@@ -9,7 +9,12 @@ import { invoiceQuery, settingsQuery } from "@/lib/data";
 import { isOverdue } from "@/lib/rules";
 import { useClock } from "@/components/app/use-clock";
 import { RenewalInvoice } from "@/components/app/renewal-invoice";
-import { PaymentRequestButtons } from "@/components/app/whatsapp";
+
+const PaymentRequestButtons = lazy(() =>
+  import("@/components/app/whatsapp").then((module) => ({
+    default: module.PaymentRequestButtons,
+  })),
+);
 
 export const Route = createFileRoute("/_authenticated/invoices/$id")({
   head: () => ({ meta: [{ title: "فاتورة | Net Lite" }, { name: "description", content: "فاتورة وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "فاتورة | Net Lite" }, { property: "og:description", content: "فاتورة وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -69,7 +74,13 @@ function InvoiceView() {
       <div ref={ref}>
         <RenewalInvoice invoice={inv} overdue={isOverdue(inv, now)} settings={settings.data ?? null} />
       </div>
-      {inv.status === "pending" && inv.customer && <div className="no-print"><PaymentRequestButtons name={inv.customer.name} phone={inv.customer.whatsapp_number || inv.customer.renewal_number} invoices={[inv]} /></div>}
+      {inv.status === "pending" && inv.customer && (
+        <div className="no-print">
+          <Suspense fallback={null}>
+            <PaymentRequestButtons name={inv.customer.name} phone={inv.customer.whatsapp_number || inv.customer.renewal_number} invoices={[inv]} />
+          </Suspense>
+        </div>
+      )}
       {isOverdue(inv, now) && <p className="no-print text-sm font-semibold text-destructive">انتهت مهلة السداد — مستحق للإزالة، بانتظار تأكيد المسؤول؛ لم تتم إزالة الخط.</p>}
     </div>
   );
