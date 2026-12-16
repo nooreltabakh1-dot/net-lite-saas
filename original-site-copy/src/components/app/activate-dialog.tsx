@@ -30,7 +30,7 @@ export function ActivateDialog({ open, onOpenChange, customer }: { open: boolean
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
-            const r = await run(() => activateCustomer(customer.id, { activation_date: date, numbers: nums }), "تم تفعيل العميل");
+            const r = await run(() => activateCustomer(customer.id, { activation_date: date, numbers: nums }), "تم تفعيل العميل", ["customers", "stats"]);
             if (r !== undefined) onOpenChange(false);
           }}
         >
