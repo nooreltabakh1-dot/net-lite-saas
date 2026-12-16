@@ -33,6 +33,12 @@ function shouldQueueOffline() {
   return typeof navigator !== "undefined" && !navigator.onLine;
 }
 
+async function requireCurrentTenantId() {
+  const scope = await resolveOfflineCustomerScope();
+  if (!scope?.tenantId) throw new Error("تعذر تحديد نشاطك. سجّل الدخول مرة أخرى ثم حاول.");
+  return scope.tenantId;
+}
+
 
 // ---------- Customers ----------
 export type CustomerInput = {
@@ -115,7 +121,8 @@ export async function updateCustomer(id: string, c: Partial<CustomerInput>) {
   patch.auto_invoice = true;
   if (shouldQueueOffline()) return queueCustomerChange(id, "update", { patch });
   try {
-    ok(await supabase.from("customers").update(patch).eq("id", id));
+    const tenantId = await requireCurrentTenantId();
+    ok(await supabase.from("customers").update(patch).eq("id", id).eq("tenant_id", tenantId));
   } catch (error) {
     if (isNetworkFailure(error)) return queueCustomerChange(id, "update", { patch });
     throw error;
@@ -126,9 +133,10 @@ export async function archiveCustomer(id: string, currentStatus: string) {
   const payload = { previousStatus: currentStatus, archivedAt: nowIsoMinute() };
   if (shouldQueueOffline()) return queueCustomerChange(id, "archive", payload);
   try {
+    const tenantId = await requireCurrentTenantId();
     ok(await supabase.from("customers").update({
       status: "archived", previous_status: currentStatus, archived_at: payload.archivedAt,
-    }).eq("id", id));
+    }).eq("id", id).eq("tenant_id", tenantId));
   } catch (error) {
     if (isNetworkFailure(error)) return queueCustomerChange(id, "archive", payload);
     throw error;
@@ -139,7 +147,8 @@ export async function restoreCustomer(id: string, previous: string | null) {
   const status = previous === "reserved" ? "reserved" : "active";
   if (shouldQueueOffline()) return queueCustomerChange(id, "restore", { previousStatus: previous });
   try {
-    ok(await supabase.from("customers").update({ status, archived_at: null, previous_status: null }).eq("id", id));
+    const tenantId = await requireCurrentTenantId();
+    ok(await supabase.from("customers").update({ status, archived_at: null, previous_status: null }).eq("id", id).eq("tenant_id", tenantId));
   } catch (error) {
     if (isNetworkFailure(error)) return queueCustomerChange(id, "restore", { previousStatus: previous });
     throw error;
@@ -151,7 +160,8 @@ export async function deleteCustomer(id: string) {
   try {
     // Invoice-delete triggers enqueue image paths transactionally before the
     // customer cascade completes; the existing cleanup worker removes them.
-    ok(await supabase.from("customers").delete().eq("id", id));
+    const tenantId = await requireCurrentTenantId();
+    ok(await supabase.from("customers").delete().eq("id", id).eq("tenant_id", tenantId));
   } catch (error) {
     if (isNetworkFailure(error)) return queueCustomerChange(id, "delete", {});
     throw error;
@@ -159,12 +169,13 @@ export async function deleteCustomer(id: string) {
 }
 
 export async function activateCustomer(id: string, activation: { activation_date: string; numbers: Record<string, string> }) {
+  const tenantId = await requireCurrentTenantId();
   for (const [lineId, num] of Object.entries(activation.numbers)) {
     const patch: TablesUpdate<"subscriptions"> = { activation_date: activation.activation_date };
     if (clean(num)) patch.activation_number = clean(num);
-    ok(await supabase.from("subscriptions").update(patch).eq("id", lineId).eq("customer_id", id));
+    ok(await supabase.from("subscriptions").update(patch).eq("id", lineId).eq("customer_id", id).eq("tenant_id", tenantId));
   }
-  ok(await supabase.from("customers").update({ status: "active", activated_at: nowIsoMinute() }).eq("id", id));
+  ok(await supabase.from("customers").update({ status: "active", activated_at: nowIsoMinute() }).eq("id", id).eq("tenant_id", tenantId));
 }
 
 // ---------- Lines ----------
@@ -278,7 +289,8 @@ export async function deleteInvoice(customerId: string, id: string) {
 
 export async function markRequestSent(ids: string[]) {
   if (!ids.length) return;
-  ok(await supabase.from("invoices").update({ payment_request_sent_at: nowIsoMinute() }).in("id", ids));
+  const tenantId = await requireCurrentTenantId();
+  ok(await supabase.from("invoices").update({ payment_request_sent_at: nowIsoMinute() }).in("id", ids).eq("tenant_id", tenantId));
 }
 
 export async function generateInvoices(period: string) {
