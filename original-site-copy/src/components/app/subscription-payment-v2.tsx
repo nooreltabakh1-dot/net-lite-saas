@@ -232,10 +232,14 @@ export function SubscriptionPaymentRequest() {
     if (!tenantId) { setDiagnosticError("تعذر تحديد حساب التاجر. حدّث الصفحة وحاول تاني."); return; }
 
     setDiagnosticBusy(true);
-    setDiagnosticPath("");
-    setDiagnosticName("");
-    setDiagnosticUrl("");
     try {
+      if (diagnosticPath) {
+        const { error: cleanupError } = await supabase.storage.from("platform-subscription-proofs").remove([diagnosticPath]);
+        if (cleanupError) throw new Error("تعذر تنظيف صورة الاختبار السابقة: " + cleanupError.message);
+      }
+      setDiagnosticPath("");
+      setDiagnosticName("");
+      setDiagnosticUrl("");
       const path = tenantId + "/diagnostic-" + crypto.randomUUID() + "." + extensions[mime];
       const { error } = await supabase.storage.from("platform-subscription-proofs").upload(path, file, { upsert: false, contentType: mime });
       if (error) throw new Error("فشل رفع الصورة للتخزين: " + error.message);
