@@ -17,6 +17,9 @@ export default defineConfig({
     }),
     tailwindcss(),
     tanstackStart({
+      // Split route UI into on-demand chunks so the first visit downloads
+      // only the active route instead of every merchant/platform page.
+      router: { autoCodeSplitting: true },
       server: { entry: "server" },
     }),
     viteReact(),
