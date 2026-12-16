@@ -336,7 +336,7 @@ export const openInvoicesQuery = () =>
       return fetchAll<InvoiceWithRefs>((from, to) =>
         supabase
           .from("invoices")
-          .select(INVOICE_SELECT)
+          .select("id,customer_id,subscription_id,invoice_number,status,amount,due_date,payment_deadline_at,billing_period,payment_request_sent_at,payment_notes,transfer_from,paid_at,customer:customers!invoices_tenant_customer_fkey(id,name,whatsapp_number,renewal_number,status,is_vip),subscription:subscriptions!invoices_tenant_subscription_fkey(id,package_name,package_type,size_gb,renewal_day,activation_number,line_number,label,family_number)")
           .eq("status", "pending")
           .order("due_date", { ascending: true })
           .range(from, to) as unknown as PromiseLike<{ data: InvoiceWithRefs[] | null; error: unknown }>,
