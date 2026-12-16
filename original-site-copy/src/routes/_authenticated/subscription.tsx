@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, redirect, useLocation, useNavigate, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -46,6 +46,7 @@ export function MerchantPlatformSubscription() {
   const [transferFrom, setTransferFrom] = useState("");
   const [bankTransfer, setBankTransfer] = useState(false);
   const [proof, setProof] = useState<File | null>(null);
+  const proofInputRef = useRef<HTMLInputElement | null>(null);
   const [notes, setNotes] = useState("");
   const tenant = useQuery({ queryKey: ["platform-subscription-tenant"], queryFn: async () => {
     const { data, error } = await supabase.rpc("current_tenant_id");
@@ -124,13 +125,16 @@ export function MerchantPlatformSubscription() {
       if (!tenant.data) throw new Error("تعذر تحديد حساب التاجر");
       if (kind === "renew" && !graceRenewal) throw new Error("انتهت مهلة التجديد البالغة 30 يومًا. انتظر اكتمال الرجوع للخطة المجانية ثم قدم طلب اشتراك جديد.");
       if (!methodId) throw new Error("اختر طريقة الدفع");
-      if (!proof) throw new Error("ارفع صورة أو ملف إثبات التحويل");
+      // Read the actual file input at submit time as a reliable fallback to React state.
+      // This prevents a selected mobile file from being lost if the state update did not persist.
+      const selectedProof = proofInputRef.current?.files?.[0] ?? proof;
+      if (!selectedProof) throw new Error("ارفع صورة أو ملف إثبات التحويل");
       if (!transferFrom.trim()) throw new Error(bankTransfer ? "اكتب رقم الحساب البنكي الذي تم التحويل منه" : "اكتب رقم الهاتف الذي تم التحويل منه");
       const user = await supabase.auth.getUser();
       if (!user.data.user) throw new Error("انتهت الجلسة؛ سجّل الدخول مرة أخرى");
-      const ext = proof.name.split(".").pop()?.toLowerCase() || "jpg";
+      const ext = selectedProof.name.split(".").pop()?.toLowerCase() || "jpg";
       const path = tenant.data + "/" + crypto.randomUUID() + "." + ext;
-      const uploaded = await supabase.storage.from("platform-subscription-proofs").upload(path, proof, { upsert: false, contentType: proof.type || undefined });
+      const uploaded = await supabase.storage.from("platform-subscription-proofs").upload(path, selectedProof, { upsert: false, contentType: selectedProof.type || undefined });
       if (uploaded.error) throw uploaded.error;
       const inserted = await db.from("platform_subscription_requests").insert({
         tenant_id: tenant.data,
@@ -161,6 +165,7 @@ export function MerchantPlatformSubscription() {
     onSuccess: () => {
       toast.success("تم إرسال طلب الاشتراك. ستراجعه إدارة المنصة قبل التفعيل.");
       setProof(null); setNotes(""); setTransferFrom("");
+      if (proofInputRef.current) proofInputRef.current.value = "";
       void qc.invalidateQueries({ queryKey: ["merchant-subscription-requests", tenant.data] });
       void qc.invalidateQueries({ queryKey: ["merchant-pending-subscription-request", tenant.data] });
       if (requestPage) navigate({ to: "/subscription" });
@@ -260,7 +265,8 @@ export function MerchantPlatformSubscription() {
       <section className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
         <h3 className="font-extrabold text-emerald-800 dark:text-emerald-200">إثبات التحويل</h3>
         <div className="space-y-2"><Label htmlFor="transfer-from">{bankTransfer ? "رقم الحساب البنكي الذي تم التحويل منه" : "رقم الهاتف الذي تم التحويل منه"}</Label><Input id="transfer-from" inputMode={bankTransfer ? "text" : "tel"} dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder={bankTransfer ? "اكتب رقم الحساب البنكي" : "01xxxxxxxxx"} /></div>
-        <div className="space-y-2"><Label htmlFor="proof">إرفاق صورة إثبات التحويل (أو ملف PDF)</Label><Input id="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{const file=e.target.files?.[0]??null;if(file&&(file.size>5*1024*1024||!["image/jpeg","image/png","image/webp","application/pdf"].includes(file.type))){toast.error("الملف يجب أن يكون صورة JPG أو PNG أو WEBP أو PDF وبحد أقصى 5 ميجابايت");e.target.value="";setProof(null);return;}setProof(file);}} /></div>
+        <div className="space-y-2"><Label htmlFor="proof">إرفاق صورة إثبات التحويل (أو ملف PDF)</Label><Input ref={proofInputRef} id="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{const file=e.currentTarget.files?.[0]??null;if(file&&(file.size>5*1024*1024||!["image/jpeg","image/png","image/webp","application/pdf"].includes(file.type))){toast.error("الملف يجب أن يكون صورة JPG أو PNG أو WEBP أو PDF وبحد أقصى 5 ميجابايت");e.currentTarget.value="";setProof(null);return;}setProof(file);}} />
+        {(proof || proofInputRef.current?.files?.[0]) && <p className="text-xs font-medium text-emerald-700">تم إرفاق الملف: {proof?.name ?? proofInputRef.current?.files?.[0]?.name}</p>}</div>
         <div className="space-y-2"><Label htmlFor="payment-notes">ملاحظات إضافية (اختياري)</Label><Textarea id="payment-notes" value={notes} onChange={e=>setNotes(e.target.value)} rows={2} /></div>
         <Button className="w-full" disabled={request.isPending || !!pending || methods.data.length===0 || !methodId} onClick={()=>request.mutate()}>{request.isPending?<RefreshCw className="ms-2 size-4 animate-spin"/>:<Upload className="ms-2 size-4"/>} إرسال طلب الاشتراك</Button>
       </section>
