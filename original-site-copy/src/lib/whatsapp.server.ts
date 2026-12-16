@@ -18,7 +18,7 @@ export async function getTenantWhatsappCredentials(context: OwnerContext): Promi
     throw new Error("اربط رقم واتساب الخاص بنشاطك من الإعدادات أولًا");
   }
   const key = process.env["OMDAA_API_KEY"];
-  if (!key) throw new Error("مفتاح Omdaa غير مضبوط على الخادم");
+  if (!key) throw new Error("خدمة واتساب غير متاحة حاليًا من خلال نت لايت. تواصل مع الدعم.");
   return { key, session: data.omdaa_session_id };
 }
 function providerError(status: number, body: unknown): string {
