@@ -66,12 +66,13 @@ export function MerchantPlatformSubscription() {
     try {
       const raw = sessionStorage.getItem(draftKey);
       if (raw) {
-        const draft = JSON.parse(raw) as { capacity?: string; transferFrom?: string; notes?: string; proofPath?: string | null; proofName?: string };
+        const draft = JSON.parse(raw) as { capacity?: string; transferFrom?: string; notes?: string; proofPath?: string | null; proofName?: string; step?: 2 | 3 };
         if (typeof draft.capacity === "string") setCapacity(draft.capacity);
         if (typeof draft.transferFrom === "string") setTransferFrom(draft.transferFrom);
         if (typeof draft.notes === "string") setNotes(draft.notes);
         if (typeof draft.proofPath === "string") setProofPath(draft.proofPath);
         if (typeof draft.proofName === "string") setProofName(draft.proofName);
+        if (draft.step === 2 || draft.step === 3) setStep(draft.step);
       }
     } catch (error) { console.warn("Could not restore subscription request draft", error); }
     setDraftReady(true);
@@ -79,9 +80,9 @@ export function MerchantPlatformSubscription() {
 
   useEffect(() => {
     if (!draftKey || !requestPage || !draftReady) return;
-    try { sessionStorage.setItem(draftKey, JSON.stringify({ capacity, transferFrom, notes, proofPath, proofName })); }
+    try { sessionStorage.setItem(draftKey, JSON.stringify({ capacity, transferFrom, notes, proofPath, proofName, step })); }
     catch (error) { console.warn("Could not persist subscription request draft", error); }
-  }, [draftKey, requestPage, draftReady, capacity, transferFrom, notes, proofPath, proofName]);
+  }, [draftKey, requestPage, draftReady, capacity, transferFrom, notes, proofPath, proofName, step]);
 
   useEffect(() => {
     let active = true;
