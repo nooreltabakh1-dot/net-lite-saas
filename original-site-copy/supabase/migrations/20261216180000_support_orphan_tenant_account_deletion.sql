@@ -217,7 +217,7 @@ begin
     -- onboarding row are matched only when exactly one approved application
     -- has the same business name and was reviewed within two minutes of the
     -- tenant creation timestamp. Ambiguous matches are deliberately retained.
-    select count(*), min(application_id)
+    select count(*), (array_agg(application_id))[1]
       into v_application_count, v_application_id
     from public.tenant_application_onboarding
     where tenant_id = v_job.tenant_id;
@@ -225,7 +225,7 @@ begin
     if v_application_count > 1 then
       raise exception 'Multiple onboarding applications match the tenant';
     elsif v_application_count = 0 then
-      select count(*), min(a.id)
+      select count(*), (array_agg(a.id))[1]
         into v_application_count, v_application_id
       from public.tenant_applications a
       where a.business_name = v_tenant_business_name
