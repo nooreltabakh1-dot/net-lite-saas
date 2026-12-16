@@ -68,8 +68,26 @@ function ResetPassword() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (pw.length < 8) return void toast.error("كلمة المرور يجب ألا تقل عن 8 أحرف");
-    if (!isInvite && !recoveryAuthorized) {
-      return void toast.error("رابط الاستعادة غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.");
+    if (!isInvite) {
+      // Re-check the recovery authorization at submission time. The page can
+      // remain open after the short-lived recovery window has expired.
+      let issuedAt = 0;
+      try {
+        issuedAt = Number(sessionStorage.getItem("nl-password-recovery-authorized-at"));
+      } catch {
+        // Recovery must fail closed when its short-lived marker is unavailable.
+      }
+      const recoveryAge = Date.now() - issuedAt;
+      const recoveryWindowValid =
+        Number.isFinite(issuedAt) && issuedAt > 0 && recoveryAge >= 0 && recoveryAge <= 15 * 60_000;
+      if (!recoveryWindowValid) {
+        try { sessionStorage.removeItem("nl-password-recovery-authorized-at"); } catch { /* Storage may be unavailable. */ }
+        setRecoveryAuthorized(false);
+        return void toast.error("رابط الاستعادة غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.");
+      }
+      if (!recoveryAuthorized) {
+        return void toast.error("رابط الاستعادة غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.");
+      }
     }
     if (pw !== confirmPw) {
       return void toast.error("كلمتا المرور غير متطابقتين. راجع التأكيد وحاول مرة أخرى.");

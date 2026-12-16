@@ -55,7 +55,6 @@ const authErr = (m: string) => {
   if (/Password should be/i.test(m)) return "كلمة المرور ضعيفة، استخدم 8 أحرف على الأقل.";
   if (/rate limit/i.test(m)) return "محاولات كثيرة، انتظر قليلًا ثم حاول.";
   if (/fetch|network|offline|timeout/i.test(m)) return "تعذر الاتصال بخدمة تسجيل الدخول. افحص الإنترنت وحاول مرة أخرى.";
-  if (/email.*not.*found|user.*not.*found/i.test(m)) return "لا يوجد حساب مسجل بهذا البريد الإلكتروني.";
   return "تعذر إتمام العملية، حاول مرة أخرى";
 };
 
