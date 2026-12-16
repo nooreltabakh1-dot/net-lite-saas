@@ -56,9 +56,11 @@ $function$;
 
 -- Apply the new limit to existing regular customers while preserving their
 -- ten most recent invoices. VIP invoice history is never pruned.
-PERFORM set_config('app.invoice_retention_cleanup', 'on', true);
+DO $cleanup$
+BEGIN
+  PERFORM set_config('app.invoice_retention_cleanup', 'on', true);
 
-WITH ranked AS (
+  WITH ranked AS (
   SELECT i.id,
          row_number() OVER (
            PARTITION BY i.tenant_id, i.customer_id
@@ -84,4 +86,6 @@ SELECT tenant_id, image_path
 FROM deleted
 WHERE image_path IS NOT NULL AND image_path <> '';
 
-PERFORM set_config('app.invoice_retention_cleanup', 'off', true);
+  PERFORM set_config('app.invoice_retention_cleanup', 'off', true);
+END;
+$cleanup$;
