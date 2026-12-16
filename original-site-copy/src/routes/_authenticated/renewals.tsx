@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/app/confirm";
 import { useRun } from "@/components/app/use-run";
 import { useShowMore } from "@/components/app/show-more";
 import { supabase } from "@/integrations/supabase/client";
-import { customersByStatusQuery, arabicError } from "@/lib/data";
+import { renewalCustomersQuery, arabicError } from "@/lib/data";
 import { generateInvoices } from "@/lib/actions";
 import { cairoDeadline, paymentDeadlineDate, deadlineLabel, isOverdue, currentCycle, cycleForMonth, cycleLabel, invoiceIssueDate, money, nextCycle, packageLabel, todayCairo, type CycleDay } from "@/lib/rules";
 import { useClock } from "@/components/app/use-clock";
@@ -34,7 +34,7 @@ function Renewals() {
   const period = cycleForMonth(month, day);
   const { run, busy } = useRun();
 
-  const cq = useQuery(customersByStatusQuery(["active", "reserved"]));
+  const cq = useQuery(renewalCustomersQuery());
   const iq = useQuery({
     queryKey: ["invoices", "period", period],
     queryFn: async () => {
