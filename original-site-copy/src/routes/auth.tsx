@@ -298,7 +298,11 @@ function AuthPage() {
           password,
           options: { captchaToken: turnstileToken },
         });
-        if (error) return void toast.error(authErr(error.message));
+        if (error) {
+          setTurnstileToken("");
+          if (turnstileWidgetRef.current && window.turnstile) window.turnstile.reset(turnstileWidgetRef.current);
+          return void toast.error(authErr(error.message));
+        }
         if (await isOwnerAccount(loginData.user.id)) {
           await beginOwnerMfa();
           return;
