@@ -54,6 +54,8 @@ export function MerchantPlatformSubscription() {
   const captureProofFile = async (input: HTMLInputElement) => {
     const file = input.files?.item(0) ?? null;
     if (!file) return;
+    // Clear the native input after capturing the File so choosing the same image again fires change.
+    input.value = "";
     setProof(file);
     setProofUploadError("");
 
