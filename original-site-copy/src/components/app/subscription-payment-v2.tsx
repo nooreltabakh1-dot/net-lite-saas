@@ -121,22 +121,27 @@ export function SubscriptionPaymentRequest() {
 
   useEffect(() => {
     if (!draftKey) return;
-    let existingPath = "";
-    try {
-      const raw = sessionStorage.getItem(draftKey);
-      if (raw) {
-        const draft = JSON.parse(raw) as { capacity?: string; transferFrom?: string; notes?: string; proofPath?: string; proofName?: string };
-        if (typeof draft.capacity === "string") setCapacity(draft.capacity);
-        if (typeof draft.transferFrom === "string") setTransferFrom(draft.transferFrom);
-        if (typeof draft.notes === "string") setNotes(draft.notes);
-        if (typeof draft.proofPath === "string") { setProofPath(draft.proofPath); existingPath = draft.proofPath; }
-        if (typeof draft.proofName === "string") setProofName(draft.proofName);
-      }
-      const legacyKey = "net-lite-subscription-request:" + tenantId;
-      if (!existingPath) { const savedFile = await readProofDraft(legacyKey); if (savedFile) void selectProof(savedFile); }
-      else await removeProofDraft(legacyKey).catch(() => undefined);
-    } catch (error) { console.warn("Could not restore payment draft", error); }
-    finally { setDraftReady(true); }
+    let cancelled = false;
+    const restoreDraft = async () => {
+      let existingPath = "";
+      try {
+        const raw = sessionStorage.getItem(draftKey);
+        if (raw) {
+          const draft = JSON.parse(raw) as { capacity?: string; transferFrom?: string; notes?: string; proofPath?: string; proofName?: string };
+          if (typeof draft.capacity === "string") setCapacity(draft.capacity);
+          if (typeof draft.transferFrom === "string") setTransferFrom(draft.transferFrom);
+          if (typeof draft.notes === "string") setNotes(draft.notes);
+          if (typeof draft.proofPath === "string") { setProofPath(draft.proofPath); existingPath = draft.proofPath; }
+          if (typeof draft.proofName === "string") setProofName(draft.proofName);
+        }
+        const legacyKey = "net-lite-subscription-request:" + tenantId;
+        if (!existingPath) { const savedFile = await readProofDraft(legacyKey); if (!cancelled && savedFile) void selectProof(savedFile); }
+        else await removeProofDraft(legacyKey).catch(() => undefined);
+      } catch (error) { console.warn("Could not restore payment draft", error); }
+      finally { if (!cancelled) setDraftReady(true); }
+    };
+    void restoreDraft();
+    return () => { cancelled = true; };
   }, [draftKey]);
 
   useEffect(() => {
