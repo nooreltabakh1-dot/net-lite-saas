@@ -24,7 +24,13 @@ export async function runGemini(context:OwnerContext,threadId:string,contents:Ge
     for(let step=0;step<10;step++){
       if(signal?.aborted)throw new Error('تم إيقاف الرد؛ العمليات المؤكدة سابقًا تظل في سجل النشاط');
       const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:streamGenerateContent?alt=sse`,{method:'POST',headers:{'x-goog-api-key':config.apiKey,'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:history,tools:[{functionDeclarations:context.scope==='platform'?platformToolDeclarations:toolDeclarations}]}),...(signal?{signal}:{})});
-      if(!res.ok){await res.body?.cancel();throw new Error(res.status===429?'وصل مفتاح Gemini إلى حد الاستخدام؛ انتظر قبل المحاولة من جديد':res.status===400?'رفض Gemini الطلب أو الموديل المختار؛ راجع إعدادات المساعد':res.status===401||res.status===403?'رفض Gemini صلاحية المفتاح؛ حدّثه من إعدادات المساعد':`تعذر إكمال رد Gemini (${res.status})`);}
+      if(!res.ok){
+        const providerError=await res.json().catch(()=>null) as {error?:{message?:unknown;status?:unknown;details?:unknown[]}}|null;
+        const providerMessage=typeof providerError?.error?.message==='string'?providerError.error.message.replace(/[\\r\\n]+/g,' ').slice(0,500):'';
+        const providerStatus=typeof providerError?.error?.status==='string'?providerError.error.status:'';
+        console.error('[Gemini API] generation request failed',{status:res.status,model:config.model,providerStatus,providerMessage});
+        throw new Error(res.status===429?'وصل مفتاح Gemini إلى حد الاستخدام؛ انتظر قبل المحاولة من جديد':res.status===400?'رفض Gemini الطلب أو الموديل المختار؛ راجع إعدادات المساعد':res.status===401||res.status===403?'رفض Gemini صلاحية المفتاح؛ حدّثه من إعدادات المساعد':res.status===404?'موديل Gemini المحدد غير متاح لهذا المفتاح حاليًا (404). افتح إعدادات المساعد واختر موديلًا آخر متاحًا. لم نغيّر اختيارك تلقائيًا.':`تعذر إكمال رد Gemini (${res.status})`);
+      }
       if(!res.body)throw new Error('لم تصل بيانات الرد');
       const parts:GeminiContent['parts']=[];let buffer='';let finish='';const reader=res.body.getReader();const decoder=new TextDecoder();
       const processLine=(line:string)=>{if(!line.startsWith('data:'))return;const raw=line.slice(5).trim();if(!raw||raw==='[DONE]')return;const chunk=chunkSchema.parse(JSON.parse(raw));if(chunk.promptFeedback?.blockReason)throw new Error(`لم يستطع Gemini الإجابة على هذا الطلب (${chunk.promptFeedback.blockReason})`);const candidate=chunk.candidates?.[0];if(candidate?.finishReason)finish=candidate.finishReason;for(const part of candidate?.content?.parts||[]){parts.push(part);if(part.text&&!part.thought)emit({type:'text',text:part.text});}};
