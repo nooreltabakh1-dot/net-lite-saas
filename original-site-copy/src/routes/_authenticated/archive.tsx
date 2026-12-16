@@ -18,6 +18,15 @@ export const Route = createFileRoute("/_authenticated/archive")({
   component: ArchivePage,
 });
 
+function archiveRetentionLabel(archivedAt: string | null) {
+  if (!archivedAt) return "مدة الاحتفاظ 10 أيام من تاريخ الأرشفة";
+  const expiresAt = Date.parse(archivedAt) + 10 * 24 * 60 * 60 * 1000;
+  if (!Number.isFinite(expiresAt)) return "مدة الاحتفاظ 10 أيام من تاريخ الأرشفة";
+  const daysLeft = Math.ceil((expiresAt - Date.now()) / (24 * 60 * 60 * 1000));
+  if (daysLeft <= 0) return "انتهت مدة الاحتفاظ، وسيتم الحذف تلقائيًا خلال 15 دقيقة";
+  return `متبقي ${daysLeft} ${daysLeft === 1 ? "يوم" : "أيام"} قبل الحذف التلقائي`;
+}
+
 function ArchivePage() {
   const q = useQuery(customersByStatusQuery(["archived"]));
   const pay = usePaymentMap();
@@ -42,21 +51,23 @@ function ArchivePage() {
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {visible.map((c) => (
-              <CustomerCard
-                key={c.id}
-                c={c}
-                payment={pay(c.id) === "paid" ? undefined : pay(c.id)}
-                footer={
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button variant="whatsapp-outline" disabled={busy} onClick={() => run(() => restoreCustomer(c.id, c.previous_status), "تمت إعادة العميل من الأرشيف")}>
-                      <ArchiveRestore /> إعادة من الأرشيف
-                    </Button>
-                    <Button variant="destructive-outline" onClick={() => setDel(c)}>
-                      <Trash2 /> حذف نهائي
-                    </Button>
-                  </div>
-                }
-              />
+              <div key={c.id} className="space-y-2">
+                <p className="text-xs text-muted-foreground">{archiveRetentionLabel(c.archived_at)}</p>
+                <CustomerCard
+                  c={c}
+                  payment={pay(c.id) === "paid" ? undefined : pay(c.id)}
+                  footer={
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button variant="whatsapp-outline" disabled={busy} onClick={() => run(() => restoreCustomer(c.id, c.previous_status), "تمت إعادة العميل من الأرشيف")}>
+                        <ArchiveRestore /> إعادة من الأرشيف
+                      </Button>
+                      <Button variant="destructive-outline" onClick={() => setDel(c)}>
+                        <Trash2 /> حذف نهائي
+                      </Button>
+                    </div>
+                  }
+                />
+              </div>
             ))}
           </div>
         )}
