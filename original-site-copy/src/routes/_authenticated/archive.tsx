@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/app/confirm";
 import { useRun } from "@/components/app/use-run";
 import { usePaymentMap } from "@/components/app/use-payment-map";
 import { useShowMore } from "@/components/app/show-more";
-import { customersByStatusQuery, type CustomerWithLines } from "@/lib/data";
+import { archivedCustomerListQuery, type ArchivedCustomerListItem } from "@/lib/data";
 import { deleteCustomer, restoreCustomer } from "@/lib/actions";
 import { customerMatches } from "@/lib/search";
 
@@ -28,10 +28,10 @@ function archiveRetentionLabel(archivedAt: string | null) {
 }
 
 function ArchivePage() {
-  const q = useQuery(customersByStatusQuery(["archived"]));
+  const q = useQuery(archivedCustomerListQuery());
   const pay = usePaymentMap();
   const [search, setSearch] = useState("");
-  const [del, setDel] = useState<CustomerWithLines | null>(null);
+  const [del, setDel] = useState<Pick<ArchivedCustomerListItem, "id" | "name"> | null>(null);
   const { run, busy } = useRun();
   const archived = useMemo(() => (q.data ?? []).filter((c) => c.status === "archived"), [q.data]);
   const list = useMemo(() => archived.filter((c) => customerMatches(c, search)), [archived, search]);
