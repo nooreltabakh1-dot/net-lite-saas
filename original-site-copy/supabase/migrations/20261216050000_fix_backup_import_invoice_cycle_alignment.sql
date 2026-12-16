@@ -15,7 +15,6 @@ $old$;
       v_period := nl_nearest_cycle(v_period, (select renewal_day from public.subscriptions where id = v_sub AND tenant_id = tenant));
     end if;
 $new$;
-  v_replaced boolean;
 BEGIN
   FOREACH v_signature IN ARRAY ARRAY[
     'public.import_backup_internal(jsonb)'::regprocedure,
