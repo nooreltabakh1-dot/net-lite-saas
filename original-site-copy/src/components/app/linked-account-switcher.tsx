@@ -41,17 +41,13 @@ export function LinkedAccountSwitcher() {
       setCanUseFeature(access === true);
       const { data, error } = await (supabase as any).rpc("list_linked_accounts");
       if (error) throw error;
-      // RLS exposes only direct relationships involving the current user.
-      // Use that list to avoid offering unlink actions for transitive group members.
-      const [{ data: currentUserData, error: currentUserError }, { data: directLinks, error: directLinksError }] = await Promise.all([
-        supabase.auth.getUser(),
-        (supabase as any).from("platform_account_links").select("user_a_id,user_b_id"),
-      ]);
-      if (directLinksError) throw directLinksError;
+      // list_linked_accounts returns every member of the current linked group,
+      // including members connected through one or more intermediate accounts.
+      const { data: currentUserData, error: currentUserError } = await supabase.auth.getUser();
 
       // getUser() can briefly return no user during an auth transition even
       // while the linked-account RPC has already completed. Fall back to the
-      // current local session so direct unlink actions are not silently hidden.
+      // current local session so group unlink actions are not silently hidden.
       let currentUserId = currentUserData.user?.id;
       if (!currentUserId || currentUserError) {
         const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -60,17 +56,11 @@ export function LinkedAccountSwitcher() {
       }
       if (!currentUserId) throw new Error("تعذر تحديد الحساب الحالي لعرض خيارات فك الربط.");
 
-      const normalizedCurrentUserId = currentUserId.toLowerCase();
-      const directlyLinkedIds = new Set<string>(
-        (directLinks ?? []).map((link: { user_a_id: string; user_b_id: string }) =>
-          (link.user_a_id.toLowerCase() === normalizedCurrentUserId
-            ? link.user_b_id
-            : link.user_a_id).toLowerCase()
-        )
-      );
       setAccounts(((data ?? []) as Omit<LinkedAccount, "can_unlink">[]).map((account) => ({
         ...account,
-        can_unlink: directlyLinkedIds.has(account.user_id.toLowerCase()),
+        // Every returned account is a member of this user's linked group.
+        // The unlink RPC validates group membership and safely removes that member.
+        can_unlink: account.user_id.toLowerCase() !== currentUserId.toLowerCase(),
       })));
     } catch {
       toast.error("تعذر تحميل الحسابات المرتبطة.");
@@ -218,7 +208,7 @@ export function LinkedAccountSwitcher() {
         <SheetContent side="right" className="!bottom-auto !top-3 !h-auto !max-h-[calc(100dvh-1.5rem)] flex w-[min(82vw,18rem)] flex-col gap-0 overflow-hidden rounded-2xl border bg-background p-0 shadow-xl sm:max-w-[18rem]">
           <SheetHeader className="shrink-0 border-b bg-muted/20 px-3.5 py-3 text-right">
             <SheetTitle className="flex items-center gap-2 text-sm font-semibold"><span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary"><ArrowLeftRight className="size-4" /></span> الحسابات المرتبطة</SheetTitle>
-            <SheetDescription className="text-[11px] leading-4">يمكنك التبديل بين حسابات المجموعة، وإزالة الروابط المباشرة الخاصة بحسابك فقط.</SheetDescription>
+            <SheetDescription className="text-[11px] leading-4">يمكنك التبديل بين حسابات المجموعة أو فك ارتباط أي حساب منها مباشرةً.</SheetDescription>
           </SheetHeader>
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-3">
             {diagnosticReport && (
@@ -286,7 +276,7 @@ export function LinkedAccountSwitcher() {
                       </Button>
                     )}
                     {account.can_unlink && (
-                      <Button className="h-8 shrink-0 rounded-lg px-2 text-[11px]" size="sm" variant="outline" aria-label="فك ارتباط الحساب" title="فك ارتباط هذا الحساب فقط" onClick={() => void unlinkAccount(account)}>
+                      <Button className="h-8 shrink-0 rounded-lg px-2 text-[11px]" size="sm" variant="outline" aria-label="فك ارتباط الحساب" title="إزالة هذا الحساب من مجموعة الربط" onClick={() => void unlinkAccount(account)}>
                         <Unlink className="size-3.5" /> فك الربط
                       </Button>
                     )}
