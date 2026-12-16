@@ -16,3 +16,7 @@ verify_jwt = false
 [functions.cleanup-orphaned-storage]
 # Owner-only maintenance endpoint; requires a fresh aal2 session and explicit delete confirmation.
 verify_jwt = true
+
+[functions.request-password-recovery]
+# Public endpoint; enforces trusted-IP throttling before delegating to Supabase Auth.
+verify_jwt = false
