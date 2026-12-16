@@ -6,7 +6,7 @@ import { NativeSelect } from "@/components/app/native-select";
 import { CustomerCard } from "@/components/app/customer-card";
 import { usePaymentMap } from "@/components/app/use-payment-map";
 import { useShowMore } from "@/components/app/show-more";
-import { customersQuery, packagesQuery } from "@/lib/data";
+import { advancedSearchCustomersQuery, packagesQuery } from "@/lib/data";
 import { customerMatches, normalizeQuery } from "@/lib/search";
 import { packageLabel } from "@/lib/rules";
 
@@ -26,7 +26,7 @@ function SearchPage() {
   const [payment, setPayment] = useState("all");
   const [type, setType] = useState("all");
   const anyFilter = q.trim().length > 0 || status !== "all" || pkg !== "all" || day !== "all" || payment !== "all" || type !== "all";
-  const cq = useQuery({ ...customersQuery(), enabled: anyFilter });
+  const cq = useQuery({ ...advancedSearchCustomersQuery(), enabled: anyFilter });
   const pq = useQuery(packagesQuery());
   const pay = usePaymentMap(anyFilter);
   const results = useMemo(() => {
