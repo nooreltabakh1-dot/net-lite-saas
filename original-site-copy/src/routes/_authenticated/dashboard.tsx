@@ -4,11 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Users, CalendarPlus, AlertCircle, Wallet, CheckCircle2, BookmarkPlus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, ErrorBox, Loading, Num, PageHeader } from "@/components/app/common";
-const CustomerDialog = lazy(() => import("@/components/app/customer-dialog").then((module) => ({ default: module.CustomerDialog })));
 import { dashboardRenewalCountsQuery, statsQuery } from "@/lib/data";
 import { cycleLabel, currentCycle, money, nextCycle, todayCairo, parseISO, nextInvoiceIssue } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import { isPlatformFeatureEnabled } from "@/lib/platform-feature-flags";
+
+const CustomerDialog = lazy(() => import("@/components/app/customer-dialog").then((module) => ({ default: module.CustomerDialog })));
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({ meta: [{ title: "لوحة التحكم | Net Lite" }, { name: "description", content: "لوحة التحكم وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "لوحة التحكم | Net Lite" }, { property: "og:description", content: "لوحة التحكم وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
