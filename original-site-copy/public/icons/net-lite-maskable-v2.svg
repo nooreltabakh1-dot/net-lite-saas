@@ -3,6 +3,6 @@
   <g transform="translate(112 112) scale(.78)" fill="#fff" shape-rendering="geometricPrecision">
     <path d="M220 330h90v320h-90z M292 330h98l200 320h-98z M572 330h90v320h-90z"/>
     <path d="M720 330h90v235h110v85H720z"/>
+    <rect x="330" y="755" width="364" height="57" rx="28.5" fill="#00e65c"/>
   </g>
-  <rect x="370" y="755" width="284" height="45" rx="22.5" fill="#00e65c"/>
 </svg>
