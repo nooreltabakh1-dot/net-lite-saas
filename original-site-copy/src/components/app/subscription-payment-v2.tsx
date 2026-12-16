@@ -41,7 +41,7 @@ async function removeProofDraft(key: string): Promise<void> {
   finally { database.close(); }
 }
 const allowedTypes: Record<string, string> = {
-  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf",
+  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
 };
 
 export function SubscriptionPaymentRequest() {
@@ -189,8 +189,8 @@ export function SubscriptionPaymentRequest() {
     if (!file) return;
     setProofError("");
     const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-    const mime = allowedTypes[file.type] ? file.type : (ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : ext === "pdf" ? "application/pdf" : "");
-    if (!mime || !allowedTypes[mime]) { setProofError("الملف غير مدعوم. اختار صورة JPG أو PNG أو WEBP أو ملف PDF."); return; }
+    const mime = allowedTypes[file.type] ? file.type : (ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "");
+    if (!mime || !allowedTypes[mime]) { setProofError("الملف غير مدعوم. اختار صورة JPG أو PNG أو WEBP."); return; }
     if (file.size > 5 * 1024 * 1024) { setProofError("حجم الملف لازم يكون 5 ميجابايت أو أقل."); return; }
     if (!tenantId) { setProofError("لسه بنحدد حسابك. حاول تاني بعد لحظات."); return; }
 
@@ -321,10 +321,6 @@ export function SubscriptionPaymentRequest() {
         <span className="text-xs text-muted-foreground">صور JPG · PNG · WEBP — حتى 5 ميجابايت</span>
         <input id="payment-proof-v2" type="file" accept="image/*" className="sr-only" disabled={proofBusy || submit.isPending} onChange={event => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void selectProof(file); }}/>
       </label>
-      <div className="mt-2 text-center">
-        <label htmlFor="payment-proof-pdf-v2" className="cursor-pointer text-sm font-medium text-primary underline">لو إثباتك PDF اختاره من هنا</label>
-        <input id="payment-proof-pdf-v2" type="file" accept="application/pdf,.pdf" className="sr-only" disabled={proofBusy || submit.isPending} onChange={event => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void selectProof(file); }}/>
-      </div>
       {proofError && <p role="alert" className="text-sm text-destructive">{proofError}</p>}
       {proofPath && <div className="flex items-center gap-3 rounded-xl border bg-muted/30 p-3">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-background">{proofName.toLowerCase().endsWith(".pdf") ? <FileText className="size-5"/> : <FileImage className="size-5"/>}</span>
