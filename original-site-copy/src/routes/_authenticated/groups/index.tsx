@@ -1,16 +1,17 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, Copy, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, Pill, SearchBox, Segmented, copyText } from "@/components/app/common";
-import { GroupDialog } from "@/components/app/group-dialog";
 import { copyableNumbers, membersByGroup } from "@/components/app/group-utils";
 import { useShowMore } from "@/components/app/show-more";
 import { groupMembersQuery, groupsQuery } from "@/lib/data";
 import { formatDate, todayCairo } from "@/lib/rules";
 import { normalizeQuery } from "@/lib/search";
+
+const GroupDialog = lazy(() => import("@/components/app/group-dialog").then((module) => ({ default: module.GroupDialog })));
 
 export const Route = createFileRoute("/_authenticated/groups/")({
   head: () => ({ meta: [{ title: "خطوط العائله | Net Lite" }, { name: "description", content: "خطوط العائله وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "المجموعات العائلية و Emerald | Net Lite" }, { property: "og:description", content: "المجموعات العائلية و Emerald وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -112,7 +113,11 @@ function Groups() {
         )}
         {more}
       </div>
-      <GroupDialog open={add} onOpenChange={setAdd} />
+      {add && (
+        <Suspense fallback={null}>
+          <GroupDialog open={add} onOpenChange={setAdd} />
+        </Suspense>
+      )}
     </div>
   );
 }
