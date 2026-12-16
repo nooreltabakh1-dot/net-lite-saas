@@ -25,8 +25,20 @@ const money = (n:number) => new Intl.NumberFormat("ar-EG-u-nu-latn",{maximumFrac
 const date = (v?:string|null) => v ? formatDate(v) : "—";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 async function deleteReviewedSubscriptionRequest(id:string, proofPath:string|null) {
-  // Remove the proof first. If Storage deletion fails, keep the reviewed row
-  // visible so the owner can retry without losing the request's remaining context.
+  // An approved request must have a durable revenue entry before its request
+  // and payment proof can be removed. Keep both intact if the ledger is missing.
+  const {data:requestRow,error:requestError}=await db.from("platform_subscription_requests")
+    .select("status").eq("id",id).maybeSingle();
+  if(requestError) throw requestError;
+  if(!requestRow) throw new Error("طلب الاشتراك غير موجود؛ لم يتم حذف أي ملف.");
+  if(requestRow.status==="approved") {
+    const {data:revenueEntry,error:revenueError}=await db.from("platform_revenue_entries")
+      .select("id").eq("source_request_id",id).maybeSingle();
+    if(revenueError) throw revenueError;
+    if(!revenueEntry) throw new Error("لم يتم العثور على سجل الإيراد الدائم لهذا الطلب؛ تم الاحتفاظ بالطلب وإثبات الدفع لحين إصلاح التسجيل.");
+  }
+
+  // Remove the proof only after the financial record has been verified.
   if(proofPath) {
     const {error:removeError}=await supabase.storage.from("platform-subscription-proofs").remove([proofPath]);
     if(removeError) throw new Error("تعذر حذف ملف إثبات الدفع؛ بطاقة الطلب ما زالت موجودة ويمكن إعادة المحاولة.");
