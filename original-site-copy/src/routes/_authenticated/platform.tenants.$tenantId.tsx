@@ -178,7 +178,7 @@ function PlatformMerchantProfile() {
   const subscription = data.subscription;
   const online = isMerchantOnline(tenant.status, data.presence?.last_seen_at ?? null);
   const currentSection = online ? sectionLabel(data.presence?.current_path) : null;
-  const trialActive = !!subscription?.trial_ends_at && new Date(subscription.trial_ends_at).getTime() > Date.now();
+  const trialActive = subscription?.status === "free" && !!subscription?.trial_ends_at && new Date(subscription.trial_ends_at).getTime() > Date.now();
   const subscriptionState = trialActive ? "تجربة مجانية" : statusLabel(subscription?.status);
   const usedCapacity = data.customerCount;
   const trialExpired = subscription?.status === "free" && !!subscription?.trial_ends_at && new Date(subscription.trial_ends_at).getTime() <= Date.now();
