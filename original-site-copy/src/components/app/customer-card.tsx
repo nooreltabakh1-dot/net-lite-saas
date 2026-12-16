@@ -14,7 +14,7 @@ export function lineSummary(c: Pick<CustomerWithLines, "subscriptions"> | Active
   return { text: `${lines.length} خطوط · ${money(total)}`, days };
 }
 
-export function CustomerCard({ c, payment, footer, showStatus }: { c: CustomerWithLines | ActiveCustomerListItem | ArchivedCustomerListItem | SearchCustomerListItem; payment?: PaymentState | undefined; footer?: ReactNode; showStatus?: boolean | undefined }) {
+export function CustomerCard({ c, payment, footer, showStatus }: { c: CustomerWithLines | ActiveCustomerListItem | ArchivedCustomerListItem | BookingCustomerListItem | SearchCustomerListItem; payment?: PaymentState | undefined; footer?: ReactNode; showStatus?: boolean | undefined }) {
   const sum = lineSummary(c);
   return (
     <Card className="p-0">
