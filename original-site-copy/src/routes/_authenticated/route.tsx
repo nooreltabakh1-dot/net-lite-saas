@@ -15,14 +15,13 @@ function PushAccountSync() {
     let active = true;
     let syncing = false;
     const syncActiveAccount = async () => {
-      if (syncing) return;
+      if (syncing || !active) return;
       syncing = true;
       try {
         if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
         if (Notification.permission !== "granted") return;
-        // The root app already registers and updates /sw.js. Reuse its active
-        // registration instead of issuing a second registration on every
-        // authenticated app mount.
+        // The root app owns service-worker registration. Link the existing
+        // subscription once on entry and again only when a different account signs in.
         const registration = await navigator.serviceWorker.ready;
         const subscription = await registration.pushManager.getSubscription();
         if (!active || !subscription) return;
@@ -45,15 +44,12 @@ function PushAccountSync() {
     };
 
     void syncActiveAccount();
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") void syncActiveAccount();
-    };
-    window.addEventListener("focus", syncActiveAccount);
-    document.addEventListener("visibilitychange", onVisibilityChange);
+    const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN") void syncActiveAccount();
+    });
     return () => {
       active = false;
-      window.removeEventListener("focus", syncActiveAccount);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+      authSubscription.unsubscribe();
     };
   }, [saveSubscription]);
 
