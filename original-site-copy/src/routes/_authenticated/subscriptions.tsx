@@ -1,11 +1,11 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, Pill, SearchBox, VipCrown } from "@/components/app/common";
 import { NativeSelect } from "@/components/app/native-select";
-import { LineDialog } from "@/components/app/line-dialog";
+const LineDialog = lazy(() => import("@/components/app/line-dialog").then((module) => ({ default: module.LineDialog })));
 import { useShowMore } from "@/components/app/show-more";
 import { subscriptionListQuery, packagesQuery, type SubscriptionListLine } from "@/lib/data";
 import { money, packageLabel } from "@/lib/rules";
@@ -115,7 +115,9 @@ function Subscriptions() {
         {more}
       </div>
       {edit && (
-        <LineDialog open={!!edit} onOpenChange={(v) => !v && setEdit(null)} customerId={edit.customerId} line={edit.line} isVip={edit.vip} />
+        <Suspense fallback={null}>
+          <LineDialog open={!!edit} onOpenChange={(v) => !v && setEdit(null)} customerId={edit.customerId} line={edit.line} isVip={edit.vip} />
+        </Suspense>
       )}
     </div>
   );
