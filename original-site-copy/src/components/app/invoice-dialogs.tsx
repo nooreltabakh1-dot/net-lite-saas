@@ -127,6 +127,7 @@ export function InvoiceFormDialog({
         return true;
       },
       invoice ? "تم تعديل الفاتورة" : "تم إصدار الفاتورة",
+      ["invoices", "stats"],
     );
     if (r !== undefined) {
       if (!invoice) clearInvoiceRequestIds();
@@ -227,6 +228,7 @@ export function PayDialog({ open, onOpenChange, invoice }: { open: boolean; onOp
     const r = await run(
       () => markPaid(invoice.customer_id, inv.id, { notes, transfer_from: from }),
       "تم تأكيد الدفع",
+      ["invoices", "stats"],
     );
     if (r === undefined) return;
     onOpenChange(false);
