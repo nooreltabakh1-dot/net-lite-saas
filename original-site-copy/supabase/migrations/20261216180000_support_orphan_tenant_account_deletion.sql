@@ -204,6 +204,25 @@ begin
     if v_active_owner_count <> 1 or v_matching_owner_count <> 1 then
       raise exception 'The deletion job does not match exactly one active tenant owner';
     end if;
+
+    -- Keep the established merchant deletion RPC unchanged for normal accounts.
+    perform public.delete_tenant_account_data(v_job.user_id);
+
+    if not exists (
+      select 1 from public.tenant_memberships
+      where user_id = v_job.user_id
+    ) then
+      v_return_user_id := v_job.user_id;
+    end if;
+
+    update public.tenant_account_deletion_jobs
+    set status = 'auth_pending',
+        data_deleted_at = now(),
+        updated_at = now(),
+        last_error = null
+    where id = p_job_id;
+
+    return v_return_user_id;
   else
     if exists (
       select 1 from public.tenant_memberships
@@ -279,14 +298,7 @@ begin
     raise exception 'Tenant relational cleanup did not remove the target tenant';
   end if;
 
-  -- Do not delete a shared Auth identity that still belongs to another tenant.
-  if v_job.user_id is not null and not exists (
-    select 1 from public.tenant_memberships
-    where user_id = v_job.user_id
-  ) then
-    v_return_user_id := v_job.user_id;
-  end if;
-
+  -- Orphan jobs deliberately have no Auth identity to remove.
   update public.tenant_account_deletion_jobs
   set status = 'auth_pending',
       data_deleted_at = now(),
