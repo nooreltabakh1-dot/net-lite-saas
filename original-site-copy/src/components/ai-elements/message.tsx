@@ -37,8 +37,10 @@ export type MessageProps = HTMLAttributes<HTMLDivElement> & {
 export const Message = ({ className, from, ...props }: MessageProps) => (
   <div
     className={cn(
-      "group flex w-full max-w-full flex-col items-start gap-2",
-      from === "user" ? "is-user items-start" : "is-assistant items-end",
+      "group flex w-full max-w-full flex-col gap-2",
+      // The chat runs in RTL. Flex cross-axis start is the physical right,
+      // so user messages use end (physical left) and assistant messages start (physical right).
+      from === "user" ? "is-user items-end" : "is-assistant items-start",
       className
     )}
     {...props}
@@ -206,7 +208,6 @@ export const MessageBranchContent = ({
     [children]
   );
 
-  // Use useEffect to update branches when they change
   useEffect(() => {
     if (branches.length !== childrenArray.length) {
       setBranches(childrenArray);
@@ -235,7 +236,6 @@ export const MessageBranchSelector = ({
 }: MessageBranchSelectorProps) => {
   const { totalBranches } = useMessageBranch();
 
-  // Don't render if there's only one branch
   if (totalBranches <= 1) {
     return null;
   }
