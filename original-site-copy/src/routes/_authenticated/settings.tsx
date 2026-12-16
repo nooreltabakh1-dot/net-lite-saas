@@ -533,9 +533,9 @@ function SettingsPage() {
           <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={async () => {
             const { error } = await supabase.auth.signOut({ scope: "local" });
             if (error) { toast.error("تعذر تسجيل الخروج. حاول مرة أخرى."); return; }
-            await qc.cancelQueries();
-            qc.clear();
-            navigate({ to: "/auth", replace: true });
+            // A hard navigation avoids racing the SIGNED_OUT router invalidation
+            // against the protected route's beforeLoad redirect.
+            window.location.replace("/auth");
           }}>
             <LogOut /> تسجيل الخروج من هذا الجهاز
           </Button>

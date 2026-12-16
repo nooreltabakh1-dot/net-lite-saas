@@ -179,7 +179,7 @@ export function LinkedAccountSwitcher() {
   }
 
   async function unlinkAccount(account: LinkedAccount) {
-    if (!window.confirm("هل تريد إزالة هذا الحساب من مجموعة الربط؟ سيبقى الحساب وبياناته كما هي، وستظل بقية الحسابات مرتبطة ببعضها.")) return;
+    if (!window.confirm("هل تريد فك ارتباط حسابك بهذا الحساب فقط؟ لن يتم حذف أي حساب أو بيانات، ولن تتأثر روابط الحسابات الأخرى.")) return;
     const { data, error } = await (supabase as any).rpc("unlink_linked_account", { p_other_user_id: account.user_id });
     if (error || data !== true) return toast.error("تعذر فك ربط الحساب.");
     removeLinkedAccountSession(account.user_id);
@@ -272,8 +272,8 @@ export function LinkedAccountSwitcher() {
                       </Button>
                     )}
                     {account.can_unlink && (
-                      <Button className="size-8 rounded-lg" size="icon" variant="outline" aria-label="إزالة الحساب من المجموعة" title="إزالة من المجموعة" onClick={() => void unlinkAccount(account)}>
-                        <Unlink className="size-4" />
+                      <Button className="h-8 shrink-0 rounded-lg px-2 text-[11px]" size="sm" variant="outline" aria-label="فك ارتباط الحساب" title="فك ارتباط هذا الحساب فقط" onClick={() => void unlinkAccount(account)}>
+                        <Unlink className="size-3.5" /> فك الربط
                       </Button>
                     )}
                   </div>
