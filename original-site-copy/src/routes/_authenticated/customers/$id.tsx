@@ -140,9 +140,12 @@ function CustomerPage() {
                       {l.package_type === "air" && <Pill className="ms-2" tone="info">Air</Pill>}
                       {l.status === "archived" && <Pill className="ms-2">موقوف</Pill>}
                     </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+                      <span><span className="text-muted-foreground">السعر: </span><strong>{money(l.price)}</strong></span>
+                      <span><span className="text-muted-foreground">يوم التجديد: </span><strong><Num>{l.renewal_day}</Num></strong></span>
+                    </div>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {money(l.price)} · تجديد يوم {l.renewal_day} · الفاتورة يوم {invoiceDayFor(l.renewal_day)}
-                      {l.activation_date && <> · مفعل منذ <Num>{formatDate(l.activation_date)}</Num></>}
+                      موعد نزول الفاتورة: <span className="font-semibold text-foreground">يوم <Num>{invoiceDayFor(l.renewal_day)}</Num></span>
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-1">
@@ -163,19 +166,35 @@ function CustomerPage() {
                     </Button>
                   </div>
                 </div>
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  {l.activation_number && <span>تفعيل: <Num className="text-foreground">{l.activation_number}</Num></span>}
-                  {l.family_number && (
-                    <span>
-                      عيلة:{" "}
-                      <Link to="/groups/$number" params={{ number: l.family_number }} className="text-foreground underline">
-                        <Num>{l.family_number}</Num>
-                      </Link>
-                    </span>
-                  )}
-                  {l.line_number && <span>الخط: <Num className="text-foreground">{l.line_number}</Num></span>}
-                  {l.imei && <span>IMEI: <Num className="text-foreground">{l.imei}</Num></span>}
-                </div>
+                {(l.activation_number || l.family_number) && (
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    {l.activation_number && (
+                      <div className="min-w-0 rounded-lg bg-muted/60 px-3 py-2">
+                        <p className="text-xs font-medium text-muted-foreground">رقم التفعيل</p>
+                        <p className="mt-1 break-all text-lg font-bold leading-tight tracking-wide text-foreground">
+                          <Num>{l.activation_number}</Num>
+                        </p>
+                      </div>
+                    )}
+                    {l.family_number && (
+                      <div className="min-w-0 rounded-lg bg-muted/60 px-3 py-2">
+                        <p className="text-xs font-medium text-muted-foreground">رقم العيلة</p>
+                        <p className="mt-1 break-all text-lg font-bold leading-tight tracking-wide text-foreground">
+                          <Link to="/groups/$number" params={{ number: l.family_number }} className="underline underline-offset-2">
+                            <Num>{l.family_number}</Num>
+                          </Link>
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {(l.line_number || l.imei) && (
+                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    {l.line_number && <span>الخط: <Num className="text-foreground">{l.line_number}</Num></span>}
+                    {l.imei && <span>IMEI: <Num className="text-foreground">{l.imei}</Num></span>}
+                  </div>
+                )}
+                {l.activation_date && <p className="mt-1 text-xs text-muted-foreground">مفعل منذ <Num>{formatDate(l.activation_date)}</Num></p>}
                 {l.notes && <p className="mt-1 text-xs text-muted-foreground">{l.notes}</p>}
               </div>
             ))}
