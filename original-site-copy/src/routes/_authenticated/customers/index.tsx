@@ -32,7 +32,7 @@ function CustomersPage() {
     if (tab === "d15") l = l.filter((c) => c.subscriptions.some((s) => s.status === "active" && s.renewal_day === 15));
     if (tab === "vip") l = l.filter((c) => c.is_vip);
     return l.filter((c) => customerMatches(c, search));
-  }, [active, tab, search, pay]);
+  }, [active, tab, search]);
   const { visible, more } = useShowMore(list, `${tab}|${search}`);
 
   const count = (f: (c: (typeof active)[number]) => boolean) => active.filter(f).length;
