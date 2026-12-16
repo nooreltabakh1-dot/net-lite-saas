@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -13,6 +13,24 @@ import { getPushPublicKey, notifyOwnerOfNewApplication } from "@/lib/push.functi
 import { markAppReady } from "@/lib/app-ready";
 import { AccountAccessSupportForm } from "@/components/app/account-access-support-form";
 import { refreshPlatformOwnerAccess } from "@/lib/platform-access";
+
+const TURNSTILE_SITE_KEY = "0x4AAAAAAGyByskg8ezU1k2P";
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (container: HTMLElement, options: {
+        sitekey: string;
+        action: string;
+        callback: (token: string) => void;
+        "expired-callback": () => void;
+        "error-callback": () => void;
+      }) => string;
+      remove: (widgetId: string) => void;
+      reset: (widgetId?: string) => void;
+    };
+  }
+}
 
 const search = z.object({ redirect: z.string().optional() });
 
@@ -100,6 +118,51 @@ function AuthPage() {
   const [ownerMfaCode, setOwnerMfaCode] = useState("");
   const [ownerMfaBusy, setOwnerMfaBusy] = useState(false);
   const [ownerMfaError, setOwnerMfaError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (mode !== "request") {
+      setTurnstileToken("");
+      return;
+    }
+
+    let cancelled = false;
+    const renderWidget = () => {
+      if (cancelled || !turnstileContainerRef.current || !window.turnstile || turnstileWidgetRef.current) return;
+      turnstileWidgetRef.current = window.turnstile.render(turnstileContainerRef.current, {
+        sitekey: TURNSTILE_SITE_KEY,
+        action: "tenant_application",
+        callback: (token) => setTurnstileToken(token),
+        "expired-callback": () => setTurnstileToken(""),
+        "error-callback": () => setTurnstileToken(""),
+      });
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      let script = document.querySelector<HTMLScriptElement>('script[src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"]');
+      if (!script) {
+        script = document.createElement("script");
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.defer = true;
+        document.head.appendChild(script);
+      }
+      script.addEventListener("load", renderWidget);
+      script.addEventListener("error", () => toast.error("تعذر تحميل اختبار الحماية. حدّث الصفحة وحاول مرة أخرى."));
+    }
+
+    return () => {
+      cancelled = true;
+      if (turnstileWidgetRef.current && window.turnstile) {
+        window.turnstile.remove(turnstileWidgetRef.current);
+        turnstileWidgetRef.current = null;
+      }
+    };
+  }, [mode]);
 
   const beginOwnerMfa = useCallback(async () => {
     setOwnerMfaError("");
@@ -247,6 +310,7 @@ function AuthPage() {
             email: em,
             phone: phone.trim(),
             notes: notes.trim(),
+            turnstileToken,
           },
         });
         if (error) {
@@ -278,13 +342,17 @@ function AuthPage() {
         setSent("إذا كان البريد مسجلًا ستصلك رسالة لإعادة تعيين كلمة المرور.");
       }
     } catch (error) {
+      if (mode === "request") {
+        setTurnstileToken("");
+        if (turnstileWidgetRef.current && window.turnstile) window.turnstile.reset(turnstileWidgetRef.current);
+      }
       const message = error instanceof Error ? error.message : String(error ?? "");
       const code = typeof error === "object" && error !== null && "code" in error
         ? String((error as { code?: unknown }).code ?? "")
         : "";
       console.error("Authentication flow failed", { mode, code, message });
       if (mode === "request") {
-        if (/تجاوز عدد المحاولات|يوجد طلب سابق بهذا البريد|تعذر التحقق من مصدر الطلب|تعذر التحقق من عدد المحاولات/.test(message)) {
+        if (/تجاوز عدد المحاولات|تجاوز الحد المسموح لمحاولات الانضمام|يوجد طلب سابق بهذا البريد|تعذر التحقق من مصدر الطلب|تعذر التحقق من عدد المحاولات/.test(message)) {
           toast.error(message);
         } else if (code === "23505") {
           toast.error("البريد الإلكتروني ده سبق تقديم طلب انضمام به. مسموح بطلب واحد فقط لكل بريد.");
@@ -487,6 +555,7 @@ function AuthPage() {
                   <Field label="ملاحظات إضافية (اختياري)">
                     <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="عرفنا باختصار طبيعة نشاطك..." />
                   </Field>
+                  <div ref={turnstileContainerRef} className="flex min-h-16 justify-center" />
                   <p className="text-xs text-muted-foreground">إرسال الطلب لا ينشئ حسابًا تلقائيًا. دخول المنصة متاح بعد مراجعة الطلب والموافقة عليه.</p>
                 </>
               )}
@@ -495,7 +564,7 @@ function AuthPage() {
                   <Input type="password" dir="ltr" className="text-start" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
                 </Field>
               )}
-              <Button type="submit" size="lg" className="w-full" disabled={busy}>
+              <Button type="submit" size="lg" className="w-full" disabled={busy || (isRequest && !turnstileToken)}>
                 {busy && <Loader2 className="animate-spin" />}
                 {mode === "login" ? "دخول" : isRequest ? "إرسال طلب الانضمام" : "إرسال رابط الاستعادة"}
               </Button>

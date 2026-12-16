@@ -84,6 +84,7 @@ Deno.serve(async (req: Request) => {
     email?: unknown;
     phone?: unknown;
     notes?: unknown;
+    turnstileToken?: unknown;
   };
   try {
     // Enforce the limit while streaming so oversized bodies are not buffered or parsed.
@@ -127,6 +128,7 @@ Deno.serve(async (req: Request) => {
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const phone = typeof body.phone === "string" ? body.phone.trim() : "";
   const notes = typeof body.notes === "string" ? body.notes.trim() : "";
+  const turnstileToken = typeof body.turnstileToken === "string" ? body.turnstileToken.trim() : "";
   if (contactName.length < 2 || contactName.length > 120
     || businessName.length < 2 || businessName.length > 160
     || email.length < 5 || email.length > 254
@@ -160,7 +162,42 @@ Deno.serve(async (req: Request) => {
     return json({ error: "تعذر التحقق من عدد المحاولات. حاول مرة أخرى بعد قليل." }, 503, corsOrigin);
   }
   if (allowed !== true) {
-    return json({ error: "تم تجاوز عدد المحاولات المسموح. حاول مرة أخرى بعد 15 دقيقة." }, 429, corsOrigin);
+    return json({ error: "تم تجاوز الحد المسموح لمحاولات الانضمام. تم تفعيل حظر مؤقت لمدة ساعة، وقد يستمر منع الطلبات حتى انتهاء حد الـ24 ساعة." }, 429, corsOrigin);
+  }
+
+  const turnstileSecret = Deno.env.get("TURNSTILE_SECRET_KEY");
+  if (!turnstileSecret) {
+    console.error("[Tenant application] Turnstile secret is not configured");
+    return json({ error: "خدمة التحقق من الحماية غير جاهزة حاليًا. حاول مرة أخرى لاحقًا." }, 503, corsOrigin);
+  }
+  if (!turnstileToken || turnstileToken.length > 2_048) {
+    return json({ error: "أكمل اختبار الحماية قبل إرسال طلب الانضمام." }, 400, corsOrigin);
+  }
+
+  let turnstileResult: { success?: boolean; hostname?: string; action?: string };
+  try {
+    const verifyBody = new URLSearchParams({
+      secret: turnstileSecret,
+      response: turnstileToken,
+      remoteip: ip,
+    });
+    const verifyResponse = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: verifyBody,
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!verifyResponse.ok) throw new Error("Turnstile verification endpoint returned a non-success status");
+    turnstileResult = await verifyResponse.json();
+  } catch (error) {
+    console.error("[Tenant application] Turnstile verification request failed", error instanceof Error ? error.message : "unknown error");
+    return json({ error: "تعذر التحقق من اختبار الحماية. حاول مرة أخرى." }, 503, corsOrigin);
+  }
+
+  if (turnstileResult.success !== true
+    || turnstileResult.hostname !== "net.lite1.workers.dev"
+    || turnstileResult.action !== "tenant_application") {
+    return json({ error: "فشل التحقق من اختبار الحماية. أعد المحاولة." }, 403, corsOrigin);
   }
 
   const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
