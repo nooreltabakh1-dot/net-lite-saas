@@ -357,7 +357,7 @@ function TenantAppShell() {
       const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
       if (tenantError) throw tenantError;
       if (!tenantId) return null;
-      const { data, error } = await (supabase as any).from("platform_subscriptions").select("status,customer_limit,starts_at,ends_at").eq("tenant_id", tenantId).maybeSingle();
+      const { data, error } = await (supabase as any).from("platform_subscriptions").select("status,customer_limit,starts_at,ends_at,trial_started_at,trial_ends_at").eq("tenant_id", tenantId).maybeSingle();
       if (error) throw error;
       return data;
     },
@@ -444,6 +444,9 @@ function TenantAppShell() {
     ? Math.max(0, Math.ceil((subscriptionEndMs + 30 * 86400000 - Date.now()) / 86400000))
     : 0;
   const subscriptionActive = platformSubscription.data?.status === "active" && !!subscriptionEndMs && !subscriptionExpired;
+  const trialEndMs = platformSubscription.data?.trial_ends_at ? new Date(platformSubscription.data.trial_ends_at).getTime() : 0;
+  const subscriptionTrialActive = platformSubscription.data?.status === "free" && !!trialEndMs && trialEndMs > Date.now();
+  const subscriptionTrialDaysLeft = subscriptionTrialActive ? Math.max(0, Math.ceil((trialEndMs - Date.now()) / 86400000)) : 0;
   const subscriptionDaysLeft = subscriptionActive ? Math.max(0, Math.ceil((subscriptionEndMs - Date.now()) / 86400000)) : 0;
   const subscriptionProgress = subscriptionActive && subscriptionStartMs < subscriptionEndMs
     ? Math.min(100, Math.max(0, ((Date.now() - subscriptionStartMs) / (subscriptionEndMs - subscriptionStartMs)) * 100))
@@ -757,17 +760,17 @@ function TenantAppShell() {
                     <div className="flex min-w-0 items-center gap-2">
                       <CreditCard className={cn("size-3.5 shrink-0", subscriptionExpired ? "text-destructive" : "text-muted-foreground")} />
                       <span className="truncate font-semibold">
-                        {subscriptionExpired ? "الاشتراك منتهي" : subscriptionActive ? "الخطة المدفوعة" : "الخطة المجانية"}
+                        {subscriptionExpired ? "الاشتراك منتهي" : subscriptionActive ? "الخطة المدفوعة" : subscriptionTrialActive ? "التجربة المجانية" : "الخطة المجانية"}
                       </span>
                       <span className="shrink-0 text-muted-foreground">
-                        · {(subscriptionActive || subscriptionExpired) ? (platformSubscription.data?.customer_limit ?? 10) + " عميل" : "حتى 10 عملاء"}
+                        · {subscriptionTrialActive ? "حتى 100 عميل" : (subscriptionActive || subscriptionExpired) ? (platformSubscription.data?.customer_limit ?? 10) + " عميل" : "حتى 10 عملاء"}
                       </span>
                     </div>
                     <span className={cn(
                       "shrink-0 font-semibold",
                       subscriptionExpired ? "text-destructive" : subscriptionActive && subscriptionDaysLeft <= 5 ? "text-amber-600" : "text-primary",
                     )}>
-                      {subscriptionExpired ? (subscriptionGraceDaysLeft > 0 ? `متبقي ${subscriptionGraceDaysLeft} يوم للتجديد ←` : "جارٍ الرجوع للخطة المجانية") : subscriptionActive ? subscriptionDaysLeft + " يوم متبقي · التفاصيل ←" : "اشترك الآن ←"}
+                      {subscriptionExpired ? (subscriptionGraceDaysLeft > 0 ? `متبقي ${subscriptionGraceDaysLeft} يوم للتجديد ←` : "جارٍ الرجوع للخطة المجانية") : subscriptionActive ? subscriptionDaysLeft + " يوم متبقي · التفاصيل ←" : subscriptionTrialActive ? `متبقي ${subscriptionTrialDaysLeft} يوم في التجربة ←` : "اشترك الآن ←"}
                     </span>
                   </div>
                   {subscriptionActive && (
