@@ -28,17 +28,50 @@ function ResetPassword() {
   const isInvite = flow === "invite";
   const [pw, setPw] = useState("");
   const [confirmPw, setConfirmPw] = useState("");
+  const [recoveryAuthorized, setRecoveryAuthorized] = useState(() => {
+    if (typeof window === "undefined" || isInvite) return isInvite;
+    try {
+      const issuedAt = Number(sessionStorage.getItem("nl-password-recovery-authorized-at"));
+      return Number.isFinite(issuedAt) && issuedAt > 0 && Date.now() - issuedAt <= 15 * 60_000;
+    } catch { return false; }
+  });
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     // This public route must not remain covered by the global startup screen.
     markAppReady();
-  }, []);
+    if (isInvite) return;
+
+    const acceptRecoveryEvent = () => {
+      const issuedAt = Date.now();
+      try { sessionStorage.setItem("nl-password-recovery-authorized-at", String(issuedAt)); } catch { /* Storage may be unavailable. */ }
+      setRecoveryAuthorized(true);
+    };
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") acceptRecoveryEvent();
+      if (event === "SIGNED_OUT") {
+        try { sessionStorage.removeItem("nl-password-recovery-authorized-at"); } catch { /* Storage may be unavailable. */ }
+        setRecoveryAuthorized(false);
+      }
+    });
+
+    // Re-check the short-lived marker after the auth client has initialized.
+    try {
+      const issuedAt = Number(sessionStorage.getItem("nl-password-recovery-authorized-at"));
+      if (Number.isFinite(issuedAt) && issuedAt > 0 && Date.now() - issuedAt <= 15 * 60_000) {
+        setRecoveryAuthorized(true);
+      }
+    } catch { /* Storage may be unavailable. */ }
+    return () => data.subscription.unsubscribe();
+  }, [isInvite]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (pw.length < 8) return void toast.error("كلمة المرور يجب ألا تقل عن 8 أحرف");
-    if (isInvite && pw !== confirmPw) {
+    if (!isInvite && !recoveryAuthorized) {
+      return void toast.error("رابط الاستعادة غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.");
+    }
+    if (pw !== confirmPw) {
       return void toast.error("كلمتا المرور غير متطابقتين. راجع التأكيد وحاول مرة أخرى.");
     }
 
@@ -59,6 +92,10 @@ function ResetPassword() {
 
       const { error } = await supabase.auth.updateUser({ password: pw });
       if (error) throw error;
+      if (!isInvite) {
+        try { sessionStorage.removeItem("nl-password-recovery-authorized-at"); } catch { /* Storage may be unavailable. */ }
+        setRecoveryAuthorized(false);
+      }
 
       toast.success(isInvite ? "تم تفعيل حسابك وتعيين كلمة المرور بنجاح" : "تم تحديث كلمة المرور بنجاح");
       await navigate({ to: "/dashboard", replace: true });
@@ -96,6 +133,11 @@ function ResetPassword() {
               ? "أهلاً بك في Net Lite. أنشئ كلمة مرور لحسابك ثم أكدها لإكمال تفعيل الدخول."
               : "اكتب كلمة مرور جديدة لا تقل عن 8 أحرف لحسابك."}
           </p>
+          {!isInvite && !recoveryAuthorized && (
+            <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+              رابط الاستعادة غير صالح أو انتهت صلاحيته. ارجع لتسجيل الدخول واطلب رابط استعادة جديدًا.
+            </p>
+          )}
           <Field label={isInvite ? "إنشاء كلمة المرور" : "كلمة المرور الجديدة"}>
             <Input
               type="password"
@@ -109,8 +151,7 @@ function ResetPassword() {
               disabled={busy}
             />
           </Field>
-          {isInvite && (
-            <Field label="تأكيد كلمة المرور">
+          <Field label="تأكيد كلمة المرور">
               <Input
                 type="password"
                 dir="ltr"
@@ -122,9 +163,8 @@ function ResetPassword() {
                 onChange={(e) => setConfirmPw(e.target.value)}
                 disabled={busy}
               />
-            </Field>
-          )}
-          <Button type="submit" className="w-full" size="lg" disabled={busy}>
+          </Field>
+          <Button type="submit" className="w-full" size="lg" disabled={busy || (!isInvite && !recoveryAuthorized)}>
             {busy
               ? isInvite ? "جارٍ تفعيل الحساب..." : "جارٍ حفظ كلمة المرور..."
               : isInvite ? "تفعيل الحساب والدخول" : "حفظ كلمة المرور"}
