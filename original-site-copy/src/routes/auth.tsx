@@ -572,13 +572,13 @@ function AuthPage() {
                   <p className="text-xs text-muted-foreground">إرسال الطلب لا ينشئ حسابًا تلقائيًا. دخول المنصة متاح بعد مراجعة الطلب والموافقة عليه.</p>
                 </>
               )}
-              {(mode === "forgot" || mode === "login") && (
-                <div ref={turnstileContainerRef} className="flex min-h-16 justify-center" />
-              )}
               {mode !== "forgot" && !isRequest && (
                 <Field label="كلمة المرور">
                   <Input type="password" dir="ltr" className="text-start" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
                 </Field>
+              )}
+              {(mode === "forgot" || mode === "login") && (
+                <div ref={turnstileContainerRef} className="flex min-h-16 justify-center" />
               )}
               <Button type="submit" size="lg" className="w-full" disabled={busy || ((isRequest || mode === "forgot" || mode === "login") && !turnstileToken)}>
                 {busy && <Loader2 className="animate-spin" />}
