@@ -27,6 +27,7 @@ declare global {
         "error-callback": () => void;
       }) => string;
       remove: (widgetId: string) => void;
+      reset: (widgetId?: string) => void;
     };
   }
 }
@@ -341,6 +342,10 @@ function AuthPage() {
         setSent("إذا كان البريد مسجلًا ستصلك رسالة لإعادة تعيين كلمة المرور.");
       }
     } catch (error) {
+      if (mode === "request") {
+        setTurnstileToken("");
+        if (turnstileWidgetRef.current && window.turnstile) window.turnstile.reset(turnstileWidgetRef.current);
+      }
       const message = error instanceof Error ? error.message : String(error ?? "");
       const code = typeof error === "object" && error !== null && "code" in error
         ? String((error as { code?: unknown }).code ?? "")
