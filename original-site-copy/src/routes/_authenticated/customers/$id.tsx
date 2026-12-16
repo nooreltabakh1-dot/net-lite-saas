@@ -156,7 +156,7 @@ function CustomerPage() {
                       variant="ghost"
                       size="icon"
                       disabled={busy}
-                      onClick={() => run(() => setLineStatus(l.id, l.status === "active" ? "archived" : "active"), l.status === "active" ? "تم إيقاف الخط" : "تم تنشيط الخط")}
+                      onClick={() => run(() => setLineStatus(c.id, l.id, l.status === "active" ? "archived" : "active"), l.status === "active" ? "تم إيقاف الخط" : "تم تنشيط الخط")}
                       aria-label={l.status === "active" ? "إيقاف الخط" : "تنشيط الخط"}
                     >
                       {l.status === "active" ? <Archive /> : <ArchiveRestore />}
@@ -274,7 +274,7 @@ function CustomerPage() {
         description="سيتم حذف الخط نهائيًا. الفواتير السابقة تبقى محفوظة على العميل."
         confirmLabel="حذف"
         onConfirm={async () => {
-          if (typeof confirm === "object" && confirm) await run(() => deleteLine(confirm.line.id), "تم حذف الخط");
+          if (typeof confirm === "object" && confirm) await run(() => deleteLine(c.id, confirm.line.id), "تم حذف الخط");
         }}
       />
     </div>
