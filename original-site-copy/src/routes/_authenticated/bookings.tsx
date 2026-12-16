@@ -9,7 +9,7 @@ import { CustomerCard, lineSummary } from "@/components/app/customer-card";
 import { CustomerDialog } from "@/components/app/customer-dialog";
 import { ActivateDialog } from "@/components/app/activate-dialog";
 import { useShowMore } from "@/components/app/show-more";
-import { customersByStatusQuery, type CustomerWithLines } from "@/lib/data";
+import { bookingCustomersQuery, type BookingCustomerListItem } from "@/lib/data";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { customerMatches } from "@/lib/search";
 import { bookingMessage } from "@/lib/messages";
@@ -21,12 +21,12 @@ export const Route = createFileRoute("/_authenticated/bookings")({
 });
 
 function Bookings() {
-  const q = useQuery(customersByStatusQuery(["reserved"]));
+  const q = useQuery(bookingCustomersQuery());
   const wa = useWhatsApp();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"d1" | "d15">("d1");
   const [add, setAdd] = useState(false);
-  const [act, setAct] = useState<CustomerWithLines | null>(null);
+  const [act, setAct] = useState<BookingCustomerListItem | null>(null);
   const reserved = useMemo(() => (q.data ?? []).filter((c) => c.status === "reserved"), [q.data]);
   const countFor = (day: 1 | 15) => reserved.filter((c) => c.subscriptions.some((s) => s.status === "active" && s.renewal_day === day)).length;
   const list = useMemo(() => reserved.filter((c) => {
@@ -35,7 +35,7 @@ function Bookings() {
   }), [reserved, search, tab]);
   const { visible, more } = useShowMore(list, `${tab}|${search}`);
 
-  const msgFor = (c: CustomerWithLines) => bookingMessage(c, c.subscriptions.filter((s) => s.status === "active"), wa.settings);
+  const msgFor = (c: BookingCustomerListItem) => bookingMessage(c, c.subscriptions.filter((s) => s.status === "active"), wa.settings);
 
   return (
     <div>
