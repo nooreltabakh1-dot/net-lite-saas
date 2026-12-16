@@ -651,7 +651,6 @@ function TenantAppShell() {
             <Link
               key={n.to}
               to={n.to}
-              preload="intent"
               className={cn(
                 "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
                 isActive(path, n.to) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -797,7 +796,6 @@ function TenantAppShell() {
           <Link
             key={n.to}
             to={n.to}
-            preload="intent"
             className={cn(
               "flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
               isActive(path, n.to) ? "text-foreground" : "text-muted-foreground",
@@ -829,8 +827,7 @@ function TenantAppShell() {
               <Link
                 key={n.to}
                 to={n.to}
-                preload="intent"
-                onClick={() => setMore(false)}
+                  onClick={() => setMore(false)}
                 className={cn(
                   "flex flex-col items-center gap-2 rounded-2xl border p-3 text-center text-xs font-medium",
                   isActive(path, n.to) ? "border-primary bg-primary text-primary-foreground" : "bg-card",
