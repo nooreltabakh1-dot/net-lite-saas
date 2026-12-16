@@ -65,11 +65,10 @@ function PlatformOverview() {
       let complaintsQuery = (supabase as any).from("merchant_issue_reports")
         .select("id", { count: "exact", head: true })
         .in("status", ["open", "in_progress"]);
-      let revenueQuery = (supabase as any).from("platform_subscription_requests")
+      let revenueQuery = (supabase as any).from("platform_revenue_entries")
         .select("amount")
-        .eq("status", "approved")
-        .gte("reviewed_at", monthStart)
-        .lt("reviewed_at", nextMonthStart);
+        .gte("approved_at", monthStart)
+        .lt("approved_at", nextMonthStart);
 
       merchantsQuery = excludeTenantRows(merchantsQuery);
       paidMerchantsQuery = excludeTenants(paidMerchantsQuery);
