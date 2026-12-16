@@ -181,6 +181,45 @@ export const dashboardRenewalCountsQuery = () =>
     staleTime: 5 * 60_000,
   });
 
+/** Minimal customer and line data for the renewals calendar/list. */
+export type RenewalListLine = Pick<
+  Subscription,
+  "id" | "status" | "renewal_day" | "price" | "package_name" | "package_type" | "size_gb" |
+  "activation_number" | "family_number" | "label"
+>;
+export type RenewalListCustomer = Pick<
+  Customer,
+  "id" | "name" | "is_vip" | "status" | "whatsapp_number" | "renewal_number"
+> & { subscriptions: RenewalListLine[] };
+
+export const renewalCustomersQuery = () =>
+  queryOptions({
+    queryKey: ["customers", "renewals-list"],
+    networkMode: "always" as const,
+    queryFn: async () => {
+      const scope = await resolveOfflineCustomerScope();
+      try {
+        return await fetchAll<RenewalListCustomer>((from, to) =>
+          supabase
+            .from("customers")
+            .select("id,name,is_vip,status,whatsapp_number,renewal_number,subscriptions!subscriptions_tenant_customer_fkey(id,status,renewal_day,price,package_name,package_type,size_gb,activation_number,family_number,label)")
+            .in("status", ["active", "reserved"])
+            .order("created_at", { ascending: false })
+            .range(from, to) as unknown as PromiseLike<{ data: RenewalListCustomer[] | null; error: unknown }>,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const offline = typeof navigator !== "undefined" && !navigator.onLine;
+        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+        if (!scope || (!offline && !networkFailure)) throw error;
+        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+        if (cached) return cached.filter((customer) => customer.status === "active" || customer.status === "reserved");
+        throw error;
+      }
+    },
+    staleTime: 5 * 60_000,
+  });
+
 /** Lightweight rows for the advanced search screen; customer details remain on-demand. */
 export type SearchCustomerListLine = Pick<
   Subscription,
