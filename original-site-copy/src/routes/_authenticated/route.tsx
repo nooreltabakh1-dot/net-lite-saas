@@ -59,6 +59,7 @@ function PushAccountSync() {
 }
 function AuthenticatedApp() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const { user, isPlatformOwner } = Route.useRouteContext();
 
   // Keep the last authenticated section outside the assistant. The assistant's
   // own routes (including its key/settings page) must never replace this value.
@@ -71,7 +72,7 @@ function AuthenticatedApp() {
     }
   }, [pathname]);
 
-  return <><PushAccountSync /><AppShell /></>;
+  return <><PushAccountSync /><AppShell initialOwner={{ userId: user.id, isOwner: isPlatformOwner }} /></>;
 }
 
 export const Route = createFileRoute("/_authenticated")({
@@ -95,7 +96,7 @@ export const Route = createFileRoute("/_authenticated")({
       if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
         throw redirect({ to: "/auth", search: { redirect: location.href } });
       }
-      return { user: sessionUser };
+      return { user: sessionUser, isPlatformOwner: false };
     }
 
     try {
@@ -121,20 +122,20 @@ export const Route = createFileRoute("/_authenticated")({
         // result from immediately before a successful TOTP challenge.
         const owner = ownerRole === true;
         if (owner && !isPlatformPath) throw redirect({ to: "/platform" });
-        return { user: data.user };
+        return { user: data.user, isPlatformOwner: ownerRole === true };
       }
       if (error && isNetworkUnavailable(error)) {
         if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
           throw redirect({ to: "/auth", search: { redirect: location.href } });
         }
-        return { user: sessionUser };
+        return { user: sessionUser, isPlatformOwner: false };
       }
     } catch (error) {
       if (isNetworkUnavailable(error)) {
         if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
           throw redirect({ to: "/auth", search: { redirect: location.href } });
         }
-        return { user: sessionUser };
+        return { user: sessionUser, isPlatformOwner: false };
       }
       throw error;
     }
