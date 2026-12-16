@@ -64,7 +64,8 @@ export function PlatformShell() {
   async function signOut() {
     const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) { toast.error("تعذر تسجيل الخروج. حاول مرة أخرى."); return; }
-    navigate({ to: "/auth", replace: true });
+    // Avoid racing the root SIGNED_OUT invalidation with the protected route guard.
+    window.location.replace("/auth");
   }
   function toggleTheme() {
     const next = !dark;
