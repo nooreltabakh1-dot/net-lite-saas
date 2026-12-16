@@ -180,7 +180,7 @@ function Renewals() {
         description={`ستصدر فاتورة بقيمة الباقة لكل خط نشط تجديده في هذه الدورة (بما فيهم المحجوزين)، بتاريخ نزول ${cycleLabel(issue)} وآخر موعد للسداد ${paymentDeadlineDate(issue, day)} الساعة 4:00 عصرًا بتوقيت القاهرة. لن تتكرر أي فاتورة.`}
         confirmLabel="إصدار"
         onConfirm={async () => {
-          const n = await run(() => generateInvoices(period));
+          const n = await run(() => generateInvoices(period), undefined, ["invoices", "stats"]);
           if (n !== undefined) toast.success(n > 0 ? `تم إصدار ${n} فاتورة` : "كل فواتير هذه الدورة صادرة بالفعل");
         }}
       />

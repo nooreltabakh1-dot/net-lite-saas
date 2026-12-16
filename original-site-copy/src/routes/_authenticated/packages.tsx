@@ -44,7 +44,7 @@ function PackageDialog({ open, onOpenChange, pkg, defaultType, subscribers }: { 
             e.preventDefault();
             if (!f.name.trim()) return void toast.error("اكتب اسم الباقة");
             if (!(f.price > 0)) return void toast.error("اكتب سعر الباقة");
-            const r = await run(() => savePackage(pkg?.id ?? null, f), pkg ? (changed && subscribers ? `تم تحديث الباقة و${subscribers} مشترك` : "تم حفظ الباقة") : "تمت إضافة الباقة");
+            const r = await run(() => savePackage(pkg?.id ?? null, f), pkg ? (changed && subscribers ? `تم تحديث الباقة و${subscribers} مشترك` : "تم حفظ الباقة") : "تمت إضافة الباقة", ["packages", "customers", "invoices", "stats", "history"]);
             if (r !== undefined) onOpenChange(false);
           }}
         >
@@ -161,6 +161,7 @@ function PackagesPage() {
                       run(
                         () => savePackage(p.id, { code: p.code, name: p.name, type: p.type as "mobile" | "air", size_gb: Number(p.size_gb), price: Number(p.price), is_active: !p.is_active, notes: p.notes }),
                         p.is_active ? "تم إيقاف الباقة" : "تم تفعيل الباقة",
+                        ["packages", "customers"],
                       )
                     }
                   >
@@ -184,7 +185,7 @@ function PackagesPage() {
         description={del && (counts.get(del.id) ?? 0) > 0 ? `عليها ${counts.get(del.id)} مشترك. سيحتفظون بسعرهم الحالي لكن لن تُحدّث أسعارهم تلقائيًا بعد الحذف. الأفضل إيقافها بدل حذفها.` : "سيتم حذف الباقة نهائيًا."}
         confirmLabel="حذف"
         onConfirm={async () => {
-          if (del) await run(() => deletePackage(del.id), "تم حذف الباقة");
+          if (del) await run(() => deletePackage(del.id), "تم حذف الباقة", ["packages", "customers"]);
         }}
       />
     </div>
