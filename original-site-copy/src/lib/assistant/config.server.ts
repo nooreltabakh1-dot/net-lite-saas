@@ -2,7 +2,7 @@ import type { OwnerContext } from './auth.server';
 import { assertAssistantOwner, assertPlatformOwner, resolveAssistantContext } from './auth.server';
 import { decryptApiKey } from './crypto.server';
 import { z } from 'zod';
-export const DEFAULT_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
 export async function assistantConfig(context: OwnerContext, encryptionSecret: string | undefined) {
   const scoped = await resolveAssistantContext(context);
   if (scoped.scope === 'platform') {
@@ -28,7 +28,7 @@ export async function geminiModels(apiKey: string) {
   if (!apiKey) return [];
   const models: {id:string;name:string}[]=[]; let next='';
   do {
-    const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000${next ? `&pageToken=${encodeURIComponent(next)}`:''}`,{headers:{'x-goog-api-key':apiKey}});
+    const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000${next ? `&pageToken=${encodeURIComponent(next)}` : ''}`,{headers:{'x-goog-api-key':apiKey}});
     if(!res.ok) throw new Error(res.status===400||res.status===401||res.status===403?'مفتاح Gemini غير صالح أو لا يملك صلاحية الاستخدام':`تعذر قراءة موديلات Gemini (${res.status})`);
     const parsed=z.object({models:z.array(z.object({name:z.string(),displayName:z.string().optional(),supportedGenerationMethods:z.array(z.string()).optional()})).default([]),nextPageToken:z.string().optional()}).parse(await res.json());
     for(const m of parsed.models) if(m.name.startsWith('models/gemini-') && m.supportedGenerationMethods?.includes('generateContent') && !/image|tts|transcribe|robotics|computer-use/.test(m.name)) models.push({id:m.name.replace('models/',''),name:m.displayName||m.name});
