@@ -27,7 +27,7 @@ async function assertPaidSubscription(context: Ctx) {
   return tenant.data as string;
 }
 
-function providerError(status: number, body: unknown): string {
+function providerError(status: number, _body: unknown): string {
   if (status === 401 || status === 403) return "تعذر إكمال ربط واتساب من خلال نت لايت. حاول مرة أخرى أو تواصل مع الدعم.";
   if (status === 404) return "تعذر العثور على اتصال واتساب الخاص بنشاطك. أعد الربط من خلال نت لايت.";
   return "تعذر إكمال طلب واتساب من خلال نت لايت. حاول مرة أخرى أو تواصل مع الدعم.";
@@ -66,7 +66,7 @@ async function getQrImage(sessionId: string): Promise<string> {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        throw new OmdaaApiError(res.status, providerError(res.status, body));
+        throw new OmdaaApiError(res.status, providerError(res.status, body), String(body?.message ?? ""));
       }
       const type = res.headers.get("content-type") || "";
       if (type.includes("image/")) {
@@ -162,7 +162,7 @@ export const whatsappConnect = createServerFn({ method: "POST" })
     const tenantId = await assertPaidSubscription(ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const key = process.env["OMDAA_API_KEY"];
-    if (!key) throw new Error("مفتاح Omdaa غير مضبوط على الخادم");
+    if (!key) throw new Error("خدمة واتساب غير متاحة حاليًا من خلال نت لايت. تواصل مع الدعم.");
     const { data: saved, error } = await supabaseAdmin.from("tenant_whatsapp_sessions")
       .select("omdaa_session_id,connection_status").eq("tenant_id", tenantId).maybeSingle();
     if (error) throw new Error("تعذر قراءة جلسة واتساب الحالية");
