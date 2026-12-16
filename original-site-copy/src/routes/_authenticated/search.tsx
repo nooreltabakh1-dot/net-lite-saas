@@ -36,7 +36,7 @@ function SearchPage() {
     const has = (v: string) => digits.length > 0 && v.replace(/\D/g, "").includes(digits);
     return (cq.data ?? []).filter((c) => {
       if (status !== "all" && c.status !== status) return false;
-      if (payment !== "all" && pay(c.id) !== payment) return false;
+      if (paymentFilter && paymentFilter(c.id) !== payment) return false;
       const lines = c.subscriptions;
       if (pkg !== "all" && !lines.some((s) => s.package_id === pkg)) return false;
       if (day !== "all" && !lines.some((s) => String(s.renewal_day) === day)) return false;
@@ -57,7 +57,7 @@ function SearchPage() {
           return customerMatches(c, q);
       }
     });
-  }, [cq.data, q, scope, status, pkg, day, payment, type, pay]);
+  }, [cq.data, q, scope, status, pkg, day, payment, type, paymentFilter]);
   const { visible, more } = useShowMore(results, JSON.stringify([q, scope, status, pkg, day, payment, type]));
 
   return (
