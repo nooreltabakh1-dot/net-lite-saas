@@ -69,22 +69,6 @@ BEGIN
     JOIN public.tenants ten ON ten.id = ts.tenant_id
     WHERE ts.auto_generate_invoices = true
       AND ten.status = 'active'
-      AND (
-        EXISTS (
-          SELECT 1
-          FROM public.platform_subscriptions ps
-          WHERE ps.tenant_id = ts.tenant_id
-            AND (
-              (ps.status = 'active' AND ps.ends_at IS NOT NULL AND ps.ends_at > now())
-              OR (ps.status = 'free' AND ps.trial_ends_at IS NOT NULL AND ps.trial_ends_at > now())
-            )
-        )
-        OR EXISTS (
-          SELECT 1
-          FROM public.platform_release_settings prs
-          WHERE prs.id = true AND prs.test_tenant_id = ts.tenant_id
-        )
-      )
   LOOP
     WITH inserted_invoices AS (
       INSERT INTO public.invoices(tenant_id, customer_id, subscription_id, amount, billing_period, invoice_date, due_date)
