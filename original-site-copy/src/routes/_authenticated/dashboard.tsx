@@ -42,12 +42,8 @@ function Dashboard() {
     staleTime: 30_000,
     retry: false,
   });
-  // Load only the line status and renewal day needed for dashboard counters.
-  const renewalCounts = useQuery({
-    ...dashboardRenewalCountsQuery(),
-    // The full renewal-count dataset is only needed when its optional card is enabled.
-    enabled: renewalOverviewFlag.data === true,
-  });
+  // This dataset also powers the always-visible next-cycle dashboard counter.
+  const renewalCounts = useQuery(dashboardRenewalCountsQuery());
   const [add, setAdd] = useState(false);
   const today = todayCairo();
   const todayDay = parseISO(today).d;
