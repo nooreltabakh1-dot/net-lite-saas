@@ -40,7 +40,7 @@ jobs:
             echo "App version was explicitly updated in this commit; no additional version bump."
             exit 0
           fi
-          last_version_commit="$(git log -1 --format=%H -- original-site-copy/package.json)"
+          last_version_commit="$(git log -G '"version":' -1 --format=%H -- original-site-copy/package.json)"
           if [[ -z "$last_version_commit" ]]; then
             echo "::error::Could not find the last app-version change commit."
             exit 1
