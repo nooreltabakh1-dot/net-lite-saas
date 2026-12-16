@@ -17,7 +17,7 @@ export interface WaMessage {
 }
 
 /**
- * Sends WhatsApp messages: directly through Omdaa when enabled in settings,
+ * Sends WhatsApp messages directly through Net Lite when enabled in settings,
  * otherwise (or on failure, if the user chooses) opens the chat with the text ready.
  */
 export function useWhatsApp() {
@@ -35,23 +35,23 @@ export function useWhatsApp() {
       void markRequestSent(m.invoiceIds).then(() => refreshData(qc, ["invoices"]));
   }
 
-  /** Sends via Omdaa without UI toasts and preserves duplicate detection for booking messages. */
+  /** Sends through Net Lite without UI toasts and preserves duplicate detection for booking messages. */
   async function sendWithResult(m: WaMessage): Promise<{ error: string; duplicate: boolean }> {
     try {
       const r = await send({ data: { to: m.phone, text: m.text, kind: m.kind, customerId: m.customerId ?? null, invoiceIds: m.invoiceIds ?? [] } });
       return { error: r.ok ? "" : r.error || "تعذر الإرسال", duplicate: !!r.duplicate };
     } catch (e) {
       console.error(e);
-      return { error: "تعذر الإرسال عبر Omdaa", duplicate: false };
+      return { error: "تعذر إرسال الرسالة من خلال نت لايت. حاول مرة أخرى.", duplicate: false };
     }
   }
 
-  /** Sends via Omdaa without UI toasts. Returns error text ('' on success). */
+  /** Sends through Net Lite without UI toasts. Returns error text ('' on success). */
   async function sendSilently(m: WaMessage): Promise<string> {
     return (await sendWithResult(m)).error;
   }
 
-  /** Main entry used by buttons. `forceDirect` sends via Omdaa even if direct mode is off. */
+  /** Main entry used by buttons. `forceDirect` sends through Net Lite even if direct mode is off. */
   async function sendMessage(m: WaMessage, opts: { forceDirect?: boolean; quiet?: boolean } = {}): Promise<boolean> {
     if (!(direct || opts.forceDirect)) {
       openChat(m);
