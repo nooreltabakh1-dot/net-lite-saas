@@ -7,7 +7,7 @@ import type { InvoiceWithRefs } from "@/lib/data";
 import { paymentMessage } from "@/lib/messages";
 import { whatsappLink } from "@/lib/rules";
 
-/** Send a payment request on WhatsApp (directly via Omdaa, or opens the chat) and record that it was sent. */
+/** Send a payment request on WhatsApp (directly through Net Lite, or opens the chat) and record that it was sent. */
 export function PaymentRequestButtons({ name, phone, invoices, customerId }: { name: string; phone: string; invoices: InvoiceWithRefs[]; customerId?: string }) {
   const wa = useWhatsApp();
   const text = paymentMessage(wa.settings, name, invoices);
