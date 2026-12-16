@@ -48,7 +48,7 @@ export function SubscriptionPaymentRequest() {
   const location = useLocation();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const mode = (location.search as Record<string, string | undefined>).mode ?? "subscribe";
+  const mode = (location.search as Record<string, string | undefined>).mode ?? "";
   const [capacity, setCapacity] = useState("");
   const [transferFrom, setTransferFrom] = useState("");
   const [notes, setNotes] = useState("");
@@ -175,7 +175,7 @@ export function SubscriptionPaymentRequest() {
   const amount = useMemo(() => active && chosen > currentLimit
     ? Math.round((chosen - currentLimit) * daysLeft / totalDays * 100) / 100
     : chosen, [active, chosen, currentLimit, daysLeft, totalDays]);
-  const requestType = mode === "early_renew" ? "early_renew" : mode === "renew" ? "renew" : mode === "upgrade" ? "upgrade" : active ? (chosen > currentLimit ? "upgrade" : "early_renew") : "subscribe";
+  const requestType = mode === "subscribe" ? "subscribe" : mode === "early_renew" ? "early_renew" : mode === "renew" ? "renew" : active ? (chosen > currentLimit ? "upgrade" : "early_renew") : expired ? "renew" : "subscribe";
   const method = methods.data?.[0] ?? null;
   const bank = method?.method_type === "bank";
 
@@ -235,6 +235,7 @@ export function SubscriptionPaymentRequest() {
   const submit = useMutation({
     mutationFn: async () => {
       if (!tenantId || !method?.id) throw new Error("طريقة الدفع غير متاحة حاليًا.");
+      if (requestType === "renew" && !graceRenewal) throw new Error("انتهت مهلة التجديد البالغة 30 يومًا. انتظر الرجوع للخطة المجانية ثم قدم طلب اشتراك جديد.");
       if (!capacityValid) throw new Error("راجع عدد العملاء المطلوب.");
       if (pending.data) throw new Error("لديك طلب قيد المراجعة بالفعل.");
       if (!proofPath) throw new Error("ارفع إثبات التحويل الأول وانتظر اكتمال رفعه.");
@@ -254,7 +255,15 @@ export function SubscriptionPaymentRequest() {
         proof_path: proofPath,
         merchant_note: notes.trim(),
       }).select("id").single();
-      if (error) throw error;
+      if (error) {
+        if (error.code === "23505") {
+          const cleanup = await supabase.storage.from("platform-subscription-proofs").remove([proofPath]);
+          if (cleanup.error) console.warn("Could not remove duplicate request proof", cleanup.error);
+          await removeProofDraft("net-lite-subscription-request:" + tenantId).catch((cleanupError) => console.warn("Could not clear duplicate request draft", cleanupError));
+          throw new Error("لديك بالفعل طلب اشتراك أو تجديد قيد المراجعة. انتظر قرار الإدارة قبل إرسال طلب جديد.");
+        }
+        throw error;
+      }
       try { await notifyOwnerOfSubscriptionRequest({ data: { requestId: data.id } }); }
       catch (notificationError) { console.warn("Could not notify platform owner about subscription request", notificationError); }
       return data;
