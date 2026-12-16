@@ -11,7 +11,7 @@ function subscribe(listener: () => void) {
     timer = setInterval(() => {
       instant = Date.now();
       listeners.forEach((notify) => notify());
-    }, 1000);
+    }, 15_000);
   }
   return () => {
     listeners.delete(listener);
