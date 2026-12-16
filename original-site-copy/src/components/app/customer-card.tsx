@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { MessageCircle, Phone } from "lucide-react";
 import { Card, CustomerStatusBadge, Num, PaymentBadge, VipCrown } from "./common";
-import type { ActiveCustomerListItem, CustomerWithLines } from "@/lib/data";
+import type { ActiveCustomerListItem, CustomerWithLines, SearchCustomerListItem } from "@/lib/data";
 import { money, packageLabel, type PaymentState } from "@/lib/rules";
 
-export function lineSummary(c: Pick<CustomerWithLines, "subscriptions"> | ActiveCustomerListItem) {
+export function lineSummary(c: Pick<CustomerWithLines, "subscriptions"> | ActiveCustomerListItem | SearchCustomerListItem) {
   const lines = c.subscriptions.filter((l) => l.status === "active");
   if (lines.length === 0) return { text: "بدون خطوط نشطة", days: "" };
   const total = lines.reduce((s, l) => s + Number(l.price), 0);
@@ -14,7 +14,7 @@ export function lineSummary(c: Pick<CustomerWithLines, "subscriptions"> | Active
   return { text: `${lines.length} خطوط · ${money(total)}`, days };
 }
 
-export function CustomerCard({ c, payment, footer, showStatus }: { c: CustomerWithLines | ActiveCustomerListItem; payment?: PaymentState | undefined; footer?: ReactNode; showStatus?: boolean | undefined }) {
+export function CustomerCard({ c, payment, footer, showStatus }: { c: CustomerWithLines | ActiveCustomerListItem | SearchCustomerListItem; payment?: PaymentState | undefined; footer?: ReactNode; showStatus?: boolean | undefined }) {
   const sum = lineSummary(c);
   return (
     <Card className="p-0">
