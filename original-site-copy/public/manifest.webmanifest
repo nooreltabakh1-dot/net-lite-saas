@@ -13,6 +13,7 @@
   "theme_color": "#111111",
   "icons": [
     { "src": "/icons/net-lite-icon-v2.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "/icons/net-lite-maskable-v2.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+    { "src": "/icons/net-lite-maskable-v2.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" },
+    { "src": "/icons/apple-touch-icon-v2.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
   ]
 }
