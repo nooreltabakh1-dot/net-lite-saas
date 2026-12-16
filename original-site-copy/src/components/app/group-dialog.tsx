@@ -31,7 +31,7 @@ export function GroupDialog({ open, onOpenChange, group }: { open: boolean; onOp
           onSubmit={async (e) => {
             e.preventDefault();
             if (!f.group_number.trim()) return void toast.error("اكتب رقم خط العائله");
-            const r = await run(() => saveGroup(group?.id ?? null, { ...f, expiry_date: f.expiry_date || null }), "تم حفظ المجموعة");
+            const r = await run(() => saveGroup(group?.id ?? null, { ...f, expiry_date: f.expiry_date || null }), "تم حفظ المجموعة", ["groups"]);
             if (r !== undefined) onOpenChange(false);
           }}
         >
