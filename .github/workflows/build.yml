@@ -22,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Open semantic app-version bump PR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip ci]')
         env:
@@ -36,6 +38,16 @@ jobs:
           fi
           if git diff-tree --no-commit-id --name-only -r HEAD | grep -qx "original-site-copy/package.json"; then
             echo "App version was explicitly updated in this commit; no additional version bump."
+            exit 0
+          fi
+          last_version_commit="$(git log -G '"version":' -1 --format=%H -- original-site-copy/package.json)"
+          if [[ -z "$last_version_commit" ]]; then
+            echo "::error::Could not find the last app-version change commit."
+            exit 1
+          fi
+          changes_since_release="$(git rev-list --count "$last_version_commit..HEAD")"
+          if (( changes_since_release < 10 )); then
+            echo "Only $changes_since_release main commits since the last app-version update; waiting for 10."
             exit 0
           fi
           existing_branch="$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --state open --json headRefName --jq '[.[] | select(.headRefName | startswith("chore/release-version-"))] | length')"
