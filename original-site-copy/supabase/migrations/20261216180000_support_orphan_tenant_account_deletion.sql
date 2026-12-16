@@ -205,8 +205,12 @@ begin
       raise exception 'The deletion job does not match exactly one active tenant owner';
     end if;
 
-    -- Keep the established merchant deletion RPC unchanged for normal accounts.
+    -- The storage snapshot was captured before relational cleanup. Suppress
+    -- invoice-delete triggers from recreating cleanup-queue/skip rows while the
+    -- tenant is being permanently removed.
+    perform set_config('app.invoice_retention_cleanup', 'on', true);
     perform public.delete_tenant_account_data(v_job.user_id);
+    perform set_config('app.invoice_retention_cleanup', 'off', true);
 
     if not exists (
       select 1 from public.tenant_memberships
@@ -273,12 +277,16 @@ begin
     end if;
   end if;
 
+  -- Storage objects were snapshotted before this phase. Prevent invoice
+  -- delete triggers from recreating queue/skip rows during tenant removal.
+  perform set_config('app.invoice_retention_cleanup', 'on', true);
   delete from public.invoice_image_cleanup_queue where tenant_id = v_job.tenant_id;
   delete from public.assistant_recipients where tenant_id = v_job.tenant_id;
   delete from public.invoice_skips where tenant_id = v_job.tenant_id;
   delete from public.package_history where tenant_id = v_job.tenant_id;
   delete from public.invoices where tenant_id = v_job.tenant_id;
   delete from public.whatsapp_booking_send_claims where tenant_id = v_job.tenant_id;
+  perform set_config('app.invoice_retention_cleanup', 'off', true);
   delete from public.assistant_actions where tenant_id = v_job.tenant_id;
   delete from public.assistant_settings where tenant_id = v_job.tenant_id;
   delete from public.subscriptions where tenant_id = v_job.tenant_id;
