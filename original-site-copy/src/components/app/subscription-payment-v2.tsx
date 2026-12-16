@@ -19,7 +19,7 @@ const allowedTypes: Record<string, string> = {
   "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf",
 };
 
-function SubscriptionPaymentRequest() {
+export function SubscriptionPaymentRequest() {
   const location = useLocation();
   const navigate = useNavigate();
   const qc = useQueryClient();
