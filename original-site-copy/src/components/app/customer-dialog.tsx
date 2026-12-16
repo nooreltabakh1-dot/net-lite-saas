@@ -70,10 +70,10 @@ export function CustomerDialog({
       if (![1, 15].includes(line.renewal_day)) return void toast.error("حدد موعد التجديد يوم 1 أو 15");
     }
     if (editing && customer) {
-      const okRes = await run(() => updateCustomer(customer.id, form), "تم حفظ بيانات العميل");
+      const okRes = await run(() => updateCustomer(customer.id, form), "تم حفظ بيانات العميل", ["customers", "invoices", "stats"]);
       if (okRes !== undefined) onOpenChange(false);
     } else {
-      const created = await run(() => createCustomer(form, line), form.status === "reserved" ? "تم تسجيل الحجز" : "تمت إضافة العميل");
+      const created = await run(() => createCustomer(form, line), form.status === "reserved" ? "تم تسجيل الحجز" : "تمت إضافة العميل", ["customers", "invoices", "stats"]);
       if (created) {
         onOpenChange(false);
         const phone = created.whatsapp_number.trim();
