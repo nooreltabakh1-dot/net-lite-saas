@@ -1,4 +1,4 @@
-import type { ActiveCustomerListItem, CustomerWithLines, SearchCustomerListItem } from "./data";
+import type { ActiveCustomerListItem, ArchivedCustomerListItem, CustomerWithLines, SearchCustomerListItem } from "./data";
 
 export function normalizeQuery(q: string): string {
   return q
@@ -11,7 +11,7 @@ export function normalizeQuery(q: string): string {
 }
 
 /** Matches by name, WhatsApp, renewal, activation, line, family/Emerald number or IMEI. */
-export function customerMatches(c: CustomerWithLines | ActiveCustomerListItem | SearchCustomerListItem, rawQ: string): boolean {
+export function customerMatches(c: CustomerWithLines | ActiveCustomerListItem | ArchivedCustomerListItem | SearchCustomerListItem, rawQ: string): boolean {
   const q = normalizeQuery(rawQ);
   if (!q) return true;
   const digits = q.replace(/\D/g, "");
