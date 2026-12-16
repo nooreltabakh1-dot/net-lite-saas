@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Users, CalendarPlus, AlertCircle, Wallet, CheckCircle2, BookmarkPlus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, ErrorBox, Loading, Num, PageHeader } from "@/components/app/common";
-import { CustomerDialog } from "@/components/app/customer-dialog";
+const CustomerDialog = lazy(() => import("@/components/app/customer-dialog").then((module) => ({ default: module.CustomerDialog })));
 import { dashboardRenewalCountsQuery, statsQuery } from "@/lib/data";
 import { cycleLabel, currentCycle, money, nextCycle, todayCairo, parseISO, nextInvoiceIssue } from "@/lib/rules";
 import { cn } from "@/lib/utils";
@@ -142,7 +142,11 @@ function Dashboard() {
         </Card>
       )}
 
-      <CustomerDialog open={add} onOpenChange={setAdd} />
+      {add && (
+        <Suspense fallback={null}>
+          <CustomerDialog open={add} onOpenChange={setAdd} />
+        </Suspense>
+      )}
     </div>
   );
 }
