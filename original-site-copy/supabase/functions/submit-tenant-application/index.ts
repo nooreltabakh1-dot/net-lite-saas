@@ -160,7 +160,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "تعذر التحقق من عدد المحاولات. حاول مرة أخرى بعد قليل." }, 503, corsOrigin);
   }
   if (allowed !== true) {
-    return json({ error: "تم تجاوز عدد المحاولات المسموح. حاول مرة أخرى بعد 15 دقيقة." }, 429, corsOrigin);
+    return json({ error: "تم تجاوز الحد المسموح لمحاولات الانضمام. تم تفعيل حظر مؤقت لمدة ساعة، وقد يستمر منع الطلبات حتى انتهاء حد الـ24 ساعة." }, 429, corsOrigin);
   }
 
   const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
