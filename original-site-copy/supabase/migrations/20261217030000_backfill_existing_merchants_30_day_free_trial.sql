@@ -13,7 +13,7 @@ INSERT INTO public.platform_subscriptions (
   trial_ends_at,
   updated_at
 )
-SELECT
+SELECT DISTINCT
   t.id,
   100,
   'free',
@@ -38,7 +38,6 @@ WHERE t.status = 'active'
     WHERE rs.id = true
       AND rs.test_tenant_id = t.id
   )
-GROUP BY t.id
 ON CONFLICT (tenant_id) DO UPDATE
 SET
   customer_limit = 100,
