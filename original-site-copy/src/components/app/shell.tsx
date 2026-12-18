@@ -23,7 +23,6 @@ import { isPlatformOwner } from "@/lib/platform-access";
 import { LinkedAccountSwitcher } from "@/components/app/linked-account-switcher";
 import { TenantPresenceHeartbeat } from "@/components/app/tenant-presence-heartbeat";
 import { markAppReady } from "@/lib/app-ready";
-import { isPlatformFeatureEnabled } from "@/lib/platform-feature-flags";
 const AccountAccessSupportForm = lazy(() =>
   import("@/components/app/account-access-support-form").then((module) => ({ default: module.AccountAccessSupportForm })),
 );
@@ -357,19 +356,6 @@ function TenantAppShell() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const owner = useOwnerCheck();
-  const liquidGlassNavigation = useQuery({
-    queryKey: ["platform-feature", "liquid_glass_navigation"],
-    queryFn: () => isPlatformFeatureEnabled("liquid_glass_navigation"),
-    enabled: owner.data === false,
-    staleTime: 30_000,
-    refetchOnWindowFocus: true,
-  });
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle("nl-liquid-glass-test", liquidGlassNavigation.data === true);
-    return () => root.classList.remove("nl-liquid-glass-test");
-  }, [liquidGlassNavigation.data]);
-
   const platformSubscription = useQuery({
     queryKey: ["merchant-platform-subscription-shell"],
     enabled: !isAssistantScreen && !isSubscriptionScreen,
