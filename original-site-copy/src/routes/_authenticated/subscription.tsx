@@ -190,6 +190,18 @@ export function MerchantPlatformSubscription() {
     if (error) throw error;
     return data === true;
   }, staleTime: 5 * 60_000 });
+  const platformBillingSettings = useQuery({ queryKey: ["platform-billing-settings"], enabled: !!tenant.data, queryFn: async () => {
+    const { data, error } = await db.from("platform_billing_settings")
+      .select("price_per_customer,discount_percent,discount_audience,discount_started_at,free_mode")
+      .eq("id", true).single();
+    if (error) throw error;
+    return data;
+  }, staleTime: 15_000 });
+  const merchantCreatedAt = useQuery({ queryKey: ["merchant-created-at", tenant.data], enabled: !!tenant.data, queryFn: async () => {
+    const { data, error } = await db.from("tenants").select("created_at").eq("id", tenant.data).single();
+    if (error) throw error;
+    return data?.created_at as string | null;
+  }, staleTime: 5 * 60_000 });
   const subscription = useQuery({ queryKey: ["merchant-platform-subscription"], enabled: !!tenant.data && testTenant.data !== true, queryFn: async () => {
     const { data, error } = await db.from("platform_subscriptions").select("*").eq("tenant_id", tenant.data).maybeSingle();
     if (error) throw error;
@@ -326,9 +338,11 @@ export function MerchantPlatformSubscription() {
     onError: (e) => { setProofUploading(false); toast.error(e instanceof Error ? e.message : "تعذر إرسال طلب الاشتراك"); },
   });
 
-  if (tenant.isLoading || testTenant.isLoading) return <Loading label="جارٍ تحديد نوع الخطة..." />;
+  if (tenant.isLoading || testTenant.isLoading || platformBillingSettings.isLoading || merchantCreatedAt.isLoading) return <Loading label="جارٍ تحديد نوع الخطة..." />;
   if (tenant.error) return <ErrorBox error={tenant.error} onRetry={() => void tenant.refetch()} />;
   if (testTenant.error) return <ErrorBox error={testTenant.error} onRetry={() => void testTenant.refetch()} />;
+  if (platformBillingSettings.error) return <ErrorBox error={platformBillingSettings.error} onRetry={() => void platformBillingSettings.refetch()} />;
+  if (merchantCreatedAt.error) return <ErrorBox error={merchantCreatedAt.error} onRetry={() => void merchantCreatedAt.refetch()} />;
   if (testTenant.data === true) return <div className="space-y-5" dir="rtl">
     <div><h1 className="text-2xl font-bold">الخطة التجريبية</h1><p className="mt-1 text-sm text-muted-foreground">حساب مخصص لاختبار تحديثات Net Lite قبل تعميمها.</p></div>
     <Card className="space-y-4 border-primary/30 p-4 sm:p-5">
@@ -338,7 +352,16 @@ export function MerchantPlatformSubscription() {
       <p className="text-xs text-muted-foreground">بيانات هذا الحساب تظل خاصة به، ولا تختلط ببيانات حسابات التجار الأخرى.</p>
     </Card>
   </div>;
-  if (subscription.isLoading || requests.isLoading || pendingRequest.isLoading || methods.isLoading || customers.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
+  if (platformBillingSettings.data?.free_mode === true) return <div className="space-y-5" dir="rtl">
+    <div><h1 className="text-2xl font-bold">المنصة مجانية بالكامل</h1><p className="mt-1 text-sm text-muted-foreground">إدارة المنصة فعّلت وضع المجانية الشاملة لجميع التجار.</p></div>
+    <Card className="space-y-3 border-emerald-500/40 bg-emerald-500/[0.04] p-4 sm:p-5">
+      <Pill tone="success">كل المميزات مفتوحة</Pill>
+      <p className="text-lg font-bold">حسابك متاح بالكامل بدون اشتراك أو رسوم.</p>
+      <ul className="space-y-2 text-sm"><li>✓ كل المميزات المتقدمة متاحة.</li><li>✓ لا يوجد حد أقصى لعدد العملاء.</li><li>✓ لا توجد طلبات دفع أو تجديد أثناء فترة المجانية.</li><li>✓ مدد الاشتراكات السابقة محفوظة ومتوقفة مؤقتًا، وتُستكمل عند انتهاء وضع المجانية.</li></ul>
+      <p className="text-xs text-muted-foreground">لن يتم حذف بياناتك أو تغيير سجلات اشتراكك أو مدفوعاتك السابقة.</p>
+    </Card>
+  </div>;
+    if (subscription.isLoading || requests.isLoading || pendingRequest.isLoading || methods.isLoading || customers.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
   if (subscription.error) return <ErrorBox error={subscription.error} onRetry={() => void subscription.refetch()} />;
   if (requests.error) return <ErrorBox error={requests.error} onRetry={() => void requests.refetch()} />;
   if (pendingRequest.error) return <ErrorBox error={pendingRequest.error} onRetry={() => void pendingRequest.refetch()} />;
