@@ -224,7 +224,7 @@
 
 
 /* Global Liquid Glass navigation. Keep the mobile bottom-bar pill as its sole active surface. */
-nav:not(.fixed.inset-x-0.bottom-0) a[aria-current="page"],
+nav:not(.nl-mobile-bottom-nav) a[aria-current="page"],
 nav [role="tab"][data-state="active"] {
   position: relative;
   border: 1px solid oklch(0.82 0.02 250 / 55%);
@@ -285,7 +285,7 @@ nav [role="tab"][data-state="active"] {
   box-shadow: none;
 }
 
-.dark nav:not(.fixed.inset-x-0.bottom-0) a[aria-current="page"],
+.dark nav:not(.nl-mobile-bottom-nav) a[aria-current="page"],
 .dark nav [role="tab"][data-state="active"] {
   border-color: oklch(1 0 0 / 16%);
   background: linear-gradient(135deg, oklch(1 0 0 / 13%), oklch(0.72 0.12 250 / 18%));
@@ -299,7 +299,7 @@ nav [role="tab"][data-state="active"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  nav:not(.fixed.inset-x-0.bottom-0) a[aria-current="page"],
+  nav:not(.nl-mobile-bottom-nav) a[aria-current="page"],
   nav [role="tab"][data-state="active"],
   [data-nl-segmented] > .nl-segmented-indicator,
   [data-nl-segmented] > button {
