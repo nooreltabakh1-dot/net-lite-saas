@@ -333,8 +333,8 @@ export async function deletePackage(id: string) {
 }
 
 // ---------- Groups ----------
-export async function saveGroup(id: string | null, g: { group_number: string; name: string; kind: "family" | "emerald"; expiry_date: string | null; notes: string }) {
-  const row = { ...g, group_number: clean(g.group_number), name: clean(g.name), notes: clean(g.notes), expiry_date: g.expiry_date || null };
+export async function saveGroup(id: string | null, g: { group_number: string; name: string; kind: "family" | "emerald"; expiry_date: string | null; my_etisalat_number: string; notes: string }) {
+  const row = { ...g, group_number: clean(g.group_number), name: clean(g.name), my_etisalat_number: clean(g.my_etisalat_number), notes: clean(g.notes), expiry_date: g.expiry_date || null };
   if (id) ok(await supabase.from("family_groups").update(row).eq("id", id));
   else ok(await supabase.from("family_groups").insert(row));
 }
