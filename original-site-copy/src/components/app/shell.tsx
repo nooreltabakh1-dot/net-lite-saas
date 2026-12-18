@@ -368,12 +368,27 @@ function TenantAppShell() {
     enabled: owner.data === false,
     queryFn: async () => {
       const { data, error } = await (supabase as any).from("platform_billing_settings")
-        .select("free_mode").eq("id", true).single();
+        .select("free_mode,discount_percent,discount_audience,discount_started_at").eq("id", true).single();
       if (error) throw error;
-      return data as { free_mode: boolean };
+      return data as { free_mode: boolean; discount_percent: number; discount_audience: "none" | "all" | "new" | "existing"; discount_started_at: string | null };
     },
     staleTime: 15_000,
     refetchOnWindowFocus: true,
+  });
+  const merchantBillingCreatedAt = useQuery({
+    queryKey: ["merchant-billing-created-at-shell"],
+    enabled: owner.data === false && Number(platformBillingSettings.data?.discount_percent ?? 0) > 0
+      && (platformBillingSettings.data?.discount_audience === "new" || platformBillingSettings.data?.discount_audience === "existing"),
+    queryFn: async () => {
+      const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
+      if (tenantError) throw tenantError;
+      if (!tenantId) return null;
+      const { data, error } = await (supabase as any).from("tenants")
+        .select("created_at").eq("id", tenantId).single();
+      if (error) throw error;
+      return data?.created_at as string | null;
+    },
+    staleTime: 5 * 60_000,
   });
   const deletionStatus = useQuery({
     queryKey: ["current-user-tenant-deletion-status"],
@@ -451,6 +466,19 @@ function TenantAppShell() {
   const subscriptionEndMs = platformSubscription.data?.ends_at ? new Date(platformSubscription.data.ends_at).getTime() : 0;
   const subscriptionStartMs = platformSubscription.data?.starts_at ? new Date(platformSubscription.data.starts_at).getTime() : 0;
   const globalFreeMode = platformBillingSettings.data?.free_mode === true;
+  const configuredSubscriptionDiscount = Number(platformBillingSettings.data?.discount_percent ?? 0);
+  const discountAudience = platformBillingSettings.data?.discount_audience ?? "none";
+  const merchantIsNewForDiscount = !!merchantBillingCreatedAt.data
+    && !!platformBillingSettings.data?.discount_started_at
+    && new Date(merchantBillingCreatedAt.data).getTime() >= new Date(platformBillingSettings.data.discount_started_at).getTime();
+  const audienceNeedsCreationDate = discountAudience === "new" || discountAudience === "existing";
+  const merchantDiscountApplies = !globalFreeMode && configuredSubscriptionDiscount > 0 && (
+    discountAudience === "all"
+    || (audienceNeedsCreationDate && merchantBillingCreatedAt.isSuccess && (
+      (discountAudience === "new" && merchantIsNewForDiscount)
+      || (discountAudience === "existing" && !merchantIsNewForDiscount)
+    ))
+  );
   const subscriptionExpired = !globalFreeMode && (platformSubscription.data?.status === "expired" ||
     (platformSubscription.data?.status === "active" && !!subscriptionEndMs && subscriptionEndMs <= Date.now()));
   const subscriptionGraceDaysLeft = subscriptionExpired && subscriptionEndMs
@@ -769,11 +797,18 @@ function TenantAppShell() {
                     subscriptionExpired ? "border-destructive/30 bg-destructive/5" : "bg-card/70",
                   )}
                 >
+                  {merchantDiscountApplies && (
+                    <div className="mb-1 flex justify-start">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-extrabold text-rose-700 dark:text-rose-300">
+                        خصم {configuredSubscriptionDiscount}% على الاشتراك
+                      </span>
+                    </div>
+                  )}
                   <div className="flex min-w-0 items-center justify-between gap-3 text-xs">
                     <div className="flex min-w-0 items-center gap-2">
                       <CreditCard className={cn("size-3.5 shrink-0", subscriptionExpired ? "text-destructive" : "text-muted-foreground")} />
                       <span className="truncate font-semibold">
-                        {globalFreeMode ? "المجانية الشاملة" : subscriptionExpired ? "الاشتراك منتهي" : subscriptionActive ? "الخطة المدفوعة" : subscriptionTrialActive ? "التجربة المجانية" : "الخطة المجانية"}
+                        {globalFreeMode ? "اشتراك مجاني حاليًا" : subscriptionExpired ? "الاشتراك منتهي" : subscriptionActive ? "الخطة المدفوعة" : subscriptionTrialActive ? "التجربة المجانية" : "الخطة المجانية"}
                       </span>
                       <span className="shrink-0 text-muted-foreground">
                         · {globalFreeMode ? "بدون حد أقصى للعملاء" : subscriptionTrialActive ? "حتى 100 عميل" : (subscriptionActive || subscriptionExpired) ? (platformSubscription.data?.customer_limit ?? 10) + " عميل" : "حتى 10 عملاء"}
