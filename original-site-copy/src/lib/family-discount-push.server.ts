@@ -53,7 +53,6 @@ export async function processFamilyDiscountPushReminders() {
     .select("tenant_id,business_name").eq("family_discount_push_enabled", true).limit(1000);
   if (settingsError) throw new Error("تعذر تحميل إعدادات تذكيرات خطوط العائلة: " + settingsError.message);
   const tenants = settings ?? [];
-  const tenantNames = new Map(tenants.map((row: { tenant_id: string; business_name: string | null }) => [row.tenant_id, row.business_name || "نشاطك"]));
   const tenantIds = tenants.map((row: { tenant_id: string }) => row.tenant_id);
   let created = 0;
   if (tenantIds.length) {
@@ -89,7 +88,7 @@ export async function processFamilyDiscountPushReminders() {
   const staleClaim = new Date(now.getTime() - 5 * 60_000).toISOString();
   const { data: candidates, error: candidatesError } = await db.from("family_discount_push_deliveries")
     .select("id,tenant_id,customer_id,group_number,expiry_date,reminder_date,attempts")
-    .in("state", ["pending", "failed"]).lte("next_attempt_at", now.toISOString())
+    .in("state", ["pending", "failed"]).lt("attempts", 12).lte("next_attempt_at", now.toISOString())
     .or("claimed_at.is.null,claimed_at.lt." + staleClaim)
     .lte("reminder_date", today).gte("reminder_date", addDays(today, -1)).limit(100);
   if (candidatesError) throw new Error("تعذر تحميل تذكيرات العملاء المعلقة: " + candidatesError.message);
@@ -157,10 +156,9 @@ export async function processFamilyDiscountPushReminders() {
     } catch (error) {
       const message = error instanceof Error ? error.message : "delivery_failed";
       const attempt = item.attempts + 1;
-      const terminal = attempt >= 12 || message === "no_active_customer_device";
       await db.from("family_discount_push_deliveries").update({
-        state: terminal ? "failed" : "failed",
-        next_attempt_at: terminal ? new Date(addDays(today, 2) + "T00:00:00.000Z").toISOString() : retryTime(attempt),
+        state: "failed",
+        next_attempt_at: retryTime(attempt),
         claimed_at: null, last_error: message.slice(0, 300), updated_at: new Date().toISOString(),
       }).eq("id", item.id);
       failed++;
