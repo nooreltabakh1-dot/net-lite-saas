@@ -140,7 +140,7 @@ export function PlatformShell() {
           </div>
         </div>
       </aside>
-      <header className="sticky top-2 z-20 mx-3 mt-2 flex h-[4.25rem] items-center justify-between rounded-[1.6rem] border border-white/35 bg-background/48 px-3 shadow-[0_8px_26px_rgba(0,0,0,0.07),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print dark:border-white/10 dark:bg-background/38">
+      <header className="sticky top-0 z-20 mx-0 mt-0 flex h-[4.75rem] items-center justify-between rounded-b-[1.7rem] border-x-0 border-b border-t-0 border-white/35 bg-background/52 px-3 pt-1 shadow-[0_8px_26px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print nl-mobile-top-header dark:border-white/10 dark:bg-background/42">
         <div className="relative z-10 flex min-w-0 items-center gap-2"><LinkedAccountSwitcher /><span className="shrink-0 text-lg font-bold tracking-tight" dir="ltr">Net Lite</span></div>
         <EtisalatHeaderBrand />
         <div className="relative z-10 flex shrink-0 items-center gap-1">
@@ -738,7 +738,7 @@ function TenantAppShell() {
       </aside>
 
       {/* Mobile header */}
-      <header className="sticky top-2 z-20 mx-3 mt-2 flex h-[4.25rem] items-center justify-between rounded-[1.6rem] border border-white/35 bg-background/48 px-3 shadow-[0_8px_26px_rgba(0,0,0,0.07),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print dark:border-white/10 dark:bg-background/38">
+      <header className="sticky top-0 z-20 mx-0 mt-0 flex h-[4.75rem] items-center justify-between rounded-b-[1.7rem] border-x-0 border-b border-t-0 border-white/35 bg-background/52 px-3 pt-1 shadow-[0_8px_26px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print nl-mobile-top-header dark:border-white/10 dark:bg-background/42">
         <div className="relative z-10 flex min-w-0 items-center gap-2">
           <LinkedAccountSwitcher />
           <Link to="/dashboard" className="shrink-0 text-lg font-bold tracking-tight" dir="ltr">Net Lite</Link>
