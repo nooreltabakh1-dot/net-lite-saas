@@ -3,6 +3,19 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 const db = supabaseAdmin as unknown as { from: (table: string) => any };
 
+const PAGE_SIZE = 1000;
+
+async function readAllRows<T>(queryForPage: (from: number, to: number) => any, label: string): Promise<T[]> {
+  const rows: T[] = [];
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await queryForPage(offset, offset + PAGE_SIZE - 1);
+    if (error) throw new Error(label + ": " + error.message);
+    const page = (data ?? []) as T[];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) return rows;
+  }
+}
+
 function vapidConfig(): VapidKeys | null {
   const subject = process.env["VAPID_SUBJECT"];
   const publicKey = process.env["VAPID_PUBLIC_KEY"];
@@ -49,34 +62,51 @@ export async function processFamilyDiscountPushReminders() {
   if (!vapid) return { skipped: "vapid_not_configured", created: 0, attempted: 0, sent: 0, failed: 0 };
   const today = cairoDate();
   const latest = addDays(today, 5);
-  const { data: settings, error: settingsError } = await db.from("tenant_settings")
-    .select("tenant_id,business_name").eq("family_discount_push_enabled", true).limit(1000);
-  if (settingsError) throw new Error("تعذر تحميل إعدادات تذكيرات خطوط العائلة: " + settingsError.message);
-  const tenants = settings ?? [];
-  const tenantIds = tenants.map((row: { tenant_id: string }) => row.tenant_id);
+  const tenants = await readAllRows<{ tenant_id: string }>(
+    (from, to) => db.from("tenant_settings").select("tenant_id")
+      .eq("family_discount_push_enabled", true).order("tenant_id").range(from, to),
+    "تعذر تحميل إعدادات تذكيرات خطوط العائلة",
+  );
+  const tenantIds = tenants.map((row) => row.tenant_id);
   let created = 0;
   if (tenantIds.length) {
-    const { data: groups, error: groupsError } = await db.from("family_groups")
-      .select("tenant_id,group_number,name,expiry_date")
-      .in("tenant_id", tenantIds).gte("expiry_date", today).lte("expiry_date", latest).limit(2000);
-    if (groupsError) throw new Error("تعذر تحميل خطوط العائلة ذات الخصم القريب: " + groupsError.message);
-    for (const group of groups ?? []) {
-      const { data: lines, error: linesError } = await db.from("subscriptions")
-        .select("customer_id").eq("tenant_id", group.tenant_id).eq("family_number", group.group_number).eq("status", "active");
-      if (linesError) throw new Error("تعذر تحميل عملاء خط العائلة: " + linesError.message);
-      const customerIds = [...new Set((lines ?? []).map((line: { customer_id: string }) => line.customer_id))];
+    const groups = await readAllRows<{ tenant_id: string; group_number: string; name: string | null; expiry_date: string }>(
+      (from, to) => db.from("family_groups").select("tenant_id,group_number,name,expiry_date")
+        .in("tenant_id", tenantIds).gte("expiry_date", today).lte("expiry_date", latest)
+        .order("tenant_id").order("group_number").range(from, to),
+      "تعذر تحميل خطوط العائلة ذات الخصم القريب",
+    );
+    for (const group of groups) {
+      const lines = await readAllRows<{ customer_id: string }>(
+        (from, to) => db.from("subscriptions").select("customer_id")
+          .eq("tenant_id", group.tenant_id).eq("family_number", group.group_number).eq("status", "active")
+          .order("customer_id").range(from, to),
+        "تعذر تحميل عملاء خط العائلة",
+      );
+      const customerIds = [...new Set(lines.map((line) => line.customer_id))];
       if (!customerIds.length) continue;
-      const { data: customers, error: customersError } = await db.from("customers")
-        .select("id").eq("tenant_id", group.tenant_id).in("id", customerIds).neq("status", "archived");
-      if (customersError) throw new Error("تعذر التحقق من عملاء خط العائلة: " + customersError.message);
-      const rows = (customers ?? []).map((customer: { id: string }) => ({
-        tenant_id: group.tenant_id, customer_id: customer.id, group_number: group.group_number,
+
+      const activeCustomerIds = new Set<string>();
+      for (let offset = 0; offset < customerIds.length; offset += 500) {
+        const customerBatch = customerIds.slice(offset, offset + 500);
+        const customers = await readAllRows<{ id: string }>(
+          (from, to) => db.from("customers").select("id")
+            .eq("tenant_id", group.tenant_id).in("id", customerBatch).neq("status", "archived")
+            .order("id").range(from, to),
+          "تعذر التحقق من عملاء خط العائلة",
+        );
+        customers.forEach((customer) => activeCustomerIds.add(customer.id));
+      }
+
+      const rows = [...activeCustomerIds].map((customerId) => ({
+        tenant_id: group.tenant_id, customer_id: customerId, group_number: group.group_number,
         expiry_date: group.expiry_date, reminder_date: today, state: "pending",
         next_attempt_at: new Date().toISOString(),
       }));
-      if (rows.length) {
+      for (let offset = 0; offset < rows.length; offset += 500) {
+        const batch = rows.slice(offset, offset + 500);
         const { data: inserted, error: insertError } = await db.from("family_discount_push_deliveries")
-          .upsert(rows, { onConflict: "tenant_id,customer_id,group_number,expiry_date,reminder_date", ignoreDuplicates: true })
+          .upsert(batch, { onConflict: "tenant_id,customer_id,group_number,expiry_date,reminder_date", ignoreDuplicates: true })
           .select("id");
         if (insertError) throw new Error("تعذر إنشاء سجل تذكيرات العملاء: " + insertError.message);
         created += inserted?.length ?? 0;
