@@ -351,8 +351,20 @@ export async function deletePackage(id: string) {
 // ---------- Groups ----------
 export async function saveGroup(id: string | null, g: { group_number: string; name: string; kind: "family" | "emerald"; expiry_date: string | null; my_etisalat_number: string; notes: string }) {
   const row = { ...g, group_number: clean(g.group_number), name: clean(g.name), my_etisalat_number: clean(g.my_etisalat_number), notes: clean(g.notes), expiry_date: g.expiry_date || null };
-  if (id) ok(await supabase.from("family_groups").update(row).eq("id", id));
-  else ok(await supabase.from("family_groups").insert(row));
+  if (id) {
+    // Change the group's number and every linked subscription in one database transaction.
+    ok(await supabase.rpc("update_family_group", {
+      p_group_id: id,
+      p_group_number: row.group_number,
+      p_name: row.name,
+      p_kind: row.kind,
+      p_expiry_date: row.expiry_date,
+      p_my_etisalat_number: row.my_etisalat_number,
+      p_notes: row.notes,
+    }));
+  } else {
+    ok(await supabase.from("family_groups").insert(row));
+  }
 }
 export async function deleteGroup(id: string) {
   ok(await supabase.from("family_groups").delete().eq("id", id));
