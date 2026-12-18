@@ -21,15 +21,11 @@ VALUES (true)
 ON CONFLICT (id) DO NOTHING;
 
 ALTER TABLE public.platform_billing_settings ENABLE ROW LEVEL SECURITY;
-GRANT SELECT, INSERT, UPDATE ON public.platform_billing_settings TO authenticated;
+GRANT SELECT, UPDATE ON public.platform_billing_settings TO authenticated;
 
 DROP POLICY IF EXISTS platform_billing_settings_read_authenticated ON public.platform_billing_settings;
 CREATE POLICY platform_billing_settings_read_authenticated
   ON public.platform_billing_settings FOR SELECT TO authenticated USING (true);
-
-DROP POLICY IF EXISTS platform_billing_settings_owner_insert ON public.platform_billing_settings;
-CREATE POLICY platform_billing_settings_owner_insert
-  ON public.platform_billing_settings FOR INSERT TO authenticated WITH CHECK (public.is_owner());
 
 DROP POLICY IF EXISTS platform_billing_settings_owner_update ON public.platform_billing_settings;
 CREATE POLICY platform_billing_settings_owner_update
