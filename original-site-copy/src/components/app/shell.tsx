@@ -363,6 +363,18 @@ function TenantAppShell() {
     },
     staleTime: 60_000,
   });
+  const platformBillingSettings = useQuery({
+    queryKey: ["platform-billing-settings-shell"],
+    enabled: owner.data === false,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).from("platform_billing_settings")
+        .select("free_mode").eq("id", true).single();
+      if (error) throw error;
+      return data as { free_mode: boolean };
+    },
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+  });
   const deletionStatus = useQuery({
     queryKey: ["current-user-tenant-deletion-status"],
     enabled: owner.data === false,
@@ -438,8 +450,9 @@ function TenantAppShell() {
 
   const subscriptionEndMs = platformSubscription.data?.ends_at ? new Date(platformSubscription.data.ends_at).getTime() : 0;
   const subscriptionStartMs = platformSubscription.data?.starts_at ? new Date(platformSubscription.data.starts_at).getTime() : 0;
-  const subscriptionExpired = platformSubscription.data?.status === "expired" ||
-    (platformSubscription.data?.status === "active" && !!subscriptionEndMs && subscriptionEndMs <= Date.now());
+  const globalFreeMode = platformBillingSettings.data?.free_mode === true;
+  const subscriptionExpired = !globalFreeMode && (platformSubscription.data?.status === "expired" ||
+    (platformSubscription.data?.status === "active" && !!subscriptionEndMs && subscriptionEndMs <= Date.now()));
   const subscriptionGraceDaysLeft = subscriptionExpired && subscriptionEndMs
     ? Math.max(0, Math.ceil((subscriptionEndMs + 30 * 86400000 - Date.now()) / 86400000))
     : 0;
@@ -760,25 +773,25 @@ function TenantAppShell() {
                     <div className="flex min-w-0 items-center gap-2">
                       <CreditCard className={cn("size-3.5 shrink-0", subscriptionExpired ? "text-destructive" : "text-muted-foreground")} />
                       <span className="truncate font-semibold">
-                        {subscriptionExpired ? "الاشتراك منتهي" : subscriptionActive ? "الخطة المدفوعة" : subscriptionTrialActive ? "التجربة المجانية" : "الخطة المجانية"}
+                        {globalFreeMode ? "المجانية الشاملة" : subscriptionExpired ? "الاشتراك منتهي" : subscriptionActive ? "الخطة المدفوعة" : subscriptionTrialActive ? "التجربة المجانية" : "الخطة المجانية"}
                       </span>
                       <span className="shrink-0 text-muted-foreground">
-                        · {subscriptionTrialActive ? "حتى 100 عميل" : (subscriptionActive || subscriptionExpired) ? (platformSubscription.data?.customer_limit ?? 10) + " عميل" : "حتى 10 عملاء"}
+                        · {globalFreeMode ? "بدون حد أقصى للعملاء" : subscriptionTrialActive ? "حتى 100 عميل" : (subscriptionActive || subscriptionExpired) ? (platformSubscription.data?.customer_limit ?? 10) + " عميل" : "حتى 10 عملاء"}
                       </span>
                     </div>
                     <span className={cn(
                       "shrink-0 font-semibold",
                       subscriptionExpired ? "text-destructive" : subscriptionActive && subscriptionDaysLeft <= 5 ? "text-amber-600" : "text-primary",
                     )}>
-                      {subscriptionExpired ? (subscriptionGraceDaysLeft > 0 ? `متبقي ${subscriptionGraceDaysLeft} يوم للتجديد ←` : "جارٍ الرجوع للخطة المجانية") : subscriptionActive ? subscriptionDaysLeft + " يوم متبقي · التفاصيل ←" : subscriptionTrialActive ? `متبقي ${subscriptionTrialDaysLeft} يوم في التجربة ←` : "اشترك الآن ←"}
+                      {globalFreeMode ? "كل المميزات مفتوحة ←" : subscriptionExpired ? (subscriptionGraceDaysLeft > 0 ? `متبقي ${subscriptionGraceDaysLeft} يوم للتجديد ←` : "جارٍ الرجوع للخطة المجانية") : subscriptionActive ? subscriptionDaysLeft + " يوم متبقي · التفاصيل ←" : subscriptionTrialActive ? `متبقي ${subscriptionTrialDaysLeft} يوم في التجربة ←` : "اشترك الآن ←"}
                     </span>
                   </div>
-                  {subscriptionActive && (
+                  {!globalFreeMode && subscriptionActive && (
                     <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
                       <div className="h-full rounded-full bg-primary/80 transition-all" style={{ width: subscriptionProgress + "%" }} />
                     </div>
                   )}
-                  {subscriptionExpired && (
+                  {!globalFreeMode && subscriptionExpired && (
                     <p className="mt-1 text-[11px] text-destructive">
                       {subscriptionGraceDaysLeft > 0
                         ? "بياناتك محفوظة بالكامل خلال مهلة التجديد، ولن يتم تقليل العملاء قبل انتهائها."
