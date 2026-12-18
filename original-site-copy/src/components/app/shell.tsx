@@ -805,7 +805,7 @@ function TenantAppShell() {
                     <div className="flex min-w-0 items-center gap-2">
                       <CreditCard className={cn("size-3.5 shrink-0", subscriptionExpired ? "text-destructive" : "text-muted-foreground")} />
                       <span className="truncate font-semibold">
-                        {globalFreeMode ? "المجانية الشاملة" : subscriptionExpired ? "الاشتراك منتهي" : subscriptionActive ? "الخطة المدفوعة" : subscriptionTrialActive ? "التجربة المجانية" : "الخطة المجانية"}
+                        {globalFreeMode ? "اشتراك مجاني حاليًا" : subscriptionExpired ? "الاشتراك منتهي" : subscriptionActive ? "الخطة المدفوعة" : subscriptionTrialActive ? "التجربة المجانية" : "الخطة المجانية"}
                       </span>
                       <span className="shrink-0 text-muted-foreground">
                         · {globalFreeMode ? "بدون حد أقصى للعملاء" : subscriptionTrialActive ? "حتى 100 عميل" : (subscriptionActive || subscriptionExpired) ? (platformSubscription.data?.customer_limit ?? 10) + " عميل" : "حتى 10 عملاء"}
