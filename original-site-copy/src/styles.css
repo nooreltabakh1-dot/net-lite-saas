@@ -267,7 +267,7 @@ nav [role="tab"][data-state="active"] {
   transition:
     right 500ms cubic-bezier(0.22, 1, 0.36, 1),
     width 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 180ms ease;
 }
 
 [data-nl-segmented] > button {
