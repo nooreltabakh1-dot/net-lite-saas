@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Search, Loader2, Inbox, Crown } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -151,26 +151,59 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
   options: { value: T; label: string; count?: number }[];
 }) {
-  const activeIndex = Math.max(0, options.findIndex((option) => option.value === value));
-  const tabCount = Math.max(options.length, 1);
-  const indicatorWidth = `calc((100% - ${8 + (tabCount - 1) * 4}px) / ${tabCount})`;
+  const containerRef = useRef<HTMLDivElement>(null);
+  const activeButtonRef = useRef<HTMLButtonElement>(null);
+  const [indicatorPosition, setIndicatorPosition] = useState<{ right: number; width: number } | null>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const activeButton = activeButtonRef.current;
+    if (!container || !activeButton) {
+      setIndicatorPosition(null);
+      return;
+    }
+
+    const updatePosition = () => {
+      const containerRect = container.getBoundingClientRect();
+      const buttonRect = activeButton.getBoundingClientRect();
+      const borderRight = Number.parseFloat(window.getComputedStyle(container).borderRightWidth) || 0;
+      setIndicatorPosition({
+        right: Math.max(0, containerRect.right - borderRight - buttonRect.right),
+        width: buttonRect.width,
+      });
+    };
+
+    updatePosition();
+    const resizeObserver = new ResizeObserver(updatePosition);
+    resizeObserver.observe(container);
+    resizeObserver.observe(activeButton);
+    container.addEventListener("scroll", updatePosition, { passive: true });
+    window.addEventListener("resize", updatePosition);
+
+    return () => {
+      resizeObserver.disconnect();
+      container.removeEventListener("scroll", updatePosition);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [value, options]);
 
   return (
-    <div data-nl-segmented="true" className="relative isolate flex gap-1 overflow-x-auto rounded-2xl bg-muted p-1 [scrollbar-width:none]">
+    <div ref={containerRef} data-nl-segmented="true" className="relative isolate flex gap-1 overflow-x-auto rounded-2xl bg-muted p-1 [scrollbar-width:none]">
       {options.length > 0 && (
         <span
           aria-hidden="true"
           className="nl-segmented-indicator"
           style={{
-            right: `${4 + activeIndex * 4}px`,
-            width: indicatorWidth,
-            transform: `translateX(-${activeIndex * 100}%)`,
+            right: indicatorPosition?.right ?? 0,
+            width: indicatorPosition?.width ?? 0,
+            opacity: indicatorPosition ? 1 : 0,
           }}
         />
       )}
       {options.map((o) => (
         <button
           key={o.value}
+          ref={value === o.value ? activeButtonRef : undefined}
           type="button"
           data-nl-segmented-active={value === o.value ? "true" : "false"}
           onClick={() => onChange(o.value)}
