@@ -72,5 +72,5 @@ begin
 end;
 $$;
 
-revoke all on function public.update_family_group(uuid, text, text, date, text, text) from public, anon;
-grant execute on function public.update_family_group(uuid, text, text, date, text, text) to authenticated;
+revoke all on function public.update_family_group(uuid, text, text, text, date, text, text) from public, anon;
+grant execute on function public.update_family_group(uuid, text, text, text, date, text, text) to authenticated;
