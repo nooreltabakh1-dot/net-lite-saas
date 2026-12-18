@@ -73,7 +73,7 @@ function CustomersPage() {
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {visible.map((c) => (
-              <CustomerCard key={c.id} c={c} payment={pay(c.id)} />
+              <CustomerCard key={c.id} c={c} payment={pay(c.id)} glass />
             ))}
           </div>
         )}
