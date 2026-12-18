@@ -103,6 +103,17 @@ function PlatformMerchantProfile() {
     refetchInterval: 15_000,
     refetchOnWindowFocus: true,
   });
+  const billingSettings = useQuery({
+    queryKey: ["platform-billing-settings-owner-profile"],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).from("platform_billing_settings")
+        .select("free_mode").eq("id", true).single();
+      if (error) throw error;
+      return data as { free_mode: boolean };
+    },
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+  });
   const sendMessage = useMutation({
     mutationFn: (body: string) => messageFn({ data: { tenantId, message: body } }),
     onSuccess: async () => {
@@ -179,10 +190,11 @@ function PlatformMerchantProfile() {
   const online = isMerchantOnline(tenant.status, data.presence?.last_seen_at ?? null);
   const currentSection = online ? sectionLabel(data.presence?.current_path) : null;
   const trialActive = subscription?.status === "free" && !!subscription?.trial_ends_at && new Date(subscription.trial_ends_at).getTime() > Date.now();
-  const subscriptionState = trialActive ? "تجربة مجانية" : statusLabel(subscription?.status);
+  const globalFreeMode = billingSettings.data?.free_mode === true;
+  const subscriptionState = globalFreeMode ? "الموقع مجاني حاليًا" : trialActive ? "تجربة مجانية" : statusLabel(subscription?.status);
   const usedCapacity = data.customerCount;
   const trialExpired = subscription?.status === "free" && !!subscription?.trial_ends_at && new Date(subscription.trial_ends_at).getTime() <= Date.now();
-  const maxCapacity = trialExpired ? 10 : subscription?.customer_limit ?? 0;
+  const maxCapacity = globalFreeMode ? 0 : trialExpired ? 10 : subscription?.customer_limit ?? 0;
   const whatsappStatus = data.whatsappConnectionStatus;
   const whatsappStatusLabel = !whatsappStatus
     ? "غير مربوط"
@@ -276,15 +288,15 @@ function PlatformMerchantProfile() {
       <Card className="space-y-2 p-3">
         <h2 className="flex items-center gap-2 text-base font-bold"><CreditCard className="size-4" /> الباقة والاشتراك الحالي</h2>
         <div className="flex flex-wrap items-center gap-2">
-          <Pill tone={trialActive || subscription?.status === "active" ? "success" : "muted"}>{subscriptionState}</Pill>
-          <Pill tone="info">{subscription?.customer_limit ? `السعة ${subscription.customer_limit} عميل` : "لا توجد سعة محددة"}</Pill>
+          <Pill tone={globalFreeMode || trialActive || subscription?.status === "active" ? "success" : "muted"}>{subscriptionState}</Pill>
+          <Pill tone="info">{globalFreeMode ? "عدد العملاء مفتوح بدون حد أقصى" : subscription?.customer_limit ? `السعة ${subscription.customer_limit} عميل` : "لا توجد سعة محددة"}</Pill>
         </div>
         <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm sm:grid-cols-3">
           <div><p className="text-[11px] text-muted-foreground">بداية الاشتراك المدفوع</p><b className="text-sm">{date(subscription?.starts_at)}</b></div>
           <div><p className="text-[11px] text-muted-foreground">نهاية الاشتراك المدفوع</p><b className="text-sm">{date(subscription?.ends_at)}</b></div>
           <div><p className="text-[11px] text-muted-foreground">بداية الفترة التجريبية</p><b className="text-sm">{date(subscription?.trial_started_at)}</b></div>
           <div><p className="text-[11px] text-muted-foreground">نهاية الفترة التجريبية</p><b className="text-sm">{date(subscription?.trial_ends_at)}</b></div>
-          <div><p className="text-[11px] text-muted-foreground">العملاء المستخدمون من السعة</p><b className="text-sm">{usedCapacity.toLocaleString("ar-EG-u-nu-latn")} / {maxCapacity ? maxCapacity.toLocaleString("ar-EG-u-nu-latn") : "—"}</b></div>
+          <div><p className="text-[11px] text-muted-foreground">العملاء المستخدمون من السعة</p><b className="text-sm">{globalFreeMode ? `${usedCapacity.toLocaleString("ar-EG-u-nu-latn")} / مفتوح` : `${usedCapacity.toLocaleString("ar-EG-u-nu-latn")} / ${maxCapacity ? maxCapacity.toLocaleString("ar-EG-u-nu-latn") : "—"}`}</b></div>
           <div><p className="text-[11px] text-muted-foreground">حالة سجل الاشتراك</p><b className="text-sm">{statusLabel(subscription?.status)}</b></div>
         </div>
       </Card>
