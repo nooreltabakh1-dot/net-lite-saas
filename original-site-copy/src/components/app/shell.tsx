@@ -147,8 +147,8 @@ export function PlatformShell() {
           <Outlet />
         </div>
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden no-print">
-        {ownerMobileActiveIndex >= 0 && <span aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 z-0 w-1/5 rounded-2xl border border-white/50 bg-gradient-to-br from-white/55 via-primary/10 to-primary/20 shadow-[inset_0_1px_1px_rgba(255,255,255,0.8),0_2px_12px_rgba(80,120,180,0.12)] backdrop-blur-xl transition-[right,opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none dark:border-white/10 dark:from-white/10 dark:via-primary/15 dark:to-primary/20" style={{ right: `${ownerMobileActiveIndex * 20}%` }} />}
+      <nav className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-30 grid grid-cols-5 overflow-hidden rounded-full border border-white/45 bg-background/65 px-1 pb-1 pt-1 shadow-[0_8px_30px_rgba(0,0,0,0.12),inset_0_1px_1px_rgba(255,255,255,0.55)] backdrop-blur-2xl lg:hidden no-print dark:border-white/10 dark:bg-background/55">
+        {ownerMobileActiveIndex >= 0 && <span aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 z-0 w-1/5 rounded-full border border-white/50 bg-gradient-to-br from-white/55 via-primary/10 to-primary/20 shadow-[inset_0_1px_1px_rgba(255,255,255,0.8),0_2px_12px_rgba(80,120,180,0.12)] backdrop-blur-xl transition-[right,opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none dark:border-white/10 dark:from-white/10 dark:via-primary/15 dark:to-primary/20" style={{ right: `${ownerMobileActiveIndex * 20}%` }} />}
         {PLATFORM_BOTTOM.map((item) => (
           <Link
             key={item.to}
@@ -849,7 +849,7 @@ function TenantAppShell() {
       </main>
 
       {/* Mobile bottom navigation */}
-      {!isAssistantScreen && <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden no-print">
+      {!isAssistantScreen && <nav className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-30 grid grid-cols-5 overflow-hidden rounded-full border border-white/45 bg-background/65 px-1 pb-1 pt-1 shadow-[0_8px_30px_rgba(0,0,0,0.12),inset_0_1px_1px_rgba(255,255,255,0.55)] backdrop-blur-2xl lg:hidden no-print dark:border-white/10 dark:bg-background/55">
         <span aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 z-0 w-1/5 rounded-2xl border border-white/50 bg-gradient-to-br from-white/55 via-primary/10 to-primary/20 shadow-[inset_0_1px_1px_rgba(255,255,255,0.8),0_2px_12px_rgba(80,120,180,0.12)] backdrop-blur-xl transition-[right,opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none dark:border-white/10 dark:from-white/10 dark:via-primary/15 dark:to-primary/20" style={{ right: `${tenantMobileActiveIndex * 20}%` }} />
         {BOTTOM.map((n) => (
           <Link
