@@ -139,7 +139,7 @@ export function PlatformShell() {
         </div>
       </aside>
       <header className="sticky top-0 z-20 flex h-[4.25rem] items-center justify-between rounded-b-[1.6rem] border-b border-white/35 bg-background/48 px-3 shadow-[0_8px_26px_rgba(0,0,0,0.07),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print dark:border-white/10 dark:bg-background/38">
-        <div className="relative z-10 flex min-w-0 items-center gap-2" dir="ltr"><LinkedAccountSwitcher /><Logo className="shrink-0" /><ArrowLeft className="size-4 shrink-0 text-muted-foreground" /></div>
+        <div className="relative z-10 flex min-w-0 items-center gap-2"><LinkedAccountSwitcher /><span className="shrink-0 text-lg font-bold tracking-tight" dir="ltr">Net Lite</span><ArrowLeft className="size-4 shrink-0 text-muted-foreground" /></div>
         <EtisalatHeaderBrand />
         <div className="relative z-10 flex shrink-0 items-center gap-1">
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="تغيير المظهر">{dark ? <Sun /> : <Moon />}</Button>
@@ -737,9 +737,9 @@ function TenantAppShell() {
 
       {/* Mobile header */}
       <header className="sticky top-0 z-20 flex h-[4.25rem] items-center justify-between rounded-b-[1.6rem] border-b border-white/35 bg-background/48 px-3 shadow-[0_8px_26px_rgba(0,0,0,0.07),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print dark:border-white/10 dark:bg-background/38">
-        <div className="relative z-10 flex min-w-0 items-center gap-2" dir="ltr">
+        <div className="relative z-10 flex min-w-0 items-center gap-2">
           <LinkedAccountSwitcher />
-          <Link to="/dashboard" className="shrink-0"><Logo /></Link>
+          <Link to="/dashboard" className="shrink-0 text-lg font-bold tracking-tight" dir="ltr">Net Lite</Link>
           <ArrowLeft className="size-4 shrink-0 text-muted-foreground" />
         </div>
         <EtisalatHeaderBrand />
