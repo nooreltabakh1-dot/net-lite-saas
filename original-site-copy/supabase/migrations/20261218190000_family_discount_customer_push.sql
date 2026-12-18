@@ -53,7 +53,7 @@ create table if not exists public.family_discount_push_deliveries (
   expiry_date date not null,
   reminder_date date not null,
   state text not null default 'pending'
-    check (state in ('pending', 'sending', 'sent', 'failed')),
+    check (state in ('pending', 'sending', 'sent', 'failed', 'cancelled')),
   attempts integer not null default 0 check (attempts >= 0),
   next_attempt_at timestamptz not null default now(),
   claimed_at timestamptz,
