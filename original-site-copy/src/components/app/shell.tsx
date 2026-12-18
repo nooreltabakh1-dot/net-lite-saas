@@ -106,7 +106,7 @@ export function PlatformShell() {
     ))}
   </div>;
   return (
-    <div className="min-h-dvh bg-background">
+    <div className="nl-app-background min-h-dvh bg-background">
       <aside className="fixed inset-y-0 start-0 z-30 hidden w-72 flex-col border-e bg-sidebar lg:flex">
         <div className="flex h-16 items-center justify-between gap-2 border-b px-4"><LinkedAccountSwitcher /><Logo /></div>
         <div className="border-b px-5 py-4">
@@ -689,7 +689,7 @@ function TenantAppShell() {
   }
 
   return (
-    <div className="min-h-dvh bg-background">
+    <div className="nl-app-background min-h-dvh bg-background">
       <TenantPresenceHeartbeat />
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex no-print">
