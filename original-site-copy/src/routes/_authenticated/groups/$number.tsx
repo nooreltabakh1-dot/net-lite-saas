@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/app/confirm";
 import { WhatsAppIconLink } from "@/components/app/whatsapp";
 import { copyableNumbers, membersByGroup } from "@/components/app/group-utils";
 import { useRun } from "@/components/app/use-run";
-import { groupMembersQuery, groupsQuery, settingsQuery } from "@/lib/data";
+import { groupMembersQuery, groupsQuery } from "@/lib/data";
 import { deleteGroup } from "@/lib/actions";
 import { formatDate, money, packageLabel } from "@/lib/rules";
 
