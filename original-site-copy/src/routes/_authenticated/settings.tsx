@@ -81,6 +81,20 @@ function SettingsPage() {
     },
     staleTime: 30_000,
   });
+  const platformFreeMode = useQuery({
+    queryKey: ["platform-free-mode-settings"],
+    enabled: platformOwner.data === false,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("platform_billing_settings")
+        .select("free_mode")
+        .eq("id", true)
+        .single();
+      if (error) throw new Error(arabicError(error));
+      return data?.free_mode === true;
+    },
+    staleTime: 15_000,
+  });
   const platformBillingSettings = useQuery({
     queryKey: ["platform-billing-settings"],
     enabled: platformOwner.data === true,
@@ -134,11 +148,12 @@ function SettingsPage() {
   const invoiceFeatureCheckLoading = platformOwner.data === false && (
     invoiceTenant.isLoading ||
     (!!invoiceTenant.data && invoiceTestTenant.isLoading) ||
-    (invoiceTestTenant.data === false && invoiceSubscription.isLoading)
+    (invoiceTestTenant.data === false && invoiceSubscription.isLoading) ||
+    platformFreeMode.isLoading
   );
-  const invoiceFeatureCheckFailed = invoiceTenant.isError || invoiceTestTenant.isError || invoiceSubscription.isError;
+  const invoiceFeatureCheckFailed = invoiceTenant.isError || invoiceTestTenant.isError || invoiceSubscription.isError || platformFreeMode.isError;
   const invoiceFeatureSubscription = invoiceSubscription.data;
-  const invoiceFeatureAccess = invoiceTestTenant.data === true ||
+  const invoiceFeatureAccess = platformFreeMode.data === true || invoiceTestTenant.data === true ||
     (invoiceFeatureSubscription?.status === "active" &&
       !!invoiceFeatureSubscription.ends_at &&
       new Date(invoiceFeatureSubscription.ends_at).getTime() > Date.now()) ||
