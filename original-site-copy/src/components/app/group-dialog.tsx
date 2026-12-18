@@ -10,14 +10,14 @@ import { saveGroup } from "@/lib/actions";
 import type { FamilyGroup } from "@/lib/data";
 
 export function GroupDialog({ open, onOpenChange, group }: { open: boolean; onOpenChange: (v: boolean) => void; group?: FamilyGroup | null }) {
-  const [f, setF] = useState({ group_number: "", name: "", kind: "family" as "family" | "emerald", expiry_date: "", notes: "" });
+  const [f, setF] = useState({ group_number: "", name: "", kind: "family" as "family" | "emerald", expiry_date: "", my_etisalat_number: "", notes: "" });
   const { run, busy } = useRun();
   useEffect(() => {
     if (!open) return;
     setF(
       group
-        ? { group_number: group.group_number, name: group.name, kind: "family", expiry_date: group.expiry_date ?? "", notes: group.notes }
-        : { group_number: "", name: "", kind: "family", expiry_date: "", notes: "" },
+        ? { group_number: group.group_number, name: group.name, kind: "family", expiry_date: group.expiry_date ?? "", my_etisalat_number: group.my_etisalat_number ?? "", notes: group.notes }
+        : { group_number: "", name: "", kind: "family", expiry_date: "", my_etisalat_number: "", notes: "" },
     );
   }, [open, group]);
   return (
@@ -40,6 +40,9 @@ export function GroupDialog({ open, onOpenChange, group }: { open: boolean; onOp
           </Field>
           <Field label="اسم الخط / صاحب خط العائله">
             <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          </Field>
+          <Field label="الرقم المربوط به ماي اتصالات">
+            <Input inputMode="tel" dir="ltr" className="text-start" value={f.my_etisalat_number} onChange={(e) => setF({ ...f, my_etisalat_number: e.target.value })} placeholder="01xxxxxxxxx" />
           </Field>
           <Field label="معاد انتهاء الخصم">
             <Input type="date" value={f.expiry_date} onChange={(e) => setF({ ...f, expiry_date: e.target.value })} />
