@@ -5,7 +5,7 @@ import { CalendarClock, Copy, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, Pill, SearchBox, Segmented, copyText } from "@/components/app/common";
-import { copyableNumbers, membersByGroup } from "@/components/app/group-utils";
+import { copyableNumbers, familyGroupCapacity, membersByGroup } from "@/components/app/group-utils";
 import { useShowMore } from "@/components/app/show-more";
 import { groupMembersQuery, groupsQuery } from "@/lib/data";
 import { formatDate, todayCairo } from "@/lib/rules";
@@ -76,6 +76,7 @@ function Groups() {
               const m = members.get(g.group_number) ?? [];
               const active = m.filter((x) => x.s.status === "active" && x.c.status !== "archived");
               const nums = copyableNumbers(m);
+              const quota = familyGroupCapacity(m);
               const expired = g.expiry_date && g.expiry_date < today;
               return (
                 <Card key={g.id}>
@@ -94,6 +95,18 @@ function Groups() {
                         <Num className="text-sm text-muted-foreground">{g.group_number}</Num>
                       </div>
                       <span className="shrink-0 text-sm text-muted-foreground">{active.length} عميل</span>
+                    </div>
+                    <div className="mt-3 rounded-xl border px-3 py-2 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground">المتبقي من 200 جيجا</span>
+                        <strong className={quota.remainingGb < 0 ? "text-destructive" : "text-foreground"}>
+                          <Num>{quota.remainingGb}</Num> جيجا
+                        </strong>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        مخصص: <Num>{quota.allocatedGb}</Num> من <Num>{quota.capacityGb}</Num> جيجا
+                      </p>
+                      {quota.remainingGb < 0 && <p className="mt-1 text-xs font-medium text-destructive">إجمالي الباقات تجاوز سعة الخط الأساسي</p>}
                     </div>
                     {g.expiry_date && (
                       <div className={`mt-3 flex items-center justify-between rounded-xl border px-3 py-2 text-sm ${expired ? "border-destructive/30 bg-destructive-soft text-destructive" : "border-warning/30 bg-warning-soft text-warning"}`}>
