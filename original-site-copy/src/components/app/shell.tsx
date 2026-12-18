@@ -378,7 +378,7 @@ function TenantAppShell() {
   const merchantBillingCreatedAt = useQuery({
     queryKey: ["merchant-billing-created-at-shell"],
     enabled: owner.data === false && Number(platformBillingSettings.data?.discount_percent ?? 0) > 0
-      && platformBillingSettings.data?.discount_audience !== "none",
+      && (platformBillingSettings.data?.discount_audience === "new" || platformBillingSettings.data?.discount_audience === "existing"),
     queryFn: async () => {
       const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
       if (tenantError) throw tenantError;
@@ -471,10 +471,13 @@ function TenantAppShell() {
   const merchantIsNewForDiscount = !!merchantBillingCreatedAt.data
     && !!platformBillingSettings.data?.discount_started_at
     && new Date(merchantBillingCreatedAt.data).getTime() >= new Date(platformBillingSettings.data.discount_started_at).getTime();
+  const audienceNeedsCreationDate = discountAudience === "new" || discountAudience === "existing";
   const merchantDiscountApplies = !globalFreeMode && configuredSubscriptionDiscount > 0 && (
     discountAudience === "all"
-    || (discountAudience === "new" && merchantIsNewForDiscount)
-    || (discountAudience === "existing" && !merchantIsNewForDiscount)
+    || (audienceNeedsCreationDate && merchantBillingCreatedAt.isSuccess && (
+      (discountAudience === "new" && merchantIsNewForDiscount)
+      || (discountAudience === "existing" && !merchantIsNewForDiscount)
+    ))
   );
   const subscriptionExpired = !globalFreeMode && (platformSubscription.data?.status === "expired" ||
     (platformSubscription.data?.status === "active" && !!subscriptionEndMs && subscriptionEndMs <= Date.now()));
