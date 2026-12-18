@@ -139,7 +139,16 @@ function GroupPage() {
 
       {edit && (
         <Suspense fallback={null}>
-          <GroupDialog open={edit} onOpenChange={setEdit} group={group} />
+          <GroupDialog
+            open={edit}
+            onOpenChange={setEdit}
+            group={group}
+            onSaved={(nextNumber) => {
+              if (nextNumber !== number) {
+                navigate({ to: "/groups/$number", params: { number: nextNumber }, replace: true });
+              }
+            }}
+          />
         </Suspense>
       )}
       <ConfirmDialog

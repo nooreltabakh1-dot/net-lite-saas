@@ -904,6 +904,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      update_family_group: {
+        Args: {
+          p_group_id: string
+          p_group_number: string
+          p_name: string
+          p_kind: string
+          p_expiry_date: string | null
+          p_my_etisalat_number: string | null
+          p_notes: string
+        }
+        Returns: number
+      }
       assistant_execute_action: {
         Args: { p_approve: boolean; p_id: string }
         Returns: Json
