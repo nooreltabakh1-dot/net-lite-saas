@@ -3,12 +3,20 @@ DO $$
 DECLARE
   v_default boolean;
 BEGIN
-  SELECT column_default::text = 'false' INTO v_default
+  SELECT column_default::text = 'true' INTO v_default
   FROM information_schema.columns
   WHERE table_schema = 'public' AND table_name = 'tenant_settings'
     AND column_name = 'family_discount_push_enabled';
   IF v_default IS DISTINCT FROM true THEN
-    RAISE EXCEPTION 'family_discount_push_enabled must default to false';
+    RAISE EXCEPTION 'family_discount_push_enabled must default to true';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.tenant_settings
+    WHERE tenant_id = '10000000-0000-0000-0000-000000000001'
+      AND family_discount_push_enabled = true
+  ) THEN
+    RAISE EXCEPTION 'existing merchants must be enabled by the default-setting migration';
   END IF;
 
   IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.family_discount_push_tokens'::regclass)
@@ -33,11 +41,8 @@ BEGIN
   END IF;
 END $$;
 
-INSERT INTO public.tenants(id) VALUES ('10000000-0000-0000-0000-000000000001');
 INSERT INTO public.customers(tenant_id,id) VALUES
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001');
-INSERT INTO public.tenant_settings(tenant_id,business_name)
- VALUES ('10000000-0000-0000-0000-000000000001','Test merchant');
 
 INSERT INTO public.family_discount_push_tokens
  (tenant_id,customer_id,group_number,token_hash,expires_at)
