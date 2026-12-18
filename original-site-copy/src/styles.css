@@ -482,13 +482,14 @@ nav [role="tab"][data-state="active"] {
 }
 
 
-/* Mobile glass header: the header surface itself has a centered, rounded iPhone-style notch. */
+/* Unified inset glass header with smooth curves on both sides; no notch cut-out. */
 .nl-mobile-top-header {
   position: sticky;
   isolation: isolate;
-  border-top: 0;
-  border-radius: 0 0 1.7rem 1.7rem;
-  /* Cut the notch out of the header surface itself; no overlay sits above the brand. */
-  -webkit-mask-image: radial-gradient(ellipse 4.3rem 1.05rem at 50% 0, transparent 98%, #000 101%);
-  mask-image: radial-gradient(ellipse 4.3rem 1.05rem at 50% 0, transparent 98%, #000 101%);
+  border: 1px solid oklch(1 0 0 / 38%);
+  border-radius: 1.75rem;
+  overflow: visible;
+}
+.dark .nl-mobile-top-header {
+  border-color: oklch(1 0 0 / 12%);
 }
