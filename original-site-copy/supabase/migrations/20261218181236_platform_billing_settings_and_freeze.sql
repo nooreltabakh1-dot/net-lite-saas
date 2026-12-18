@@ -47,8 +47,7 @@ DECLARE
 BEGIN
   NEW.updated_at := now();
 
-  IF NEW.price_per_customer IS DISTINCT FROM OLD.price_per_customer
-     OR NEW.discount_percent IS DISTINCT FROM OLD.discount_percent
+  IF NEW.discount_percent IS DISTINCT FROM OLD.discount_percent
      OR NEW.discount_audience IS DISTINCT FROM OLD.discount_audience THEN
     NEW.discount_started_at := now();
   ELSE
