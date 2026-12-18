@@ -14,10 +14,10 @@ export function lineSummary(c: Pick<CustomerWithLines, "subscriptions"> | Active
   return { text: `${lines.length} خطوط · ${money(total)}`, days };
 }
 
-export function CustomerCard({ c, payment, footer, showStatus }: { c: CustomerWithLines | ActiveCustomerListItem | ArchivedCustomerListItem | BookingCustomerListItem | SearchCustomerListItem; payment?: PaymentState | undefined; footer?: ReactNode; showStatus?: boolean | undefined }) {
+export function CustomerCard({ c, payment, footer, showStatus, glass = false }: { c: CustomerWithLines | ActiveCustomerListItem | ArchivedCustomerListItem | BookingCustomerListItem | SearchCustomerListItem; payment?: PaymentState | undefined; footer?: ReactNode; showStatus?: boolean | undefined; glass?: boolean | undefined }) {
   const sum = lineSummary(c);
   return (
-    <Card className="p-0">
+    <Card className={glass ? "nl-customer-glass-card p-0" : "p-0"}>
       <Link to="/customers/$id" params={{ id: c.id }} className="block p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
