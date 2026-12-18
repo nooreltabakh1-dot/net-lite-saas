@@ -81,6 +81,28 @@ export function SubscriptionPaymentRequest() {
       return data === true;
     },
   });
+  const billingSettings = useQuery({
+    queryKey: ["payment-v2-billing-settings"],
+    enabled: !!tenantId,
+    queryFn: async () => {
+      const { data, error } = await db.from("platform_billing_settings")
+        .select("price_per_customer,discount_percent,discount_audience,discount_started_at,free_mode")
+        .eq("id", true).single();
+      if (error) throw error;
+      return data;
+    },
+    staleTime: 15_000,
+  });
+  const merchantCreatedAt = useQuery({
+    queryKey: ["payment-v2-merchant-created-at", tenantId],
+    enabled: !!tenantId,
+    queryFn: async () => {
+      const { data, error } = await db.from("tenants").select("created_at").eq("id", tenantId).single();
+      if (error) throw error;
+      return data?.created_at as string | null;
+    },
+    staleTime: 5 * 60_000,
+  });
   const subscription = useQuery({
     queryKey: ["payment-v2-subscription", tenantId],
     enabled: !!tenantId && testTenant.data !== true,
@@ -172,9 +194,23 @@ export function SubscriptionPaymentRequest() {
   const chosen = capacityValid && parsed !== null ? parsed : minCapacity;
   const totalDays = active && current?.starts_at && current?.ends_at ? Math.max(1, (new Date(current.ends_at).getTime() - new Date(current.starts_at).getTime()) / 86400000) : 30;
   const daysLeft = active && current?.ends_at ? Math.max(0, (new Date(current.ends_at).getTime() - Date.now()) / 86400000) : 0;
-  const amount = useMemo(() => active && chosen > currentLimit
+  const unitPrice = Number(billingSettings.data?.price_per_customer ?? 1);
+  const configuredDiscount = Number(billingSettings.data?.discount_percent ?? 0);
+  const audience = billingSettings.data?.discount_audience ?? "none";
+  const merchantIsNew = !!merchantCreatedAt.data && !!billingSettings.data?.discount_started_at &&
+    new Date(merchantCreatedAt.data).getTime() >= new Date(billingSettings.data.discount_started_at).getTime();
+  const discountApplies = configuredDiscount > 0 && (
+    audience === "all" || (audience === "new" && merchantIsNew) || (audience === "existing" && !merchantIsNew)
+  );
+  const effectiveDiscount = discountApplies ? configuredDiscount : 0;
+  const discountFactor = 1 - effectiveDiscount / 100;
+  const baseAmount = useMemo(() => active && chosen > currentLimit
     ? Math.round((chosen - currentLimit) * daysLeft / totalDays * 100) / 100
     : chosen, [active, chosen, currentLimit, daysLeft, totalDays]);
+  const amount = useMemo(
+    () => Math.round(baseAmount * unitPrice * discountFactor * 100) / 100,
+    [baseAmount, unitPrice, discountFactor],
+  );
   const requestType = mode === "subscribe" ? "subscribe" : mode === "early_renew" ? "early_renew" : mode === "renew" ? "renew" : active ? (chosen > currentLimit ? "upgrade" : "early_renew") : expired ? "renew" : "subscribe";
   const method = methods.data?.[0] ?? null;
   const bank = method?.method_type === "bank";
@@ -286,8 +322,9 @@ export function SubscriptionPaymentRequest() {
   });
 
   if (testTenant.data === true) return <div dir="rtl" className="space-y-4"><Card className="p-5"><h1 className="font-bold">حساب الاختبار</h1><p className="mt-2 text-sm text-muted-foreground">حساب الاختبار لا يحتاج إلى طلب دفع أو رفع إثبات تحويل.</p><Button className="mt-4" onClick={() => navigate({ to: "/subscription" })}>العودة للاشتراك</Button></Card></div>;
-  if (tenant.isLoading || testTenant.isLoading || subscription.isLoading || methods.isLoading || customers.isLoading || pending.isLoading || !draftReady) return <Loading label="بنجهز صفحة الدفع..." />;
-  for (const query of [tenant, testTenant, subscription, methods, customers, pending]) if (query.error) return <ErrorBox error={query.error} onRetry={() => void query.refetch()} />;
+  if (tenant.isLoading || testTenant.isLoading || billingSettings.isLoading || merchantCreatedAt.isLoading || subscription.isLoading || methods.isLoading || customers.isLoading || pending.isLoading || !draftReady) return <Loading label="بنجهز صفحة الدفع..." />;
+  for (const query of [tenant, testTenant, billingSettings, merchantCreatedAt, subscription, methods, customers, pending]) if (query.error) return <ErrorBox error={query.error} onRetry={() => void query.refetch()} />;
+  if (billingSettings.data?.free_mode === true) return <div dir="rtl" className="space-y-4"><Card className="space-y-3 border-emerald-500/40 p-5"><Pill tone="success">المنصة مجانية بالكامل</Pill><h1 className="font-bold">مش محتاج تقدم طلب دفع</h1><p className="text-sm text-muted-foreground">كل المميزات مفتوحة لحسابك بدون رسوم أو حد أقصى للعملاء. مدد اشتراكك السابقة محفوظة ومتوقفة مؤقتًا، ومش هيتم حذف أي بيانات.</p><Button className="mt-2" onClick={() => navigate({ to: "/subscription" })}>العودة لصفحة الاشتراك</Button></Card></div>;
   if (!method) return <div dir="rtl"><Card className="p-5"><h1 className="font-bold">الدفع غير متاح حاليًا</h1><p className="mt-2 text-sm text-muted-foreground">مفيش طريقة دفع مفعّلة دلوقتي. تواصل مع إدارة المنصة.</p><Button className="mt-4" onClick={() => navigate({ to: "/subscription" })}>رجوع</Button></Card></div>;
 
   return <div dir="rtl" className="mx-auto max-w-3xl space-y-5 pb-8">
