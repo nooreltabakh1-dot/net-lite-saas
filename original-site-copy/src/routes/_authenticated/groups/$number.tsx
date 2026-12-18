@@ -51,7 +51,12 @@ function GroupPage() {
           <div>
             <h1 className="flex items-center gap-2 text-2xl font-bold">
               {group?.name || "بدون اسم"}
-                          </h1>
+            </h1>
+            {group?.my_etisalat_number && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                الرقم المربوط به ماي اتصالات: <Num>{group.my_etisalat_number}</Num>
+              </p>
+            )}
             <Num className="text-muted-foreground">{number}</Num>
           </div>
           {group && (

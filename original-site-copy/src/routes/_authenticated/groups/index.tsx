@@ -86,6 +86,11 @@ function Groups() {
                           <Users className="size-4 text-muted-foreground" />
                           {g.name || "بدون اسم"}
                         </p>
+                        {g.my_etisalat_number && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            الرقم المربوط به ماي اتصالات: <Num>{g.my_etisalat_number}</Num>
+                          </p>
+                        )}
                         <Num className="text-sm text-muted-foreground">{g.group_number}</Num>
                       </div>
                       <span className="shrink-0 text-sm text-muted-foreground">{active.length} عميل</span>

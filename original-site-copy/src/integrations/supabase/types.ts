@@ -288,6 +288,7 @@ export type Database = {
           group_number: string
           id: string
           kind: string
+          my_etisalat_number: string | null
           legacy_id: string | null
           name: string
           notes: string
@@ -301,6 +302,7 @@ export type Database = {
           group_number: string
           id?: string
           kind?: string
+          my_etisalat_number?: string | null
           legacy_id?: string | null
           name?: string
           notes?: string
@@ -313,6 +315,7 @@ export type Database = {
           group_number?: string
           id?: string
           kind?: string
+          my_etisalat_number?: string | null
           legacy_id?: string | null
           name?: string
           notes?: string
