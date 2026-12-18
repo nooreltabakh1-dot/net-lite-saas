@@ -210,7 +210,7 @@ function SettingsPage() {
     discount_audience: "none" as "none" | "new" | "existing" | "all",
   });
   const [savingPlatformBilling, setSavingPlatformBilling] = useState(false);
-  const [pw, setPw = useState({ current: "", next: "" });
+  const [pw, setPw] = useState({ current: "", next: "" });
   const [resetBusy, setResetBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
