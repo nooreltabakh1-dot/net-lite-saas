@@ -482,34 +482,13 @@ nav [role="tab"][data-state="active"] {
 }
 
 
-/* Mobile glass header: flush to the screen ceiling with an iPhone-style centered camera notch. */
+/* Mobile glass header: the header surface itself has a centered, rounded iPhone-style notch. */
 .nl-mobile-top-header {
   position: sticky;
   isolation: isolate;
   border-top: 0;
   border-radius: 0 0 1.7rem 1.7rem;
-}
-.nl-mobile-top-header::before {
-  content: "";
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  left: 50%;
-  width: 6.8rem;
-  height: 0.62rem;
-  transform: translateX(-50%);
-  border: 1px solid oklch(0.42 0.015 250 / 18%);
-  border-top: 0;
-  border-radius: 0 0 999px 999px;
-  background: linear-gradient(180deg, oklch(0.2 0.008 250 / 24%), oklch(0.2 0.008 250 / 10%));
-  box-shadow: inset 0 -1px 1px oklch(1 0 0 / 22%), 0 2px 5px oklch(0 0 0 / 5%);
-  pointer-events: none;
-}
-.dark .nl-mobile-top-header::before {
-  border-color: oklch(1 0 0 / 14%);
-  background: linear-gradient(180deg, oklch(0.02 0.005 250 / 52%), oklch(0.02 0.005 250 / 26%));
-  box-shadow: inset 0 -1px 1px oklch(1 0 0 / 10%), 0 2px 6px oklch(0 0 0 / 22%);
-}
-@media (min-width: 1024px) {
-  .nl-mobile-top-header::before { display: none; }
+  /* Cut the notch out of the header surface itself; no overlay sits above the brand. */
+  -webkit-mask-image: radial-gradient(ellipse 4.3rem 1.05rem at 50% 0, transparent 98%, #000 101%);
+  mask-image: radial-gradient(ellipse 4.3rem 1.05rem at 50% 0, transparent 98%, #000 101%);
 }
