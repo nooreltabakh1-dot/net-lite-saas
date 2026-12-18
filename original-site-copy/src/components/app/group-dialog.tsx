@@ -9,7 +9,7 @@ import { useRun } from "./use-run";
 import { saveGroup } from "@/lib/actions";
 import type { FamilyGroup } from "@/lib/data";
 
-export function GroupDialog({ open, onOpenChange, group }: { open: boolean; onOpenChange: (v: boolean) => void; group?: FamilyGroup | null }) {
+export function GroupDialog({ open, onOpenChange, group, onSaved }: { open: boolean; onOpenChange: (v: boolean) => void; group?: FamilyGroup | null; onSaved?: (groupNumber: string) => void }) {
   const [f, setF] = useState({ group_number: "", name: "", kind: "family" as "family" | "emerald", expiry_date: "", my_etisalat_number: "", notes: "" });
   const { run, busy } = useRun();
   useEffect(() => {
@@ -31,12 +31,22 @@ export function GroupDialog({ open, onOpenChange, group }: { open: boolean; onOp
           onSubmit={async (e) => {
             e.preventDefault();
             if (!f.group_number.trim()) return void toast.error("اكتب رقم خط العائله");
-            const r = await run(() => saveGroup(group?.id ?? null, { ...f, expiry_date: f.expiry_date || null }), "تم حفظ المجموعة", ["groups"]);
-            if (r !== undefined) onOpenChange(false);
+            const nextNumber = f.group_number.trim();
+            if (group && nextNumber !== group.group_number) {
+              const confirmed = window.confirm(
+                "تحذير: أنت على وشك تغيير رقم خط العائلة الأساسي. سيتم تحديث الرقم تلقائيًا في كل خطوط العملاء المرتبطة بهذه المجموعة، مع الاحتفاظ بالمجموعة والعملاء والاشتراكات كما هي. هل تريد المتابعة؟",
+              );
+              if (!confirmed) return;
+            }
+            const r = await run(() => saveGroup(group?.id ?? null, { ...f, group_number: nextNumber, expiry_date: f.expiry_date || null }), "تم حفظ المجموعة", ["groups", "group-members"]);
+            if (r !== undefined) {
+              onSaved?.(nextNumber);
+              onOpenChange(false);
+            }
           }}
         >
           <Field label="رقم خط العائله">
-            <Input inputMode="tel" dir="ltr" className="text-start" value={f.group_number} onChange={(e) => setF({ ...f, group_number: e.target.value })} disabled={!!group} />
+            <Input inputMode="tel" dir="ltr" className="text-start" value={f.group_number} onChange={(e) => setF({ ...f, group_number: e.target.value })} />
           </Field>
           <Field label="اسم الخط / صاحب خط العائله">
             <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
