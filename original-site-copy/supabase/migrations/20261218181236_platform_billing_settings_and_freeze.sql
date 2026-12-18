@@ -57,7 +57,12 @@ BEGIN
     SET status = 'expired', updated_at = now()
     WHERE status = 'active'
       AND ends_at IS NOT NULL
-      AND ends_at <= NEW.free_mode_started_at;
+      AND ends_at <= NEW.free_mode_started_at
+      AND NOT EXISTS (
+        SELECT 1 FROM public.tenant_account_deletion_jobs j
+        WHERE j.tenant_id = platform_subscriptions.tenant_id
+          AND j.status <> 'completed'
+      );
   ELSIF OLD.free_mode AND NOT NEW.free_mode THEN
     IF OLD.free_mode_started_at IS NULL THEN
       RAISE EXCEPTION 'تاريخ بدء وضع المجانية غير موجود؛ تم إيقاف التغيير لحماية مدد الاشتراكات.';
@@ -81,8 +86,15 @@ BEGIN
             THEN trial_ends_at + (now() - greatest(OLD.free_mode_started_at, coalesce(trial_started_at, OLD.free_mode_started_at)))
           ELSE trial_ends_at END,
         updated_at = now()
-    WHERE (status = 'active' AND ends_at > OLD.free_mode_started_at)
-       OR (status = 'free' AND trial_ends_at > OLD.free_mode_started_at);
+    WHERE (
+        (status = 'active' AND ends_at > OLD.free_mode_started_at)
+        OR (status = 'free' AND trial_ends_at > OLD.free_mode_started_at)
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM public.tenant_account_deletion_jobs j
+        WHERE j.tenant_id = platform_subscriptions.tenant_id
+          AND j.status <> 'completed'
+      );
 
     NEW.free_mode_started_at := NULL;
   ELSE
