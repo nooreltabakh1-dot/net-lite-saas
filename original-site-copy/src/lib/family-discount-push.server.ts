@@ -88,7 +88,7 @@ export async function processFamilyDiscountPushReminders() {
   const staleClaim = new Date(now.getTime() - 5 * 60_000).toISOString();
   const { data: candidates, error: candidatesError } = await db.from("family_discount_push_deliveries")
     .select("id,tenant_id,customer_id,group_number,expiry_date,reminder_date,attempts")
-    .in("state", ["pending", "failed"]).lt("attempts", 12).lte("next_attempt_at", now.toISOString())
+    .in("state", ["pending", "failed", "sending"]).lt("attempts", 12).lte("next_attempt_at", now.toISOString())
     .or("claimed_at.is.null,claimed_at.lt." + staleClaim)
     .lte("reminder_date", today).gte("reminder_date", addDays(today, -1)).limit(100);
   if (candidatesError) throw new Error("تعذر تحميل تذكيرات العملاء المعلقة: " + candidatesError.message);
@@ -98,7 +98,7 @@ export async function processFamilyDiscountPushReminders() {
     // Conditional state transition is the claim: concurrent cron invocations can only claim once.
     const { data: claim, error: claimError } = await db.from("family_discount_push_deliveries")
       .update({ state: "sending", claimed_at: now.toISOString(), attempts: item.attempts + 1, updated_at: now.toISOString() })
-      .eq("id", item.id).in("state", ["pending", "failed"])
+      .eq("id", item.id).in("state", ["pending", "failed", "sending"])
       .or("claimed_at.is.null,claimed_at.lt." + staleClaim).select("id").maybeSingle();
     if (claimError) throw new Error("تعذر حجز تذكير العميل للإرسال: " + claimError.message);
     if (!claim) continue;
