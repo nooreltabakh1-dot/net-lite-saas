@@ -19,3 +19,8 @@ CREATE TABLE public.tenant_settings (
   tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id),
   business_name text
 );
+
+-- Seed an existing merchant before migrations to verify the new default migration backfills it.
+INSERT INTO public.tenants(id) VALUES ('10000000-0000-0000-0000-000000000001');
+INSERT INTO public.tenant_settings(tenant_id,business_name)
+VALUES ('10000000-0000-0000-0000-000000000001','Existing merchant');
