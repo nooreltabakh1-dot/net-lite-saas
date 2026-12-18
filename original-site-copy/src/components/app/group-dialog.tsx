@@ -38,7 +38,7 @@ export function GroupDialog({ open, onOpenChange, group, onSaved }: { open: bool
               );
               if (!confirmed) return;
             }
-            const r = await run(() => saveGroup(group?.id ?? null, { ...f, group_number: nextNumber, expiry_date: f.expiry_date || null }), "تم حفظ المجموعة", ["groups", "group-members"]);
+            const r = await run(() => saveGroup(group?.id ?? null, { ...f, group_number: nextNumber, expiry_date: f.expiry_date || null }), "تم حفظ المجموعة", ["groups", "customers", "group-members"]);
             if (r !== undefined) {
               onSaved?.(nextNumber);
               onOpenChange(false);
