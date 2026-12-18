@@ -320,9 +320,9 @@ nav [role="tab"][data-state="active"] {
       oklch(0.99 0.012 20 / 88%)
     );
   box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 94%),
-    0 2px 7px oklch(0.48 0.09 20 / 8%),
-    0 12px 28px oklch(0.48 0.09 20 / 16%);
+    inset 0 1px 0 oklch(1 0 0 / 98%),
+    0 0 18px oklch(1 0 0 / 76%),
+    0 10px 28px oklch(0.78 0.08 18 / 18%);
   backdrop-filter: blur(12px) saturate(1.25);
   -webkit-backdrop-filter: blur(12px) saturate(1.25);
   transition:
@@ -334,9 +334,9 @@ nav [role="tab"][data-state="active"] {
 .nl-customer-glass-card:focus-within {
   border-color: oklch(0.72 0.14 18 / 62%);
   box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 96%),
-    0 3px 9px oklch(0.48 0.09 20 / 9%),
-    0 14px 32px oklch(0.48 0.09 20 / 20%);
+    inset 0 1px 0 oklch(1 0 0 / 100%),
+    0 0 22px oklch(1 0 0 / 88%),
+    0 12px 32px oklch(0.78 0.08 18 / 22%);
 }
 
 .dark .nl-customer-glass-card {
@@ -349,9 +349,9 @@ nav [role="tab"][data-state="active"] {
       oklch(0.23 0.035 260 / 90%)
     );
   box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 18%),
-    0 2px 8px oklch(0 0 0 / 20%),
-    0 12px 28px oklch(0 0 0 / 32%);
+    inset 0 1px 0 oklch(1 0 0 / 28%),
+    0 0 20px oklch(1 0 0 / 26%),
+    0 0 38px oklch(1 0 0 / 12%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -368,16 +368,19 @@ nav [role="tab"][data-state="active"] {
   border-radius: 1.1rem;
   background:
     linear-gradient(135deg, oklch(1 0 0 / 78%), oklch(0.96 0.035 18 / 58%));
-  color: var(--color-foreground);
+  color: oklch(0.32 0.075 18);
+  caret-color: oklch(0.55 0.16 18);
   box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 88%),
-    0 5px 16px oklch(0.48 0.09 20 / 8%);
+    inset 0 1px 0 oklch(1 0 0 / 92%),
+    0 0 14px oklch(1 0 0 / 58%),
+    0 5px 16px oklch(0.78 0.08 18 / 10%);
   backdrop-filter: blur(16px) saturate(1.35);
   -webkit-backdrop-filter: blur(16px) saturate(1.35);
   transition: border-color 220ms ease, box-shadow 220ms ease, background 220ms ease;
 }
 .nl-customer-search input::placeholder {
-  color: oklch(0.48 0.025 20 / 78%);
+  color: oklch(0.55 0.012 255 / 88%);
+  opacity: 1;
 }
 .nl-customer-search input:focus-visible {
   border-color: oklch(0.68 0.13 18 / 72%);
@@ -389,12 +392,18 @@ nav [role="tab"][data-state="active"] {
     0 8px 22px oklch(0.48 0.09 20 / 12%);
 }
 .dark .nl-customer-search input {
-  border-color: oklch(0.72 0.105 18 / 38%);
-  background: linear-gradient(135deg, oklch(0.31 0.055 20 / 86%), oklch(0.22 0.025 260 / 82%));
-  box-shadow: inset 0 1px 0 oklch(1 0 0 / 12%), 0 5px 18px oklch(0 0 0 / 22%);
+  border-color: oklch(0.72 0.105 18 / 48%);
+  background: linear-gradient(135deg, oklch(0.31 0.055 20 / 90%), oklch(0.22 0.025 260 / 88%));
+  color: oklch(0.98 0.015 20);
+  caret-color: oklch(0.88 0.07 18);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 22%),
+    0 0 16px oklch(1 0 0 / 14%),
+    0 5px 18px oklch(1 0 0 / 8%);
 }
 .dark .nl-customer-search input::placeholder {
-  color: oklch(0.78 0.018 20 / 72%);
+  color: oklch(0.82 0.012 255 / 82%);
+  opacity: 1;
 }
 .dark .nl-customer-search input:focus-visible {
   border-color: oklch(0.76 0.12 18 / 68%);
