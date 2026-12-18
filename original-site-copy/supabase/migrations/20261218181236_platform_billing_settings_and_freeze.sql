@@ -90,11 +90,11 @@ CREATE OR REPLACE FUNCTION public.platform_free_mode_enabled()
 RETURNS boolean
 LANGUAGE sql
 STABLE
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = pg_catalog, public
 AS $function$
   SELECT coalesce((SELECT free_mode FROM public.platform_billing_settings WHERE id = true), false);
 $function$;
 
 REVOKE ALL ON FUNCTION public.platform_free_mode_enabled() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.platform_free_mode_enabled() TO service_role;
+GRANT EXECUTE ON FUNCTION public.platform_free_mode_enabled() TO authenticated, service_role;
