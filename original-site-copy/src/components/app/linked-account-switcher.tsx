@@ -144,6 +144,9 @@ export function LinkedAccountSwitcher() {
       }
       script.addEventListener("load", renderWidget);
       script.addEventListener("error", onScriptError);
+      // Cover the case where the shared script finishes loading just before
+      // the listeners are attached.
+      if (window.turnstile) renderWidget();
     }
 
     function onScriptError() {
@@ -178,18 +181,14 @@ export function LinkedAccountSwitcher() {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
     try {
-      let authResult;
-      try {
-        authResult = await temporaryClient.auth.signInWithPassword({
-          email: normalizedEmail,
-          password,
-          options: { captchaToken: turnstileToken },
-        });
-      } finally {
+      const { data, error } = await temporaryClient.auth.signInWithPassword({
+        email: normalizedEmail,
+        password,
+        options: { captchaToken: turnstileToken },
+      }).finally(() => {
         // Turnstile tokens are single-use, including failed authentication attempts.
         resetTurnstile();
-      }
-      const { data, error } = authResult;
+      });
       if (error) throw new Error(linkedAccountAuthErrorMessage(error));
       if (!data.session) throw new Error("لم تُرجع خدمة تسجيل الدخول جلسة للحساب الثاني. حاول مرة أخرى.");
       const { data: current } = await supabase.auth.getUser();
