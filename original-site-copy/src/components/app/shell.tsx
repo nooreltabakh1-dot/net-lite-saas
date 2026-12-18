@@ -75,6 +75,9 @@ export function PlatformShell() {
   }
   if (!isPlatformRoute) return <Loading label="جارٍ فتح لوحة إدارة المنصة..." />;
   const current = items.find((item) => item.to === path || (item.to !== "/platform" && path.startsWith(item.to + "/")));
+  const ownerBottomActiveIndex = PLATFORM_BOTTOM.findIndex((item) => path === item.to || (item.to !== "/platform" && path.startsWith(item.to + "/")));
+  const ownerMoreActive = PLATFORM_MORE.some((item) => path === item.to || path.startsWith(item.to + "/"));
+  const ownerMobileActiveIndex = ownerBottomActiveIndex >= 0 ? ownerBottomActiveIndex : ownerMoreActive ? 4 : -1;
   const nav = <nav className="flex-1 space-y-1 overflow-y-auto p-3">
     {items.map((item) => item.ready ? (
       <Link key={item.to} to={item.to as "/platform"} onClick={() => setMobileMenu(false)} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to + "/"))) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
@@ -145,12 +148,13 @@ export function PlatformShell() {
         </div>
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden no-print">
+        {ownerMobileActiveIndex >= 0 && <span aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 z-0 w-1/5 rounded-2xl border border-white/50 bg-gradient-to-br from-white/55 via-primary/10 to-primary/20 shadow-[inset_0_1px_1px_rgba(255,255,255,0.8),0_2px_12px_rgba(80,120,180,0.12)] backdrop-blur-xl transition-[right,opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none dark:border-white/10 dark:from-white/10 dark:via-primary/15 dark:to-primary/20" style={{ right: `${ownerMobileActiveIndex * 20}%` }} />}
         {PLATFORM_BOTTOM.map((item) => (
           <Link
             key={item.to}
             to={item.to as "/platform"}
             className={cn(
-              "flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
+              "relative z-10 flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition-colors duration-300 motion-reduce:transition-none",
               (path === item.to || (item.to !== "/platform" && path.startsWith(item.to + "/"))) ? "text-foreground" : "text-muted-foreground",
             )}
           >
@@ -161,8 +165,8 @@ export function PlatformShell() {
         <button
           onClick={() => setMobileMenu(true)}
           className={cn(
-            "flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
-            PLATFORM_MORE.some((item) => path === item.to || path.startsWith(item.to + "/")) ? "text-foreground" : "text-muted-foreground",
+            "relative z-10 flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition-colors duration-300 motion-reduce:transition-none",
+            ownerMoreActive ? "text-foreground" : "text-muted-foreground",
           )}
         >
           <Menu className="size-5" />
@@ -344,6 +348,8 @@ function useOwnerCheck() {
 function TenantAppShell() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const isAssistantScreen = isActive(path, "/assistant");
+  const tenantBottomActiveIndex = BOTTOM.findIndex((item) => isActive(path, item.to));
+  const tenantMobileActiveIndex = tenantBottomActiveIndex >= 0 ? tenantBottomActiveIndex : 4;
   const isSubscriptionScreen = isActive(path, "/subscription");
   const [more, setMore] = useState(false);
   const [dark, setDark] = useState(false);
@@ -844,12 +850,13 @@ function TenantAppShell() {
 
       {/* Mobile bottom navigation */}
       {!isAssistantScreen && <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden no-print">
+        <span aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 z-0 w-1/5 rounded-2xl border border-white/50 bg-gradient-to-br from-white/55 via-primary/10 to-primary/20 shadow-[inset_0_1px_1px_rgba(255,255,255,0.8),0_2px_12px_rgba(80,120,180,0.12)] backdrop-blur-xl transition-[right,opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none dark:border-white/10 dark:from-white/10 dark:via-primary/15 dark:to-primary/20" style={{ right: `${tenantMobileActiveIndex * 20}%` }} />
         {BOTTOM.map((n) => (
           <Link
             key={n.to}
             to={n.to}
             className={cn(
-              "flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
+              "relative z-10 flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition-colors duration-300 motion-reduce:transition-none",
               isActive(path, n.to) ? "text-foreground" : "text-muted-foreground",
             )}
           >
@@ -860,7 +867,7 @@ function TenantAppShell() {
         <button
           onClick={() => setMore(true)}
           className={cn(
-            "flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
+            "relative z-10 flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition-colors duration-300 motion-reduce:transition-none",
             !BOTTOM.some((b) => isActive(path, b.to)) ? "text-foreground" : "text-muted-foreground",
           )}
         >
