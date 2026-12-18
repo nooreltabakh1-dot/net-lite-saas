@@ -160,7 +160,7 @@ function PlatformTenants() {
       {visible.map((merchant: any) => {
         const subscription = merchant.subscription;
         const trialExpired = subscription?.status === "free" && !!subscription?.trial_ends_at && new Date(subscription.trial_ends_at).getTime() <= Date.now();
-        const effectiveCustomerLimit = trialExpired ? 10 : subscription?.customer_limit;
+        const effectiveCustomerLimit = merchant.platform_free_mode ? null : trialExpired ? 10 : subscription?.customer_limit;
         const online = merchant.online;
         return <Card key={merchant.id} className="h-full p-0">
           <a href={`/platform/tenants/${merchant.id}`} className="block space-y-2 rounded-xl p-3 text-start">
@@ -181,7 +181,7 @@ function PlatformTenants() {
               <div className="flex items-center gap-2 text-muted-foreground"><Clock3 className="size-4 shrink-0"/>{online ? "آخر ظهور: الآن" : "آخر ظهور: " + dateTime(merchant.last_seen_at)}</div>
               <div className="text-muted-foreground">مدة الاشتراك: <strong className="text-foreground">{duration(subscription?.starts_at ?? subscription?.trial_started_at, subscription?.ends_at ?? subscription?.trial_ends_at)}</strong></div>
               <div className="text-muted-foreground">انتهاء الاشتراك: <strong className="text-foreground">{date(subscription?.ends_at ?? subscription?.trial_ends_at)}</strong></div>
-              <div className="text-muted-foreground">سعة الاشتراك: <strong className="text-foreground">{effectiveCustomerLimit ? effectiveCustomerLimit + " عميل" : "—"}</strong></div>
+              <div className="text-muted-foreground">سعة الاشتراك: <strong className="text-foreground">{merchant.platform_free_mode ? "مفتوح بدون حد أقصى" : effectiveCustomerLimit ? effectiveCustomerLimit + " عميل" : "—"}</strong></div>
             </div>
           </a>
         </Card>;
