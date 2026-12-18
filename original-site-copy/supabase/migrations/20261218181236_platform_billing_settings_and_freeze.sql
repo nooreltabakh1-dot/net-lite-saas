@@ -38,8 +38,6 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $function$
-DECLARE
-  v_pause interval;
 BEGIN
   NEW.updated_at := now();
 
@@ -65,21 +63,23 @@ BEGIN
       RAISE EXCEPTION 'تاريخ بدء وضع المجانية غير موجود؛ تم إيقاف التغيير لحماية مدد الاشتراكات.';
     END IF;
 
-    v_pause := greatest(interval '0 seconds', now() - OLD.free_mode_started_at);
-
     UPDATE public.platform_subscriptions
     SET starts_at = CASE
           WHEN status = 'active' AND ends_at > OLD.free_mode_started_at AND starts_at IS NOT NULL
-            THEN starts_at + v_pause ELSE starts_at END,
+            THEN starts_at + (now() - greatest(OLD.free_mode_started_at, starts_at))
+          ELSE starts_at END,
         ends_at = CASE
           WHEN status = 'active' AND ends_at > OLD.free_mode_started_at
-            THEN ends_at + v_pause ELSE ends_at END,
+            THEN ends_at + (now() - greatest(OLD.free_mode_started_at, coalesce(starts_at, OLD.free_mode_started_at)))
+          ELSE ends_at END,
         trial_started_at = CASE
           WHEN status = 'free' AND trial_ends_at > OLD.free_mode_started_at AND trial_started_at IS NOT NULL
-            THEN trial_started_at + v_pause ELSE trial_started_at END,
+            THEN trial_started_at + (now() - greatest(OLD.free_mode_started_at, trial_started_at))
+          ELSE trial_started_at END,
         trial_ends_at = CASE
           WHEN status = 'free' AND trial_ends_at > OLD.free_mode_started_at
-            THEN trial_ends_at + v_pause ELSE trial_ends_at END,
+            THEN trial_ends_at + (now() - greatest(OLD.free_mode_started_at, coalesce(trial_started_at, OLD.free_mode_started_at)))
+          ELSE trial_ends_at END,
         updated_at = now()
     WHERE (status = 'active' AND ends_at > OLD.free_mode_started_at)
        OR (status = 'free' AND trial_ends_at > OLD.free_mode_started_at);
