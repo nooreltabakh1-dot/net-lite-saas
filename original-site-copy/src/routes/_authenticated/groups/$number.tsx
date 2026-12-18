@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, EmptyState, Loading, Num, Pill, copyText } from "@/components/app/common";
 import { ConfirmDialog } from "@/components/app/confirm";
 import { WhatsAppIconLink } from "@/components/app/whatsapp";
-import { copyableNumbers, membersByGroup } from "@/components/app/group-utils";
+import { copyableNumbers, familyGroupCapacity, membersByGroup } from "@/components/app/group-utils";
 import { useRun } from "@/components/app/use-run";
 import { groupMembersQuery, groupsQuery } from "@/lib/data";
 import { deleteGroup } from "@/lib/actions";
@@ -35,6 +35,7 @@ function GroupPage() {
   if (!group && members.length === 0) return <EmptyState title="خط العائله غير موجود" action={<Button asChild><Link to="/groups">خطوط العائله</Link></Button>} />;
 
   const nums = copyableNumbers(members);
+  const quota = familyGroupCapacity(members);
   const sections = ([1, 15] as const).map((d) => ({
     day: d,
     items: members.filter((m) => m.s.renewal_day === d && m.c.status !== "archived" && m.s.status === "active"),
@@ -69,6 +70,18 @@ function GroupPage() {
               </Button>
             </div>
           )}
+        </div>
+        <div className="mt-4 rounded-xl border px-3 py-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm text-muted-foreground">المتبقي من سعة الخط الأساسي</span>
+            <strong className={`text-lg ${quota.remainingGb < 0 ? "text-destructive" : "text-foreground"}`}>
+              <Num>{quota.remainingGb}</Num> جيجا
+            </strong>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            إجمالي المخصص للعملاء: <Num>{quota.allocatedGb}</Num> / <Num>{quota.capacityGb}</Num> جيجا
+          </p>
+          {quota.remainingGb < 0 && <p className="mt-1 text-xs font-medium text-destructive">تنبيه: إجمالي الباقات تجاوز سعة الخط الأساسي</p>}
         </div>
         {group?.expiry_date && (
           <div className="mt-4 flex items-center justify-between rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-warning">
