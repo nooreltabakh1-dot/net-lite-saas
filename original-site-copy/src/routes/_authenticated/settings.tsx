@@ -1198,7 +1198,10 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
           <div className="space-y-2">
             {preferenceOptions.map(([category, label]) => (
               <label key={category} className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
-                <span>{label}</span>
+                <span className="min-w-0">
+                  <span className="block">{label}</span>
+                  {category === "family_discount_expiry" && <span className="mt-0.5 block text-xs text-muted-foreground">إشعار يومي على موبايلك خلال آخر خمسة أيام قبل انتهاء خصم الخط العائلي، ويوم الانتهاء.</span>}
+                </span>
                 <Switch
                   checked={preferences.data?.[category] ?? true}
                   disabled={preferences.isFetching}
