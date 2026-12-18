@@ -415,3 +415,27 @@ nav [role="tab"][data-state="active"] {
     transition: none;
   }
 }
+
+/* Global charcoal + teal atmosphere for merchant and platform workspaces. */
+.nl-app-background {
+  background-image:
+    radial-gradient(ellipse at 8% 4%, oklch(0.78 0.12 185 / 13%), transparent 34%),
+    radial-gradient(ellipse at 92% 22%, oklch(0.72 0.14 195 / 10%), transparent 32%),
+    radial-gradient(ellipse at 52% 100%, oklch(0.78 0.1 175 / 8%), transparent 38%);
+  background-repeat: no-repeat;
+}
+
+.dark .nl-app-background {
+  background-color: oklch(0.105 0.012 235);
+  background-image:
+    radial-gradient(ellipse at 8% 4%, oklch(0.58 0.13 185 / 22%), transparent 36%),
+    radial-gradient(ellipse at 92% 22%, oklch(0.5 0.14 195 / 17%), transparent 34%),
+    radial-gradient(ellipse at 52% 100%, oklch(0.45 0.1 175 / 13%), transparent 40%),
+    linear-gradient(145deg, oklch(0.13 0.014 235), oklch(0.095 0.012 245));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-app-background {
+    background-attachment: scroll;
+  }
+}
