@@ -493,3 +493,10 @@ nav [role="tab"][data-state="active"] {
 .dark .nl-mobile-top-header {
   border-color: oklch(1 0 0 / 12%);
 }
+
+
+/* Defer off-screen customer-card rendering work while preserving native scrolling and search. */
+.nl-customer-glass-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 144px;
+}
