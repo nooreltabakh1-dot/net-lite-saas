@@ -115,7 +115,7 @@ export async function processFamilyDiscountPushReminders() {
       if (devicesError) throw devicesError;
       if (!setting?.family_discount_push_enabled || !customer || customer.status === "archived" || !group?.expiry_date
         || group.expiry_date !== item.expiry_date || !activeLine) {
-        await db.from("family_discount_push_deliveries").update({ state: "sent", sent_at: now.toISOString(), claimed_at: null, last_error: null }).eq("id", item.id);
+        await db.from("family_discount_push_deliveries").update({ state: "cancelled", claimed_at: null, last_error: "reminder_no_longer_applicable", updated_at: now.toISOString() }).eq("id", item.id);
         continue;
       }
       if (!devices?.length) {
