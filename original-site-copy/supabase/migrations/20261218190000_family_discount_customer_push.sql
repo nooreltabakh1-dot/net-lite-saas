@@ -28,12 +28,14 @@ create table if not exists public.family_discount_push_subscriptions (
   tenant_id uuid not null references public.tenants(id) on delete cascade,
   customer_id uuid not null,
   group_number text not null,
-  endpoint text not null unique,
+  endpoint text not null,
   p256dh text not null,
   auth_secret text not null,
   enabled boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint family_discount_push_subscriptions_endpoint_scope_unique
+    unique (tenant_id, customer_id, group_number, endpoint),
   constraint family_discount_push_subscriptions_tenant_customer_fkey
     foreign key (tenant_id, customer_id)
     references public.customers(tenant_id, id) on delete cascade
