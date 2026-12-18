@@ -1,0 +1,49 @@
+name: Test merchant family discount reminder migration
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "original-site-copy/supabase/migrations/*family_discount_merchant_reminder.sql"
+      - "tests/family-discount-merchant-reminder-migration-*.sql"
+      - ".github/workflows/family-discount-merchant-reminder-migration-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  migration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: netlite_migration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d netlite_migration_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: netlite_migration_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Prepare notification category constraints
+        run: psql --set ON_ERROR_STOP=1 --file tests/family-discount-merchant-reminder-migration-setup.sql
+      - name: Apply merchant reminder migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261218213000_family_discount_merchant_reminder.sql
+      - name: Verify allowed and rejected notification categories
+        run: psql --set ON_ERROR_STOP=1 --file tests/family-discount-merchant-reminder-migration-assertions.sql
