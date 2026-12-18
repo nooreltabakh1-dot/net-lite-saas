@@ -157,6 +157,12 @@ export default {
               ...metrics,
             });
           }
+        } else if (name === "family discount customer reminders") {
+          const value = result.value && typeof result.value === "object" ? result.value as Record<string, unknown> : {};
+          const metrics = { created: Number(value.created ?? 0), attempted: Number(value.attempted ?? 0), sent: Number(value.sent ?? 0), failed: Number(value.failed ?? 0) };
+          if (metrics.created || metrics.attempted || metrics.sent || metrics.failed) {
+            console.info("[Scheduled family discount customer reminders]", { cron: controller.cron, scheduledAt: scheduledAt.toISOString(), ...metrics });
+          }
         } else {
           console.info(`[Scheduled ${name}]`, result.value);
         }
