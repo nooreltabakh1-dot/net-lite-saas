@@ -1,11 +1,10 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, Copy, Plus, Users } from "lucide-react";
-import { toast } from "sonner";
+import { CalendarClock, Plus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, Pill, SearchBox, Segmented, copyText } from "@/components/app/common";
-import { copyableNumbers, familyGroupCapacity, membersByGroup } from "@/components/app/group-utils";
+import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, SearchBox, Segmented } from "@/components/app/common";
+import { familyGroupCapacity, membersByGroup } from "@/components/app/group-utils";
 import { useShowMore } from "@/components/app/show-more";
 import { groupMembersQuery, groupsQuery } from "@/lib/data";
 import { formatDate, todayCairo } from "@/lib/rules";
@@ -75,7 +74,6 @@ function Groups() {
             {visible.map((g) => {
               const m = members.get(g.group_number) ?? [];
               const active = m.filter((x) => x.s.status === "active" && x.c.status !== "archived");
-              const nums = copyableNumbers(m);
               const quota = familyGroupCapacity(m);
               const expired = g.expiry_date && g.expiry_date < today;
               return (
@@ -103,10 +101,6 @@ function Groups() {
                           <Num>{quota.remainingGb}</Num> جيجا
                         </strong>
                       </div>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        مخصص: <Num>{quota.allocatedGb}</Num> من <Num>{quota.capacityGb}</Num> جيجا
-                      </p>
-                      {quota.remainingGb < 0 && <p className="mt-1 text-xs font-medium text-destructive">إجمالي الباقات تجاوز سعة الخط الأساسي</p>}
                     </div>
                     {g.expiry_date && (
                       <div className={`mt-3 flex items-center justify-between rounded-xl border px-3 py-2 text-sm ${expired ? "border-destructive/30 bg-destructive-soft text-destructive" : "border-warning/30 bg-warning-soft text-warning"}`}>
@@ -117,13 +111,6 @@ function Groups() {
                       </div>
                     )}
                   </Link>
-                  <Button
-                    variant="secondary"
-                    className="mt-3 w-full"
-                    onClick={() => (nums.length ? copyText(nums.join("\n"), `تم نسخ ${nums.length} رقم تفعيل`) : toast.error("لا توجد أرقام تفعيل نشطة في هذه المجموعة"))}
-                  >
-                    <Copy /> نسخ أرقام التفعيل ({nums.length})
-                  </Button>
                 </Card>
               );
             })}
