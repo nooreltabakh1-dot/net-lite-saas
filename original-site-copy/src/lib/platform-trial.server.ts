@@ -28,6 +28,20 @@ export async function getTenantPremiumAccess(
     return { allowed: true, trialEndsAt: null, isTrial: false };
   }
 
+  // The owner can temporarily unlock every merchant without mutating
+  // individual subscription states or trial dates.
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: billingSettings, error: billingSettingsError } = await (supabaseAdmin as any)
+    .from("platform_billing_settings")
+    .select("free_mode")
+    .eq("id", true)
+    .maybeSingle();
+
+  if (billingSettingsError) throw new Error("تعذر التحقق من حالة مجانية المنصة");
+  if (billingSettings?.free_mode === true) {
+    return { allowed: true, trialEndsAt: null, isTrial: false };
+  }
+
   const { data, error } = await supabase
     .from("platform_subscriptions")
     .select("status,ends_at,trial_ends_at")
