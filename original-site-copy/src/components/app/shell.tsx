@@ -365,7 +365,7 @@ function TenantAppShell() {
   });
   const platformBillingSettings = useQuery({
     queryKey: ["platform-billing-settings-shell"],
-    enabled: owner.data === false,
+    enabled: true,
     queryFn: async () => {
       const { data, error } = await (supabase as any).from("platform_billing_settings")
         .select("free_mode,discount_percent,discount_audience,discount_started_at").eq("id", true).single();
