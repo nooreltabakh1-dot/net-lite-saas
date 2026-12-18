@@ -969,6 +969,10 @@ function PushNotificationsPanel({ userId, isPlatformOwner, familyDiscountEnabled
   const sendTest = useServerFn(sendPushTestNotification);
   const qc = useQueryClient();
   const [endpoint, setEndpoint] = useState("");
+  const [supported, setSupported] = useState(true);
+  const [iosNeedsInstall, setIosNeedsInstall] = useState(false);
+  const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
+  const [busy, setBusy] = useState(false);
   async function updateFamilyDiscountPush(enabled: boolean) {
     if (isPlatformOwner || busy) return;
     setBusy(true);
@@ -982,10 +986,6 @@ function PushNotificationsPanel({ userId, isPlatformOwner, familyDiscountEnabled
       setBusy(false);
     }
   }
-  const [supported, setSupported] = useState(true);
-  const [iosNeedsInstall, setIosNeedsInstall] = useState(false);
-  const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
-  const [busy, setBusy] = useState(false);
   const publicKey = useQuery({
     queryKey: ["push-public-key"],
     queryFn: () => getPublicKey(),
