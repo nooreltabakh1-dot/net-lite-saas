@@ -56,6 +56,14 @@ BEGIN
 
   IF NOT OLD.free_mode AND NEW.free_mode THEN
     NEW.free_mode_started_at := now();
+
+    -- A paid subscription that had already ended before free mode began must
+    -- remain expired after free mode is turned off.
+    UPDATE public.platform_subscriptions
+    SET status = 'expired', updated_at = now()
+    WHERE status = 'active'
+      AND ends_at IS NOT NULL
+      AND ends_at <= NEW.free_mode_started_at;
   ELSIF OLD.free_mode AND NOT NEW.free_mode THEN
     IF OLD.free_mode_started_at IS NULL THEN
       RAISE EXCEPTION 'تاريخ بدء وضع المجانية غير موجود؛ تم إيقاف التغيير لحماية مدد الاشتراكات.';
@@ -64,11 +72,21 @@ BEGIN
     v_pause := greatest(interval '0 seconds', now() - OLD.free_mode_started_at);
 
     UPDATE public.platform_subscriptions
-    SET starts_at = CASE WHEN starts_at IS NULL THEN NULL ELSE starts_at + v_pause END,
-        ends_at = CASE WHEN ends_at IS NULL THEN NULL ELSE ends_at + v_pause END,
-        trial_started_at = CASE WHEN trial_started_at IS NULL THEN NULL ELSE trial_started_at + v_pause END,
-        trial_ends_at = CASE WHEN trial_ends_at IS NULL THEN NULL ELSE trial_ends_at + v_pause END,
-        updated_at = now();
+    SET starts_at = CASE
+          WHEN status = 'active' AND ends_at > OLD.free_mode_started_at AND starts_at IS NOT NULL
+            THEN starts_at + v_pause ELSE starts_at END,
+        ends_at = CASE
+          WHEN status = 'active' AND ends_at > OLD.free_mode_started_at
+            THEN ends_at + v_pause ELSE ends_at END,
+        trial_started_at = CASE
+          WHEN status = 'free' AND trial_ends_at > OLD.free_mode_started_at AND trial_started_at IS NOT NULL
+            THEN trial_started_at + v_pause ELSE trial_started_at END,
+        trial_ends_at = CASE
+          WHEN status = 'free' AND trial_ends_at > OLD.free_mode_started_at
+            THEN trial_ends_at + v_pause ELSE trial_ends_at END,
+        updated_at = now()
+    WHERE (status = 'active' AND ends_at > OLD.free_mode_started_at)
+       OR (status = 'free' AND trial_ends_at > OLD.free_mode_started_at);
 
     NEW.free_mode_started_at := NULL;
   ELSE
