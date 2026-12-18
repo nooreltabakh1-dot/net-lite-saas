@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard, Store, ClipboardList, Bot, LogOut, Moon, Sun, ShieldCheck,
   LayoutGrid, Users, CalendarClock, Wallet, Layers, BookmarkPlus, CreditCard,
-  Network, Search, Archive, Tags, Settings, MessageCircle, Bug, ShieldAlert, MoreHorizontal, ArrowLeft,
+  Network, Search, Archive, Tags, Settings, MessageCircle, Bug, ShieldAlert, MoreHorizontal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -44,12 +44,14 @@ const PLATFORM_MORE = [items[1]!, items[5]!];
 
 function EtisalatHeaderBrand() {
   return (
-    <div className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center leading-none" aria-label="اتصالات">
-      <svg viewBox="0 0 48 48" className="size-7 drop-shadow-[0_2px_5px_rgba(220,20,60,0.22)]" role="img" aria-hidden="true">
-        <circle cx="24" cy="24" r="22" fill="#e31b3d" />
-        <path d="M32.8 17.1c-2.1-2.3-5.1-3.6-8.5-3.6-6.3 0-11.1 4.5-11.1 10.5 0 6.1 4.8 10.5 11.1 10.5 3.4 0 6.4-1.3 8.5-3.6l-4.1-3.6c-1.1 1.3-2.5 2-4.3 2-2.9 0-5-2.1-5-5.3 0-3.1 2.1-5.2 5-5.2 1.8 0 3.2.7 4.3 2l4.1-3.7Z" fill="white" />
-      </svg>
-      <span className="mt-0.5 text-[11px] font-extrabold tracking-tight text-[#d7193f]">اتصالات</span>
+    <div className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center" aria-label="اتصالات">
+      <img
+        src="https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Etisalat_AR_Logo.svg/960px-Etisalat_AR_Logo.svg.png"
+        alt="شعار اتصالات"
+        className="h-10 w-[72px] object-contain"
+        loading="eager"
+        decoding="async"
+      />
     </div>
   );
 }
@@ -138,8 +140,8 @@ export function PlatformShell() {
           </div>
         </div>
       </aside>
-      <header className="sticky top-0 z-20 flex h-[4.25rem] items-center justify-between rounded-b-[1.6rem] border-b border-white/35 bg-background/48 px-3 shadow-[0_8px_26px_rgba(0,0,0,0.07),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print dark:border-white/10 dark:bg-background/38">
-        <div className="relative z-10 flex min-w-0 items-center gap-2"><LinkedAccountSwitcher /><span className="shrink-0 text-lg font-bold tracking-tight" dir="ltr">Net Lite</span><ArrowLeft className="size-4 shrink-0 text-muted-foreground" /></div>
+      <header className="sticky top-2 z-20 mx-3 mt-2 flex h-[4.25rem] items-center justify-between rounded-[1.6rem] border border-white/35 bg-background/48 px-3 shadow-[0_8px_26px_rgba(0,0,0,0.07),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print dark:border-white/10 dark:bg-background/38">
+        <div className="relative z-10 flex min-w-0 items-center gap-2"><LinkedAccountSwitcher /><span className="shrink-0 text-lg font-bold tracking-tight" dir="ltr">Net Lite</span></div>
         <EtisalatHeaderBrand />
         <div className="relative z-10 flex shrink-0 items-center gap-1">
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="تغيير المظهر">{dark ? <Sun /> : <Moon />}</Button>
@@ -736,11 +738,11 @@ function TenantAppShell() {
       </aside>
 
       {/* Mobile header */}
-      <header className="sticky top-0 z-20 flex h-[4.25rem] items-center justify-between rounded-b-[1.6rem] border-b border-white/35 bg-background/48 px-3 shadow-[0_8px_26px_rgba(0,0,0,0.07),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print dark:border-white/10 dark:bg-background/38">
+      <header className="sticky top-2 z-20 mx-3 mt-2 flex h-[4.25rem] items-center justify-between rounded-[1.6rem] border border-white/35 bg-background/48 px-3 shadow-[0_8px_26px_rgba(0,0,0,0.07),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print dark:border-white/10 dark:bg-background/38">
         <div className="relative z-10 flex min-w-0 items-center gap-2">
           <LinkedAccountSwitcher />
           <Link to="/dashboard" className="shrink-0 text-lg font-bold tracking-tight" dir="ltr">Net Lite</Link>
-          <ArrowLeft className="size-4 shrink-0 text-muted-foreground" />
+          
         </div>
         <EtisalatHeaderBrand />
         <div className="relative z-10 flex shrink-0 items-center gap-0.5">
