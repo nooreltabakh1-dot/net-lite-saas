@@ -151,8 +151,23 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
   options: { value: T; label: string; count?: number }[];
 }) {
+  const activeIndex = Math.max(0, options.findIndex((option) => option.value === value));
+  const tabCount = Math.max(options.length, 1);
+  const indicatorWidth = `calc((100% - ${8 + (tabCount - 1) * 4}px) / ${tabCount})`;
+
   return (
-    <div data-nl-segmented="true" className="flex gap-1 overflow-x-auto rounded-2xl bg-muted p-1 [scrollbar-width:none]">
+    <div data-nl-segmented="true" className="relative isolate flex gap-1 overflow-x-auto rounded-2xl bg-muted p-1 [scrollbar-width:none]">
+      {options.length > 0 && (
+        <span
+          aria-hidden="true"
+          className="nl-segmented-indicator"
+          style={{
+            right: `${4 + activeIndex * 4}px`,
+            width: indicatorWidth,
+            transform: `translateX(-${activeIndex * 100}%)`,
+          }}
+        />
+      )}
       {options.map((o) => (
         <button
           key={o.value}
@@ -160,8 +175,8 @@ export function Segmented<T extends string>({
           data-nl-segmented-active={value === o.value ? "true" : "false"}
           onClick={() => onChange(o.value)}
           className={cn(
-            "flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors",
-            value === o.value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+            "relative z-10 flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+            value === o.value ? "text-foreground" : "text-muted-foreground hover:text-foreground",
           )}
         >
           {o.label}
