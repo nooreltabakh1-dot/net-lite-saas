@@ -21,7 +21,7 @@ export const FAMILY_GROUP_CAPACITY_GB = 200;
 
 export function familyGroupCapacity(members: GroupMember[]) {
   const allocatedGb = members.reduce((total, { s, c }) => {
-    if (s.status !== "active" || c.status === "archived" || s.package_type === "air") return total;
+    if (s.status !== "active" || c.status !== "active" || s.package_type === "air") return total;
     return total + Math.max(0, Number(s.size_gb) || 0);
   }, 0);
 
