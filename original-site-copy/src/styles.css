@@ -439,3 +439,38 @@ nav [role="tab"][data-state="active"] {
     background-attachment: scroll;
   }
 }
+
+/* Net Lite green telecom-wave background: layered signal contours and soft coral nodes. */
+.nl-app-background {
+  background-color: oklch(0.955 0.035 155);
+  background-image:
+    radial-gradient(circle at 8% 18%, oklch(0.78 0.12 20 / 72%) 0 2px, transparent 2.8px),
+    radial-gradient(circle at 17% 31%, oklch(0.78 0.12 20 / 58%) 0 1.7px, transparent 2.6px),
+    radial-gradient(circle at 29% 12%, oklch(0.78 0.12 20 / 64%) 0 2px, transparent 2.8px),
+    radial-gradient(circle at 73% 17%, oklch(0.78 0.12 20 / 62%) 0 2px, transparent 2.8px),
+    radial-gradient(circle at 88% 34%, oklch(0.78 0.12 20 / 68%) 0 1.8px, transparent 2.7px),
+    radial-gradient(circle at 62% 42%, oklch(0.78 0.12 20 / 48%) 0 1.6px, transparent 2.5px),
+    radial-gradient(ellipse 118% 62% at 50% 112%, transparent 54.2%, oklch(1 0 0 / 82%) 54.55%, transparent 55.05%),
+    radial-gradient(ellipse 118% 62% at 50% 112%, transparent 59.2%, oklch(1 0 0 / 66%) 59.55%, transparent 60.05%),
+    radial-gradient(ellipse 118% 62% at 50% 112%, transparent 64.2%, oklch(1 0 0 / 52%) 64.55%, transparent 65.05%),
+    radial-gradient(ellipse 90% 48% at 2% -4%, transparent 58%, oklch(1 0 0 / 42%) 58.4%, transparent 59%),
+    linear-gradient(135deg, oklch(0.97 0.025 150), oklch(0.925 0.055 155));
+  background-repeat: no-repeat;
+}
+
+.dark .nl-app-background {
+  background-color: oklch(0.16 0.045 158);
+  background-image:
+    radial-gradient(circle at 8% 18%, oklch(0.82 0.13 22 / 92%) 0 2px, transparent 3px),
+    radial-gradient(circle at 17% 31%, oklch(0.82 0.13 22 / 72%) 0 1.8px, transparent 2.8px),
+    radial-gradient(circle at 29% 12%, oklch(0.82 0.13 22 / 82%) 0 2px, transparent 3px),
+    radial-gradient(circle at 73% 17%, oklch(0.82 0.13 22 / 78%) 0 2px, transparent 3px),
+    radial-gradient(circle at 88% 34%, oklch(0.82 0.13 22 / 86%) 0 1.8px, transparent 2.8px),
+    radial-gradient(circle at 62% 42%, oklch(0.82 0.13 22 / 62%) 0 1.6px, transparent 2.6px),
+    radial-gradient(ellipse 118% 62% at 50% 112%, transparent 54.2%, oklch(1 0 0 / 48%) 54.55%, transparent 55.05%),
+    radial-gradient(ellipse 118% 62% at 50% 112%, transparent 59.2%, oklch(1 0 0 / 38%) 59.55%, transparent 60.05%),
+    radial-gradient(ellipse 118% 62% at 50% 112%, transparent 64.2%, oklch(1 0 0 / 30%) 64.55%, transparent 65.05%),
+    radial-gradient(ellipse 90% 48% at 2% -4%, transparent 58%, oklch(1 0 0 / 24%) 58.4%, transparent 59%),
+    linear-gradient(145deg, oklch(0.19 0.055 158), oklch(0.12 0.04 160));
+  background-repeat: no-repeat;
+}
