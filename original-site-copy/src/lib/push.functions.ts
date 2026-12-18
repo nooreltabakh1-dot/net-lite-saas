@@ -372,7 +372,7 @@ const notificationCategorySchema = z.enum([
   "invoice_created", "subscription_status", "subscription_reminder",
   "customer_activity", "line_activity", "whatsapp_status",
   "merchant_application", "subscription_request", "capacity_request",
-  "problem_report", "payment_proof", "scheduled_invoice_batch", "problem_report_update",
+  "problem_report", "payment_proof", "scheduled_invoice_batch", "problem_report_update", "family_discount_expiry",
 ]);
 
 
