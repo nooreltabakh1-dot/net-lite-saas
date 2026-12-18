@@ -128,7 +128,7 @@ export async function processFamilyDiscountPushReminders() {
       const dayText = daysLeft === 0 ? "اليوم" : "متبقي " + daysLeft + " أيام";
       const body = (setting.business_name || "نشاطك") + ": " + dayText + " على انتهاء خصم خط " + (group.name || item.group_number)
         + ". تاريخ الانتهاء " + item.expiry_date + ".";
-      let providerFailure = false;
+      let acceptedByProvider = 0;
       for (const device of devices as Array<{ id: string; endpoint: string; p256dh: string; auth_secret: string }>) {
         if (!validEndpoint(device.endpoint)) {
           await db.from("family_discount_push_subscriptions").update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", device.id);
@@ -143,12 +143,15 @@ export async function processFamilyDiscountPushReminders() {
           const response = await fetch(device.endpoint, { ...request, redirect: "manual", signal: AbortSignal.timeout(20_000) });
           if (response.status === 404 || response.status === 410) {
             await db.from("family_discount_push_subscriptions").update({ enabled: false, updated_at: new Date().toISOString() }).eq("id", device.id);
-          } else if (!response.ok) providerFailure = true;
+          } else if (response.ok) {
+            acceptedByProvider++;
+          }
         } catch {
-          providerFailure = true;
+          // Continue other devices; a successful provider acceptance is enough
+          // to complete this customer/day delivery without resending to them.
         }
       }
-      if (providerFailure) throw new Error("push_provider_delivery_failed");
+      if (acceptedByProvider === 0) throw new Error("no_provider_accepted_delivery");
       await db.from("family_discount_push_deliveries").update({
         state: "sent", sent_at: new Date().toISOString(), claimed_at: null, last_error: null, updated_at: new Date().toISOString(),
       }).eq("id", item.id);
