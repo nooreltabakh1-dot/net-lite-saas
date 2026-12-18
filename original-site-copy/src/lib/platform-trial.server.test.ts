@@ -42,6 +42,20 @@ describe("tenant premium access", () => {
     expect(merchantFrom).not.toHaveBeenCalled();
   });
 
+  it("unlocks every merchant while the owner has enabled platform-wide free mode", async () => {
+    settingsMaybeSingle
+      .mockResolvedValueOnce({ data: { test_tenant_id: null }, error: null })
+      .mockResolvedValueOnce({ data: { free_mode: true }, error: null });
+    const merchantFrom = vi.fn();
+    const { getTenantPremiumAccess } = await import("./platform-trial.server");
+
+    await expect(
+      getTenantPremiumAccess({ from: merchantFrom }, "global-free-merchant"),
+    ).resolves.toEqual({ allowed: true, trialEndsAt: null, isTrial: false });
+
+    expect(merchantFrom).not.toHaveBeenCalled();
+  });
+
   it("keeps normal merchants subject to their existing paid or trial access", async () => {
     const maybeSingle = vi.fn().mockResolvedValue({
       data: { status: "free", ends_at: null, trial_ends_at: null },

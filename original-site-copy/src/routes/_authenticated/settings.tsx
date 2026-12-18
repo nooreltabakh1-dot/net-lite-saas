@@ -56,7 +56,7 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 
 function SettingsPage() {
   const navigate = useNavigate();
-  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "notifications" | "announcements" | "releases" | "platformPayments" | "legal" | null>(null);
+  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "notifications" | "announcements" | "releases" | "platformPayments" | "platformBilling" | "legal" | null>(null);
   const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getUser()).data.user });
   const platformOwner = useQuery({
     queryKey: ["platform-owner"],
@@ -80,6 +80,34 @@ function SettingsPage() {
       return data ?? [];
     },
     staleTime: 30_000,
+  });
+  const platformFreeMode = useQuery({
+    queryKey: ["platform-free-mode-settings"],
+    enabled: platformOwner.data === false,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("platform_billing_settings")
+        .select("free_mode")
+        .eq("id", true)
+        .single();
+      if (error) throw new Error(arabicError(error));
+      return data?.free_mode === true;
+    },
+    staleTime: 15_000,
+  });
+  const platformBillingSettings = useQuery({
+    queryKey: ["platform-billing-settings"],
+    enabled: platformOwner.data === true,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("platform_billing_settings")
+        .select("price_per_customer,discount_percent,discount_audience,free_mode")
+        .eq("id", true)
+        .single();
+      if (error) throw new Error(arabicError(error));
+      return data;
+    },
+    staleTime: 15_000,
   });
   // Never load merchant workspace settings for the platform owner.
   const sq = useQuery({ ...settingsQuery(), enabled: platformOwner.data === false });
@@ -120,11 +148,12 @@ function SettingsPage() {
   const invoiceFeatureCheckLoading = platformOwner.data === false && (
     invoiceTenant.isLoading ||
     (!!invoiceTenant.data && invoiceTestTenant.isLoading) ||
-    (invoiceTestTenant.data === false && invoiceSubscription.isLoading)
+    (invoiceTestTenant.data === false && invoiceSubscription.isLoading) ||
+    platformFreeMode.isLoading
   );
-  const invoiceFeatureCheckFailed = invoiceTenant.isError || invoiceTestTenant.isError || invoiceSubscription.isError;
+  const invoiceFeatureCheckFailed = invoiceTenant.isError || invoiceTestTenant.isError || invoiceSubscription.isError || platformFreeMode.isError;
   const invoiceFeatureSubscription = invoiceSubscription.data;
-  const invoiceFeatureAccess = invoiceTestTenant.data === true ||
+  const invoiceFeatureAccess = platformFreeMode.data === true || invoiceTestTenant.data === true ||
     (invoiceFeatureSubscription?.status === "active" &&
       !!invoiceFeatureSubscription.ends_at &&
       new Date(invoiceFeatureSubscription.ends_at).getTime() > Date.now()) ||
@@ -175,12 +204,28 @@ function SettingsPage() {
     is_active: true,
   });
   const [savingPlatformPayment, setSavingPlatformPayment] = useState(false);
+  const [platformBillingForm, setPlatformBillingForm] = useState({
+    price_per_customer: "1",
+    discount_percent: "0",
+    discount_audience: "none" as "none" | "new" | "existing" | "all",
+  });
+  const [savingPlatformBilling, setSavingPlatformBilling] = useState(false);
   const [pw, setPw] = useState({ current: "", next: "" });
   const [resetBusy, setResetBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteProgressMessage, setDeleteProgressMessage] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (platformBillingSettings.data) {
+      setPlatformBillingForm({
+        price_per_customer: String(platformBillingSettings.data.price_per_customer ?? 1),
+        discount_percent: String(platformBillingSettings.data.discount_percent ?? 0),
+        discount_audience: platformBillingSettings.data.discount_audience ?? "none",
+      });
+    }
+  }, [platformBillingSettings.data]);
 
   useEffect(() => {
     const methods = platformPaymentMethods.data ?? [];
@@ -216,6 +261,54 @@ function SettingsPage() {
 
   if (sq.isLoading || platformOwner.isLoading || invoiceFeatureCheckLoading) return <Loading />;
   if (platformOwner.isError) return <div className="p-6 text-center text-sm text-destructive">تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.</div>;
+
+  async function savePlatformBillingSettings(e: React.FormEvent) {
+    e.preventDefault();
+    const price = Number(platformBillingForm.price_per_customer);
+    const discount = Number(platformBillingForm.discount_percent);
+    if (!Number.isFinite(price) || price < 0) return void toast.error("سعر العميل لازم يكون رقمًا صحيحًا ولا يقل عن صفر.");
+    if (!Number.isFinite(discount) || discount < 0 || discount > 100) return void toast.error("نسبة الخصم لازم تكون من 0 إلى 100.");
+    setSavingPlatformBilling(true);
+    try {
+      const { error } = await (supabase as any)
+        .from("platform_billing_settings")
+        .update({
+          price_per_customer: price,
+          discount_percent: discount,
+          discount_audience: discount > 0 ? platformBillingForm.discount_audience : "none",
+        })
+        .eq("id", true);
+      if (error) throw error;
+      toast.success("تم حفظ أسعار وخصومات الاشتراك.");
+      await platformBillingSettings.refetch();
+    } catch (error) {
+      toast.error(arabicError(error));
+    } finally {
+      setSavingPlatformBilling(false);
+    }
+  }
+
+  async function togglePlatformFreeMode() {
+    const enabled = platformBillingSettings.data?.free_mode !== true;
+    const warning = enabled
+      ? "تأكيد جعل المنصة مجانية بالكامل؟ كل التجار، حتى أصحاب الاشتراكات المنتهية، سيستخدمون كل المميزات بلا حد للعملاء. لن تُحذف أي بيانات أو تُمدد الاشتراكات، وسيتم تجميد المدد حتى إلغاء الوضع."
+      : "تأكيد إلغاء مجانية المنصة؟ ستعود كل الاشتراكات لحالتها السابقة، وستُستكمل المدد من النقطة التي توقفت عندها.";
+    if (!window.confirm(warning)) return;
+    setSavingPlatformBilling(true);
+    try {
+      const { error } = await (supabase as any)
+        .from("platform_billing_settings")
+        .update({ free_mode: enabled })
+        .eq("id", true);
+      if (error) throw error;
+      toast.success(enabled ? "المنصة أصبحت مجانية بالكامل." : "تم إلغاء وضع المجانية واستئناف مدد الاشتراكات.");
+      await platformBillingSettings.refetch();
+    } catch (error) {
+      toast.error(arabicError(error));
+    } finally {
+      setSavingPlatformBilling(false);
+    }
+  }
 
   async function readImportFile(file: File): Promise<string> {
     // FileReader is used instead of File.text() for broader compatibility with
@@ -513,6 +606,7 @@ function SettingsPage() {
           <button type="button" onClick={() => setActiveSection("notifications")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Bell className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إشعارات الموبايل</b><small className="block truncate text-xs leading-4 text-muted-foreground">تفعيل الإشعارات والتحكم في أنواعها وسجل آخر 5 إشعارات</small></span></button>
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("announcements")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Megaphone className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إعلانات التجار</b><small className="block truncate text-xs leading-4 text-muted-foreground">إرسال إعلان للتجار النشطين ومراجعة آخر إعلان مرسل</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("releases")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Rocket className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إدارة التحديثات</b><small className="block truncate text-xs leading-4 text-muted-foreground">اختبار المزايا الجديدة والتحكم في تعميمها على التجار</small></span></button>}
+          {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformBilling")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><CreditCard className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">أسعار وخصومات الاشتراك</b><small className="block truncate text-xs leading-4 text-muted-foreground">تحديد سعر العميل والخصومات والتحكم في مجانية المنصة بالكامل</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformPayments")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><CreditCard className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">طريقة دفع اشتراك المنصة</b><small className="block truncate text-xs leading-4 text-muted-foreground">تعديل بيانات التحويل والتعليمات التي تظهر للتجار</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("backup")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><FileText className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">النسخ الاحتياطي</b><small className="block truncate text-xs leading-4 text-muted-foreground">إدارة واستيراد النسخ الاحتياطية</small></span></button>}
           {platformOwner.data === false && <button type="button" onClick={() => setActiveSection("legal")} className="flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><ShieldCheck className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">الشروط والأحكام ودليل الاستخدام</b><small className="block truncate text-xs leading-4 text-muted-foreground">راجع شروط المنصة أو تعرّف على وظيفة كل قسم</small></span></button>}
@@ -558,6 +652,47 @@ function SettingsPage() {
       {activeSection === "notifications" && platformOwner.isSuccess && user.data?.id && <Section icon={Bell} title="إشعارات الموبايل"><PushNotificationsPanel userId={user.data.id} isPlatformOwner={platformOwner.data === true} /></Section>}
       {activeSection === "announcements" && platformOwner.data === true && <Section icon={Megaphone} title="إعلانات التجار"><Suspense fallback={<Loading label="جارٍ تحميل الإعلانات..." />}><PlatformAnnouncementsPanel /></Suspense></Section>}
       {activeSection === "releases" && platformOwner.data === true && <Suspense fallback={<Loading label="جارٍ تحميل إدارة التحديثات..." />}><PlatformReleases embedded /></Suspense>}
+      {activeSection === "platformBilling" && platformOwner.data === true && <Section icon={CreditCard} title="أسعار وخصومات الاشتراك">
+        {platformBillingSettings.isLoading ? <p className="text-sm text-muted-foreground">جارٍ تحميل إعدادات التسعير...</p> : platformBillingSettings.error ? (
+          <div className="space-y-2 rounded-lg border border-destructive/30 p-3 text-sm text-destructive">
+            <p>تعذر تحميل إعدادات التسعير.</p>
+            <Button type="button" variant="outline" onClick={() => void platformBillingSettings.refetch()}>إعادة المحاولة</Button>
+          </div>
+        ) : <>
+          <form className="grid gap-3" onSubmit={savePlatformBillingSettings}>
+            <Field label="سعر العميل الواحد شهريًا (جنيه)">
+              <Input type="number" min="0" step="0.01" inputMode="decimal" dir="ltr" value={platformBillingForm.price_per_customer} onChange={(e) => setPlatformBillingForm((v) => ({ ...v, price_per_customer: e.target.value }))} />
+            </Field>
+            <Field label="نسبة الخصم (%)">
+              <Input type="number" min="0" max="100" step="0.01" inputMode="decimal" dir="ltr" value={platformBillingForm.discount_percent} onChange={(e) => setPlatformBillingForm((v) => ({ ...v, discount_percent: e.target.value }))} />
+            </Field>
+            <Field label="الخصم يتطبق على مين؟">
+              <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={platformBillingForm.discount_audience} onChange={(e) => setPlatformBillingForm((v) => ({ ...v, discount_audience: e.target.value as typeof v.discount_audience }))}>
+                <option value="none">بدون خصم</option>
+                <option value="new">التجار الجدد فقط</option>
+                <option value="existing">التجار الموجودون حاليًا فقط</option>
+                <option value="all">كل التجار</option>
+              </select>
+            </Field>
+            <Button type="submit" className="w-full" disabled={savingPlatformBilling || platformBillingSettings.isFetching}>
+              {savingPlatformBilling ? <Loader2 className="animate-spin" /> : <CreditCard />}
+              حفظ إعدادات السعر والخصم
+            </Button>
+          </form>
+          <div className="rounded-xl border p-3 text-sm">
+            <p className="font-semibold">حالة اشتراك المنصة</p>
+            <p className="mt-1 text-muted-foreground">{platformBillingSettings.data?.free_mode ? "المجانية الشاملة مفعّلة حاليًا؛ كل المميزات مفتوحة لكل التجار." : "نظام الاشتراكات يعمل وفق أسعار وخصومات المنصة."}</p>
+          </div>
+          <div className="space-y-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4">
+            <div className="flex items-center gap-2 font-semibold text-destructive"><AlertTriangle className="size-5" /> المجانية الشاملة للمنصة</div>
+            <p className="text-sm text-muted-foreground">عند التفعيل، كل التجار بما فيهم أصحاب الاشتراكات المنتهية يحصلون على كل المميزات بلا حد أقصى للعملاء، وتتوقف طلبات الدفع والتجديد. لا يتم حذف بيانات أو تعديل السجلات المالية، وتتجمد مدد الاشتراكات حتى إلغاء الوضع.</p>
+            <Button type="button" variant="destructive" className="w-full" onClick={togglePlatformFreeMode} disabled={savingPlatformBilling}>
+              {savingPlatformBilling ? <Loader2 className="animate-spin" /> : <AlertTriangle />}
+              {platformBillingSettings.data?.free_mode ? "إلغاء وضع المجانية واستئناف الاشتراكات" : "إيقاف الاشتراك وجعل الموقع مجانيًا بالكامل"}
+            </Button>
+          </div>
+        </>}
+      </Section>}
       {activeSection === "platformPayments" && platformOwner.data === true && <Section icon={CreditCard} title="طريقة دفع اشتراك المنصة">
         <p className="text-sm text-muted-foreground">اضبط وسيلة التحويل التي تظهر للتاجر عند تقديم طلب الاشتراك أو التجديد. يوجد إعداد واحد فقط؛ وعند الحفظ يتم تعطيل أي طرق قديمة إضافية دون حذفها.</p>
         {platformPaymentMethods.isLoading ? (
