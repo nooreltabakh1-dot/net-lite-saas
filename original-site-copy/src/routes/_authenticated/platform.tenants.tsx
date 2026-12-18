@@ -42,12 +42,19 @@ function PlatformTenants() {
         .order("created_at", { ascending: false })
         .limit(5000);
       for (const id of excludedTenantIds) tenantQuery = tenantQuery.neq("id", id);
-      const [{ data: tenants, error: tenantError }, { data: subscriptions, error: subscriptionError }] = await Promise.all([
+      const [
+        { data: tenants, error: tenantError },
+        { data: subscriptions, error: subscriptionError },
+        { data: billingSettings, error: billingSettingsError },
+      ] = await Promise.all([
         tenantQuery,
         (supabase as any).from("platform_subscriptions").select("tenant_id,status,starts_at,ends_at,trial_started_at,trial_ends_at,customer_limit").limit(5000),
+        (supabase as any).from("platform_billing_settings")
+          .select("free_mode,discount_percent,discount_audience,discount_started_at").eq("id", true).single(),
       ]);
       if (tenantError) throw tenantError;
       if (subscriptionError) throw subscriptionError;
+      if (billingSettingsError) throw billingSettingsError;
       // Read all non-archived customer tenant IDs in bounded pages so the
       // directory count does not silently stop at the Data API row limit.
       const customers: Array<{ tenant_id: string }> = [];
@@ -83,12 +90,22 @@ function PlatformTenants() {
           && subscription.status !== "free"
           && !!subscription.ends_at
           && new Date(subscription.ends_at).getTime() <= now;
+        const merchantIsNewForDiscount = !!billingSettings?.discount_started_at
+          && new Date(tenant.created_at).getTime() >= new Date(billingSettings.discount_started_at).getTime();
+        const discountAudience = billingSettings?.discount_audience ?? "none";
+        const merchantDiscountApplies = Number(billingSettings?.discount_percent ?? 0) > 0 && (
+          discountAudience === "all"
+          || (discountAudience === "new" && merchantIsNewForDiscount)
+          || (discountAudience === "existing" && !merchantIsNewForDiscount)
+        );
         const last_seen_at = lastSeen.get(tenant.id) ?? null;
         return {
           ...tenant,
           business_name: businessNameByTenant.get(tenant.id) || tenant.name,
           subscription: subscription ?? null,
           subscription_state: paidActive ? "subscribed" : expired ? "expired" : "unsubscribed",
+          platform_free_mode: billingSettings?.free_mode === true,
+          merchant_discount_percent: merchantDiscountApplies ? Number(billingSettings.discount_percent) : 0,
           has_logged_in: lastSeen.has(tenant.id),
           last_seen_at,
           online: isMerchantOnline(tenant.status, last_seen_at),
@@ -152,7 +169,10 @@ function PlatformTenants() {
               <Pill tone={online ? "success" : "muted"}>{online ? "متصل" : "غير متصل"}</Pill>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              <Pill tone={merchant.subscription_state === "subscribed" ? "success" : merchant.subscription_state === "expired" ? "destructive" : "muted"}>{merchant.subscription_state === "subscribed" ? "مشترك" : merchant.subscription_state === "expired" ? "منتهي" : "غير مشترك"}</Pill>
+              {merchant.platform_free_mode
+                ? <Pill tone="success">الموقع مجاني حاليًا</Pill>
+                : <Pill tone={merchant.subscription_state === "subscribed" ? "success" : merchant.subscription_state === "expired" ? "destructive" : "muted"}>{merchant.subscription_state === "subscribed" ? "مشترك" : merchant.subscription_state === "expired" ? "منتهي" : "غير مشترك"}</Pill>}
+              {merchant.merchant_discount_percent > 0 && !merchant.platform_free_mode && <Pill tone="warning">خصم {merchant.merchant_discount_percent}%</Pill>}
               {merchant.status === "suspended" ? <Pill tone="destructive">موقوف</Pill> : !merchant.has_logged_in ? <Pill tone="warning">لم يسجل الدخول بعد</Pill> : null}
             </div>
             <div className="grid grid-cols-1 gap-x-3 gap-y-1.5 text-[11px] sm:grid-cols-2">
