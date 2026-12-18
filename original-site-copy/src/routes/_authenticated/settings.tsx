@@ -555,7 +555,7 @@ function SettingsPage() {
         )}
       </Section>}
 
-      {activeSection === "notifications" && platformOwner.isSuccess && user.data?.id && <Section icon={Bell} title="إشعارات الموبايل"><PushNotificationsPanel userId={user.data.id} isPlatformOwner={platformOwner.data === true} /></Section>}
+      {activeSection === "notifications" && platformOwner.isSuccess && user.data?.id && <Section icon={Bell} title="إشعارات الموبايل"><PushNotificationsPanel userId={user.data.id} isPlatformOwner={platformOwner.data === true} familyDiscountEnabled={sq.data?.family_discount_push_enabled === true} /></Section>}
       {activeSection === "announcements" && platformOwner.data === true && <Section icon={Megaphone} title="إعلانات التجار"><Suspense fallback={<Loading label="جارٍ تحميل الإعلانات..." />}><PlatformAnnouncementsPanel /></Suspense></Section>}
       {activeSection === "releases" && platformOwner.data === true && <Suspense fallback={<Loading label="جارٍ تحميل إدارة التحديثات..." />}><PlatformReleases embedded /></Suspense>}
       {activeSection === "platformPayments" && platformOwner.data === true && <Section icon={CreditCard} title="طريقة دفع اشتراك المنصة">
@@ -959,7 +959,7 @@ function decodeApplicationServerKey(value: string): Uint8Array {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
-function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; isPlatformOwner: boolean }) {
+function PushNotificationsPanel({ userId, isPlatformOwner, familyDiscountEnabled }: { userId: string; isPlatformOwner: boolean; familyDiscountEnabled: boolean }) {
   const getPublicKey = useServerFn(getPushPublicKey);
   const getDeviceState = useServerFn(getPushSubscriptionState);
   const saveSubscription = useServerFn(savePushSubscription);
@@ -969,6 +969,19 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
   const sendTest = useServerFn(sendPushTestNotification);
   const qc = useQueryClient();
   const [endpoint, setEndpoint] = useState("");
+  async function updateFamilyDiscountPush(enabled: boolean) {
+    if (isPlatformOwner || busy) return;
+    setBusy(true);
+    try {
+      await saveSettings({ family_discount_push_enabled: enabled });
+      await refreshData(qc, ["settings"]);
+      toast.success(enabled ? "تم تفعيل تذكير انتهاء خصم خطوط العائلة" : "تم إيقاف تذكير انتهاء خصم خطوط العائلة");
+    } catch (error) {
+      toast.error(arabicError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
   const [supported, setSupported] = useState(true);
   const [iosNeedsInstall, setIosNeedsInstall] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
@@ -1161,6 +1174,15 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
 
   return (
     <div className="space-y-3">
+      {!isPlatformOwner && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border p-3">
+          <div className="min-w-0">
+            <p className="font-semibold">تذكير العملاء بانتهاء خصم خطوط العائلة</p>
+            <p className="text-xs text-muted-foreground">يسمح بإرسال إشعار يومي للعميل خلال آخر 5 أيام قبل انتهاء الخصم، بعد تفعيل الإشعارات من رابط العميل.</p>
+          </div>
+          <Switch checked={familyDiscountEnabled} disabled={busy} onCheckedChange={(value) => void updateFamilyDiscountPush(value)} />
+        </div>
+      )}
       <p className="text-sm text-muted-foreground">
         استقبل تنبيهات Net Lite حتى بعد إغلاق الموقع أو تسجيل الخروج، طالما الجهاز متصل بالإنترنت وإذن الإشعارات مسموح.
       </p>
