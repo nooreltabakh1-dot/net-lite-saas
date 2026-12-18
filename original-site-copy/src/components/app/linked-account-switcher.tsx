@@ -9,6 +9,46 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { saveLinkedAccountSession, removeLinkedAccountSession, switchLinkedAccount, LinkedAccountSwitchError, linkedAccountRpcDiagnostic, hasLinkedAccountSession } from "@/lib/linked-accounts";
 
+const TURNSTILE_SITE_KEY = "0x4AAAAAAGyByskg8ezU1k2P";
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (container: HTMLElement, options: {
+        sitekey: string;
+        action: string;
+        callback: (token: string) => void;
+        "expired-callback": () => void;
+        "error-callback": () => void;
+      }) => string;
+      remove: (widgetId: string) => void;
+      reset: (widgetId?: string) => void;
+    };
+  }
+}
+
+function linkedAccountAuthErrorMessage(error: unknown) {
+  const candidate = error as { code?: unknown; message?: unknown } | null;
+  const code = typeof candidate?.code === "string" ? candidate.code.toLowerCase() : "";
+  const message = typeof candidate?.message === "string" ? candidate.message.toLowerCase() : "";
+  if (code.includes("captcha") || /captcha/.test(message)) {
+    return "اختبار الحماية لم يكتمل أو انتهت صلاحيته. أعد الاختبار وحاول مرة أخرى.";
+  }
+  if (/invalid login credentials|invalid_credentials/.test(`${code} ${message}`)) {
+    return "البريد الإلكتروني أو كلمة مرور الحساب الثاني غير صحيحة.";
+  }
+  if (/email not confirmed|email_not_confirmed/.test(`${code} ${message}`)) {
+    return "البريد الإلكتروني للحساب الثاني غير مؤكد. أكّد البريد ثم حاول مرة أخرى.";
+  }
+  if (/rate limit|too many requests|over_request_rate_limit/.test(`${code} ${message}`)) {
+    return "محاولات التحقق كثيرة. انتظر قليلًا ثم حاول مرة أخرى.";
+  }
+  if (/fetch|network|offline|timeout/.test(message)) {
+    return "تعذر الاتصال بخدمة تسجيل الدخول. افحص الإنترنت وحاول مرة أخرى.";
+  }
+  return "تعذر التحقق من الحساب الثاني حاليًا. حاول مرة أخرى.";
+}
+
 type LinkedAccount = {
   user_id: string;
   email: string;
@@ -32,6 +72,9 @@ export function LinkedAccountSwitcher() {
   const [activatingAccount, setActivatingAccount] = useState<LinkedAccount | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetRef = useRef<string | null>(null);
 
   async function loadAccounts() {
     setLoading(true);
@@ -70,19 +113,85 @@ export function LinkedAccountSwitcher() {
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, []);
 
+  useEffect(() => {
+    if (!showAdd) {
+      setTurnstileToken("");
+      return;
+    }
+
+    let cancelled = false;
+    const renderWidget = () => {
+      if (cancelled || !turnstileContainerRef.current || !window.turnstile || turnstileWidgetRef.current) return;
+      turnstileWidgetRef.current = window.turnstile.render(turnstileContainerRef.current, {
+        sitekey: TURNSTILE_SITE_KEY,
+        action: "linked_account_login",
+        callback: (token) => setTurnstileToken(token),
+        "expired-callback": () => setTurnstileToken(""),
+        "error-callback": () => setTurnstileToken(""),
+      });
+    };
+
+    let script = document.querySelector<HTMLScriptElement>('script[src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"]');
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      if (!script) {
+        script = document.createElement("script");
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.defer = true;
+        document.head.appendChild(script);
+      }
+      script.addEventListener("load", renderWidget);
+      script.addEventListener("error", onScriptError);
+    }
+
+    function onScriptError() {
+      if (!cancelled) toast.error("تعذر تحميل اختبار الحماية. حدّث الصفحة وحاول مرة أخرى.");
+    }
+
+    return () => {
+      cancelled = true;
+      script?.removeEventListener("load", renderWidget);
+      script?.removeEventListener("error", onScriptError);
+      if (turnstileWidgetRef.current && window.turnstile) {
+        window.turnstile.remove(turnstileWidgetRef.current);
+        turnstileWidgetRef.current = null;
+      }
+      setTurnstileToken("");
+    };
+  }, [showAdd]);
+
+  function resetTurnstile() {
+    setTurnstileToken("");
+    if (turnstileWidgetRef.current && window.turnstile) {
+      window.turnstile.reset(turnstileWidgetRef.current);
+    }
+  }
+
   async function addAccount() {
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail || !password) return toast.error("اكتب البريد الإلكتروني وكلمة المرور للحساب الثاني.");
+    if (!turnstileToken) return toast.error("أكمل اختبار الحماية أولًا.");
     setAdding(true);
     const temporaryClient = createClient(supabase.supabaseUrl, supabase.supabaseKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
     try {
-      const { data, error } = await temporaryClient.auth.signInWithPassword({
-        email: normalizedEmail,
-        password,
-      });
-      if (error || !data.session) throw new Error("بيانات الحساب الثاني غير صحيحة أو البريد غير مؤكد.");
+      let authResult;
+      try {
+        authResult = await temporaryClient.auth.signInWithPassword({
+          email: normalizedEmail,
+          password,
+          options: { captchaToken: turnstileToken },
+        });
+      } finally {
+        // Turnstile tokens are single-use, including failed authentication attempts.
+        resetTurnstile();
+      }
+      const { data, error } = authResult;
+      if (error) throw new Error(linkedAccountAuthErrorMessage(error));
+      if (!data.session) throw new Error("لم تُرجع خدمة تسجيل الدخول جلسة للحساب الثاني. حاول مرة أخرى.");
       const { data: current } = await supabase.auth.getUser();
       if (current.user?.id === data.user.id) throw new Error("ده نفس الحساب المفتوح حاليًا.");
 
@@ -278,12 +387,13 @@ export function LinkedAccountSwitcher() {
                 <label className="block space-y-1 text-sm">كلمة مرور الحساب الثاني
                   <Input type="password" dir="ltr" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
                 </label>
+                <div ref={turnstileContainerRef} className="flex min-h-16 justify-center" />
                 <p className="text-xs leading-5 text-muted-foreground">{activatingAccount ? "أدخل كلمة مرور هذا الحساب لحفظ جلسة آمنة على هذا الجهاز فقط. لن يتكرر ربط الحساب ولن يتم فك أي ربط." : "يتم التحقق من الحساب الثاني مباشرة عبر تسجيل الدخول الآمن. لا نحفظ كلمة المرور."}</p>
-                <Button className="h-9 w-full rounded-lg text-xs" disabled={adding} onClick={() => void addAccount()}>
+                <Button className="h-9 w-full rounded-lg text-xs" disabled={adding || !turnstileToken} onClick={() => void addAccount()}>
                   {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
                   {activatingAccount ? "تفعيل الحساب على هذا الجهاز" : "تأكيد وربط الحساب"}
                 </Button>
-                <Button variant="ghost" className="h-8 w-full rounded-lg text-xs" disabled={adding} onClick={() => { setShowAdd(false); setPassword(""); setActivatingAccount(null); }}>إلغاء</Button>
+                <Button variant="ghost" className="h-8 w-full rounded-lg text-xs" disabled={adding} onClick={() => { setShowAdd(false); setPassword(""); setActivatingAccount(null); setTurnstileToken(""); }}>إلغاء</Button>
               </div>
             ) : (
               <Button className="h-9 w-full rounded-lg border-dashed text-xs" variant="outline" disabled={loading || canUseFeature !== true} onClick={() => setShowAdd(true)}>
