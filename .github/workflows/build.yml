@@ -90,7 +90,7 @@ jobs:
       - name: Build application (no tests or validation suites)
         run: npm run build
       - name: Deploy production Worker when manually requested from main
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[approved-billing-release]')))
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[approved-billing-release]') || contains(github.event.head_commit.message, '[approved-linked-account-fix]'))))
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
