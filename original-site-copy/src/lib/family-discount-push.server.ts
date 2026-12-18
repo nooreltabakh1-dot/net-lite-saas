@@ -70,12 +70,18 @@ export async function processFamilyDiscountPushReminders() {
   const tenantIds = tenants.map((row) => row.tenant_id);
   let created = 0;
   if (tenantIds.length) {
-    const groups = await readAllRows<{ tenant_id: string; group_number: string; name: string | null; expiry_date: string }>(
-      (from, to) => db.from("family_groups").select("tenant_id,group_number,name,expiry_date")
-        .in("tenant_id", tenantIds).gte("expiry_date", today).lte("expiry_date", latest)
-        .order("tenant_id").order("group_number").range(from, to),
-      "تعذر تحميل خطوط العائلة ذات الخصم القريب",
-    );
+    // Keep each PostgREST IN filter bounded; very large tenant lists can exceed URL limits.
+    const groups: Array<{ tenant_id: string; group_number: string; name: string | null; expiry_date: string }> = [];
+    for (let tenantOffset = 0; tenantOffset < tenantIds.length; tenantOffset += 200) {
+      const tenantBatch = tenantIds.slice(tenantOffset, tenantOffset + 200);
+      const tenantGroups = await readAllRows<{ tenant_id: string; group_number: string; name: string | null; expiry_date: string }>(
+        (from, to) => db.from("family_groups").select("tenant_id,group_number,name,expiry_date")
+          .in("tenant_id", tenantBatch).gte("expiry_date", today).lte("expiry_date", latest)
+          .order("tenant_id").order("group_number").range(from, to),
+        "تعذر تحميل خطوط العائلة ذات الخصم القريب",
+      );
+      groups.push(...tenantGroups);
+    }
     for (const group of groups) {
       const lines = await readAllRows<{ customer_id: string }>(
         (from, to) => db.from("subscriptions").select("customer_id")
