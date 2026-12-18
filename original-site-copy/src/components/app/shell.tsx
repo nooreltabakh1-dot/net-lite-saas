@@ -44,11 +44,11 @@ const PLATFORM_MORE = [items[1]!, items[5]!];
 
 function EtisalatHeaderBrand() {
   return (
-    <div className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center" aria-label="اتصالات">
+    <div className="pointer-events-none flex items-center justify-center" aria-label="اتصالات">
       <img
         src="https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Etisalat_AR_Logo.svg/960px-Etisalat_AR_Logo.svg.png"
         alt="شعار اتصالات"
-        className="h-10 w-[72px] object-contain"
+        className="h-9 w-[64px] object-contain"
         loading="eager"
         decoding="async"
       />
@@ -140,10 +140,10 @@ export function PlatformShell() {
           </div>
         </div>
       </aside>
-      <header className="sticky top-0 z-20 mx-0 mt-0 flex h-[4.75rem] items-center justify-between rounded-b-[1.7rem] border-x-0 border-b border-t-0 border-white/35 bg-background/52 px-3 pt-1 shadow-[0_8px_26px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print nl-mobile-top-header dark:border-white/10 dark:bg-background/42">
-        <div className="relative z-10 flex min-w-0 items-center gap-2"><LinkedAccountSwitcher /><span className="shrink-0 text-lg font-bold tracking-tight" dir="ltr">Net Lite</span></div>
+      <header className="sticky top-2 z-20 mx-3 mt-2 grid h-[4.35rem] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 rounded-[1.75rem] border border-white/35 bg-background/52 px-2 shadow-[0_8px_26px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print nl-mobile-top-header dark:border-white/10 dark:bg-background/42">
+        <div className="relative z-10 flex min-w-0 items-center justify-self-start gap-1"><LinkedAccountSwitcher /><span className="shrink-0 text-base font-bold tracking-tight" dir="ltr">Net Lite</span></div>
         <EtisalatHeaderBrand />
-        <div className="relative z-10 flex shrink-0 items-center gap-1">
+        <div className="relative z-10 flex shrink-0 items-center justify-self-end gap-0">
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="تغيير المظهر">{dark ? <Sun /> : <Moon />}</Button>
           <Button variant="ghost" size="icon" onClick={() => navigate({ to: "/settings" })} aria-label="إعدادات المنصة"><Settings /></Button>
         </div>
@@ -738,14 +738,14 @@ function TenantAppShell() {
       </aside>
 
       {/* Mobile header */}
-      <header className="sticky top-0 z-20 mx-0 mt-0 flex h-[4.75rem] items-center justify-between rounded-b-[1.7rem] border-x-0 border-b border-t-0 border-white/35 bg-background/52 px-3 pt-1 shadow-[0_8px_26px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print nl-mobile-top-header dark:border-white/10 dark:bg-background/42">
-        <div className="relative z-10 flex min-w-0 items-center gap-2">
+      <header className="sticky top-2 z-20 mx-3 mt-2 grid h-[4.35rem] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 rounded-[1.75rem] border border-white/35 bg-background/52 px-2 shadow-[0_8px_26px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print nl-mobile-top-header dark:border-white/10 dark:bg-background/42">
+        <div className="relative z-10 flex min-w-0 items-center gap-1">
           <LinkedAccountSwitcher />
-          <Link to="/dashboard" className="shrink-0 text-lg font-bold tracking-tight" dir="ltr">Net Lite</Link>
+          <Link to="/dashboard" className="shrink-0 text-base font-bold tracking-tight" dir="ltr">Net Lite</Link>
           
         </div>
         <EtisalatHeaderBrand />
-        <div className="relative z-10 flex shrink-0 items-center gap-0.5">
+        <div className="relative z-10 flex shrink-0 items-center justify-self-end gap-0">
           <Button variant="ghost" size="icon" asChild aria-label="البحث"><Link to="/search"><Search /></Link></Button>
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="الوضع الليلي">{dark ? <Sun /> : <Moon />}</Button>
           <Button variant="ghost" size="icon" asChild aria-label="الإعدادات"><Link to="/settings"><Settings /></Link></Button>
