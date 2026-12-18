@@ -11,12 +11,14 @@ CREATE OR REPLACE FUNCTION public.guard_tenant_writes_for_platform_subscription(
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path TO 'public', 'auth'
+SET search_path = public, auth
 AS $function$
 DECLARE
   v_tenant uuid;
   v_sub public.platform_subscriptions%rowtype;
   v_count bigint;
+  v_customer_limit integer := 10;
+  v_has_subscription boolean := false;
   v_consumes_capacity boolean := false;
 BEGIN
   IF public.is_owner() THEN
@@ -58,15 +60,29 @@ BEGIN
   INTO v_sub
   FROM public.platform_subscriptions
   WHERE tenant_id = v_tenant;
+  v_has_subscription := FOUND;
 
-  IF FOUND AND v_sub.status = 'active' AND v_sub.ends_at <= now() THEN
+  IF v_has_subscription THEN
+    v_customer_limit := coalesce(v_sub.customer_limit, 10);
+
+    -- A 100-customer trial falls back to the regular free-plan limit after
+    -- its expiry. Existing customers are retained; this only blocks new
+    -- activations/restorations once the free-tier capacity is reached.
+    IF v_sub.status = 'free'
+       AND v_sub.trial_ends_at IS NOT NULL
+       AND v_sub.trial_ends_at <= now() THEN
+      v_customer_limit := 10;
+    END IF;
+  END IF;
+
+  IF v_has_subscription AND v_sub.status = 'active' AND v_sub.ends_at <= now() THEN
     UPDATE public.platform_subscriptions
     SET status = 'expired', updated_at = now()
     WHERE tenant_id = v_tenant;
     RAISE EXCEPTION 'انتهى اشتراك المنصة. يمكنك عرض بياناتك فقط، ولإجراء أي تعديل يرجى تجديد الاشتراك.';
   END IF;
 
-  IF FOUND AND v_sub.status = 'expired' THEN
+  IF v_has_subscription AND v_sub.status = 'expired' THEN
     RAISE EXCEPTION 'اشتراك المنصة منتهي. يمكنك عرض بياناتك فقط، ولإجراء أي تعديل يرجى تجديد الاشتراك.';
   END IF;
 
@@ -77,7 +93,7 @@ BEGIN
     WHERE tenant_id = v_tenant
       AND status <> 'archived';
 
-    IF v_count >= coalesce(v_sub.customer_limit, 10) THEN
+    IF v_count >= v_customer_limit THEN
       RAISE EXCEPTION 'وصلت للحد الأقصى للعملاء في خطتك. اختر اشتراكًا أكبر لإضافة عملاء جدد.';
     END IF;
   END IF;
