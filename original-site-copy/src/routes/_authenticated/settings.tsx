@@ -1174,15 +1174,6 @@ function PushNotificationsPanel({ userId, isPlatformOwner, familyDiscountEnabled
 
   return (
     <div className="space-y-3">
-      {!isPlatformOwner && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border p-3">
-          <div className="min-w-0">
-            <p className="font-semibold">تذكير العملاء بانتهاء خصم خطوط العائلة</p>
-            <p className="text-xs text-muted-foreground">يسمح بإرسال إشعار يومي للعميل خلال آخر 5 أيام قبل انتهاء الخصم، بعد تفعيل الإشعارات من رابط العميل.</p>
-          </div>
-          <Switch checked={familyDiscountEnabled} disabled={busy} onCheckedChange={(value) => void updateFamilyDiscountPush(value)} />
-        </div>
-      )}
       <p className="text-sm text-muted-foreground">
         استقبل تنبيهات Net Lite حتى بعد إغلاق الموقع أو تسجيل الخروج، طالما الجهاز متصل بالإنترنت وإذن الإشعارات مسموح.
       </p>
@@ -1234,6 +1225,15 @@ function PushNotificationsPanel({ userId, isPlatformOwner, familyDiscountEnabled
                 />
               </label>
             ))}
+            {!isPlatformOwner && (
+              <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+                <span className="min-w-0">
+                  <span className="block font-medium">تذكيرك قبل انتهاء خصم الخط بخمسة أيام</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">إشعار يومي للعميل خلال آخر 5 أيام قبل انتهاء الخصم، بعد تفعيل العميل لإشعاراته.</span>
+                </span>
+                <Switch checked={familyDiscountEnabled} disabled={busy} onCheckedChange={(value) => void updateFamilyDiscountPush(value)} />
+              </label>
+            )}
           </div>
         )}
       </div>
