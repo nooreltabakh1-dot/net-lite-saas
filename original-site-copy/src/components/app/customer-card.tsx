@@ -18,21 +18,21 @@ export function CustomerCard({ c, payment, footer, showStatus, glass = false }: 
   const sum = lineSummary(c);
   return (
     <Card className={glass ? "nl-customer-glass-card p-0" : "p-0"}>
-      <Link to="/customers/$id" params={{ id: c.id }} className="block p-4">
+      <Link to="/customers/$id" params={{ id: c.id }} className={glass ? "block p-3" : "block p-4"}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="flex items-center gap-1.5 truncate text-lg font-bold">
+            <p className="flex items-center gap-1.5 truncate text-base font-bold">
               {c.is_vip && <VipCrown />}
               {c.name}
             </p>
-            <p className="mt-0.5 truncate text-sm text-muted-foreground">{sum.text}</p>
+            <p className="mt-0 truncate text-sm text-muted-foreground">{sum.text}</p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
             {payment && <PaymentBadge state={payment} />}
             {showStatus && <CustomerStatusBadge status={c.status} />}
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           {sum.days && <span className="text-muted-foreground">تجديد: يوم {sum.days}</span>}
           {c.renewal_number && (
             <span className="flex items-center gap-1 text-muted-foreground">
