@@ -92,8 +92,22 @@ function assertRequiredLineDetails(l: LineInput) {
   if (l.renewal_day !== 1 && l.renewal_day !== 15) throw new Error("حدد موعد التجديد يوم 1 أو 15");
 }
 
+async function assertFamilyGroupExists(familyNumber: string, tenantId: string) {
+  const number = clean(familyNumber);
+  if (!number) throw new Error("اختار خط عيلة من الخطوط الموجودة في قسم خطوط العيلة");
+  const group = ok(await supabase
+    .from("family_groups")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .eq("group_number", number)
+    .maybeSingle());
+  if (!group) throw new Error("رقم خط العيلة غير موجود في قسم خطوط العيلة. اختار خطًا مسجلًا أو أضفه أولًا من قسم خطوط العيلة.");
+}
+
 export async function createCustomer(c: CustomerInput, firstLine: LineInput) {
   assertRequiredLineDetails(firstLine);
+  const tenantId = await requireCurrentTenantId();
+  await assertFamilyGroupExists(firstLine.family_number, tenantId);
   const createdId = ok(await supabase.rpc("create_customer_with_subscription", {
     p_name: clean(c.name),
     p_whatsapp_number: clean(c.whatsapp_number),
@@ -182,6 +196,7 @@ export async function activateCustomer(id: string, activation: { activation_date
 export async function createLine(customerId: string, l: LineInput) {
   assertRequiredLineDetails(l);
   const tenantId = await requireCurrentTenantId();
+  await assertFamilyGroupExists(l.family_number, tenantId);
   const customer = ok(await supabase.from("customers").select("status,is_vip").eq("id", customerId).eq("tenant_id", tenantId).single())!;
   const { count, error } = await supabase
     .from("subscriptions")
@@ -202,6 +217,7 @@ export async function createLine(customerId: string, l: LineInput) {
 export async function updateLine(customerId: string, id: string, l: LineInput) {
   assertRequiredLineDetails(l);
   const tenantId = await requireCurrentTenantId();
+  await assertFamilyGroupExists(l.family_number, tenantId);
   ok(await supabase.from("subscriptions").update(lineRow(l)).eq("id", id).eq("customer_id", customerId).eq("tenant_id", tenantId));
 }
 export async function setLineStatus(customerId: string, id: string, status: "active" | "archived") {
