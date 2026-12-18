@@ -247,7 +247,17 @@ export function MerchantPlatformSubscription() {
   const graceDaysLeft = expired && current?.ends_at ? Math.max(0, Math.ceil((new Date(current.ends_at).getTime() + 30 * 86400000 - Date.now()) / 86400000)) : 0;
   const graceRenewal = expired && graceDaysLeft > 0;
   const limit = expired ? Number(current?.customer_limit ?? 10) : active ? Number(current.customer_limit) : trialActive ? 100 : 10;
-  const currentMonthlyPrice = active || expired ? limit : 0;
+  const unitPrice = Number(platformBillingSettings.data?.price_per_customer ?? 1);
+  const configuredDiscount = Number(platformBillingSettings.data?.discount_percent ?? 0);
+  const audience = platformBillingSettings.data?.discount_audience ?? "none";
+  const merchantIsNew = !!merchantCreatedAt.data && !!platformBillingSettings.data?.discount_started_at &&
+    new Date(merchantCreatedAt.data).getTime() >= new Date(platformBillingSettings.data.discount_started_at).getTime();
+  const discountApplies = configuredDiscount > 0 && (
+    audience === "all" || (audience === "new" && merchantIsNew) || (audience === "existing" && !merchantIsNew)
+  );
+  const effectiveDiscount = discountApplies ? configuredDiscount : 0;
+  const discountFactor = 1 - effectiveDiscount / 100;
+  const currentMonthlyPrice = active || expired ? Math.round(limit * unitPrice * discountFactor * 100) / 100 : 0;
   const left = active ? daysLeft(current.ends_at) : 0;
   const pending = pendingRequest.data === true;
   const minimumCapacity = Math.max(10, customers.data ?? 0, active ? limit : 10);
@@ -263,10 +273,14 @@ export function MerchantPlatformSubscription() {
     : capacityValid && parsedCapacity !== null ? parsedCapacity : minimumCapacity;
   const totalDays = active && current?.starts_at && current?.ends_at ? Math.max(1, (new Date(current.ends_at).getTime() - new Date(current.starts_at).getTime()) / 86400000) : 30;
   const exactDaysLeft = active && current?.ends_at ? Math.max(0, (new Date(current.ends_at).getTime() - Date.now()) / 86400000) : 0;
-  const amount = useMemo(() => {
+  const baseAmount = useMemo(() => {
     if (active && chosen > limit) return Math.round((chosen - limit) * exactDaysLeft / totalDays * 100) / 100;
     return chosen;
   }, [active, chosen, limit, exactDaysLeft, totalDays]);
+  const amount = useMemo(
+    () => Math.round(baseAmount * unitPrice * discountFactor * 100) / 100,
+    [baseAmount, unitPrice, discountFactor],
+  );
   const kind = requestMode === "subscribe" ? "subscribe" : requestMode === "early_renew" ? "early_renew" : requestMode === "renew" ? "renew" : active ? (chosen > limit ? "upgrade" : "early_renew") : expired ? "renew" : "subscribe";
   const request = useMutation({
     mutationFn: async () => {
@@ -377,7 +391,7 @@ export function MerchantPlatformSubscription() {
         <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">نوع الباقة</p><p className="mt-1 text-lg font-bold">{active ? "مدفوعة" : expired ? "منتهية" : trialActive ? "تجربة مجانية" : "مجانية"}</p></div>
         <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">الحد المسموح للعملاء</p><p className="mt-1 text-2xl font-bold">{limit}</p></div>
         <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">العملاء الذين أضفتهم</p><p className="mt-1 text-2xl font-bold">{customers.data ?? 0}</p></div>
-        <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">سعر اشتراكك شهريًا</p><p className="mt-1 text-2xl font-bold">{money(currentMonthlyPrice)}</p><p className="mt-1 text-xs text-muted-foreground">{active || expired ? `${limit} عميل × 1 جنيه` : "الخطة المجانية"}</p></div>
+        <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">سعر اشتراكك شهريًا</p><p className="mt-1 text-2xl font-bold">{money(currentMonthlyPrice)}</p><p className="mt-1 text-xs text-muted-foreground">{active || expired ? `${limit} عميل × ${money(unitPrice)}${effectiveDiscount ? ` بعد خصم ${effectiveDiscount}%` : ""}` : "الخطة المجانية"}</p></div>
       </div>
       {active ? <>
         <div className="flex items-center justify-between"><span className="text-sm font-semibold">الوقت المتبقي</span><strong className={left <= 5 ? "text-destructive" : "text-primary"}>{left} يوم</strong></div>
@@ -400,7 +414,7 @@ export function MerchantPlatformSubscription() {
       <div className="flex justify-start"><Button type="button" variant="outline" onClick={() => requestPage ? navigate({ to: "/subscription" }) : setStep(1)}>رجوع</Button></div>
       {requestMode === "early_renew" ? <>
         <div><h2 className="font-bold">التجديد المبكر</h2><p className="mt-1 text-sm text-muted-foreground">جدد اشتراكك بنفس السعة الحالية، ويبدأ الشهر الجديد بعد انتهاء اشتراكك الحالي.</p></div>
-        <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>سعر التجديد المطلوب</span><strong className="text-xl text-primary">{money(amount)}</strong></div><p className="mt-1 text-xs text-muted-foreground">{limit} عميل × 1 جنيه شهريًا · شهر إضافي يبدأ بعد انتهاء اشتراكك الحالي.</p></div>
+        <div className="rounded-xl border p-3"><div className="flex items-center justify-between text-sm"><span>سعر التجديد المطلوب</span><strong className="text-xl text-primary">{money(amount)}</strong></div><p className="mt-1 text-xs text-muted-foreground">{limit} عميل × {money(unitPrice)} شهريًا{effectiveDiscount ? ` بعد خصم ${effectiveDiscount}%` : ""} · شهر إضافي يبدأ بعد انتهاء اشتراكك الحالي.</p></div>
         <section className="space-y-3 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4">
           <h3 className="font-extrabold text-sky-800 dark:text-sky-200">طريقة التحويل</h3>
           {selectedMethod ? <div className="space-y-2 rounded-lg bg-background/80 p-3">
@@ -425,7 +439,7 @@ export function MerchantPlatformSubscription() {
         <div><p className="text-xs text-muted-foreground">الخطوة ٢ من ٣</p><h2 className="font-bold">{active ? "تحديد تفاصيل الزيادة" : graceRenewal ? "استعادة اشتراكك السابق" : "تفاصيل الخطة المدفوعة"}</h2></div>
         <section className="space-y-3">
           <h3 className="text-base font-extrabold">مزايا الخطة المدفوعة</h3>
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-center"><p className="text-lg font-extrabold text-emerald-700 dark:text-emerald-300">العميل الواحد بجنيه واحد فقط شهريًا</p><p className="mt-1 text-xs text-muted-foreground">ادفع على قد عدد العملاء اللي تختاره، بدون باقات إجبارية كبيرة.</p></div>
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-center"><p className="text-lg font-extrabold text-emerald-700 dark:text-emerald-300">العميل الواحد بـ{money(unitPrice)} شهريًا{effectiveDiscount ? ` بعد خصم ${effectiveDiscount}%` : ""}</p><p className="mt-1 text-xs text-muted-foreground">ادفع على قد عدد العملاء اللي تختاره، بدون باقات إجبارية كبيرة.</p></div>
           <ul className="grid gap-2 rounded-xl bg-muted/50 p-3 text-sm sm:grid-cols-2"><li>✓ مساعد ذكاء اصطناعي</li><li>✓ ربط واتساب</li><li>✓ دعم فني</li><li>✓ تحديد عدد العملاء حسب اختيارك</li><li>✓ تعدد الحسابات</li><li>✓ إصدار الفواتير تلقائيًا يوم 12 ويوم 28</li></ul>
         </section>
         <div className="space-y-2"><Label htmlFor="customer-capacity">{isCapacityIncrease ? "اكتب عدد العملاء الإضافيين" : "حدد عدد العملاء المطلوبين"}</Label>
