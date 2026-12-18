@@ -1,10 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
-
-const db = supabaseAdmin as unknown as { from: (table: string) => any };
-
+async function getDb() {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin as unknown as { from: (table: string) => any };
+}
 const endpointAllowed = (value: string) => {
   try {
     const url = new URL(value);
@@ -33,6 +33,7 @@ export const createFamilyDiscountPushLink = createServerFn({ method: "POST" })
   .inputValidator((input: { customerId: string; groupNumber: string }) =>
     z.object({ customerId: z.string().uuid(), groupNumber: z.string().min(1).max(100) }).parse(input))
   .handler(async ({ data, context }) => {
+    const db = await getDb();
     const tenantId = await currentTenant(context as any);
     const [{ data: setting, error: settingError }, { data: group, error: groupError }, { data: customer, error: customerError }] = await Promise.all([
       db.from("tenant_settings").select("family_discount_push_enabled,business_name").eq("tenant_id", tenantId).maybeSingle(),
@@ -65,6 +66,7 @@ export const createFamilyDiscountPushLink = createServerFn({ method: "POST" })
 export const getFamilyDiscountPushActivationInfo = createServerFn({ method: "GET" })
   .inputValidator((input: { token: string }) => z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }).parse(input))
   .handler(async ({ data }) => {
+    const db = await getDb();
     const tokenHash = await hashToken(data.token);
     const { data: token, error } = await db.from("family_discount_push_tokens")
       .select("tenant_id,customer_id,group_number,expires_at,revoked_at")
@@ -91,6 +93,7 @@ export const saveFamilyDiscountPushSubscription = createServerFn({ method: "POST
       keys: z.object({ p256dh: z.string().min(40).max(200), auth: z.string().min(16).max(100) }),
     }).parse(input))
   .handler(async ({ data }) => {
+    const db = await getDb();
     const tokenHash = await hashToken(data.token);
     const { data: token, error } = await db.from("family_discount_push_tokens")
       .select("tenant_id,customer_id,group_number,expires_at,revoked_at")
