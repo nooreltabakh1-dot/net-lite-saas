@@ -20,7 +20,8 @@ type Tab = "active" | "d1" | "d15" | "vip";
 
 function CustomersPage() {
   const q = useQuery(activeCustomerListQuery());
-  const pay = usePaymentMap();
+  // Prioritize the customer directory; load invoice-derived badges after the list is ready.
+  const pay = usePaymentMap(q.data !== undefined);
   const [tab, setTab] = useState<Tab>("active");
   const [search, setSearch] = useState("");
   const [add, setAdd] = useState(false);
