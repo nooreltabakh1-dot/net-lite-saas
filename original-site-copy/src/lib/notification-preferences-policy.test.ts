@@ -21,6 +21,7 @@ describe("notification preference scope", () => {
     "customer_activity",
     "line_activity",
     "problem_report_update",
+    "family_discount_expiry",
   ])("allows a merchant to configure %s", (category) => {
     expect(canSetNotificationPreference("tenant-1", category)).toBe(true);
   });

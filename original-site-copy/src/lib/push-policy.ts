@@ -14,6 +14,7 @@ export const PUSH_RETRY_CATEGORIES = [
   "payment_proof",
   "platform_announcement",
   "scheduled_invoice_batch",
+  "family_discount_expiry",
 ] as const satisfies readonly NotificationCategory[];
 
 const pushCategorySet: ReadonlySet<NotificationCategory> = new Set(PUSH_RETRY_CATEGORIES);

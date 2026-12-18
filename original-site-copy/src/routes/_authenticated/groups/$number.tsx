@@ -1,8 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Copy, Pencil, Trash2, CalendarClock, BellRing } from "lucide-react";
+import { ArrowRight, Copy, Pencil, Trash2, CalendarClock } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, Loading, Num, Pill, copyText } from "@/components/app/common";
@@ -10,8 +9,7 @@ import { ConfirmDialog } from "@/components/app/confirm";
 import { WhatsAppIconLink } from "@/components/app/whatsapp";
 import { copyableNumbers, membersByGroup } from "@/components/app/group-utils";
 import { useRun } from "@/components/app/use-run";
-import { groupMembersQuery, groupsQuery, settingsQuery } from "@/lib/data";
-import { createFamilyDiscountPushLink } from "@/lib/family-discount-push.functions";
+import { groupMembersQuery, groupsQuery } from "@/lib/data";
 import { deleteGroup } from "@/lib/actions";
 import { formatDate, money, packageLabel } from "@/lib/rules";
 
@@ -27,9 +25,6 @@ function GroupPage() {
   const navigate = useNavigate();
   const gq = useQuery(groupsQuery());
   const cq = useQuery(groupMembersQuery());
-  const settings = useQuery(settingsQuery());
-  const createPushLink = useServerFn(createFamilyDiscountPushLink);
-  const [pushBusyCustomer, setPushBusyCustomer] = useState<string | null>(null);
   const [edit, setEdit] = useState(false);
   const [del, setDel] = useState(false);
   const { run } = useRun();
@@ -45,20 +40,6 @@ function GroupPage() {
     items: members.filter((m) => m.s.renewal_day === d && m.c.status !== "archived" && m.s.status === "active"),
   }));
   const inactive = members.filter((m) => m.c.status === "archived" || m.s.status !== "active");
-
-  async function makeCustomerPushLink(customerId: string) {
-    if (pushBusyCustomer) return;
-    setPushBusyCustomer(customerId);
-    try {
-      const result = await createPushLink({ data: { customerId, groupNumber: number } });
-      const url = `${window.location.origin}/family-discount-push/${result.token}`;
-      await copyText(url, "تم نسخ رابط تفعيل إشعارات العميل");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "تعذر إنشاء رابط التفعيل");
-    } finally {
-      setPushBusyCustomer(null);
-    }
-  }
 
   return (
     <div className="space-y-4">
@@ -128,11 +109,6 @@ function GroupPage() {
                       </div>
                     </Link>
                     <div className="flex shrink-0 items-center gap-2">
-                      {settings.data?.family_discount_push_enabled === true && (
-                        <Button type="button" size="icon" variant="outline" disabled={pushBusyCustomer !== null} onClick={() => void makeCustomerPushLink(c.id)} aria-label="نسخ رابط تفعيل إشعارات انتهاء الخصم" title="نسخ رابط تفعيل إشعارات انتهاء الخصم">
-                          <BellRing className={pushBusyCustomer === c.id ? "size-4 animate-pulse" : "size-4"} />
-                        </Button>
-                      )}
                       <WhatsAppIconLink phone={c.whatsapp_number} />
                     </div>
                   </Card>
