@@ -1,5 +1,4 @@
 import type { GroupCustomer, GroupCustomerWithLines, GroupSubscription } from "@/lib/data";
-import { groupActivationNumbers } from "@/lib/rules";
 
 export type GroupMember = { s: GroupSubscription; c: GroupCustomer };
 
@@ -32,13 +31,3 @@ export function familyGroupCapacity(members: GroupMember[]) {
   };
 }
 
-export function copyableNumbers(members: GroupMember[]): string[] {
-  return groupActivationNumbers(
-    members.map(({ s, c }) => ({
-      activation_number: s.activation_number,
-      status: s.status,
-      package_type: s.package_type,
-      customer_status: c.status,
-    })),
-  );
-}

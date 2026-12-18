@@ -1,13 +1,12 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Copy, Pencil, Trash2, CalendarClock } from "lucide-react";
-import { toast } from "sonner";
+import { ArrowRight, Pencil, Trash2, CalendarClock } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, EmptyState, Loading, Num, Pill, copyText } from "@/components/app/common";
+import { Card, EmptyState, Loading, Num, Pill } from "@/components/app/common";
 import { ConfirmDialog } from "@/components/app/confirm";
 import { WhatsAppIconLink } from "@/components/app/whatsapp";
-import { copyableNumbers, familyGroupCapacity, membersByGroup } from "@/components/app/group-utils";
+import { familyGroupCapacity, membersByGroup } from "@/components/app/group-utils";
 import { useRun } from "@/components/app/use-run";
 import { groupMembersQuery, groupsQuery } from "@/lib/data";
 import { deleteGroup } from "@/lib/actions";
@@ -34,7 +33,6 @@ function GroupPage() {
   if (gq.isLoading || cq.isLoading) return <Loading />;
   if (!group && members.length === 0) return <EmptyState title="خط العائله غير موجود" action={<Button asChild><Link to="/groups">خطوط العائله</Link></Button>} />;
 
-  const nums = copyableNumbers(members);
   const quota = familyGroupCapacity(members);
   const sections = ([1, 15] as const).map((d) => ({
     day: d,
@@ -73,15 +71,11 @@ function GroupPage() {
         </div>
         <div className="mt-4 rounded-xl border px-3 py-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm text-muted-foreground">المتبقي من سعة الخط الأساسي</span>
+            <span className="text-sm text-muted-foreground">المتبقي من 200 جيجا</span>
             <strong className={`text-lg ${quota.remainingGb < 0 ? "text-destructive" : "text-foreground"}`}>
               <Num>{quota.remainingGb}</Num> جيجا
             </strong>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            إجمالي المخصص للعملاء: <Num>{quota.allocatedGb}</Num> / <Num>{quota.capacityGb}</Num> جيجا
-          </p>
-          {quota.remainingGb < 0 && <p className="mt-1 text-xs font-medium text-destructive">تنبيه: إجمالي الباقات تجاوز سعة الخط الأساسي</p>}
         </div>
         {group?.expiry_date && (
           <div className="mt-4 flex items-center justify-between rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-warning">
@@ -92,14 +86,6 @@ function GroupPage() {
           </div>
         )}
         {group?.notes && <p className="mt-3 text-sm text-muted-foreground">{group.notes}</p>}
-        <Button
-          className="mt-4 w-full"
-          size="lg"
-          onClick={() => (nums.length ? copyText(nums.join("\n"), `تم نسخ ${nums.length} رقم تفعيل`) : toast.error("لا توجد أرقام تفعيل نشطة"))}
-        >
-          <Copy /> نسخ أرقام التفعيل النشطة ({nums.length})
-        </Button>
-        <p className="mt-2 text-center text-xs text-muted-foreground">تُنسخ أرقام التفعيل للخطوط النشطة فقط، بدون واتساب أو أرقام التجديد، وبدون باقات Air.</p>
       </Card>
 
       {sections.map(
