@@ -92,13 +92,19 @@ export function LineFields({ value, onChange, showLabel, showRenewalDay = true }
       <Field label="رقم التفعيل *">
         <Input required inputMode="tel" dir="ltr" className="text-start" value={value.activation_number} onChange={(e) => set({ activation_number: e.target.value })} />
       </Field>
-      <Field label="رقم المجموعة العائلية / Emerald *">
+      <Field
+        label="خط العيلة / Emerald *"
+        hint={value.family_number.trim() && !groups.some((g) => g.group_number === value.family_number.trim())
+          ? "اختار رقم موجود بالفعل في قسم خطوط العيلة."
+          : "اضغط على الحقل لاختيار خط مسجل، أو اكتب الرقم للبحث عنه."}
+      >
         <Input
           required
           inputMode="tel"
           dir="ltr"
           className="text-start"
           list="nl-groups"
+          autoComplete="off"
           value={value.family_number}
           onChange={(e) => set({ family_number: e.target.value })}
         />
