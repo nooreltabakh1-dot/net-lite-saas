@@ -59,7 +59,9 @@ function CustomersPage() {
             { value: "vip", label: "VIP" },
           ]}
         />
-        <SearchBox value={search} onChange={setSearch} placeholder="ابحث بالاسم أو رقم التفعيل أو العيلة أو واتساب..." />
+        <div className="nl-customer-search">
+          <SearchBox value={search} onChange={setSearch} placeholder="ابحث بالاسم أو رقم التفعيل أو العيلة أو واتساب..." />
+        </div>
         {q.isLoading ? (
           <Loading />
         ) : q.error ? (
