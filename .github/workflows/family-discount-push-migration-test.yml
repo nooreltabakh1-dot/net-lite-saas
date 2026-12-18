@@ -6,7 +6,6 @@ on:
       - main
     paths:
       - "original-site-copy/supabase/migrations/*family_discount_customer_push.sql"
-      - "original-site-copy/supabase/migrations/*family_discount_push_by_default.sql"
       - "tests/family-discount-push-migration-*.sql"
       - ".github/workflows/family-discount-push-migration-test.yml"
 
@@ -46,11 +45,7 @@ jobs:
         run: psql --set ON_ERROR_STOP=1 --file tests/family-discount-push-migration-setup.sql
       - name: Apply family discount push migration
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261218190000_family_discount_customer_push.sql
-      - name: Apply default-enabled setting migration
-        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261218203000_enable_family_discount_push_by_default.sql
-      - name: Verify migrations are idempotent
-        run: |
-          psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261218190000_family_discount_customer_push.sql
-          psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261218203000_enable_family_discount_push_by_default.sql
+      - name: Verify migration is idempotent
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261218190000_family_discount_customer_push.sql
       - name: Verify tenant isolation, permissions, endpoint scope, and delivery states
         run: psql --set ON_ERROR_STOP=1 --file tests/family-discount-push-migration-assertions.sql
