@@ -113,7 +113,7 @@ export const saveFamilyDiscountPushSubscription = createServerFn({ method: "POST
     const { error: saveError } = await db.from("family_discount_push_subscriptions").upsert({
       tenant_id: token.tenant_id, customer_id: token.customer_id, group_number: token.group_number,
       endpoint: data.endpoint, p256dh: data.keys.p256dh, auth_secret: data.keys.auth, enabled: true, updated_at: new Date().toISOString(),
-    }, { onConflict: "endpoint" });
+    }, { onConflict: "tenant_id,customer_id,group_number,endpoint" });
     if (saveError) throw new Error("تعذر حفظ تفعيل الإشعارات");
     return { success: true };
   });
