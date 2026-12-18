@@ -124,11 +124,13 @@ export function CustomerDialog({
                 <Input inputMode="tel" dir="ltr" className="text-start" value={form.renewal_number} onChange={(e) => set({ renewal_number: e.target.value })} />
               </Field>
             )}
-            <div className="sm:col-span-2">
-              <Field label="ملاحظات">
-                <Textarea rows={2} value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
-              </Field>
-            </div>
+            {editing && (
+              <div className="sm:col-span-2">
+                <Field label="ملاحظات">
+                  <Textarea rows={2} value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
+                </Field>
+              </div>
+            )}
             <label className="flex items-center justify-between gap-3 rounded-xl border p-3">
               <span className="text-sm">عميل VIP (عدة خطوط)</span>
               <Switch checked={form.is_vip} onCheckedChange={(v) => set({ is_vip: v })} />
