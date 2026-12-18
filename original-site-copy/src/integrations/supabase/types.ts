@@ -754,6 +754,7 @@ export type Database = {
           business_name: string
           business_phone: string
           invoice_footer: string
+          family_discount_push_enabled: boolean
           paid_template: string
           payment_numbers: string
           payment_template: string
@@ -773,6 +774,7 @@ export type Database = {
           business_name?: string
           business_phone?: string
           invoice_footer?: string
+          family_discount_push_enabled?: boolean
           paid_template?: string
           payment_numbers?: string
           payment_template?: string
@@ -791,6 +793,7 @@ export type Database = {
           business_name?: string
           business_phone?: string
           invoice_footer?: string
+          family_discount_push_enabled?: boolean
           paid_template?: string
           payment_numbers?: string
           payment_template?: string

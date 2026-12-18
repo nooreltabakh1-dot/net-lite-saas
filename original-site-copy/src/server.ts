@@ -95,6 +95,7 @@ export default {
     context.waitUntil((async () => {
       const { cleanupInvoiceImageQueue } = await import("./lib/invoice-image-cleanup.server");
       const { cleanupOrphanedStorage } = await import("./lib/orphan-storage-cleanup.server");
+      const { processFamilyDiscountPushReminders } = await import("./lib/family-discount-push.server");
       const {
         retryPendingPushNotifications,
         issueScheduledRenewalInvoicesAndDispatchPush,
@@ -107,6 +108,7 @@ export default {
       const isDailyMaintenance = scheduledAt.getUTCHours() === 6 && scheduledAt.getUTCMinutes() === 0;
       const jobs: Array<{ name: string; run: () => Promise<unknown> }> = [
         { name: "Push delivery retries", run: retryPendingPushNotifications },
+        { name: "family discount customer reminders", run: processFamilyDiscountPushReminders },
       ];
       if (isDailyMaintenance) {
         jobs.push(
@@ -154,6 +156,12 @@ export default {
               scheduledAt: scheduledAt.toISOString(),
               ...metrics,
             });
+          }
+        } else if (name === "family discount customer reminders") {
+          const value = result.value && typeof result.value === "object" ? result.value as Record<string, unknown> : {};
+          const metrics = { created: Number(value.created ?? 0), attempted: Number(value.attempted ?? 0), sent: Number(value.sent ?? 0), failed: Number(value.failed ?? 0) };
+          if (metrics.created || metrics.attempted || metrics.sent || metrics.failed) {
+            console.info("[Scheduled family discount customer reminders]", { cron: controller.cron, scheduledAt: scheduledAt.toISOString(), ...metrics });
           }
         } else {
           console.info(`[Scheduled ${name}]`, result.value);
