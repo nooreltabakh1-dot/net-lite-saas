@@ -91,8 +91,24 @@ async function getQrImage(sessionId: string): Promise<string> {
   }
 }
 
-/** Creates a replacement Omdaa session and persists it for this tenant. */
-async function createOmdaaSession(tenantId: string, supabaseAdmin: any): Promise<string> {
+async function getAssignedWhatsappConnection(tenantId: string, ownerId: string, supabaseAdmin: any) {
+  const { data: assignment, error: assignmentError } = await supabaseAdmin
+    .from("tenant_whatsapp_connection_assignments")
+    .select("connection_id")
+    .eq("tenant_id", tenantId)
+    .eq("account_owner_id", ownerId)
+    .maybeSingle();
+  if (assignmentError) throw new Error("تعذر قراءة اتصال واتساب المخصص للقسم");
+  if (!assignment) return null;
+  const { data, error } = await supabaseAdmin.from("account_whatsapp_connections")
+    .select("id,omdaa_session_id,connection_status,connected_phone,connected_name,last_connected_at")
+    .eq("id", assignment.connection_id).eq("owner_id", ownerId).maybeSingle();
+  if (error) throw new Error("تعذر قراءة اتصال واتساب الخاص بالحساب");
+  return data;
+}
+
+/** Creates a new account-owned Omdaa connection and assigns it only to the selected section. */
+async function createOmdaaSession(tenantId: string, ownerId: string, supabaseAdmin: any): Promise<string> {
   const created = await omdaaJson("/sessions/create", {
     method: "POST",
     body: JSON.stringify({
@@ -105,14 +121,20 @@ async function createOmdaaSession(tenantId: string, supabaseAdmin: any): Promise
   if (typeof sessionId !== "string" || !sessionId) {
     throw new Error("تعذر إنشاء اتصال واتساب. حاول مرة أخرى من خلال نت لايت.");
   }
-
-  const saved = await supabaseAdmin.from("tenant_whatsapp_sessions").upsert({
-    tenant_id: tenantId,
+  const saved = await supabaseAdmin.from("account_whatsapp_connections").insert({
+    owner_id: ownerId,
     omdaa_session_id: sessionId,
     connection_status: "qr_pending",
     updated_at: new Date().toISOString(),
+  }).select("id").single();
+  if (saved.error || !saved.data?.id) throw new Error("تعذر حفظ اتصال واتساب بالحساب. حاول مرة أخرى.");
+  const assigned = await supabaseAdmin.from("tenant_whatsapp_connection_assignments").upsert({
+    tenant_id: tenantId,
+    account_owner_id: ownerId,
+    connection_id: saved.data.id,
+    updated_at: new Date().toISOString(),
   }, { onConflict: "tenant_id" });
-  if (saved.error) throw new Error("تعذر حفظ ربط واتساب بالنشاط. حاول مرة أخرى.");
+  if (assigned.error) throw new Error("تم إنشاء الاتصال لكن تعذر تخصيصه للقسم؛ حدّث الصفحة وحاول مرة أخرى.");
   return sessionId;
 }
 
@@ -124,11 +146,11 @@ export const whatsappStatus = createServerFn({ method: "GET" })
     await assertOwner(ctx);
     const tenantId = await assertPaidSubscription(ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const auth = await (ctx.supabase as any).auth.getUser();
+    const ownerId = auth.data?.user?.id;
+    if (auth.error || !ownerId) throw new Error("انتهت جلسة الدخول");
+    const saved = await getAssignedWhatsappConnection(tenantId, ownerId, supabaseAdmin);
     const key = process.env["OMDAA_API_KEY"];
-    const { data: saved, error } = await supabaseAdmin.from("tenant_whatsapp_sessions")
-      .select("omdaa_session_id,connection_status,connected_phone,connected_name,last_connected_at")
-      .eq("tenant_id", tenantId).maybeSingle();
-    if (error) throw new Error("تعذر قراءة ربط واتساب الخاص بالنشاط");
     const base = { hasKey: !!key, hasSession: !!saved?.omdaa_session_id, connected: false, needsSetup: !saved, state: saved?.connection_status ?? "not_created", phone: saved?.connected_phone ?? "", name: saved?.connected_name ?? "", error: "" };
     if (!key) return { ...base, error: "خدمة واتساب غير متاحة حاليًا من خلال نت لايت. تواصل مع الدعم." };
     if (!saved?.omdaa_session_id) return { ...base, error: "اربط رقم واتساب الخاص بنشاطك للبدء" };
@@ -140,13 +162,13 @@ export const whatsappStatus = createServerFn({ method: "GET" })
       const connected = !!(d.connected ?? d.isConnected ?? (d.status === "connected"));
       const phone = String(d.user?.id ?? d.phoneNumber ?? saved.connected_phone ?? "").split(/[:@]/)[0];
       const name = String(d.user?.name ?? saved.connected_name ?? "");
-      await supabaseAdmin.from("tenant_whatsapp_sessions").update({
+      await supabaseAdmin.from("account_whatsapp_connections").update({
         connection_status: connected ? "connected" : "disconnected",
         connected_phone: phone || null,
         connected_name: name || null,
         last_connected_at: connected ? new Date().toISOString() : saved.last_connected_at,
         updated_at: new Date().toISOString(),
-      }).eq("tenant_id", tenantId);
+      }).eq("id", saved.id).eq("owner_id", ownerId);
       return { ...base, connected, state: d.status ?? (connected ? "connected" : "disconnected"), phone, name, error: connected ? "" : "امسح رمز QR لربط واتساب" };
     } catch (e) {
       return { ...base, error: e instanceof Error ? e.message : "تعذر فحص حالة جلسة واتساب" };
@@ -161,14 +183,15 @@ export const whatsappConnect = createServerFn({ method: "POST" })
     await assertOwner(ctx);
     const tenantId = await assertPaidSubscription(ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const auth = await (ctx.supabase as any).auth.getUser();
+    const ownerId = auth.data?.user?.id;
+    if (auth.error || !ownerId) throw new Error("انتهت جلسة الدخول");
     const key = process.env["OMDAA_API_KEY"];
     if (!key) throw new Error("خدمة واتساب غير متاحة حاليًا من خلال نت لايت. تواصل مع الدعم.");
-    const { data: saved, error } = await supabaseAdmin.from("tenant_whatsapp_sessions")
-      .select("omdaa_session_id,connection_status").eq("tenant_id", tenantId).maybeSingle();
-    if (error) throw new Error("تعذر قراءة جلسة واتساب الحالية");
+    const saved = await getAssignedWhatsappConnection(tenantId, ownerId, supabaseAdmin);
     let sessionId = saved?.omdaa_session_id as string | undefined;
     if (!sessionId) {
-      sessionId = await createOmdaaSession(tenantId, supabaseAdmin);
+      sessionId = await createOmdaaSession(tenantId, ownerId, supabaseAdmin);
     } else if (saved?.connection_status !== "connected") {
       // A QR can expire while the local state remains qr_pending. Always request a fresh
       // QR for an existing, not-yet-connected session instead of reusing an old code.
@@ -180,7 +203,7 @@ export const whatsappConnect = createServerFn({ method: "POST" })
       } catch (error) {
         if (!(error instanceof OmdaaApiError) || error.status !== 404) throw error;
         // The saved session was deleted at Omdaa; replace it instead of blocking reconnection.
-        sessionId = await createOmdaaSession(tenantId, supabaseAdmin);
+        sessionId = await createOmdaaSession(tenantId, ownerId, supabaseAdmin);
       }
     }
 
@@ -193,10 +216,11 @@ export const whatsappConnect = createServerFn({ method: "POST" })
       sessionId = await createOmdaaSession(tenantId, supabaseAdmin);
       qr = await getQrImage(sessionId);
     }
-    await supabaseAdmin.from("tenant_whatsapp_sessions").update({
+    const refreshed = await getAssignedWhatsappConnection(tenantId, ownerId, supabaseAdmin);
+    if (refreshed) await supabaseAdmin.from("account_whatsapp_connections").update({
       connection_status: "qr_pending",
       updated_at: new Date().toISOString(),
-    }).eq("tenant_id", tenantId);
+    }).eq("id", refreshed.id).eq("owner_id", ownerId);
 
     return { qr };
   });
@@ -209,10 +233,20 @@ export const whatsappDisconnect = createServerFn({ method: "POST" })
     await assertOwner(ctx);
     const tenantId = await assertPaidSubscription(ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: saved, error } = await supabaseAdmin.from("tenant_whatsapp_sessions")
-      .select("omdaa_session_id").eq("tenant_id", tenantId).maybeSingle();
-    if (error) throw new Error("تعذر قراءة جلسة واتساب");
+    const auth = await (ctx.supabase as any).auth.getUser();
+    const ownerId = auth.data?.user?.id;
+    if (auth.error || !ownerId) throw new Error("انتهت جلسة الدخول");
+    const saved = await getAssignedWhatsappConnection(tenantId, ownerId, supabaseAdmin);
     if (!saved?.omdaa_session_id) return { ok: true };
+    const { count, error: countError } = await supabaseAdmin.from("tenant_whatsapp_connection_assignments")
+      .select("tenant_id", { count: "exact", head: true }).eq("connection_id", saved.id);
+    if (countError) throw new Error("تعذر التحقق من الأقسام التي تستخدم اتصال واتساب");
+    if ((count ?? 0) > 1) {
+      const removed = await supabaseAdmin.from("tenant_whatsapp_connection_assignments").delete()
+        .eq("tenant_id", tenantId).eq("account_owner_id", ownerId);
+      if (removed.error) throw new Error("تعذر إلغاء تخصيص واتساب من القسم الحالي");
+      return { ok: true, unlinkedOnly: true };
+    }
     const sessionPath = `/sessions/${encodeURIComponent(saved.omdaa_session_id)}`;
     try {
       await omdaaJson(`${sessionPath}/logout`, {
@@ -237,9 +271,9 @@ export const whatsappDisconnect = createServerFn({ method: "POST" })
         throw new Error("لم نتمكن من تأكيد فصل واتساب. حدّث الحالة وحاول مرة أخرى من خلال نت لايت.");
       }
     }
-    const updated = await supabaseAdmin.from("tenant_whatsapp_sessions").update({
+    const updated = await supabaseAdmin.from("account_whatsapp_connections").update({
       connection_status: "disconnected", connected_phone: null, connected_name: null, updated_at: new Date().toISOString(),
-    }).eq("tenant_id", tenantId);
+    }).eq("id", saved.id).eq("owner_id", ownerId);
     if (updated.error) throw new Error("تم فصل واتساب لكن تعذر تحديث حالة الربط");
     return { ok: true };
   });
