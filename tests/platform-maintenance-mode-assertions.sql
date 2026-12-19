@@ -252,6 +252,12 @@ BEGIN
   IF visible_tenants <> 3 OR visible_customers <> 2 THEN
     RAISE EXCEPTION 'A verified owner must see all platform tenant data (tenants %, customers %)', visible_tenants, visible_customers;
   END IF;
+  PERFORM public.set_platform_maintenance(
+    true,
+    'اختبار صلاحيات إعدادات الصيانة للمالك',
+    ARRAY['11111111-1111-4111-8111-111111111111']::uuid[]
+  );
+
   SELECT enabled, cardinality(exempt_tenant_ids)
   INTO setting_enabled, exemption_count
   FROM public.get_platform_maintenance_settings();
