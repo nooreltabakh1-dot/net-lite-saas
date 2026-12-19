@@ -72,7 +72,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(title, {
     body,
     icon: "/icons/net-lite-official-192.png",
-    badge: "/icons/net-lite-official-192.png",
+    badge: "/icons/net-lite-badge-v2.svg",
     tag: typeof payload.tag === "string" ? payload.tag : undefined,
     data: { url: safeUrl },
     dir: "rtl",
