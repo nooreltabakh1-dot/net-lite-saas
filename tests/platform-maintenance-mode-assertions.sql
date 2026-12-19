@@ -7,6 +7,7 @@ DECLARE
   maintenance_triggers integer;
   storage_policy_count integer;
   maintenance_enabled boolean;
+  expected_account_policies integer;
 BEGIN
   SELECT count(DISTINCT c.relname)
   INTO tenant_scoped_tables
@@ -26,9 +27,19 @@ BEGIN
     AND policyname = 'net_lite_maintenance_gate'
     AND permissive = 'RESTRICTIVE';
 
-  IF maintenance_policies <> tenant_scoped_tables + 5 THEN
-    RAISE EXCEPTION 'Expected % restrictive policies for tenant tables, tenants and account-level tables, found %',
-      tenant_scoped_tables + 5, maintenance_policies;
+  SELECT count(*)
+  INTO expected_account_policies
+  FROM unnest(ARRAY[
+    'platform_account_links',
+    'platform_billing_settings',
+    'platform_payment_methods',
+    'user_roles'
+  ]) AS account_table(name)
+  WHERE to_regclass(format('public.%I', account_table.name)) IS NOT NULL;
+
+  IF maintenance_policies <> tenant_scoped_tables + 1 + expected_account_policies THEN
+    RAISE EXCEPTION 'Expected % restrictive policies for tenant tables, tenants and existing account-level tables, found %',
+      tenant_scoped_tables + 1 + expected_account_policies, maintenance_policies;
   END IF;
 
   SELECT count(*)
