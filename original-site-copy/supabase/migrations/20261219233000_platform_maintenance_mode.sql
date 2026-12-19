@@ -34,7 +34,8 @@ STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public, auth
 AS $$
-  SELECT public.is_owner()
+  SELECT auth.uid() IS NOT NULL
+    AND public.is_owner() IS TRUE
     AND COALESCE(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
     AND EXISTS (
       SELECT 1
