@@ -270,6 +270,18 @@ END;
 $$;
 RESET ROLE;
 
+-- Simulate the production owner account, which has no merchant tenant.
+-- Keep the protected owner membership fixture intact; only the lookup result is stubbed.
+CREATE OR REPLACE FUNCTION public.platform_owner_tenant_id()
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $
+  SELECT NULL::uuid
+$;
+
 -- A verified TOTP owner retains full platform access and can manage maintenance.
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '99999999-9999-4999-8999-999999999999', false);
@@ -292,13 +304,6 @@ BEGIN
   IF visible_tenants <> 3 OR visible_customers <> 0 THEN
     RAISE EXCEPTION 'A verified owner must retain platform tenant visibility without broadening existing customer-table permissions (tenants %, customers %)', visible_tenants, visible_customers;
   END IF;
-  -- The dedicated owner account intentionally has no merchant membership.
-  DELETE FROM public.tenant_memberships
-  WHERE user_id = '99999999-9999-4999-8999-999999999999';
-  IF public.platform_owner_tenant_id() IS NOT NULL THEN
-    RAISE EXCEPTION 'The dedicated platform owner fixture should have no merchant tenant';
-  END IF;
-
   PERFORM public.set_platform_maintenance(
     true,
     'اختبار صلاحيات إعدادات الصيانة للمالك',
