@@ -259,7 +259,6 @@ BEGIN
     'platform_account_links',
     'platform_billing_settings',
     'platform_payment_methods',
-    'tenant_section_requests',
     'user_roles'
   ]
   LOOP
@@ -452,7 +451,8 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, auth
 AS $
 BEGIN
-  IF auth.uid() IS NOT NULL AND public.is_owner() THEN
+  IF auth.role() = 'service_role'
+     OR (auth.uid() IS NOT NULL AND public.is_owner()) THEN
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
   END IF;
