@@ -99,7 +99,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
         aria-label="تبديل القسم والحسابات المرتبطة"
         aria-expanded={open}
         title="تبديل القسم والحسابات المرتبطة"
-        className={buttonClassName ?? "flex size-10 items-center justify-center rounded-full border bg-background/80 text-foreground shadow-sm transition-colors hover:bg-accent"}
+        className={buttonClassName ?? "inline-flex size-10 items-center justify-center rounded-full border border-input bg-background text-foreground shadow-sm transition-colors hover:bg-accent"}
       >
         {trigger}
       </button>
