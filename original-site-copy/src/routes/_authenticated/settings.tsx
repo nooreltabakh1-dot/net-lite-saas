@@ -1042,7 +1042,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
               const result = await disconnectWhatsapp();
               setQrImage("");
               queryClient.setQueryData(["wa-status"], (current: typeof status.data) => current
-                ? { ...current, connected: false, state: "disconnected", phone: "", name: "", error: "تم فصل واتساب" }
+                ? { ...current, connected: false, hasSession: !result?.unlinkedOnly, needsSetup: !!result?.unlinkedOnly, state: "disconnected", phone: "", name: "", error: "تم فصل واتساب" }
                 : current);
               toast.success(result?.unlinkedOnly
                 ? "تم إلغاء استخدام الاتصال من هذا القسم فقط، وسيظل متاحًا للقسم الآخر."
