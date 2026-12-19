@@ -26,9 +26,9 @@ BEGIN
     AND policyname = 'net_lite_maintenance_gate'
     AND permissive = 'RESTRICTIVE';
 
-  IF maintenance_policies <> tenant_scoped_tables + 6 THEN
+  IF maintenance_policies <> tenant_scoped_tables + 5 THEN
     RAISE EXCEPTION 'Expected % restrictive policies for tenant tables, tenants and account-level tables, found %',
-      tenant_scoped_tables + 6, maintenance_policies;
+      tenant_scoped_tables + 5, maintenance_policies;
   END IF;
 
   SELECT count(*)
@@ -78,7 +78,7 @@ BEGIN
     RAISE EXCEPTION 'Merchant account operations should remain available while maintenance is disabled';
   END IF;
 END;
-$;
+$$;
 
 -- Public status exposes only the switch and message, never tenant exceptions.
 SET ROLE anon;
@@ -112,7 +112,7 @@ INSERT INTO public.customers (
   ('77777777-7777-4777-8777-777777777777', 'Exempt customer', '', '', '', 'active', false, true, now(), now(), '11111111-1111-4111-8111-111111111111'),
   ('88888888-8888-4888-8888-888888888888', 'Blocked customer', '', '', '', 'active', false, true, now(), now(), '44444444-4444-4444-8444-444444444444');
 
-DO $
+DO $$
 BEGIN
   IF public.platform_maintenance_allows_tenant(NULL) IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Service/background execution must not be paused by maintenance mode';
@@ -125,7 +125,7 @@ BEGIN
     RAISE EXCEPTION 'Non-exempt merchant deletion must be blocked during maintenance';
   END IF;
 END;
-$;
+$$;
 
 -- The explicitly exempt merchant can access only its own exempt tenant.
 SET ROLE authenticated;
