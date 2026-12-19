@@ -806,7 +806,7 @@ body:has(.nl-more-glass-sheet[data-state="closed"]) [data-radix-dialog-overlay] 
 }
 
 
-/* Subtle curved white reflection tracing every edge of customer glass cards. */
+/* Restore the original customer-card surface; add only a short glossy accent on its curve. */
 .nl-customer-glass-card {
   position: relative;
   isolation: isolate;
@@ -814,35 +814,16 @@ body:has(.nl-more-glass-sheet[data-state="closed"]) [data-radix-dialog-overlay] 
 .nl-customer-glass-card::after {
   content: "";
   position: absolute;
-  inset: 1.5px;
-  z-index: 2;
-  border: 1px solid transparent;
-  border-radius: inherit;
-  background:
-    linear-gradient( transparent, transparent ) padding-box,
-    linear-gradient(
-      145deg,
-      oklch(1 0 0 / 92%) 0%,
-      oklch(1 0 0 / 48%) 24%,
-      oklch(1 0 0 / 12%) 48%,
-      oklch(1 0 0 / 58%) 76%,
-      oklch(1 0 0 / 86%) 100%
-    ) border-box;
-  opacity: 0.72;
+  top: 7px;
+  right: 18px;
+  width: 38px;
+  height: 10px;
+  border-top: 1.5px solid oklch(1 0 0 / 96%);
+  border-radius: 50%;
+  transform: rotate(-7deg);
+  box-shadow: 0 -1px 2px oklch(1 0 0 / 38%);
+  opacity: 0.9;
   pointer-events: none;
-}
-.dark .nl-customer-glass-card::after {
-  background:
-    linear-gradient( transparent, transparent ) padding-box,
-    linear-gradient(
-      145deg,
-      oklch(1 0 0 / 78%) 0%,
-      oklch(1 0 0 / 38%) 26%,
-      oklch(1 0 0 / 10%) 52%,
-      oklch(1 0 0 / 44%) 78%,
-      oklch(1 0 0 / 72%) 100%
-    ) border-box;
-  opacity: 0.66;
 }
 
 
