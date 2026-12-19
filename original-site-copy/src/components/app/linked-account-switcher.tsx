@@ -60,7 +60,7 @@ type LinkedAccount = {
   can_unlink: boolean;
 };
 
-export function LinkedAccountSwitcher() {
+export function LinkedAccountSwitcher({ tenantSectionsEnabled = true }: { tenantSectionsEnabled?: boolean } = {}) {
   const [open, setOpen] = useState(false);
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
   const [canUseFeature, setCanUseFeature] = useState<boolean | null>(null);
@@ -291,6 +291,7 @@ export function LinkedAccountSwitcher() {
       trigger={<UsersRound className="size-[18px] stroke-[2.25]" />}
       buttonClassName="nl-linked-account-trigger inline-flex size-10 shrink-0 items-center justify-center gap-2 rounded-full border border-input bg-background text-sm font-medium text-primary shadow-sm transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
       onOpenLinkedAccounts={() => { setOpen(true); void loadAccounts(); }}
+      enabled={tenantSectionsEnabled}
     >
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" className="nl-linked-account-sheet !bottom-auto !top-3 !h-auto !max-h-[calc(100dvh-1.5rem)] flex w-[min(86vw,20rem)] flex-col gap-0 overflow-hidden rounded-[1.6rem] border p-0 sm:max-w-[20rem]">
