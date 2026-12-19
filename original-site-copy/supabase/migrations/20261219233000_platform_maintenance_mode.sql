@@ -399,13 +399,17 @@ BEGIN
 
   PERFORM pg_advisory_xact_lock(hashtextextended(p_user_id::text, 0));
 
-  SELECT id INTO v_job_id
+  SELECT id, tenant_id INTO v_job_id, v_tenant_id
   FROM public.tenant_account_deletion_jobs
   WHERE user_id = p_user_id AND status <> 'completed'
   ORDER BY created_at DESC
   LIMIT 1
   FOR UPDATE;
   IF v_job_id IS NOT NULL THEN
+    IF NOT public.platform_maintenance_allows_tenant_for_user(v_tenant_id, p_user_id) THEN
+      RAISE EXCEPTION 'الموقع تحت التحديث. لا يمكن استكمال طلب حذف الحساب يدويًا حاليًا.'
+        USING ERRCODE = '42501';
+    END IF;
     RETURN v_job_id;
   END IF;
 
