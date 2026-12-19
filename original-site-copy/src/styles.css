@@ -1613,7 +1613,7 @@ body:has(.nl-fast-entry-dialog) [data-radix-dialog-overlay] {
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
-  transform: translateX(-50%) translateY(-0.45rem) scaleY(0.82);
+  transform: translate(-50%, -0.45rem) scaleY(0.82);
   transform-origin: top center;
   transition:
     visibility 0s linear 260ms,
@@ -1624,7 +1624,7 @@ body:has(.nl-fast-entry-dialog) [data-radix-dialog-overlay] {
   visibility: visible;
   opacity: 1;
   pointer-events: auto;
-  transform: translateX(-50%) translateY(0) scaleY(1);
+  transform: translate(-50%, 0) scaleY(1);
   transition-delay: 0s;
 }
 .nl-tenant-section-menu-item {
