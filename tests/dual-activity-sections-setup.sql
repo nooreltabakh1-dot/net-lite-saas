@@ -5,7 +5,8 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
 END $$;
-CREATE TABLE auth.users(id uuid PRIMARY KEY);
+CREATE TABLE auth.users(id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb);
+CREATE TABLE auth.mfa_factors(user_id uuid NOT NULL, factor_type text NOT NULL, status text NOT NULL);
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
   SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
@@ -59,6 +60,7 @@ CREATE TABLE public.tenant_whatsapp_sessions(
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE public.user_roles(user_id uuid NOT NULL REFERENCES auth.users(id), role text NOT NULL);
+CREATE TABLE public.platform_account_links(user_a_id uuid NOT NULL, user_b_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE public.platform_release_settings(id boolean PRIMARY KEY DEFAULT true, test_tenant_id uuid);
 CREATE TABLE public.platform_subscriptions(
   tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id),
