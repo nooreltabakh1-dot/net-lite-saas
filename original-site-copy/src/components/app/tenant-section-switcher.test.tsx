@@ -67,7 +67,9 @@ describe("TenantSectionSwitcher", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     const menu = await screen.findByRole("group", { name: "خيارات التبديل" });
     expect(menu).toHaveAttribute("data-state", "open");
-    expect(menu).toHaveClass("fixed");
+    expect(menu).toHaveClass("fixed", "bg-background");
+    expect(menu).not.toHaveClass("bg-background/90");
+    expect(menu.style.top).toBe("-10px");
     expect(menu.parentElement).toBe(document.body);
 
     fireEvent.pointerDown(document.body);

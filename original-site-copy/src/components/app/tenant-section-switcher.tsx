@@ -52,7 +52,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
       const triggerElement = triggerRef.current;
       if (!triggerElement) return;
       const rect = triggerElement.getBoundingClientRect();
-      setMenuPosition({ left: rect.left + rect.width / 2, top: rect.bottom - 6 });
+      setMenuPosition({ left: rect.left + rect.width / 2, top: rect.bottom - 10 });
     };
     updateMenuPosition();
     window.addEventListener("resize", updateMenuPosition);
@@ -187,7 +187,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
         aria-hidden={!open}
         role="group"
         style={{ left: menuPosition.left, top: menuPosition.top }}
-        className="nl-tenant-section-menu fixed z-[100] flex w-[3.7rem] flex-col items-center gap-1.5 rounded-b-full rounded-t-[1.7rem] border border-t-0 border-white/60 bg-background/90 px-1.5 pb-2 pt-3 text-popover-foreground shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-background/85"
+        className="nl-tenant-section-menu fixed z-[100] flex w-[3.7rem] flex-col items-center gap-1.5 rounded-b-full rounded-t-[1.7rem] border border-t-0 border-white/60 bg-background px-1.5 pb-2 pt-3 text-popover-foreground shadow-xl dark:border-white/10 dark:bg-background"
       >
         <button
           type="button"
