@@ -1,0 +1,95 @@
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE SCHEMA IF NOT EXISTS auth;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
+END $$;
+CREATE TABLE auth.users(id uuid PRIMARY KEY);
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+  SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$$;
+CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$
+  SELECT coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb)
+$$;
+CREATE TABLE public.tenants(
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  slug text NOT NULL UNIQUE,
+  status text NOT NULL DEFAULT 'trial',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE public.tenant_memberships(
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
+  role text NOT NULL,
+  status text NOT NULL DEFAULT 'active',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT tenant_memberships_user_id_key UNIQUE(user_id),
+  UNIQUE(tenant_id,user_id)
+);
+CREATE TABLE public.tenant_settings(
+  tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
+  business_name text NOT NULL DEFAULT 'Net Lite'
+);
+CREATE TABLE public.assistant_settings(
+  owner_id uuid PRIMARY KEY REFERENCES auth.users(id),
+  model text NOT NULL DEFAULT 'gemini-3.1-flash-lite',
+  encrypted_api_key text,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  tenant_id uuid
+);
+CREATE TABLE public.tenant_whatsapp_sessions(
+  tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
+  omdaa_session_id text NOT NULL UNIQUE,
+  connection_status text NOT NULL DEFAULT 'created',
+  connected_phone text,
+  connected_name text,
+  last_connected_at timestamptz,
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE public.tenant_section_requests(
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  source_tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  requested_section text NOT NULL CHECK(requested_section='we'),
+  status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+  merchant_note text NOT NULL DEFAULT '',
+  admin_note text NOT NULL DEFAULT '',
+  reviewed_by uuid REFERENCES auth.users(id),
+  reviewed_at timestamptz,
+  created_tenant_id uuid REFERENCES public.tenants(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE OR REPLACE FUNCTION public.is_owner() RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT coalesce(current_setting('test.is_owner', true), 'false') = 'true'
+$$;
+ALTER TABLE public.tenants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tenant_memberships ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "members can view their tenant" ON public.tenants FOR SELECT TO authenticated
+  USING (id = public.current_tenant_id() OR public.is_owner());
+CREATE POLICY "users can view their own tenant membership" ON public.tenant_memberships FOR SELECT TO authenticated
+  USING (user_id = auth.uid() OR public.is_owner());
+GRANT SELECT ON public.tenants, public.tenant_memberships TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.tenant_settings TO authenticated;
+INSERT INTO auth.users(id) VALUES
+ ('10000000-0000-0000-0000-000000000001'),
+ ('10000000-0000-0000-0000-000000000002');
+INSERT INTO public.tenants(id,name,slug,status) VALUES
+ ('20000000-0000-0000-0000-000000000001','اتصالات','etisalat-1','active'),
+ ('20000000-0000-0000-0000-000000000002','نشاط تاجر آخر','merchant-2','active');
+INSERT INTO public.tenant_memberships(tenant_id,user_id,role,status) VALUES
+ ('20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','owner','active'),
+ ('20000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','owner','active');
+INSERT INTO public.tenant_settings(tenant_id,business_name) VALUES
+ ('20000000-0000-0000-0000-000000000001','اتصالات'),
+ ('20000000-0000-0000-0000-000000000002','نشاط تاجر آخر');
+INSERT INTO public.assistant_settings(owner_id,model,encrypted_api_key,tenant_id) VALUES
+ ('10000000-0000-0000-0000-000000000001','gemini-3.1-flash-lite','ciphertext:keep-exactly','20000000-0000-0000-0000-000000000001');
+INSERT INTO public.tenant_whatsapp_sessions(tenant_id,omdaa_session_id,connection_status,connected_phone,connected_name,last_connected_at) VALUES
+ ('20000000-0000-0000-0000-000000000001','omdaa-existing-session','connected','201000000000','Existing WhatsApp',now());
