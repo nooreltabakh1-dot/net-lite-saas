@@ -232,3 +232,65 @@ BEGIN
     RAISE EXCEPTION 'Section request RLS policies overlap unexpectedly';
   END IF;
 END $$;
+
+-- A pending request must be revalidated at approval time; a user who gained
+-- another membership after submitting it cannot receive a third activity.
+DO $$
+DECLARE
+  v_request uuid;
+  v_result uuid;
+  v_rejected boolean := false;
+BEGIN
+  SELECT id INTO v_request
+  FROM public.tenant_section_requests
+  WHERE user_id='10000000-0000-0000-0000-000000000002'
+    AND requested_section='we'
+  ORDER BY created_at DESC LIMIT 1;
+
+  UPDATE public.tenant_section_requests
+  SET status='pending', created_tenant_id=NULL, reviewed_by=NULL, reviewed_at=NULL
+  WHERE id=v_request;
+
+  PERFORM set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',true);
+  PERFORM set_config('request.jwt.claims','{"aal":"aal2"}',true);
+  PERFORM set_config('test.is_owner','true',true);
+
+  BEGIN
+    v_result := public.review_tenant_section_request(v_request,true,'must be rejected');
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '%exactly one active source activity%' THEN
+      v_rejected := true;
+    ELSE
+      RAISE;
+    END IF;
+  END;
+
+  IF NOT v_rejected OR v_result IS NOT NULL THEN
+    RAISE EXCEPTION 'Owner approval did not reject a third activity';
+  END IF;
+  IF (SELECT count(*) FROM public.tenant_memberships WHERE user_id='10000000-0000-0000-0000-000000000002') <> 2 THEN
+    RAISE EXCEPTION 'Rejected approval changed the merchant membership count';
+  END IF;
+END $$;
+
+SET request.jwt.claim.sub = '10000000-0000-0000-0000-000000000002';
+SET test.is_owner = 'false';
+SET ROLE authenticated;
+DO $$
+DECLARE v_denied boolean := false;
+BEGIN
+  BEGIN
+    INSERT INTO public.tenant_section_requests(user_id,source_tenant_id,requested_section)
+    VALUES('10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000002','we');
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '%row-level security%' THEN
+      v_denied := true;
+    ELSE
+      RAISE;
+    END IF;
+  END;
+  IF NOT v_denied THEN
+    RAISE EXCEPTION 'Merchant with an existing WE section could submit another WE request';
+  END IF;
+END $$;
+RESET ROLE;
