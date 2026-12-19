@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Plus, Radio, Loader2, UsersRound } from "lucide-react";
+import { Check, ChevronDown, Plus, Loader2, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lockOfflineProtection } from "@/lib/offline-customer-cache";
