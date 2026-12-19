@@ -26,9 +26,10 @@ BEGIN
   -- A merchant with only a suspended activity must still resolve a read-only context.
   INSERT INTO auth.users(id) VALUES('10000000-0000-0000-0000-000000000003');
   INSERT INTO public.tenants(id,name,slug,status)
-    VALUES('20000000-0000-0000-0000-000000000003','نشاط موقوف','suspended-only','suspended');
+    VALUES('20000000-0000-0000-0000-000000000003','نشاط موقوف','suspended-only','active');
   INSERT INTO public.tenant_memberships(tenant_id,user_id,role,status)
     VALUES('20000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','owner','active');
+  UPDATE public.tenants SET status='suspended' WHERE id='20000000-0000-0000-0000-000000000003';
   PERFORM set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000003',true);
   IF public.current_tenant_id() <> '20000000-0000-0000-0000-000000000003'::uuid THEN
     RAISE EXCEPTION 'Single suspended activity did not resolve as the merchant read-only context';
