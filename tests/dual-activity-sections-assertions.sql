@@ -196,3 +196,15 @@ BEGIN
     RAISE EXCEPTION 'A tenant was suspended by the rejected deletion request';
   END IF;
 END $$;
+
+-- Any in-progress deletion job must continue to lock merchant context.
+INSERT INTO public.tenant_account_deletion_jobs(tenant_id,user_id,status)
+VALUES('20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','storage_pending');
+DO $$
+BEGIN
+  IF public.current_tenant_id() IS NOT NULL THEN
+    RAISE EXCEPTION 'Merchant tenant context remained available during account deletion';
+  END IF;
+END $$;
+DELETE FROM public.tenant_account_deletion_jobs
+WHERE user_id='10000000-0000-0000-0000-000000000001';
