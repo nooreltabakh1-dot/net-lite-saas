@@ -201,10 +201,13 @@ function SettingsPage() {
     queryKey: ["account-tenant-membership", user.data?.id],
     enabled: !!user.data?.id && platformOwner.data === false,
     queryFn: async () => {
+      const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
+      if (tenantError || !tenantId) throw new Error("تعذر تحديد النشاط الحالي");
       const { data, error } = await supabase
         .from("tenant_memberships")
         .select("role, status")
         .eq("user_id", user.data!.id)
+        .eq("tenant_id", tenantId)
         .maybeSingle();
       if (error) throw new Error(arabicError(error));
       return data;
