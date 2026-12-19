@@ -844,3 +844,70 @@ body:has(.nl-more-glass-sheet[data-state="closed"]) [data-radix-dialog-overlay] 
     ) border-box;
   opacity: 0.66;
 }
+
+
+/* Refined adaptive liquid glass for the More sheet: translucent in both themes. */
+.nl-more-glass-sheet {
+  background:
+    radial-gradient(ellipse 82% 48% at 50% 0%, oklch(1 0 0 / 42%), transparent 76%),
+    radial-gradient(ellipse 46% 58% at 4% 44%, oklch(0.78 0.15 175 / 16%), transparent 78%),
+    radial-gradient(ellipse 52% 58% at 98% 68%, oklch(0.82 0.11 205 / 15%), transparent 80%),
+    linear-gradient(155deg, oklch(0.97 0.018 185 / 64%), oklch(0.91 0.025 195 / 56%) 56%, oklch(0.96 0.014 185 / 62%));
+  border-color: oklch(1 0 0 / 58%);
+  box-shadow:
+    0 -14px 38px oklch(0.2 0.025 195 / 12%),
+    inset 0 1px 0 oklch(1 0 0 / 78%),
+    inset 0 10px 24px oklch(1 0 0 / 12%);
+  backdrop-filter: blur(14px) saturate(1.35) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.35) !important;
+}
+
+.nl-more-glass-item {
+  background:
+    radial-gradient(ellipse 90% 42% at 20% 0%, oklch(1 0 0 / 66%), transparent 75%),
+    linear-gradient(145deg, oklch(0.99 0.012 185 / 62%), oklch(0.88 0.035 190 / 48%));
+  border-color: oklch(1 0 0 / 62%);
+  color: oklch(0.22 0.025 205);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 82%),
+    inset 0 -1px 0 oklch(0.65 0.04 190 / 10%),
+    0 4px 12px oklch(0.25 0.035 195 / 8%);
+  backdrop-filter: blur(12px) saturate(1.3) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.3) !important;
+}
+
+.nl-more-glass-item-active {
+  background: linear-gradient(145deg, oklch(0.48 0.12 178 / 88%), oklch(0.36 0.1 198 / 90%));
+  border-color: oklch(0.72 0.12 178 / 72%);
+  color: oklch(0.99 0.01 185);
+}
+
+.dark .nl-more-glass-sheet {
+  background:
+    radial-gradient(ellipse 82% 48% at 50% 0%, oklch(0.88 0.035 190 / 16%), transparent 76%),
+    radial-gradient(ellipse 46% 58% at 4% 44%, oklch(0.58 0.13 175 / 15%), transparent 78%),
+    radial-gradient(ellipse 52% 58% at 98% 68%, oklch(0.56 0.1 205 / 14%), transparent 80%),
+    linear-gradient(155deg, oklch(0.22 0.035 195 / 76%), oklch(0.145 0.03 210 / 82%) 58%, oklch(0.19 0.035 185 / 78%));
+  border-color: oklch(1 0 0 / 20%);
+  box-shadow:
+    0 -14px 38px oklch(0 0 0 / 34%),
+    inset 0 1px 0 oklch(1 0 0 / 22%),
+    inset 0 10px 24px oklch(1 0 0 / 5%);
+}
+
+.dark .nl-more-glass-item {
+  background:
+    radial-gradient(ellipse 90% 42% at 20% 0%, oklch(0.86 0.035 190 / 22%), transparent 75%),
+    linear-gradient(145deg, oklch(0.32 0.04 190 / 76%), oklch(0.21 0.035 205 / 82%));
+  border-color: oklch(1 0 0 / 22%);
+  color: oklch(0.95 0.012 190);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 24%),
+    0 4px 12px oklch(0 0 0 / 20%);
+}
+
+.dark .nl-more-glass-item-active {
+  background: linear-gradient(145deg, oklch(0.43 0.11 178 / 92%), oklch(0.31 0.09 198 / 94%));
+  border-color: oklch(0.72 0.12 178 / 62%);
+  color: oklch(0.99 0.01 185);
+}
