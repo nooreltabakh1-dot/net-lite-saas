@@ -63,7 +63,10 @@ describe("TenantSectionSwitcher", () => {
     const trigger = screen.getByRole("button", { name: "تبديل القسم والحسابات المرتبطة" });
     expect(trigger.parentElement).toHaveClass("inline-flex", "w-fit");
     fireEvent.click(trigger);
-    expect(screen.getByRole("group", { name: "خيارات التبديل" })).toHaveAttribute("data-state", "open");
+    const menu = screen.getByRole("group", { name: "خيارات التبديل" });
+    expect(menu).toHaveAttribute("data-state", "open");
+    expect(menu).toHaveClass("fixed");
+    expect(menu.parentElement).toBe(document.body);
 
     fireEvent.pointerDown(document.body);
     expect(screen.getByLabelText("خيارات التبديل", { selector: '[role="group"]' })).toHaveAttribute("data-state", "closed");
