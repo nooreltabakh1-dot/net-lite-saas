@@ -5,6 +5,7 @@ import { markAppReady } from "@/lib/app-ready";
 import {
   DEFAULT_PLATFORM_MAINTENANCE_MESSAGE,
   getPlatformMaintenanceStatus,
+  isPlatformMaintenanceAccessAllowed,
 } from "@/lib/platform-maintenance";
 
 export const Route = createFileRoute("/maintenance")({
@@ -31,6 +32,14 @@ function MaintenancePage() {
         if (!status.enabled) {
           navigate({ to: "/", replace: true });
           return;
+        }
+        try {
+          if (await isPlatformMaintenanceAccessAllowed()) {
+            navigate({ to: "/dashboard", replace: true });
+            return;
+          }
+        } catch {
+          // Unverified sessions remain on the maintenance screen.
         }
         setMessage(status.message);
       })
