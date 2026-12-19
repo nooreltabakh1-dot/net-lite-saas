@@ -93,6 +93,8 @@ export const Route = createFileRoute("/_authenticated")({
     }
 
     if (maintenanceEnabled) {
+      let ownerNeedsMfa = false;
+      let maintenanceAccessAllowed = false;
       try {
         const { data: currentUser, error: currentUserError } = await supabase.auth.getUser();
         if (currentUserError || !currentUser.user) throw new Error("تعذر التحقق من الحساب.");
@@ -106,16 +108,17 @@ export const Route = createFileRoute("/_authenticated")({
         if (ownerRole === true) {
           const { data: ownerVerified, error: ownerVerifyError } = await supabase.rpc("is_owner");
           if (ownerVerifyError) throw ownerVerifyError;
-          if (ownerVerified !== true) {
-            throw redirect({ to: "/auth", search: { redirect: location.href } });
-          }
-        } else if (!(await isPlatformMaintenanceAccessAllowed())) {
-          throw redirect({ to: "/maintenance" });
+          ownerNeedsMfa = ownerVerified !== true;
+          maintenanceAccessAllowed = ownerVerified === true;
+        } else {
+          maintenanceAccessAllowed = await isPlatformMaintenanceAccessAllowed();
         }
-      } catch (error) {
-        if (error && typeof error === "object" && "options" in error) throw error;
+      } catch {
         throw redirect({ to: "/maintenance" });
       }
+
+      if (ownerNeedsMfa) throw redirect({ to: "/auth", search: { redirect: location.href } });
+      if (!maintenanceAccessAllowed) throw redirect({ to: "/maintenance" });
     }
 
     // The owner may use the platform assistant and account/security settings; all merchant workspace routes remain blocked.
