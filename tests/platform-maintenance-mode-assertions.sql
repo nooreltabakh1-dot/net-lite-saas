@@ -198,7 +198,7 @@ RESET ROLE;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '99999999-9999-4999-8999-999999999999', false);
 SELECT set_config('request.jwt.claims', '{"aal":"aal1","amr":[{"method":"password"}]}', false);
-DO $
+DO $$
 DECLARE
   visible_tenants integer;
   visible_customers integer;
@@ -227,14 +227,14 @@ BEGIN
     NULL;
   END;
 END;
-$;
+$$;
 RESET ROLE;
 
 -- A verified TOTP owner retains full platform access and can manage maintenance.
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '99999999-9999-4999-8999-999999999999', false);
 SELECT set_config('request.jwt.claims', '{"aal":"aal2","amr":[{"method":"totp"}]}', false);
-DO $
+DO $$
 DECLARE
   visible_tenants integer;
   visible_customers integer;
@@ -259,7 +259,7 @@ BEGIN
     RAISE EXCEPTION 'A verified owner must read current maintenance settings and exemptions';
   END IF;
 END;
-$;
+$$;
 RESET ROLE;
 
 -- Restore the isolated test database to its default state.
