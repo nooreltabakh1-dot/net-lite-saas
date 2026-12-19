@@ -685,7 +685,10 @@ function TenantAppShell() {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-white px-4 py-8 text-slate-900" dir="rtl">
         <div className="w-full max-w-lg">
-          <div className="mb-5 flex justify-center"><Logo size="lg" /></div>
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <LinkedAccountSwitcher />
+            <Logo size="lg" />
+          </div>
           <div className="rounded-3xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-7">
             <ShieldAlert className="mx-auto mb-3 size-10 text-destructive" />
             <h1 className="text-xl font-bold">حسابك موقوف</h1>
