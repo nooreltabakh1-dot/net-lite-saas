@@ -145,31 +145,52 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
 
-  // Keep Android's installed-app system bars aligned with the visible Net Lite
-  // surface, including the animated startup screen and runtime theme changes.
+  // Keep Android/Chrome's installed-app system bars aligned with the surface
+  // actually visible in the current section and color mode.
   useEffect(() => {
     let animationFrame = 0;
     let disposed = false;
+
+    const getOpaqueBackground = (start: Element | null): string | null => {
+      let current: Element | null = start;
+      while (current && current !== document.documentElement) {
+        const color = window.getComputedStyle(current).backgroundColor;
+        if (color && color !== "transparent" && color !== "rgba(0, 0, 0, 0)") {
+          return color;
+        }
+        current = current.parentElement;
+      }
+      return null;
+    };
 
     const syncSystemBarTheme = () => {
       if (disposed) return;
 
       const startupSurface = document.querySelector<HTMLElement>(".nl-startup-overlay");
       const appSurface = document.querySelector<HTMLElement>(".nl-app-background");
-      const visibleSurface = startupSurface ?? appSurface;
-      if (visibleSurface) {
-        const color = window.getComputedStyle(visibleSurface).backgroundColor;
-        if (color && color !== "rgba(0, 0, 0, 0)") {
-          let themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-          if (!themeColor) {
-            themeColor = document.createElement("meta");
-            themeColor.name = "theme-color";
-            document.head.appendChild(themeColor);
-          }
-          if (themeColor.content !== color) themeColor.content = color;
-          document.documentElement.style.backgroundColor = color;
-          document.body.style.backgroundColor = color;
+      let color: string | null = null;
+
+      if (startupSurface) {
+        color = getOpaqueBackground(startupSurface);
+      } else {
+        // Sample the upper visible content area so section-specific surfaces
+        // take precedence over the app-wide background.
+        const x = Math.max(0, Math.min(window.innerWidth - 1, Math.floor(window.innerWidth / 2)));
+        const y = Math.max(0, Math.min(window.innerHeight - 1, Math.floor(window.innerHeight * 0.18)));
+        color = getOpaqueBackground(document.elementFromPoint(x, y));
+        if (!color && appSurface) color = getOpaqueBackground(appSurface);
+      }
+
+      if (color) {
+        let themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+        if (!themeColor) {
+          themeColor = document.createElement("meta");
+          themeColor.name = "theme-color";
+          document.head.appendChild(themeColor);
         }
+        if (themeColor.content !== color) themeColor.content = color;
+        document.documentElement.style.backgroundColor = color;
+        document.body.style.backgroundColor = color;
       }
 
       // The intro background is animated, so sample it while it is visible.
@@ -180,14 +201,22 @@ function RootComponent() {
       }
     };
 
-    const observer = new MutationObserver(() => {
+    const observer = new MutationObserver((mutations) => {
+      const relevantChange = mutations.some((mutation) => {
+        if (mutation.type === "childList") return true;
+        // Ignore the background styles this effect applies to html/body;
+        // observe section-level style changes without creating an observer loop.
+        if (mutation.target === document.documentElement || mutation.target === document.body) return false;
+        return mutation.type === "attributes";
+      });
+      if (!relevantChange) return;
       if (animationFrame) window.cancelAnimationFrame(animationFrame);
       animationFrame = 0;
       syncSystemBarTheme();
     });
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["class"],
+      attributeFilter: ["class", "style"],
       childList: true,
       subtree: true,
     });
