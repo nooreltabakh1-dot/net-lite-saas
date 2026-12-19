@@ -127,18 +127,51 @@ BEGIN
 END;
 $;
 
--- An authenticated non-owner without an active tenant exception must not pass.
+-- The explicitly exempt merchant can access only its own exempt tenant.
 SET ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+SELECT set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
 DO $$
+DECLARE
+  visible_tenants integer;
+  visible_customers integer;
 BEGIN
-  IF public.is_platform_maintenance_allowed() IS DISTINCT FROM false THEN
-    RAISE EXCEPTION 'An unauthenticated tenant context must fail closed during maintenance';
+  IF public.is_platform_maintenance_allowed() IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'The selected exempt merchant should pass the maintenance gate';
+  END IF;
+  IF public.platform_maintenance_allows_tenant('11111111-1111-4111-8111-111111111111') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'The exempt merchant must pass the tenant-level maintenance gate';
+  END IF;
+  IF public.platform_maintenance_allows_tenant('44444444-4444-4444-8444-444444444444') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'An exemption must not grant access to a different tenant';
+  END IF;
+  SELECT count(*) INTO visible_tenants FROM public.tenants;
+  SELECT count(*) INTO visible_customers FROM public.customers;
+  IF visible_tenants <> 1 OR visible_customers <> 1 THEN
+    RAISE EXCEPTION 'The exempt merchant must see only its own tenant and customer rows (tenants %, customers %)', visible_tenants, visible_customers;
   END IF;
 END;
 $$;
 RESET ROLE;
 
+-- A non-exempt merchant must see no tenant or customer rows.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', false);
+DO $$
+DECLARE
+  visible_tenants integer;
+  visible_customers integer;
+BEGIN
+  IF public.is_platform_maintenance_allowed() IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'A non-exempt merchant must fail the maintenance gate';
+  END IF;
+  SELECT count(*) INTO visible_tenants FROM public.tenants;
+  SELECT count(*) INTO visible_customers FROM public.customers;
+  IF visible_tenants <> 0 OR visible_customers <> 0 THEN
+    RAISE EXCEPTION 'A non-exempt merchant must see no tenant data (tenants %, customers %)', visible_tenants, visible_customers;
+  END IF;
+END;
+$$;
+RESET ROLE;
 -- Restore the isolated test database to its default state.
 UPDATE public.platform_maintenance_settings
 SET enabled = false
