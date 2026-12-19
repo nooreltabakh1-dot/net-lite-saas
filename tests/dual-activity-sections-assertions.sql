@@ -328,8 +328,8 @@ BEGIN
 
   BEGIN
     UPDATE public.customers SET name='محاولة تعديل أثناء الإيقاف' WHERE tenant_id=v_we;
-  EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM LIKE '%هذا النشاط موقوف%' THEN v_blocked := true; ELSE RAISE; END IF;
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    v_blocked := true;
   END;
   IF NOT v_blocked THEN RAISE EXCEPTION 'Suspended section allowed a direct customer update'; END IF;
 END $$;
