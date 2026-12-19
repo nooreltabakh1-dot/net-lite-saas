@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Plus, Loader2, UsersRound } from "lucide-react";
+import { Plus, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lockOfflineProtection } from "@/lib/offline-customer-cache";
@@ -70,7 +70,8 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
   const other = data?.sections.find((item) => item.id !== data.activeId);
   const hasWe = data?.sections.some((item) => item.slug.startsWith("we-")) ?? false;
   const pending = data?.latestRequest?.status === "pending";
-  const targetLabel = other?.slug.startsWith("we-") ? "WE" : "اتصالات";
+  const targetIsWe = other ? other.slug.startsWith("we-") : !hasWe;
+  const targetLabel = targetIsWe ? "WE" : "اتصالات";
 
   async function switchSection(section: Section) {
     if (busy) return;
@@ -118,7 +119,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
         aria-label="تبديل القسم والحسابات المرتبطة"
         aria-expanded={open}
         title="تبديل القسم والحسابات المرتبطة"
-        className={`${buttonClassName ?? "inline-flex size-10 items-center justify-center rounded-full border border-input bg-background text-foreground shadow-sm transition-colors hover:bg-accent"} relative`}
+        className={`${buttonClassName ?? "inline-flex size-10 items-center justify-center rounded-full border border-input bg-background text-foreground shadow-sm transition-colors hover:bg-accent"} relative z-10`}
       >
         {trigger}
         {data && !hasWe && !pending && (
@@ -131,45 +132,41 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
         )}
       </button>
       {open && (
-        <div className="absolute start-0 top-full mt-2 min-w-48 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-xl">
-          {sections.isLoading ? (
-            <div className="flex items-center gap-2 px-3 py-2.5 text-xs text-muted-foreground"><Loader2 className="size-4 animate-spin" /> جارٍ تحميل الأقسام...</div>
-          ) : sections.isError || !data ? (
-            <div className="px-3 py-2.5 text-xs text-muted-foreground">تعذر تحميل الأقسام حاليًا.</div>
-          ) : other ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void switchSection(other)}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-accent disabled:opacity-50"
-            >
-              {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4 opacity-50" />}
-              الانتقال إلى {targetLabel}
-            </button>
-          ) : !hasWe && !pending ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void requestWe()}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-accent disabled:opacity-50"
-            >
-              {busy ? <Loader2 className="size-4 animate-spin" /> : <span className="flex size-6 items-center justify-center rounded-full border border-primary/40 bg-primary/10 text-primary"><Plus className="size-4" /></span>}
-              طلب إضافة WE
-            </button>
-          ) : pending ? (
-            <div className="px-3 py-2.5 text-xs text-muted-foreground">طلب WE قيد المراجعة</div>
-          ) : (
-            <div className="px-3 py-2.5 text-xs text-muted-foreground">لا توجد أقسام أخرى</div>
-          )}
-          <div className="my-1 border-t" />
+        <div
+          className="absolute start-1/2 top-[calc(100%-0.35rem)] z-0 flex w-[3.7rem] -translate-x-1/2 flex-col items-center gap-1.5 rounded-b-full rounded-t-[1.7rem] border border-t-0 border-white/60 bg-background/90 px-1.5 pb-2 pt-3 text-popover-foreground shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-background/85"
+          aria-label="خيارات التبديل"
+        >
           <button
             type="button"
-            onClick={() => { setOpen(false); onOpenLinkedAccounts?.(); }}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-accent"
+            disabled={busy || sections.isLoading || sections.isError || (!other && (hasWe || pending))}
+            onClick={() => {
+              if (other) void switchSection(other);
+              else if (!hasWe && !pending) void requestWe();
+            }}
+            aria-label={other ? `التبديل إلى ${targetLabel}` : pending ? "طلب إضافة WE قيد المراجعة" : "طلب إضافة WE"}
+            title={other ? `التبديل إلى ${targetLabel}` : pending ? "طلب إضافة WE قيد المراجعة" : "طلب إضافة WE"}
+            className="relative flex size-10 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background shadow-sm transition-all hover:scale-105 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-55"
           >
-            <UsersRound className="size-4" />
-            الحسابات المرتبطة
-            <ChevronDown className="ms-auto size-3 -rotate-90 opacity-50" />
+            <img
+              src={targetIsWe
+                ? "https://www.coreations.com/media/js0jww1m/we.png"
+                : "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Etisalat_AR_Logo.svg/960px-Etisalat_AR_Logo.svg.png"}
+              alt={targetIsWe ? "شعار WE" : "شعار اتصالات"}
+              className={targetIsWe ? "h-6 w-7 object-contain" : "h-7 w-7 object-contain"}
+              loading="eager"
+              decoding="async"
+            />
+            {busy && <span className="absolute inset-0 flex items-center justify-center rounded-full bg-background/75"><Loader2 className="size-4 animate-spin" /></span>}
+          </button>
+          <button
+            type="button"
+            disabled={!onOpenLinkedAccounts}
+            onClick={() => { setOpen(false); onOpenLinkedAccounts?.(); }}
+            aria-label="الحسابات المرتبطة"
+            title="الحسابات المرتبطة"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background text-primary shadow-sm transition-all hover:scale-105 hover:bg-accent disabled:opacity-50"
+          >
+            <RefreshCw className="size-[18px] stroke-[2.2]" />
           </button>
         </div>
       )}
