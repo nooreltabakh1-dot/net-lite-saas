@@ -8,6 +8,7 @@ DECLARE
   storage_policy_count integer;
   maintenance_enabled boolean;
   expected_account_policies integer;
+  tenant_tables_without_rls integer;
 BEGIN
   SELECT count(DISTINCT c.relname)
   INTO tenant_scoped_tables
@@ -19,6 +20,22 @@ BEGIN
     AND a.attname = 'tenant_id'
     AND a.attnum > 0
     AND NOT a.attisdropped;
+
+  SELECT count(DISTINCT c.relname)
+  INTO tenant_tables_without_rls
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  JOIN pg_attribute a ON a.attrelid = c.oid
+  WHERE n.nspname = 'public'
+    AND c.relkind = 'r'
+    AND a.attname = 'tenant_id'
+    AND a.attnum > 0
+    AND NOT a.attisdropped
+    AND NOT c.relrowsecurity;
+
+  IF tenant_tables_without_rls <> 0 THEN
+    RAISE EXCEPTION '% tenant-scoped tables do not have RLS enabled', tenant_tables_without_rls;
+  END IF;
 
   SELECT count(*)
   INTO maintenance_policies
@@ -191,8 +208,18 @@ BEGIN
   IF visible_tenants <> 1 OR visible_customers <> 1 THEN
     RAISE EXCEPTION 'The exempt merchant must see only its own tenant and customer rows (tenants %, customers %)', visible_tenants, visible_customers;
   END IF;
+  INSERT INTO public.customers (
+    id, name, whatsapp_number, renewal_number, notes, status, is_vip, auto_invoice,
+    created_at, updated_at, tenant_id
+  ) VALUES (
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'Exempt write test', '', '', '', 'active', false, true,
+    now(), now(), '11111111-1111-4111-8111-111111111111'
+  );
+  UPDATE public.customers SET notes = 'updated by exempt merchant'
+  WHERE id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  DELETE FROM public.customers WHERE id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 END;
-$$;
+$;
 RESET ROLE;
 
 -- A non-exempt merchant must see no tenant or customer rows.
@@ -211,6 +238,31 @@ BEGIN
   IF visible_tenants <> 0 OR visible_customers <> 0 THEN
     RAISE EXCEPTION 'A non-exempt merchant must see no tenant data (tenants %, customers %)', visible_tenants, visible_customers;
   END IF;
+  BEGIN
+    INSERT INTO public.customers (
+      id, name, whatsapp_number, renewal_number, notes, status, is_vip, auto_invoice,
+      created_at, updated_at, tenant_id
+    ) VALUES (
+      'ffffffff-ffff-4fff-8fff-ffffffffffff', 'Blocked write test', '', '', '', 'active', false, true,
+      now(), now(), '44444444-4444-4444-8444-444444444444'
+    );
+    RAISE EXCEPTION 'A non-exempt merchant must not insert tenant data during maintenance';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
+    UPDATE public.customers SET notes = 'blocked update'
+    WHERE id = '88888888-8888-4888-8888-888888888888';
+    RAISE EXCEPTION 'A non-exempt merchant must not update tenant data during maintenance';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
+    DELETE FROM public.customers WHERE id = '88888888-8888-4888-8888-888888888888';
+    RAISE EXCEPTION 'A non-exempt merchant must not delete tenant data during maintenance';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
   BEGIN
     PERFORM public.assistant_execute_action('dddddddd-dddd-4ddd-8ddd-dddddddddddd', false);
     RAISE EXCEPTION 'A non-exempt merchant must not execute SECURITY DEFINER assistant actions during maintenance';
