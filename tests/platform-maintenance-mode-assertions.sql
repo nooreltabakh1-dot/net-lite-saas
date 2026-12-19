@@ -62,8 +62,15 @@ BEGIN
   IF maintenance_enabled IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'Maintenance must be disabled by default';
   END IF;
+
+  IF public.platform_maintenance_allows_tenant_for_user(
+    '11111111-1111-4111-8111-111111111111',
+    '22222222-2222-4222-8222-222222222222'
+  ) IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Merchant account operations should remain available while maintenance is disabled';
+  END IF;
 END;
-$$;
+$;
 
 -- Public status exposes only the switch and message, never tenant exceptions.
 SET ROLE anon;
@@ -76,13 +83,20 @@ UPDATE public.platform_maintenance_settings
 SET enabled = true
 WHERE id = true;
 
-DO $$
+DO $
 BEGIN
   IF public.platform_maintenance_allows_tenant(NULL) IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Service/background execution must not be paused by maintenance mode';
   END IF;
+
+  IF public.platform_maintenance_allows_tenant_for_user(
+    '11111111-1111-4111-8111-111111111111',
+    '22222222-2222-4222-8222-222222222222'
+  ) IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Non-exempt merchant deletion must be blocked during maintenance';
+  END IF;
 END;
-$$;
+$;
 
 -- An authenticated non-owner without an active tenant exception must not pass.
 SET ROLE authenticated;
