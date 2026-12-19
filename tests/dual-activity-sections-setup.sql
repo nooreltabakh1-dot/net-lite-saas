@@ -97,6 +97,11 @@ CREATE TABLE public.tenant_section_requests(
 CREATE OR REPLACE FUNCTION public.is_owner() RETURNS boolean LANGUAGE sql STABLE AS $fn$
   SELECT coalesce(current_setting('test.is_owner', true), 'false') = 'true'
 $fn$;
+CREATE OR REPLACE FUNCTION public.has_role(p_user_id uuid, p_role text)
+RETURNS boolean LANGUAGE sql STABLE AS $fn$
+  SELECT p_role = 'owner'
+    AND coalesce(current_setting('test.is_owner', true), 'false') = 'true'
+$fn$;
 CREATE OR REPLACE FUNCTION public.current_tenant_id() RETURNS uuid LANGUAGE sql STABLE AS $fn$
   SELECT NULL::uuid
 $fn$;
