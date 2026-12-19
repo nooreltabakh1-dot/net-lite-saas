@@ -11,14 +11,14 @@ import { getPlatformMaintenanceStatus } from "@/lib/platform-maintenance";
 
 export const Route = createFileRoute("/reset-password")({
   beforeLoad: async () => {
+    let maintenanceEnabled = true;
     try {
-      if ((await getPlatformMaintenanceStatus()).enabled) {
-        throw redirect({ to: "/maintenance" });
-      }
-    } catch (error) {
-      if (error && typeof error === "object" && "to" in error) throw error;
+      maintenanceEnabled = (await getPlatformMaintenanceStatus()).enabled;
+    } catch {
+      // Fail closed when the platform maintenance state cannot be verified.
       throw redirect({ to: "/maintenance" });
     }
+    if (maintenanceEnabled) throw redirect({ to: "/maintenance" });
   },
   head: () => ({
     meta: [
