@@ -1,11 +1,11 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { useState, useMemo } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBox, Loading, PageHeader, SearchBox, Segmented } from "@/components/app/common";
 import { CustomerCard } from "@/components/app/customer-card";
-const CustomerDialog = lazy(() => import("@/components/app/customer-dialog").then((module) => ({ default: module.CustomerDialog })));
+import { CustomerDialog } from "@/components/app/customer-dialog";
 import { usePaymentMap } from "@/components/app/use-payment-map";
 import { useShowMore } from "@/components/app/show-more";
 import { activeCustomerListQuery } from "@/lib/data";
@@ -87,11 +87,7 @@ function CustomersPage() {
         )}
         {more}
       </div>
-      {add && (
-        <Suspense fallback={null}>
-          <CustomerDialog open={add} onOpenChange={setAdd} showStatusSelector={false} />
-        </Suspense>
-      )}
+      <CustomerDialog open={add} onOpenChange={setAdd} showStatusSelector={false} />
     </div>
   );
 }
