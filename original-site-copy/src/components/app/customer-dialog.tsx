@@ -66,7 +66,7 @@ export function CustomerDialog({
     if (!editing) {
       if (!line.package_id) return void toast.error("اختر الباقة قبل حفظ العميل");
       if (!line.activation_number.trim()) return void toast.error("رقم التفعيل مطلوب قبل حفظ العميل");
-      if (!line.family_number.trim()) return void toast.error("رقم المجموعة العائلية / Emerald مطلوب قبل حفظ العميل");
+      if (form.status !== "reserved" && !line.family_number.trim()) return void toast.error("رقم المجموعة العائلية / Emerald مطلوب قبل حفظ العميل");
       if (![1, 15].includes(line.renewal_day)) return void toast.error("حدد موعد التجديد يوم 1 أو 15");
     }
     if (editing && customer) {
@@ -139,8 +139,8 @@ export function CustomerDialog({
 
           {!editing && (
             <div className="nl-customer-dialog-line space-y-3 rounded-2xl border p-3">
-              <p className="font-semibold">بيانات الخط والباقة — جميع الحقول التالية مطلوبة</p>
-              <LineFields value={line} onChange={setLine} showLabel={form.is_vip} showRenewalDay />
+              <p className="font-semibold">بيانات الخط والباقة — خط العيلة يمكن إضافته عند التفعيل للحجز</p>
+              <LineFields value={line} onChange={setLine} showLabel={form.is_vip} showRenewalDay familyRequired={form.status !== "reserved"} />
             </div>
           )}
 
