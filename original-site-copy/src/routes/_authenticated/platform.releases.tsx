@@ -154,13 +154,40 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
         p_exempt_tenant_ids: value.exempt_tenant_ids,
       });
       if (error) throw error;
+
+      // Confirm the committed values before reporting success to the owner.
+      const { data, error: verifyError } = await db.rpc("get_platform_maintenance_settings");
+      if (verifyError) throw verifyError;
+      const saved = Array.isArray(data) ? data[0] : data;
+      const savedIds = Array.isArray(saved?.exempt_tenant_ids)
+        ? [...saved.exempt_tenant_ids].sort()
+        : [];
+      const requestedIds = [...value.exempt_tenant_ids].sort();
+      if (saved?.enabled !== value.enabled || saved?.message !== value.message.trim() ||
+          savedIds.length !== requestedIds.length ||
+          savedIds.some((id, index) => id !== requestedIds[index])) {
+        throw new Error("قاعدة البيانات لم تُرجع نفس إعدادات الصيانة التي تم إرسالها. لم نؤكد تطبيق التغيير.");
+      }
     },
     onSuccess: async () => {
       setMaintenanceDraft(null);
       toast.success("تم حفظ إعدادات الصيانة وتطبيقها.");
       await qc.invalidateQueries({ queryKey: ["platform-maintenance-settings"] });
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر حفظ إعدادات الصيانة."),
+    onError: (error) => {
+      const detail = error as { code?: string; message?: string; details?: string; hint?: string };
+      if (detail.code === "42501") {
+        toast.error("تم رفض الحفظ أمنيًا: جلسة مالك المنصة غير مكتملة. سجّل الدخول وأكمل التحقق بخطوتين (TOTP)، ثم حاول مجددًا.");
+        return;
+      }
+      if (detail.code === "22023" && detail.message) { toast.error(detail.message); return; }
+      if (detail.code === "PGRST202") {
+        toast.error("دالة حفظ الصيانة غير متاحة في قاعدة البيانات الحالية. يلزم تحديث Migration.");
+        return;
+      }
+      const message = [detail.message, detail.details, detail.hint].filter(Boolean).join(" — ");
+      toast.error(message || "تعذر حفظ إعدادات الصيانة. لم يتم تأكيد تطبيق التغيير.");
+    },
   });
 
   const createFeature = useMutation({
