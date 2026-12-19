@@ -653,3 +653,23 @@ body:has(.nl-more-glass-sheet[data-state="open"]) [data-radix-dialog-overlay] {
 @media (prefers-reduced-motion: reduce) {
   .nl-more-glass-item { transition: none; }
 }
+
+
+/* Make the More sheet rise promptly instead of using the shared 500ms sheet animation. */
+.nl-more-glass-sheet[data-state="open"] {
+  animation-duration: 190ms;
+  transition-duration: 190ms;
+  animation-timing-function: cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+.nl-more-glass-sheet[data-state="closed"] {
+  animation-duration: 150ms;
+  transition-duration: 150ms;
+  animation-timing-function: ease-in;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nl-more-glass-sheet[data-state="open"],
+  .nl-more-glass-sheet[data-state="closed"] {
+    animation-duration: 1ms;
+    transition-duration: 1ms;
+  }
+}
