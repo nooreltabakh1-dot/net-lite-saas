@@ -165,7 +165,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
         aria-expanded={open}
         aria-controls="tenant-section-switcher-menu"
         title="تبديل القسم والحسابات المرتبطة"
-        className={`${buttonClassName ?? "inline-flex size-10 items-center justify-center rounded-full border border-input bg-background text-foreground shadow-sm transition-colors hover:bg-accent"} relative z-10`}
+        className={`${buttonClassName ?? "inline-flex size-10 items-center justify-center rounded-full border border-input bg-background text-foreground shadow-sm transition-colors hover:bg-accent"} relative z-10 nl-tenant-section-trigger`}
       >
         {trigger}
         {data && !hasWe && !pending && (

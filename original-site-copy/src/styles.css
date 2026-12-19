@@ -1651,3 +1651,9 @@ body:has(.nl-fast-entry-dialog) [data-radix-dialog-overlay] {
     transition-delay: 0ms !important;
   }
 }
+
+
+/* Hide the trigger's lower seam while the overlapping section menu is open. */
+.nl-tenant-section-trigger[aria-expanded="true"] {
+  border-bottom-color: transparent;
+}
