@@ -15,6 +15,9 @@ AS $$
         ON m.user_id = c.user_id
        AND m.tenant_id = c.active_tenant_id
        AND m.status = 'active'
+      JOIN public.tenants selected_tenant
+        ON selected_tenant.id = c.active_tenant_id
+       AND selected_tenant.status IN ('active', 'trial', 'suspended')
       WHERE c.user_id = auth.uid()
         AND NOT public.has_role(auth.uid(), 'owner')
         AND NOT EXISTS (
