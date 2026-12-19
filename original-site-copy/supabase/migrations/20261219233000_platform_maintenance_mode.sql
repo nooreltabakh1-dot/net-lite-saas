@@ -251,7 +251,7 @@ WITH CHECK (public.platform_maintenance_allows_tenant(id));
 
 -- Also gate account-level records that do not carry tenant_id but are
 -- still exposed through authenticated policies.
-DO $
+DO $$
 DECLARE
   v_table text;
 BEGIN
@@ -271,7 +271,7 @@ BEGIN
     END IF;
   END LOOP;
 END;
-$;
+$$;
 
 -- RLS is also required for private invoice/proof objects. Public service jobs
 -- continue using service_role and are not paused by this policy.
@@ -408,7 +408,7 @@ LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $
+AS $$
 DECLARE
   v_enabled boolean;
 BEGIN
@@ -439,7 +439,7 @@ BEGIN
       AND m.status = 'active'
   );
 END;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.platform_maintenance_allows_user(uuid)
 FROM PUBLIC, anon, authenticated, service_role;
@@ -449,7 +449,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, auth
-AS $
+AS $$
 BEGIN
   IF auth.role() = 'service_role'
      OR (auth.uid() IS NOT NULL AND public.is_owner()) THEN
@@ -476,7 +476,7 @@ BEGIN
   IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.prevent_maintenance_platform_account_link_writes() FROM PUBLIC, anon, authenticated, service_role;
 
@@ -493,7 +493,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path TO 'pg_catalog', 'public', 'auth'
-AS $
+AS $$
   WITH RECURSIVE linked_users(user_id) AS (
     SELECT CASE WHEN l.user_a_id = auth.uid() THEN l.user_b_id ELSE l.user_a_id END
     FROM public.platform_account_links l
@@ -511,7 +511,7 @@ AS $
     AND EXISTS (SELECT 1 FROM linked_users WHERE user_id = p_other_user_id)
     AND public.user_can_use_linked_accounts(auth.uid())
     AND public.user_can_use_linked_accounts(p_other_user_id);
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.can_use_linked_accounts()
 RETURNS boolean
@@ -519,10 +519,10 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path TO 'pg_catalog', 'public', 'auth'
-AS $
+AS $$
   SELECT public.is_platform_maintenance_allowed()
     AND public.user_can_use_linked_accounts(auth.uid());
-$;
+$$;
 
 DROP FUNCTION IF EXISTS public.list_linked_accounts();
 
@@ -532,7 +532,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path TO 'pg_catalog', 'public', 'auth'
-AS $
+AS $$
   WITH RECURSIVE linked_users(user_id) AS (
     SELECT CASE WHEN l.user_a_id = auth.uid() THEN l.user_b_id ELSE l.user_a_id END
     FROM public.platform_account_links l
@@ -595,7 +595,7 @@ AS $
       )
     )
   ORDER BY display_name, u.email;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.begin_tenant_account_deletion(p_user_id uuid)
 RETURNS uuid
