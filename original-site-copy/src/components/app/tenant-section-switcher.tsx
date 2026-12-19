@@ -12,9 +12,10 @@ type Props = {
   buttonClassName?: string;
   onOpenLinkedAccounts?: () => void;
   children?: ReactNode;
+  enabled?: boolean;
 };
 
-export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAccounts, children }: Props) {
+export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAccounts, children, enabled = true }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const qc = useQueryClient();
@@ -45,7 +46,25 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
       };
     },
     staleTime: 15_000,
+    enabled,
   });
+
+  if (!enabled) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={onOpenLinkedAccounts}
+          aria-label="الحسابات المرتبطة"
+          title="الحسابات المرتبطة"
+          className={buttonClassName ?? "inline-flex size-10 items-center justify-center rounded-full border border-input bg-background text-foreground shadow-sm transition-colors hover:bg-accent"}
+        >
+          {trigger}
+        </button>
+        {children}
+      </>
+    );
+  }
 
   const data = sections.data;
   const other = data?.sections.find((item) => item.id !== data.activeId);
