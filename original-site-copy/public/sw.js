@@ -1,4 +1,4 @@
-const STATIC_CACHE = "net-lite-static-v8";
+const STATIC_CACHE = "net-lite-static-v9";
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {

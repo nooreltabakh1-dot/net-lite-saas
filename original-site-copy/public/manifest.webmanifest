@@ -9,18 +9,18 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#000000",
-  "theme_color": "#111111",
+  "background_color": "#ffffff",
+  "theme_color": "#e50920",
   "icons": [
     {
       "src": "/icons/net-lite-icon-v2.svg",
-      "sizes": "any",
+      "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
       "src": "/icons/net-lite-maskable-v2.svg",
-      "sizes": "any",
+      "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "maskable"
     },
