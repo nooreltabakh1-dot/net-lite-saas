@@ -469,6 +469,8 @@ BEGIN
 END;
 $;
 
+REVOKE ALL ON FUNCTION public.prevent_maintenance_platform_account_link_writes() FROM PUBLIC, anon, authenticated, service_role;
+
 DROP TRIGGER IF EXISTS net_lite_maintenance_account_link_guard ON public.platform_account_links;
 CREATE TRIGGER net_lite_maintenance_account_link_guard
 BEFORE INSERT OR UPDATE OR DELETE ON public.platform_account_links
