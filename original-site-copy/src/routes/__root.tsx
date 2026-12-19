@@ -170,7 +170,7 @@ function RootComponent() {
 
   useEffect(() => {
     const storageKey = "nl-scroll-position-v1";
-    let frame = 0;
+    let saveTimer: number | undefined;
     const persistPosition = () => {
       try {
         sessionStorage.setItem(storageKey, JSON.stringify({
@@ -182,16 +182,16 @@ function RootComponent() {
       }
     };
     const savePosition = () => {
-      // Coalesce frequent scroll events into at most one storage write per frame.
-      if (frame) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = 0;
+      // Session storage is synchronous: throttle writes instead of writing on every animation frame.
+      if (saveTimer !== undefined) return;
+      saveTimer = window.setTimeout(() => {
+        saveTimer = undefined;
         persistPosition();
-      });
+      }, 250);
     };
     const saveImmediately = () => {
-      if (frame) window.cancelAnimationFrame(frame);
-      frame = 0;
+      if (saveTimer !== undefined) window.clearTimeout(saveTimer);
+      saveTimer = undefined;
       persistPosition();
     };
 
@@ -200,7 +200,7 @@ function RootComponent() {
     return () => {
       window.removeEventListener("scroll", savePosition);
       window.removeEventListener("pagehide", saveImmediately);
-      if (frame) window.cancelAnimationFrame(frame);
+      if (saveTimer !== undefined) window.clearTimeout(saveTimer);
     };
   }, []);
 
