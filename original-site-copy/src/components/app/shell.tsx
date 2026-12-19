@@ -43,7 +43,7 @@ const PLATFORM_BOTTOM = [items[0]!, items[2]!, items[3]!, items[4]!];
 const PLATFORM_MORE = [items[1]!, items[5]!, items[7]!];
 
 
-function EtisalatHeaderBrand() {
+function EtisalatHeaderBrand({ tenantAware = true }: { tenantAware?: boolean } = {}) {
   const activeTenant = useQuery({
     queryKey: ["header-activity-brand"],
     queryFn: async () => {
@@ -54,8 +54,9 @@ function EtisalatHeaderBrand() {
       return String(data.slug).startsWith("we-") ? "we" : "etisalat";
     },
     staleTime: 15_000,
+    enabled: tenantAware,
   });
-  const isWe = activeTenant.data === "we";
+  const isWe = tenantAware && activeTenant.data === "we";
   return isWe ? (
     <div className="pointer-events-none flex items-center justify-center" aria-label="WE">
       <span className="text-2xl font-black tracking-tight text-fuchsia-600">WE</span>
@@ -159,7 +160,7 @@ export function PlatformShell() {
       </aside>
       <header className="sticky top-2 z-20 mx-3 mt-2 grid h-[4.35rem] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 rounded-[1.75rem] border border-white/35 bg-background/52 px-2 shadow-[0_8px_26px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print nl-mobile-top-header dark:border-white/10 dark:bg-background/42">
         <div className="relative z-10 flex min-w-0 items-center justify-self-start gap-1"><LinkedAccountSwitcher tenantSectionsEnabled={false} /><span className="shrink-0 text-base font-bold tracking-tight" dir="ltr">Net Lite</span></div>
-        <EtisalatHeaderBrand />
+        <EtisalatHeaderBrand tenantAware={false} />
         <div className="relative z-10 flex shrink-0 items-center justify-self-end gap-0">
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="تغيير المظهر">{dark ? <Sun /> : <Moon />}</Button>
           <Button variant="ghost" size="icon" onClick={() => navigate({ to: "/settings" })} aria-label="إعدادات المنصة"><Settings /></Button>
