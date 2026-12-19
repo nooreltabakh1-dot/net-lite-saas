@@ -309,23 +309,65 @@ nav [role="tab"][data-state="active"] {
 }
 
 
+/* Red liquid-glass action button for the Customers page. */
+.nl-new-customer-button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid oklch(0.42 0.14 24 / 58%);
+  background:
+    radial-gradient(ellipse 90% 65% at 22% 0%, oklch(1 0.035 25 / 22%), transparent 72%),
+    linear-gradient(135deg, oklch(0.49 0.19 25), oklch(0.39 0.17 20));
+  color: oklch(0.99 0.005 20);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 28%),
+    0 3px 10px oklch(0.38 0.13 22 / 16%);
+  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+.nl-new-customer-button:hover {
+  border-color: oklch(0.38 0.16 23 / 72%);
+  background:
+    radial-gradient(ellipse 90% 65% at 22% 0%, oklch(1 0.035 25 / 26%), transparent 72%),
+    linear-gradient(135deg, oklch(0.45 0.19 24), oklch(0.35 0.17 19));
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 30%), 0 4px 12px oklch(0.38 0.13 22 / 20%);
+}
+.nl-new-customer-button:active {
+  transform: translateY(1px) scale(0.985);
+}
+.dark .nl-new-customer-button {
+  border-color: oklch(0.72 0.12 24 / 48%);
+  background:
+    radial-gradient(ellipse 90% 65% at 22% 0%, oklch(1 0.035 25 / 20%), transparent 72%),
+    linear-gradient(135deg, oklch(0.46 0.17 25), oklch(0.34 0.15 20));
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 22%), 0 3px 10px oklch(0 0 0 / 20%);
+}
+.dark .nl-new-customer-button:hover {
+  background:
+    radial-gradient(ellipse 90% 65% at 22% 0%, oklch(1 0.035 25 / 24%), transparent 72%),
+    linear-gradient(135deg, oklch(0.5 0.18 25), oklch(0.37 0.16 20));
+}
+@media (prefers-reduced-motion: reduce) {
+  .nl-new-customer-button { transition: none; }
+  .nl-new-customer-button:active { transform: none; }
+}
+
 /* Soft red glass surface for customer cards in the Customers section only. */
 .nl-customer-glass-card {
-  border: 1.5px solid oklch(0.48 0 0 / 76%);
+  border: 1.5px solid oklch(0.43 0.035 20 / 78%);
   background:
     linear-gradient(
       135deg,
-      oklch(0.985 0.025 20 / 96%),
-      oklch(0.955 0.055 18 / 92%) 52%,
-      oklch(0.99 0.012 20 / 88%)
+      oklch(0.965 0.035 20 / 97%),
+      oklch(0.925 0.075 18 / 94%) 52%,
+      oklch(0.975 0.025 20 / 90%)
     );
   box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 98%),
-    inset 1px 0 0 oklch(1 0 0 / 58%),
-    inset -1px 0 0 oklch(1 0 0 / 24%),
-    inset 0 -1px 0 oklch(1 0 0 / 18%),
-    0 0 14px oklch(0 0 0 / 16%),
-    0 10px 28px oklch(0 0 0 / 24%);
+    inset 0 1px 0 oklch(1 0 0 / 96%),
+    inset 1px 0 0 oklch(1 0 0 / 48%),
+    inset -1px 0 0 oklch(1 0 0 / 20%),
+    inset 0 -1px 0 oklch(1 0 0 / 14%),
+    0 0 10px oklch(0 0 0 / 12%),
+    0 8px 20px oklch(0 0 0 / 17%);
   backdrop-filter: blur(12px) saturate(1.25);
   -webkit-backdrop-filter: blur(12px) saturate(1.25);
   transition:
@@ -335,29 +377,29 @@ nav [role="tab"][data-state="active"] {
 }
 
 .nl-customer-glass-card:focus-within {
-  border-color: oklch(0.36 0 0 / 88%);
+  border-color: oklch(0.34 0.045 20 / 86%);
   box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 100%),
-    0 0 18px oklch(0 0 0 / 22%),
-    0 12px 32px oklch(0 0 0 / 30%);
+    inset 0 1px 0 oklch(1 0 0 / 98%),
+    0 0 12px oklch(0 0 0 / 16%),
+    0 10px 24px oklch(0 0 0 / 21%);
 }
 
 .dark .nl-customer-glass-card {
-  border-color: oklch(0.62 0 0 / 78%);
+  border-color: oklch(0.58 0.055 20 / 76%);
   background:
     linear-gradient(
       135deg,
-      oklch(0.34 0.075 20 / 94%),
-      oklch(0.29 0.065 18 / 92%) 52%,
-      oklch(0.23 0.035 260 / 90%)
+      oklch(0.31 0.085 20 / 96%),
+      oklch(0.265 0.075 18 / 94%) 52%,
+      oklch(0.215 0.05 22 / 92%)
     );
   box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 52%),
-    inset 1px 0 0 oklch(1 0 0 / 34%),
-    inset -1px 0 0 oklch(1 0 0 / 16%),
-    inset 0 -1px 0 oklch(1 0 0 / 12%),
-    0 0 14px oklch(1 0 0 / 16%),
-    0 10px 28px oklch(1 0 0 / 24%);
+    inset 0 1px 0 oklch(1 0 0 / 44%),
+    inset 1px 0 0 oklch(1 0 0 / 28%),
+    inset -1px 0 0 oklch(1 0 0 / 14%),
+    inset 0 -1px 0 oklch(1 0 0 / 10%),
+    0 0 10px oklch(1 0 0 / 11%),
+    0 8px 20px oklch(1 0 0 / 16%);
 }
 
 @media (prefers-reduced-motion: reduce) {
