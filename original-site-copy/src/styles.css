@@ -1606,3 +1606,48 @@ body:has(.nl-fast-entry-dialog) [data-radix-dialog-overlay] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+
+
+/* Animated merchant section switcher: the choices emerge from below the trigger. */
+.nl-tenant-section-menu {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(-0.45rem) scaleY(0.82);
+  transform-origin: top center;
+  transition:
+    visibility 0s linear 260ms,
+    opacity 190ms ease,
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nl-tenant-section-menu[data-state="open"] {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0) scaleY(1);
+  transition-delay: 0s;
+}
+.nl-tenant-section-menu-item {
+  opacity: 0;
+  transform: translateY(-0.55rem) scale(0.82);
+  transition:
+    opacity 180ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nl-tenant-section-menu[data-state="open"] .nl-tenant-section-menu-item {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.nl-tenant-section-menu[data-state="open"] .nl-tenant-section-menu-item:nth-child(1) {
+  transition-delay: 45ms;
+}
+.nl-tenant-section-menu[data-state="open"] .nl-tenant-section-menu-item:nth-child(2) {
+  transition-delay: 90ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nl-tenant-section-menu,
+  .nl-tenant-section-menu-item {
+    transition-duration: 1ms;
+    transition-delay: 0ms !important;
+  }
+}
