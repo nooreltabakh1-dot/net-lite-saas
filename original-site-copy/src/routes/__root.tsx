@@ -13,7 +13,10 @@ import { useEffect, type ReactNode } from "react";
 import { DirectionProvider } from "@radix-ui/react-direction";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { getPlatformMaintenanceStatus, isPlatformMaintenanceAccessAllowed } from "@/lib/platform-maintenance";
+import {
+  getPlatformMaintenanceStatus,
+  isPlatformMaintenanceAccessAllowed,
+} from "@/lib/platform-maintenance";
 import { AppReadyOverlay } from "@/components/app/app-ready-overlay";
 
 import appCss from "../styles.css?url";
@@ -92,12 +95,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       throw redirect({ to: "/maintenance", replace: true });
     }
     if (!enabled) return;
-    if (location.pathname === "/auth" &&
-      (location.search as { maintenance_owner?: string }).maintenance_owner === "1") return;
+    if (
+      location.pathname === "/auth" &&
+      (location.search as { maintenance_owner?: string }).maintenance_owner === "1"
+    ) {
+      return;
+    }
     try {
       const { data, error } = await supabase.auth.getSession();
       if (error) throw error;
-      if (data.session && await isPlatformMaintenanceAccessAllowed()) return;
+      if (data.session && (await isPlatformMaintenanceAccessAllowed())) return;
     } catch {
       // Unknown sessions must not bypass maintenance.
     }
