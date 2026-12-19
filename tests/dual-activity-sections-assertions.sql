@@ -54,6 +54,24 @@ BEGIN
     RAISE EXCEPTION 'Active tenant switch did not persist for the signed-in user';
   END IF;
 
+  INSERT INTO public.tenant_assistant_preferences(tenant_id,owner_id,model)
+  VALUES(v_we,'10000000-0000-0000-0000-000000000001','gemini-we-isolated-test');
+  IF (SELECT model FROM public.tenant_assistant_preferences
+      WHERE tenant_id='20000000-0000-0000-0000-000000000001'
+        AND owner_id='10000000-0000-0000-0000-000000000001') <> 'gemini-3.1-flash-lite'
+     OR (SELECT model FROM public.tenant_assistant_preferences
+         WHERE tenant_id=v_we
+           AND owner_id='10000000-0000-0000-0000-000000000001') <> 'gemini-we-isolated-test' THEN
+    RAISE EXCEPTION 'Assistant model preference leaked between activity sections';
+  END IF;
+
+  UPDATE public.tenants SET status='cancelled' WHERE id=v_we;
+  IF public.current_tenant_id() <> '20000000-0000-0000-0000-000000000001'::uuid THEN
+    RAISE EXCEPTION 'Cancelled selected activity did not fall back to the remaining active activity';
+  END IF;
+  UPDATE public.tenants SET status='active' WHERE id=v_we;
+  PERFORM public.set_current_tenant(v_we);
+
   -- A merchant cannot select another user's tenant.
   BEGIN
     PERFORM public.set_current_tenant('20000000-0000-0000-0000-000000000002');
