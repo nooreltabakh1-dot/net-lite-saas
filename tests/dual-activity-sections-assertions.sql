@@ -76,7 +76,7 @@ BEGIN
   END;
 END $$;
 
-DO $
+DO $$
 DECLARE v_count integer;
 BEGIN
   SELECT count(*) INTO v_count FROM pg_constraint
@@ -88,12 +88,12 @@ BEGIN
     WHERE conrelid='public.tenant_memberships'::regclass AND contype='u'
       AND pg_get_constraintdef(oid) = 'UNIQUE (user_id)'
   ) THEN RAISE EXCEPTION 'Single-membership user constraint still exists'; END IF;
-END $;
+END $$;
 
 SET request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
 SET request.jwt.claims = '{"aal":"aal2"}';
 SET test.is_owner = 'false';
-DO $
+DO $$
 DECLARE
   v_we uuid;
   v_etisalat uuid := '20000000-0000-0000-0000-000000000001';
@@ -133,7 +133,7 @@ BEGIN
   IF NOT public.user_can_use_linked_accounts(auth.uid()) THEN
     RAISE EXCEPTION 'Account-wide linked-account entitlement ignored the paid WE section';
   END IF;
-END $;
+END $$;
 
 SET request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
 SET test.is_owner = 'false';
