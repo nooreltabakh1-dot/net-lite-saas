@@ -9,8 +9,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#ffffff",
-  "theme_color": "#e50920",
+  "background_color": "#fff1f1",
+  "theme_color": "#fff1f1",
   "icons": [
     {
       "src": "/icons/net-lite-official-192.png",
