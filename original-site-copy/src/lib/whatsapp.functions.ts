@@ -258,7 +258,7 @@ export const whatsappConnect = createServerFn({ method: "POST" })
     } catch (error) {
       if (!(error instanceof OmdaaApiError) || error.status !== 404) throw error;
       // A stale session ID can survive locally after it has been removed by Omdaa.
-      sessionId = await createOmdaaSession(tenantId, supabaseAdmin);
+      sessionId = await createOmdaaSession(tenantId, ownerId, supabaseAdmin);
       qr = await getQrImage(sessionId);
     }
     const refreshed = await getAssignedWhatsappConnection(tenantId, ownerId, supabaseAdmin);
