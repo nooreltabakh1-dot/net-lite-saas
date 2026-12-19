@@ -1449,3 +1449,47 @@ body:has(.nl-customer-dialog) [data-radix-dialog-overlay] {
     transition: none;
   }
 }
+
+
+/* Keep the customer create/edit dialog solid white in both color themes. */
+.nl-customer-dialog,
+.dark .nl-customer-dialog {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #171717 !important;
+}
+.nl-customer-dialog .nl-customer-dialog-form input,
+.nl-customer-dialog .nl-customer-dialog-form textarea,
+.dark .nl-customer-dialog .nl-customer-dialog-form input,
+.dark .nl-customer-dialog .nl-customer-dialog-form textarea {
+  background: #ffffff !important;
+  color: #171717 !important;
+}
+.nl-customer-dialog .nl-customer-dialog-vip,
+.nl-customer-dialog .nl-customer-dialog-line,
+.dark .nl-customer-dialog .nl-customer-dialog-vip,
+.dark .nl-customer-dialog .nl-customer-dialog-line {
+  background: #f8f8f8 !important;
+  color: #171717 !important;
+}
+
+/* Remove first-click module loading and make shared dialogs feel immediate. */
+.nl-liquid-dialog[data-state="open"],
+.nl-liquid-dialog[data-state="closed"],
+.nl-customer-dialog[data-state="open"],
+.nl-customer-dialog[data-state="closed"],
+body:has(.nl-liquid-dialog) [data-radix-dialog-overlay],
+body:has(.nl-customer-dialog) [data-radix-dialog-overlay] {
+  animation-duration: 120ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nl-liquid-dialog[data-state="open"],
+  .nl-liquid-dialog[data-state="closed"],
+  .nl-customer-dialog[data-state="open"],
+  .nl-customer-dialog[data-state="closed"],
+  body:has(.nl-liquid-dialog) [data-radix-dialog-overlay],
+  body:has(.nl-customer-dialog) [data-radix-dialog-overlay] {
+    animation-duration: 1ms !important;
+  }
+}
