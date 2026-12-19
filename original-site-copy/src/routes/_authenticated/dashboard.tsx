@@ -1,9 +1,9 @@
 import { lazy, Suspense, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Users, CalendarPlus, AlertCircle, Wallet, CheckCircle2, BookmarkPlus, Plus } from "lucide-react";
+import { Users, CalendarPlus, AlertCircle, Wallet, CheckCircle2, BookmarkPlus, Plus, Sparkles, ArrowUpLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, ErrorBox, Loading, Num, PageHeader } from "@/components/app/common";
+import { Card, ErrorBox, Loading, Num } from "@/components/app/common";
 import { dashboardRenewalCountsQuery, statsQuery } from "@/lib/data";
 import { cycleLabel, currentCycle, money, nextCycle, todayCairo, parseISO, nextInvoiceIssue } from "@/lib/rules";
 import { cn } from "@/lib/utils";
@@ -18,12 +18,12 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 
 function Stat({ icon: Icon, label, value, tone, to }: { icon: typeof Users; label: string; value: React.ReactNode; tone?: string; to?: string }) {
   const body = (
-    <Card className="h-full transition-colors hover:border-foreground/20">
+    <Card className="nl-dashboard-stat h-full overflow-hidden border-white/45 bg-background/55 shadow-[0_10px_28px_rgba(0,0,0,0.055),inset_0_1px_0_rgba(255,255,255,0.62)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-[0_14px_34px_rgba(0,0,0,0.09)] dark:border-white/10 dark:bg-background/35">
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Icon className="size-4" />
-        {label}
+        <span className="flex size-9 items-center justify-center rounded-xl border border-primary/10 bg-primary/8 text-primary shadow-inner"><Icon className="size-4" /></span>
+        <span className="font-semibold">{label}</span>
       </div>
-      <div className={cn("mt-3 text-3xl font-bold", tone)}>{value}</div>
+      <div className={cn("mt-4 text-3xl font-extrabold tracking-tight", tone)}>{value}</div>
     </Card>
   );
   return to ? (
@@ -64,15 +64,23 @@ function Dashboard() {
 
   return (
     <div>
-      <PageHeader
-        title="لوحة التحكم"
-        subtitle={`اليوم ${cycleLabel(today)} · ${nextInv.issue === today ? "الفواتير تنزل اليوم" : `الفواتير القادمة تنزل ${cycleLabel(nextInv.issue)}`} (لتجديد ${cycleLabel(nextInv.period)})`}
-        action={
-          <Button onClick={() => setAdd(true)}>
-            <Plus /> <span className="hidden sm:inline">عميل جديد</span>
+      <section className="relative mb-5 overflow-hidden rounded-[1.75rem] border border-white/45 bg-[radial-gradient(ellipse_at_top_right,rgba(255,255,255,0.78),transparent_58%),linear-gradient(125deg,rgba(220,245,241,0.76),rgba(238,244,249,0.72)_52%,rgba(255,255,255,0.58))] p-4 shadow-[0_14px_36px_rgba(0,0,0,0.07),inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-2xl sm:p-6 dark:border-white/10 dark:bg-[radial-gradient(ellipse_at_top_right,rgba(255,255,255,0.12),transparent_58%),linear-gradient(125deg,rgba(25,68,65,0.58),rgba(25,43,56,0.72)_52%,rgba(20,28,39,0.68))]">
+        <div className="pointer-events-none absolute -left-12 -top-16 size-40 rounded-full bg-primary/10 blur-3xl" />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-white/55 bg-white/45 px-2.5 py-1 text-[11px] font-bold text-primary shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-white/10 dark:text-primary-foreground">
+              <Sparkles className="size-3.5" /> مساحة نشاطك
+            </div>
+            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">الرئيسية</h1>
+            <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
+              اليوم {cycleLabel(today)} · {nextInv.issue === today ? "الفواتير تنزل اليوم" : `الفواتير القادمة تنزل ${cycleLabel(nextInv.issue)}`} (لتجديد {cycleLabel(nextInv.period)})
+            </p>
+          </div>
+          <Button onClick={() => setAdd(true)} className="shrink-0 rounded-xl shadow-md">
+            <Plus /> <span>عميل جديد</span> <ArrowUpLeft className="size-4" />
           </Button>
-        }
-      />
+        </div>
+      </section>
       {renewalOverviewFlag.isError && (
         <Card role="status" className="mb-3 border-destructive/30">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -84,7 +92,7 @@ function Dashboard() {
           </div>
         </Card>
       )}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
         <Stat icon={Users} label="العملاء النشطون" value={<Num>{s.active_customers}</Num>} to="/customers" />
         <Stat icon={CalendarPlus} label={`الدورة القادمة (${next.day})`} value={<Num>{nextCount}</Num>} to="/renewals" />
         <Stat icon={BookmarkPlus} label="محجوزون" value={<Num>{s.reserved_customers}</Num>} tone="text-info" to="/bookings" />
@@ -93,7 +101,7 @@ function Dashboard() {
         <Stat icon={Users} label="الخطوط النشطة" value={<Num>{s.active_lines}</Num>} to="/subscriptions" />
       </div>
 
-      <div className="mt-3 grid gap-3 md:grid-cols-2">
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
         <Card>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Wallet className="size-4" /> المحصّل هذا الشهر
@@ -108,7 +116,7 @@ function Dashboard() {
         </Card>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-3">
+      <div className="mt-4 grid grid-cols-2 gap-3">
         <Button size="lg" asChild>
           <Link to="/renewals">عرض التجديدات</Link>
         </Button>
