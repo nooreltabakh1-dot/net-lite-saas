@@ -1,13 +1,20 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Plus, Radio, Loader2 } from "lucide-react";
+import { Check, ChevronDown, Plus, Radio, Loader2, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lockOfflineProtection } from "@/lib/offline-customer-cache";
 
 type Section = { id: string; name: string; slug: string };
 
-export function TenantSectionSwitcher() {
+type Props = {
+  trigger: ReactNode;
+  buttonClassName?: string;
+  onOpenLinkedAccounts?: () => void;
+  children?: ReactNode;
+};
+
+export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAccounts, children }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const qc = useQueryClient();
@@ -27,8 +34,8 @@ export function TenantSectionSwitcher() {
       const { data: tenants, error: tenantsError } = await (supabase as any)
         .from("tenants").select("id,name,slug").in("id", ids);
       if (tenantsError) throw tenantsError;
-      const { data: requests, error: requestsError } = await (supabase as any)
-        .from("tenant_section_requests").select("id,status,created_at").eq("user_id", userResult.user.id)
+      const { data: requests, error: requestsError } = await (supabase as any).from("tenant_section_requests")
+        .select("id,status,created_at").eq("user_id", userResult.user.id)
         .eq("requested_section", "we").order("created_at", { ascending: false }).limit(1);
       if (requestsError) throw requestsError;
       return {
@@ -41,12 +48,10 @@ export function TenantSectionSwitcher() {
   });
 
   const data = sections.data;
-  if (sections.isLoading || sections.isError || !data) return null;
-  const current = data.sections.find((item) => item.id === data.activeId);
-  const isWe = current?.slug.startsWith("we-") ?? false;
-  const other = data.sections.find((item) => item.id !== data.activeId);
-  const hasWe = data.sections.some((item) => item.slug.startsWith("we-"));
-  const pending = data.latestRequest?.status === "pending";
+  const other = data?.sections.find((item) => item.id !== data.activeId);
+  const hasWe = data?.sections.some((item) => item.slug.startsWith("we-")) ?? false;
+  const pending = data?.latestRequest?.status === "pending";
+  const targetLabel = other?.slug.startsWith("we-") ? "WE" : "اتصالات";
 
   async function switchSection(section: Section) {
     if (busy) return;
@@ -86,40 +91,33 @@ export function TenantSectionSwitcher() {
     }
   }
 
-  const target = other;
-  const label = isWe ? "اتصالات" : "WE";
-
   return (
     <div className="relative z-40">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        aria-label="تبديل قسم النشاط"
+        aria-label="تبديل القسم والحسابات المرتبطة"
         aria-expanded={open}
-        className="flex size-9 items-center justify-center rounded-full border bg-background/80 text-foreground shadow-sm transition-colors hover:bg-accent"
+        title="تبديل القسم والحسابات المرتبطة"
+        className={buttonClassName ?? "flex size-10 items-center justify-center rounded-full border bg-background/80 text-foreground shadow-sm transition-colors hover:bg-accent"}
       >
-        {!hasWe ? (
-          <span className="flex size-6 items-center justify-center rounded-full border border-primary/50 bg-primary/10 text-primary">
-            <Plus className="size-4" />
-          </span>
-        ) : (
-          <>
-            <Radio className="size-4" />
-            <ChevronDown className="ms-0.5 size-3" />
-          </>
-        )}
+        {trigger}
       </button>
       {open && (
-        <div className="absolute start-0 top-full mt-2 min-w-44 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-xl">
-          {target ? (
+        <div className="absolute start-0 top-full mt-2 min-w-48 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-xl">
+          {sections.isLoading ? (
+            <div className="flex items-center gap-2 px-3 py-2.5 text-xs text-muted-foreground"><Loader2 className="size-4 animate-spin" /> جارٍ تحميل الأقسام...</div>
+          ) : sections.isError || !data ? (
+            <div className="px-3 py-2.5 text-xs text-muted-foreground">تعذر تحميل الأقسام حاليًا.</div>
+          ) : other ? (
             <button
               type="button"
               disabled={busy}
-              onClick={() => void switchSection(target)}
+              onClick={() => void switchSection(other)}
               className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-accent disabled:opacity-50"
             >
               {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4 opacity-50" />}
-              الانتقال إلى {label}
+              الانتقال إلى {targetLabel}
             </button>
           ) : !hasWe && !pending ? (
             <button
@@ -128,16 +126,27 @@ export function TenantSectionSwitcher() {
               onClick={() => void requestWe()}
               className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-accent disabled:opacity-50"
             >
-              {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <span className="flex size-6 items-center justify-center rounded-full border border-primary/40 bg-primary/10 text-primary"><Plus className="size-4" /></span>}
               طلب إضافة WE
             </button>
           ) : pending ? (
-            <div className="px-3 py-2 text-xs text-muted-foreground">طلب WE قيد المراجعة</div>
+            <div className="px-3 py-2.5 text-xs text-muted-foreground">طلب WE قيد المراجعة</div>
           ) : (
-            <div className="px-3 py-2 text-xs text-muted-foreground">لا توجد أقسام أخرى</div>
+            <div className="px-3 py-2.5 text-xs text-muted-foreground">لا توجد أقسام أخرى</div>
           )}
+          <div className="my-1 border-t" />
+          <button
+            type="button"
+            onClick={() => { setOpen(false); onOpenLinkedAccounts?.(); }}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-accent"
+          >
+            <UsersRound className="size-4" />
+            الحسابات المرتبطة
+            <ChevronDown className="ms-auto size-3 -rotate-90 opacity-50" />
+          </button>
         </div>
       )}
+      {children}
     </div>
   );
 }
