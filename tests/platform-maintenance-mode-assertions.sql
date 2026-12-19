@@ -219,7 +219,7 @@ BEGIN
   WHERE id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
   DELETE FROM public.customers WHERE id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 END;
-$;
+$$;
 RESET ROLE;
 
 -- A non-exempt merchant must see no tenant or customer rows.
