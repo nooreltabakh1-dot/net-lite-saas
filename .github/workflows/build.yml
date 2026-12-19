@@ -90,7 +90,7 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Run unit tests
-        run: npm test
+        run: npm --workspace original-site-copy run test
       - name: Build application
         run: npm run build
       - name: Deploy production Worker when manually requested from main
