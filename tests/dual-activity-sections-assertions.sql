@@ -76,7 +76,7 @@ BEGIN
   END;
 END $$;
 
-DO $$
+DO $
 DECLARE v_count integer;
 BEGIN
   SELECT count(*) INTO v_count FROM pg_constraint
@@ -88,7 +88,52 @@ BEGIN
     WHERE conrelid='public.tenant_memberships'::regclass AND contype='u'
       AND pg_get_constraintdef(oid) = 'UNIQUE (user_id)'
   ) THEN RAISE EXCEPTION 'Single-membership user constraint still exists'; END IF;
-END $$;
+END $;
+
+SET request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
+SET request.jwt.claims = '{"aal":"aal2"}';
+SET test.is_owner = 'false';
+DO $
+DECLARE
+  v_we uuid;
+  v_etisalat uuid := '20000000-0000-0000-0000-000000000001';
+BEGIN
+  SELECT id INTO v_we FROM public.tenants WHERE slug='we-test-1';
+  UPDATE public.tenants SET status='suspended', suspension_reason='اختبار إيقاف القسم' WHERE id=v_we;
+
+  IF public.current_user_tenant_status() <> 'suspended' THEN
+    RAISE EXCEPTION 'Current tenant status returned a different section status';
+  END IF;
+  IF public.current_user_tenant_suspension_reason() <> 'اختبار إيقاف القسم' THEN
+    RAISE EXCEPTION 'Suspension reason leaked from or resolved to the wrong section';
+  END IF;
+  IF public.is_tenant_admin() THEN
+    RAISE EXCEPTION 'Suspended selected section incorrectly retained tenant-admin access';
+  END IF;
+
+  PERFORM public.submit_suspended_merchant_issue_report('بلاغ اختبار للقسم الموقوف','داخل قسم WE');
+  IF NOT EXISTS (
+    SELECT 1 FROM public.merchant_issue_reports
+    WHERE tenant_id=v_we AND submitted_by=auth.uid()
+  ) THEN RAISE EXCEPTION 'Suspended support report was not attached to selected WE section'; END IF;
+
+  UPDATE public.tenants SET status='active', suspension_reason=NULL WHERE id=v_we;
+  PERFORM public.set_current_tenant(v_etisalat);
+  IF public.current_user_tenant_status() <> 'active' OR NOT public.is_tenant_admin() THEN
+    RAISE EXCEPTION 'Switching to the active section did not restore only its access';
+  END IF;
+  PERFORM public.submit_merchant_issue_report('بلاغ اختبار للقسم النشط','داخل قسم اتصالات');
+  IF NOT EXISTS (
+    SELECT 1 FROM public.merchant_issue_reports
+    WHERE tenant_id=v_etisalat AND submitted_by=auth.uid()
+  ) THEN RAISE EXCEPTION 'Active support report was not attached to selected Etisalat section'; END IF;
+
+  INSERT INTO public.platform_subscriptions(tenant_id,status,ends_at)
+  VALUES(v_we,'active',now()+interval '30 days');
+  IF NOT public.user_can_use_linked_accounts(auth.uid()) THEN
+    RAISE EXCEPTION 'Account-wide linked-account entitlement ignored the paid WE section';
+  END IF;
+END $;
 
 SET request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
 SET test.is_owner = 'false';
