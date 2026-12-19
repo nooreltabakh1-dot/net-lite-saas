@@ -1,0 +1,49 @@
+name: Test platform maintenance mode migration
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  platform-maintenance:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: netlite_maintenance_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d netlite_maintenance_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: netlite_maintenance_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Restore isolated Net Lite schema and security baseline
+        run: |
+          psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/test-baseline/current_schema_snapshot.sql
+          psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/test-baseline/function_execute_acl.sql
+          psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/test-baseline/storage_bucket_config_and_rls.sql
+          psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/test-baseline/table_privileges.sql
+      - name: Apply platform maintenance migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219233000_platform_maintenance_mode.sql
+      - name: Verify maintenance defaults, restrictive policies, triggers and service-job bypass
+        run: psql --set ON_ERROR_STOP=1 --file tests/platform-maintenance-mode-assertions.sql
