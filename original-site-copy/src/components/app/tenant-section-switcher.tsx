@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -19,13 +20,16 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuPosition, setMenuPosition] = useState<{ left: number; top: number } | null>(null);
   const qc = useQueryClient();
 
   useEffect(() => {
     if (!open) return;
 
     function handleOutsidePointerDown(event: PointerEvent) {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target) && !menuRef.current?.contains(event.target)) {
         setOpen(false);
       }
     }
@@ -39,6 +43,23 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
     return () => {
       document.removeEventListener("pointerdown", handleOutsidePointerDown);
       document.removeEventListener("keydown", handleEscape);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const updateMenuPosition = () => {
+      const triggerElement = triggerRef.current;
+      if (!triggerElement) return;
+      const rect = triggerElement.getBoundingClientRect();
+      setMenuPosition({ left: rect.left + rect.width / 2, top: rect.bottom - 6 });
+    };
+    updateMenuPosition();
+    window.addEventListener("resize", updateMenuPosition);
+    window.addEventListener("scroll", updateMenuPosition, true);
+    return () => {
+      window.removeEventListener("resize", updateMenuPosition);
+      window.removeEventListener("scroll", updateMenuPosition, true);
     };
   }, [open]);
 
@@ -137,6 +158,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
   return (
     <div ref={rootRef} className="relative z-40 inline-flex w-fit">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-label="تبديل القسم والحسابات المرتبطة"
@@ -156,13 +178,16 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
         )}
       </button>
 
+      {menuPosition && createPortal(
       <div
+        ref={menuRef}
         id="tenant-section-switcher-menu"
         data-state={open ? "open" : "closed"}
         aria-label="خيارات التبديل"
         aria-hidden={!open}
         role="group"
-        className="nl-tenant-section-menu absolute left-1/2 top-[calc(100%-0.35rem)] z-0 flex w-[3.7rem] -translate-x-1/2 flex-col items-center gap-1.5 rounded-b-full rounded-t-[1.7rem] border border-t-0 border-white/60 bg-background/90 px-1.5 pb-2 pt-3 text-popover-foreground shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-background/85"
+        style={{ left: menuPosition.left, top: menuPosition.top }}
+        className="nl-tenant-section-menu fixed z-[100] flex w-[3.7rem] flex-col items-center gap-1.5 rounded-b-full rounded-t-[1.7rem] border border-t-0 border-white/60 bg-background/90 px-1.5 pb-2 pt-3 text-popover-foreground shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-background/85"
       >
         <button
           type="button"
@@ -198,7 +223,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
         >
           <RefreshCw className="size-[18px] stroke-[2.2]" />
         </button>
-      </div>
+      </div>, document.body)}
       {children}
     </div>
   );
