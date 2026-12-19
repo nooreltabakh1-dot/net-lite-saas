@@ -1,0 +1,324 @@
+-- Platform maintenance mode. This is independent from tenant subscription/suspension state.
+-- The owner can temporarily block merchant access while keeping platform jobs running.
+
+CREATE TABLE IF NOT EXISTS public.platform_maintenance_settings (
+  id boolean PRIMARY KEY DEFAULT true CHECK (id = true),
+  enabled boolean NOT NULL DEFAULT false,
+  message text NOT NULL DEFAULT 'الموقع تحت التحديث. نعمل حاليًا على تحديث وتطوير منصة نت لايت لتحسين تجربتك. نرجو المحاولة مرة أخرى لاحقًا. شكرًا لصبرك وثقتك في Net Lite.',
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid REFERENCES auth.users(id) ON DELETE SET NULL
+);
+
+INSERT INTO public.platform_maintenance_settings (id, enabled)
+VALUES (true, false)
+ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS public.platform_maintenance_exemptions (
+  tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL
+);
+
+ALTER TABLE public.platform_maintenance_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.platform_maintenance_exemptions ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE public.platform_maintenance_settings FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.platform_maintenance_exemptions FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.platform_maintenance_settings TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.platform_maintenance_exemptions TO authenticated;
+
+DROP POLICY IF EXISTS "platform owner manages maintenance settings" ON public.platform_maintenance_settings;
+CREATE POLICY "platform owner manages maintenance settings"
+ON public.platform_maintenance_settings
+FOR ALL TO authenticated
+USING (public.is_owner())
+WITH CHECK (public.is_owner());
+
+DROP POLICY IF EXISTS "platform owner manages maintenance exemptions" ON public.platform_maintenance_exemptions;
+CREATE POLICY "platform owner manages maintenance exemptions"
+ON public.platform_maintenance_exemptions
+FOR ALL TO authenticated
+USING (public.is_owner())
+WITH CHECK (public.is_owner());
+
+CREATE OR REPLACE FUNCTION public.platform_maintenance_allows_tenant(p_tenant_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $$
+DECLARE
+  v_enabled boolean;
+BEGIN
+  SELECT s.enabled INTO v_enabled
+  FROM public.platform_maintenance_settings s
+  WHERE s.id = true;
+
+  IF NOT COALESCE(v_enabled, false) THEN
+    RETURN true;
+  END IF;
+
+  -- Service-role jobs have no end-user identity and must continue running.
+  IF auth.uid() IS NULL THEN
+    RETURN true;
+  END IF;
+
+  IF public.is_owner() THEN
+    RETURN true;
+  END IF;
+
+  IF p_tenant_id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  RETURN EXISTS (
+    SELECT 1
+    FROM public.platform_maintenance_exemptions e
+    WHERE e.tenant_id = p_tenant_id
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_platform_maintenance_allowed()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $$
+  SELECT public.platform_maintenance_allows_tenant(public.current_tenant_id())
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_platform_maintenance_status()
+RETURNS TABLE(enabled boolean, message text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+  SELECT COALESCE(s.enabled, false),
+         COALESCE(
+           NULLIF(btrim(s.message), ''),
+           'الموقع تحت التحديث. نعمل حاليًا على تحديث وتطوير منصة نت لايت لتحسين تجربتك. نرجو المحاولة مرة أخرى لاحقًا. شكرًا لصبرك وثقتك في Net Lite.'
+         )
+  FROM (SELECT true AS id) seed
+  LEFT JOIN public.platform_maintenance_settings s ON s.id = seed.id
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_platform_maintenance_settings()
+RETURNS TABLE(enabled boolean, message text, exempt_tenant_ids uuid[])
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $$
+BEGIN
+  IF NOT public.is_owner() THEN
+    RAISE EXCEPTION 'Platform owner access required' USING ERRCODE = '42501';
+  END IF;
+
+  RETURN QUERY
+  SELECT COALESCE(s.enabled, false),
+         COALESCE(s.message, ''),
+         COALESCE(
+           (SELECT array_agg(e.tenant_id ORDER BY e.created_at, e.tenant_id)
+            FROM public.platform_maintenance_exemptions e),
+           ARRAY[]::uuid[]
+         )
+  FROM (SELECT true AS id) seed
+  LEFT JOIN public.platform_maintenance_settings s ON s.id = seed.id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.set_platform_maintenance(
+  p_enabled boolean,
+  p_message text,
+  p_exempt_tenant_ids uuid[]
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $$
+DECLARE
+  v_owner_tenant_id uuid;
+  v_ids uuid[];
+BEGIN
+  IF NOT public.is_owner() THEN
+    RAISE EXCEPTION 'Platform owner access required' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_message IS NULL OR length(btrim(p_message)) < 10 OR length(btrim(p_message)) > 500 THEN
+    RAISE EXCEPTION 'Maintenance message must be between 10 and 500 characters' USING ERRCODE = '22023';
+  END IF;
+
+  v_ids := ARRAY(
+    SELECT DISTINCT x
+    FROM unnest(COALESCE(p_exempt_tenant_ids, ARRAY[]::uuid[])) AS x
+    WHERE x IS NOT NULL
+  );
+
+  IF cardinality(v_ids) > 500 THEN
+    RAISE EXCEPTION 'Too many maintenance exemptions' USING ERRCODE = '22023';
+  END IF;
+
+  v_owner_tenant_id := public.platform_owner_tenant_id();
+
+  IF v_owner_tenant_id IS NULL OR v_owner_tenant_id = ANY(v_ids) THEN
+    RAISE EXCEPTION 'The platform owner tenant cannot be exempted as a merchant' USING ERRCODE = '22023';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM unnest(v_ids) AS requested(id)
+    LEFT JOIN public.tenants t ON t.id = requested.id
+    WHERE t.id IS NULL
+  ) THEN
+    RAISE EXCEPTION 'One or more selected merchants do not exist' USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO public.platform_maintenance_settings (id, enabled, message, updated_at, updated_by)
+  VALUES (true, COALESCE(p_enabled, false), btrim(p_message), now(), auth.uid())
+  ON CONFLICT (id) DO UPDATE
+  SET enabled = EXCLUDED.enabled,
+      message = EXCLUDED.message,
+      updated_at = EXCLUDED.updated_at,
+      updated_by = EXCLUDED.updated_by;
+
+  DELETE FROM public.platform_maintenance_exemptions;
+
+  INSERT INTO public.platform_maintenance_exemptions (tenant_id, created_by)
+  SELECT requested.id, auth.uid()
+  FROM unnest(v_ids) AS requested(id);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.platform_maintenance_allows_tenant(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.is_platform_maintenance_allowed() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.get_platform_maintenance_status() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.get_platform_maintenance_settings() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.set_platform_maintenance(boolean, text, uuid[]) FROM PUBLIC, anon;
+
+GRANT EXECUTE ON FUNCTION public.platform_maintenance_allows_tenant(uuid) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_platform_maintenance_allowed() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_platform_maintenance_status() TO anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_platform_maintenance_settings() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.set_platform_maintenance(boolean, text, uuid[]) TO authenticated, service_role;
+
+-- Add a restrictive policy to every tenant-scoped table. Existing permissive
+-- policies still define which rows a user may access; this policy adds the
+-- independent maintenance-mode condition without replacing existing rules.
+DO $$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN
+    SELECT DISTINCT c.relname
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_attribute a ON a.attrelid = c.oid
+    WHERE n.nspname = 'public'
+      AND c.relkind = 'r'
+      AND a.attname = 'tenant_id'
+      AND a.attnum > 0
+      AND NOT a.attisdropped
+  LOOP
+    EXECUTE format(
+      'DROP POLICY IF EXISTS net_lite_maintenance_gate ON public.%I',
+      r.relname
+    );
+    EXECUTE format(
+      'CREATE POLICY net_lite_maintenance_gate ON public.%I AS RESTRICTIVE FOR ALL TO authenticated USING (public.platform_maintenance_allows_tenant(tenant_id)) WITH CHECK (public.platform_maintenance_allows_tenant(tenant_id))',
+      r.relname
+    );
+  END LOOP;
+END;
+$$;
+
+-- Tenant directory rows use id rather than tenant_id.
+DROP POLICY IF EXISTS net_lite_maintenance_gate ON public.tenants;
+CREATE POLICY net_lite_maintenance_gate
+ON public.tenants
+AS RESTRICTIVE
+FOR ALL TO authenticated
+USING (public.platform_maintenance_allows_tenant(id))
+WITH CHECK (public.platform_maintenance_allows_tenant(id));
+
+-- RLS is also required for private invoice/proof objects. Public service jobs
+-- continue using service_role and are not paused by this policy.
+DROP POLICY IF EXISTS net_lite_maintenance_gate ON storage.objects;
+CREATE POLICY net_lite_maintenance_gate
+ON storage.objects
+AS RESTRICTIVE
+FOR ALL TO authenticated
+USING (public.is_platform_maintenance_allowed())
+WITH CHECK (public.is_platform_maintenance_allowed());
+
+-- SECURITY DEFINER routines that mutate tenant rows still fire table triggers.
+-- This closes the write path that ordinary RLS policies cannot cover.
+CREATE OR REPLACE FUNCTION public.prevent_maintenance_tenant_writes()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $$
+DECLARE
+  v_old_tenant_id uuid;
+  v_new_tenant_id uuid;
+BEGIN
+  IF auth.uid() IS NULL OR public.is_owner() THEN
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP IN ('UPDATE', 'DELETE') THEN
+    v_old_tenant_id := NULLIF(to_jsonb(OLD) ->> 'tenant_id', '')::uuid;
+    IF NOT public.platform_maintenance_allows_tenant(v_old_tenant_id) THEN
+      RAISE EXCEPTION 'الموقع تحت التحديث. حاول مرة أخرى لاحقًا.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  IF TG_OP IN ('INSERT', 'UPDATE') THEN
+    v_new_tenant_id := NULLIF(to_jsonb(NEW) ->> 'tenant_id', '')::uuid;
+    IF NOT public.platform_maintenance_allows_tenant(v_new_tenant_id) THEN
+      RAISE EXCEPTION 'الموقع تحت التحديث. حاول مرة أخرى لاحقًا.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END;
+$$;
+
+DO $$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN
+    SELECT DISTINCT c.relname
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_attribute a ON a.attrelid = c.oid
+    WHERE n.nspname = 'public'
+      AND c.relkind = 'r'
+      AND a.attname = 'tenant_id'
+      AND a.attnum > 0
+      AND NOT a.attisdropped
+  LOOP
+    EXECUTE format(
+      'DROP TRIGGER IF EXISTS net_lite_maintenance_write_guard ON public.%I',
+      r.relname
+    );
+    EXECUTE format(
+      'CREATE TRIGGER net_lite_maintenance_write_guard BEFORE INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.prevent_maintenance_tenant_writes()',
+      r.relname
+    );
+  END LOOP;
+END;
+$$;
+
+-- Tenant deletion and scheduled maintenance are not paused: service_role has
+-- no auth.uid() and passes the trigger guard by design.
