@@ -757,3 +757,50 @@ body:has(.nl-more-glass-sheet[data-state="closed"]) [data-radix-dialog-overlay] 
   animation-duration: 95ms !important;
   transition-duration: 95ms !important;
 }
+
+
+/* Neutral white liquid-glass treatment for the More sheet; preserve its fast motion. */
+.nl-more-glass-sheet {
+  background:
+    radial-gradient(ellipse 80% 48% at 50% 0%, oklch(1 0 0 / 82%), transparent 76%),
+    linear-gradient(155deg, oklch(0.99 0 0 / 88%), oklch(0.91 0 0 / 82%) 56%, oklch(0.97 0 0 / 86%));
+  border-color: oklch(1 0 0 / 82%);
+  box-shadow: 0 -10px 28px oklch(0.2 0 0 / 10%), inset 0 1px 0 oklch(1 0 0 / 96%);
+}
+
+.nl-more-glass-item {
+  background:
+    radial-gradient(ellipse 90% 42% at 20% 0%, oklch(1 0 0 / 96%), transparent 75%),
+    linear-gradient(145deg, oklch(1 0 0 / 86%), oklch(0.92 0 0 / 76%));
+  border-color: oklch(1 0 0 / 90%);
+  color: oklch(0.22 0 0);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 98%), 0 3px 9px oklch(0 0 0 / 8%);
+}
+
+.nl-more-glass-item-active {
+  background: linear-gradient(145deg, oklch(0.96 0 0 / 96%), oklch(0.86 0 0 / 94%));
+  border-color: oklch(0.72 0 0 / 88%);
+  color: oklch(0.16 0 0);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 98%), 0 4px 12px oklch(0 0 0 / 10%);
+}
+
+.dark .nl-more-glass-sheet {
+  background:
+    radial-gradient(ellipse 80% 48% at 50% 0%, oklch(1 0 0 / 24%), transparent 76%),
+    linear-gradient(155deg, oklch(0.92 0 0 / 92%), oklch(0.78 0 0 / 90%) 56%, oklch(0.86 0 0 / 92%));
+  border-color: oklch(1 0 0 / 62%);
+  box-shadow: 0 -10px 28px oklch(0 0 0 / 34%), inset 0 1px 0 oklch(1 0 0 / 90%);
+}
+
+.dark .nl-more-glass-item {
+  background: linear-gradient(145deg, oklch(0.99 0 0 / 88%), oklch(0.84 0 0 / 82%));
+  border-color: oklch(1 0 0 / 76%);
+  color: oklch(0.16 0 0);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 94%), 0 3px 9px oklch(0 0 0 / 22%);
+}
+
+.dark .nl-more-glass-item-active {
+  background: linear-gradient(145deg, oklch(0.88 0 0 / 96%), oklch(0.74 0 0 / 94%));
+  border-color: oklch(1 0 0 / 86%);
+  color: oklch(0.1 0 0);
+}
