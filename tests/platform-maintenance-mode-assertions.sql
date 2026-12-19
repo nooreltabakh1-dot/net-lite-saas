@@ -230,6 +230,19 @@ END;
 $$;
 RESET ROLE;
 
+-- AAL2 from a non-TOTP factor is not sufficient for platform maintenance access.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '99999999-9999-4999-8999-999999999999', false);
+SELECT set_config('request.jwt.claims', '{"aal":"aal2","amr":[{"method":"webauthn"}]}', false);
+DO $
+BEGIN
+  IF public.is_platform_owner_verified() IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'AAL2 without TOTP must not pass the platform owner check';
+  END IF;
+END;
+$;
+RESET ROLE;
+
 -- A verified TOTP owner retains full platform access and can manage maintenance.
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '99999999-9999-4999-8999-999999999999', false);
