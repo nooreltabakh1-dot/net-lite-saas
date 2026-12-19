@@ -140,7 +140,7 @@ export function PlatformShell() {
   return (
     <div className="nl-app-background min-h-dvh bg-background">
       <aside className="nl-desktop-glass-sidebar fixed inset-y-0 start-0 z-30 hidden w-72 flex-col border-e bg-sidebar lg:flex">
-        <div className="flex h-16 items-center justify-between gap-2 border-b px-4"><LinkedAccountSwitcher /><Logo /></div>
+        <div className="flex h-16 items-center justify-between gap-2 border-b px-4"><LinkedAccountSwitcher tenantSectionsEnabled={false} /><Logo /></div>
         <div className="border-b px-5 py-4">
           <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="size-4 text-primary" /> لوحة الإدارة المركزية</div>
           <p className="mt-1 text-xs text-muted-foreground">مساحة مالك المنصة</p>
@@ -158,7 +158,7 @@ export function PlatformShell() {
         </div>
       </aside>
       <header className="sticky top-2 z-20 mx-3 mt-2 grid h-[4.35rem] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 rounded-[1.75rem] border border-white/35 bg-background/52 px-2 shadow-[0_8px_26px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print nl-mobile-top-header dark:border-white/10 dark:bg-background/42">
-        <div className="relative z-10 flex min-w-0 items-center justify-self-start gap-1"><LinkedAccountSwitcher /><span className="shrink-0 text-base font-bold tracking-tight" dir="ltr">Net Lite</span></div>
+        <div className="relative z-10 flex min-w-0 items-center justify-self-start gap-1"><LinkedAccountSwitcher tenantSectionsEnabled={false} /><span className="shrink-0 text-base font-bold tracking-tight" dir="ltr">Net Lite</span></div>
         <EtisalatHeaderBrand />
         <div className="relative z-10 flex shrink-0 items-center justify-self-end gap-0">
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="تغيير المظهر">{dark ? <Sun /> : <Moon />}</Button>
