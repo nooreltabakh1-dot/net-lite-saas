@@ -21,6 +21,7 @@ import { todayCairo } from "@/lib/rules";
 import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from "@/lib/offline-app-state";
 import { isPlatformOwner } from "@/lib/platform-access";
 import { LinkedAccountSwitcher } from "@/components/app/linked-account-switcher";
+import { TenantSectionSwitcher } from "@/components/app/tenant-section-switcher";
 import { TenantPresenceHeartbeat } from "@/components/app/tenant-presence-heartbeat";
 import { markAppReady } from "@/lib/app-ready";
 const AccountAccessSupportForm = lazy(() =>
@@ -709,6 +710,7 @@ function TenantAppShell() {
       <aside className="nl-desktop-glass-sidebar fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex no-print">
         <div className="flex h-16 items-center justify-between gap-2 border-b px-4">
           <LinkedAccountSwitcher />
+          <TenantSectionSwitcher />
           <Logo />
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
@@ -740,6 +742,7 @@ function TenantAppShell() {
       <header className="sticky top-2 z-20 mx-3 mt-2 grid h-[4.35rem] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 rounded-[1.75rem] border border-white/35 bg-background/52 px-2 shadow-[0_8px_26px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print nl-mobile-top-header dark:border-white/10 dark:bg-background/42">
         <div className="relative z-10 flex min-w-0 items-center gap-1">
           <LinkedAccountSwitcher />
+          <TenantSectionSwitcher />
           <Link to="/dashboard" className="shrink-0 text-base font-bold tracking-tight" dir="ltr">Net Lite</Link>
           
         </div>
