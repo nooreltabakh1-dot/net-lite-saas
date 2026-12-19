@@ -367,61 +367,6 @@ nav [role="tab"][data-state="active"] {
 }
 
 
-/* Cool blue-white glass search field, distinct from the soft red customer cards. */
-.nl-search-box input.nl-search-input {
-  min-height: 2.75rem;
-  border: 1px solid oklch(0.78 0.055 235 / 58%);
-  border-radius: 1.1rem;
-  background:
-    linear-gradient(135deg, oklch(1 0.006 235 / 94%), oklch(0.94 0.035 230 / 78%) 58%, oklch(0.985 0.012 220 / 90%));
-  color: oklch(0.29 0.045 255);
-  caret-color: oklch(0.52 0.11 245);
-  box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 98%),
-    0 0 16px oklch(1 0.01 225 / 72%),
-    0 5px 16px oklch(0.62 0.07 235 / 12%);
-  backdrop-filter: blur(16px) saturate(1.4);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  transition: border-color 220ms ease, box-shadow 220ms ease, background 220ms ease;
-}
-.nl-search-box input.nl-search-input::placeholder {
-  color: oklch(0.53 0.025 250 / 90%);
-  opacity: 1;
-}
-.nl-search-box input.nl-search-input:focus-visible {
-  border-color: oklch(0.65 0.11 240 / 78%);
-  outline: 2px solid oklch(0.72 0.09 235 / 22%);
-  outline-offset: 2px;
-  box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 98%),
-    0 0 0 3px oklch(0.72 0.09 235 / 14%),
-    0 0 20px oklch(1 0.015 225 / 82%),
-    0 8px 22px oklch(0.62 0.07 235 / 14%);
-}
-.dark .nl-search-box input.nl-search-input {
-  border-color: oklch(0.72 0.07 235 / 48%);
-  background: linear-gradient(135deg, oklch(0.31 0.045 245 / 94%), oklch(0.22 0.035 255 / 92%));
-  color: oklch(0.98 0.008 225);
-  caret-color: oklch(0.88 0.06 230);
-  box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 22%),
-    0 0 16px oklch(0.78 0.07 230 / 18%),
-    0 5px 18px oklch(0.5 0.06 245 / 18%);
-}
-.dark .nl-search-box input.nl-search-input::placeholder {
-  color: oklch(0.8 0.025 235 / 84%);
-  opacity: 1;
-}
-.dark .nl-search-box input.nl-search-input:focus-visible {
-  border-color: oklch(0.8 0.08 230 / 72%);
-  outline-color: oklch(0.78 0.07 230 / 24%);
-}
-@media (prefers-reduced-motion: reduce) {
-  .nl-search-box input.nl-search-input {
-    transition: none;
-  }
-}
-
 /* Global charcoal + teal atmosphere for merchant and platform workspaces. */
 .nl-app-background {
   background-image:
@@ -536,6 +481,13 @@ nav [role="tab"][data-state="active"] {
 .dark .nl-search-box input.nl-search-input:focus-visible { border-color: oklch(0.8 0.08 185 / 74%); outline-color: oklch(0.78 0.07 185 / 25%); }
 @media (prefers-reduced-motion: reduce) {
   .nl-search-box input.nl-search-input { transition: none; }
+}
+
+/* Soften the shared dialog scrim so the glass menu remains visible over the page. */
+body:has(.nl-more-glass-sheet[data-state="open"]) [data-radix-dialog-overlay] {
+  background: oklch(0.18 0.035 195 / 24%);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
 }
 
 /* Shared translucent aqua-glass surface for both merchant and owner More menus. */
