@@ -20,10 +20,10 @@ function Stat({ icon: Icon, label, value, tone, to }: { icon: typeof Users; labe
   const body = (
     <Card className="nl-dashboard-stat h-full overflow-hidden border-white/45 bg-background/55 shadow-[0_10px_28px_rgba(0,0,0,0.055),inset_0_1px_0_rgba(255,255,255,0.62)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-[0_14px_34px_rgba(0,0,0,0.09)] dark:border-white/10 dark:bg-background/35">
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Icon className="size-4" />
-        {label}
+        <span className="flex size-9 items-center justify-center rounded-xl border border-primary/10 bg-primary/8 text-primary shadow-inner"><Icon className="size-4" /></span>
+        <span className="font-semibold">{label}</span>
       </div>
-      <div className={cn("mt-3 text-3xl font-bold", tone)}>{value}</div>
+      <div className={cn("mt-4 text-3xl font-extrabold tracking-tight", tone)}>{value}</div>
     </Card>
   );
   return to ? (
