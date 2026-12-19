@@ -1297,3 +1297,71 @@ body:has(.nl-customer-dialog) [data-radix-dialog-overlay] {
     inset -1px 0 0 oklch(1 0 0 / 12%),
     8px 0 28px oklch(0 0 0 / 18%);
 }
+
+
+
+/* Shared Liquid Glass dialog, tab, field, hover-card and tooltip surfaces. */
+.nl-liquid-dialog {
+  background-image: radial-gradient(ellipse 90% 38% at 50% 0%, oklch(1 0 0 / 70%), transparent 78%), linear-gradient(145deg, oklch(1 0 0 / 22%), transparent 58%);
+  border-color: oklch(1 0 0 / 68%);
+  box-shadow: 0 18px 55px oklch(0.18 0.02 260 / 16%), inset 0 1px 0 oklch(1 0 0 / 74%);
+  backdrop-filter: blur(20px) saturate(1.16); -webkit-backdrop-filter: blur(20px) saturate(1.16);
+}
+.dark .nl-liquid-dialog {
+  background-image: radial-gradient(ellipse 90% 38% at 50% 0%, oklch(1 0 0 / 11%), transparent 78%), linear-gradient(145deg, oklch(1 0 0 / 5%), transparent 58%);
+  border-color: oklch(1 0 0 / 15%); box-shadow: 0 18px 55px oklch(0 0 0 / 40%), inset 0 1px 0 oklch(1 0 0 / 12%);
+}
+.nl-liquid-tabs-list {
+  border: 1px solid oklch(1 0 0 / 62%);
+  background: radial-gradient(ellipse 90% 120% at 50% 0%, oklch(1 0 0 / 68%), transparent 76%), linear-gradient(145deg, oklch(1 0 0 / 46%), oklch(0.94 0.012 250 / 30%));
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 78%), 0 2px 9px oklch(0 0 0 / 5%);
+  backdrop-filter: blur(10px) saturate(1.12); -webkit-backdrop-filter: blur(10px) saturate(1.12);
+}
+.nl-liquid-tabs-trigger[data-state="active"] {
+  background: radial-gradient(ellipse 90% 100% at 50% 0%, oklch(1 0 0 / 82%), transparent 78%), linear-gradient(145deg, oklch(1 0 0 / 94%), oklch(0.97 0.006 250 / 82%));
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 94%), 0 2px 7px oklch(0 0 0 / 8%);
+}
+.dark .nl-liquid-tabs-list {
+  border-color: oklch(1 0 0 / 12%);
+  background: radial-gradient(ellipse 90% 120% at 50% 0%, oklch(1 0 0 / 9%), transparent 76%), linear-gradient(145deg, oklch(1 0 0 / 6%), oklch(1 0 0 / 3%));
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 10%), 0 2px 9px oklch(0 0 0 / 18%);
+}
+.dark .nl-liquid-tabs-trigger[data-state="active"] {
+  background: radial-gradient(ellipse 90% 100% at 50% 0%, oklch(1 0 0 / 13%), transparent 78%), linear-gradient(145deg, oklch(1 0 0 / 13%), oklch(1 0 0 / 8%));
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 16%), 0 2px 7px oklch(0 0 0 / 22%);
+}
+.nl-liquid-field {
+  background-image: radial-gradient(ellipse 90% 85% at 50% 0%, oklch(1 0 0 / 38%), transparent 78%), linear-gradient(145deg, oklch(1 0 0 / 12%), transparent 58%);
+  backdrop-filter: blur(8px) saturate(1.08); -webkit-backdrop-filter: blur(8px) saturate(1.08);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.nl-liquid-field:focus-visible {
+  background-image: radial-gradient(ellipse 90% 85% at 50% 0%, oklch(1 0 0 / 48%), transparent 78%), linear-gradient(145deg, oklch(1 0 0 / 15%), transparent 58%);
+}
+.dark .nl-liquid-field {
+  background-image: radial-gradient(ellipse 90% 85% at 50% 0%, oklch(1 0 0 / 8%), transparent 78%), linear-gradient(145deg, oklch(1 0 0 / 4%), transparent 58%);
+}
+.dark .nl-liquid-field:focus-visible {
+  background-image: radial-gradient(ellipse 90% 85% at 50% 0%, oklch(1 0 0 / 12%), transparent 78%), linear-gradient(145deg, oklch(1 0 0 / 6%), transparent 58%);
+}
+.nl-liquid-hover-card {
+  border-color: oklch(1 0 0 / 68%);
+  background-image: radial-gradient(ellipse 90% 46% at 50% 0%, oklch(1 0 0 / 42%), transparent 78%), linear-gradient(145deg, oklch(1 0 0 / 12%), transparent 58%);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 68%), 0 8px 24px oklch(0 0 0 / 10%);
+  backdrop-filter: blur(12px) saturate(1.1); -webkit-backdrop-filter: blur(12px) saturate(1.1);
+}
+.nl-liquid-tooltip {
+  background-image: radial-gradient(ellipse 90% 90% at 50% 0%, oklch(1 0 0 / 18%), transparent 78%), linear-gradient(145deg, oklch(1 0 0 / 7%), transparent 58%);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 18%), 0 3px 10px oklch(0 0 0 / 12%);
+  backdrop-filter: blur(8px) saturate(1.08); -webkit-backdrop-filter: blur(8px) saturate(1.08);
+}
+.dark .nl-liquid-hover-card {
+  border-color: oklch(1 0 0 / 14%);
+  background-image: radial-gradient(ellipse 90% 46% at 50% 0%, oklch(1 0 0 / 9%), transparent 78%), linear-gradient(145deg, oklch(1 0 0 / 4%), transparent 58%);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 10%), 0 8px 24px oklch(0 0 0 / 28%);
+}
+.dark .nl-liquid-tooltip {
+  background-image: radial-gradient(ellipse 90% 90% at 50% 0%, oklch(1 0 0 / 13%), transparent 78%), linear-gradient(145deg, oklch(1 0 0 / 5%), transparent 58%);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 14%), 0 3px 10px oklch(0 0 0 / 28%);
+}
+@media (prefers-reduced-motion: reduce) { .nl-liquid-tabs-trigger, .nl-liquid-field { transition: none; } }
