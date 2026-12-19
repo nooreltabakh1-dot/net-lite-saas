@@ -206,7 +206,11 @@ function RootComponent() {
         if (mutation.type === "childList") return true;
         // Ignore the background styles this effect applies to html/body;
         // observe section-level style changes without creating an observer loop.
-        if (mutation.target === document.documentElement || mutation.target === document.body) return false;
+        if (
+          mutation.type === "attributes" &&
+          mutation.attributeName === "style" &&
+          (mutation.target === document.documentElement || mutation.target === document.body)
+        ) return false;
         return mutation.type === "attributes";
       });
       if (!relevantChange) return;
