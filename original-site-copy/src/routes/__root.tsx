@@ -44,6 +44,39 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
+
+  // Keep Android's status/navigation bar surfaces aligned with the active app theme.
+  // Android derives the installed PWA system-bar tint from theme-color; the app theme
+  // itself can change at runtime, so mirror the rendered app background into that meta tag.
+  useEffect(() => {
+    const syncSystemBarTheme = () => {
+      const appSurface = document.querySelector<HTMLElement>(".nl-app-background");
+      if (!appSurface) return;
+
+      const color = window.getComputedStyle(appSurface).backgroundColor;
+      if (!color || color === "rgba(0, 0, 0, 0)") return;
+
+      let themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      if (!themeColor) {
+        themeColor = document.createElement("meta");
+        themeColor.name = "theme-color";
+        document.head.appendChild(themeColor);
+      }
+      themeColor.content = color;
+      document.documentElement.style.backgroundColor = color;
+      document.body.style.backgroundColor = color;
+    };
+
+    syncSystemBarTheme();
+    const observer = new MutationObserver(syncSystemBarTheme);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+      childList: true,
+      subtree: true,
+    });
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
