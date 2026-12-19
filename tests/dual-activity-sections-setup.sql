@@ -13,6 +13,9 @@ $$;
 CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $fn$
   SELECT coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb)
 $fn$;
+CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $fn$
+  SELECT coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), 'authenticated')
+$fn$;
 GRANT USAGE ON SCHEMA auth TO authenticated;
 GRANT EXECUTE ON FUNCTION auth.uid(), auth.jwt() TO authenticated;
 CREATE TABLE public.tenants(
