@@ -802,10 +802,7 @@ function TenantAppShell() {
             <>
               {subscriptionBannerVisible && !platformSubscription.isLoading && !platformSubscription.error && (
                 <div className={cn(
-                  "nl-subscription-banner mb-3 flex items-center gap-1 rounded-lg border px-2 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,0.45)] backdrop-blur-xl",
-                  subscriptionExpired
-                    ? "border-destructive/30 bg-destructive/8"
-                    : "border-white/45 bg-background/55 dark:border-white/10 dark:bg-background/35",
+                  "nl-subscription-banner mb-3 flex items-center gap-1 rounded-lg border border-amber-400/55 bg-gradient-to-r from-amber-100/85 via-yellow-50/80 to-amber-100/85 px-2 py-1 shadow-[0_4px_14px_rgba(180,130,20,0.12),inset_0_1px_0_rgba(255,255,255,0.65)] backdrop-blur-xl dark:border-amber-300/25 dark:from-amber-500/15 dark:via-yellow-400/10 dark:to-amber-500/15",
                 )}>
                   <Button
                     type="button"
@@ -832,7 +829,7 @@ function TenantAppShell() {
                     )}
                     <div className="flex min-w-0 items-center justify-between gap-2 text-xs">
                       <div className="flex min-w-0 items-center gap-2">
-                        <CreditCard className={cn("size-3.5 shrink-0", subscriptionExpired ? "text-destructive" : "text-muted-foreground")} />
+                        <CreditCard className={cn("size-3.5 shrink-0", subscriptionExpired ? "text-destructive" : "text-amber-700 dark:text-amber-300")} />
                         <span className="truncate font-semibold">
                           {globalFreeMode ? "اشتراك مجاني حاليًا" : subscriptionExpired ? "الاشتراك منتهي" : subscriptionActive ? "الخطة المدفوعة" : subscriptionTrialActive ? "التجربة المجانية" : "الخطة المجانية"}
                         </span>
@@ -842,14 +839,14 @@ function TenantAppShell() {
                       </div>
                       <span className={cn(
                         "shrink-0 font-semibold",
-                        subscriptionExpired ? "text-destructive" : subscriptionActive && subscriptionDaysLeft <= 5 ? "text-amber-600" : "text-primary",
+                        subscriptionExpired ? "text-destructive" : "text-amber-800 dark:text-amber-300",
                       )}>
                         {globalFreeMode ? "كل المميزات مفتوحة ←" : subscriptionExpired ? (subscriptionGraceDaysLeft > 0 ? `متبقي ${subscriptionGraceDaysLeft} يوم للتجديد ←` : "جارٍ الرجوع للخطة المجانية") : subscriptionActive ? subscriptionDaysLeft + " يوم متبقي · التفاصيل ←" : subscriptionTrialActive ? `متبقي ${subscriptionTrialDaysLeft} يوم في التجربة ←` : "اشترك الآن ←"}
                       </span>
                     </div>
                     {!globalFreeMode && subscriptionActive && (
                       <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-primary/80 transition-all" style={{ width: subscriptionProgress + "%" }} />
+                        <div className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-400 transition-all" style={{ width: subscriptionProgress + "%" }} />
                       </div>
                     )}
                     {!globalFreeMode && subscriptionExpired && (
