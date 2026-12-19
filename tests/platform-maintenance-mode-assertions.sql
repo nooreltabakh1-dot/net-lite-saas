@@ -133,12 +133,33 @@ INSERT INTO public.customers (
   ('77777777-7777-4777-8777-777777777777', 'Exempt customer', '', '', '', 'active', false, true, now(), now(), '11111111-1111-4111-8111-111111111111'),
   ('88888888-8888-4888-8888-888888888888', 'Blocked customer', '', '', '', 'active', false, true, now(), now(), '44444444-4444-4444-8444-444444444444');
 
-DO $$
+-- Anonymous requests must not inherit the service-role maintenance bypass.
+SET ROLE anon;
+SELECT set_config('request.jwt.claim.role', 'anon', false);
+DO $
+BEGIN
+  IF public.platform_maintenance_allows_tenant(NULL) IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Anonymous requests must be blocked while maintenance is enabled';
+  END IF;
+END;
+$;
+RESET ROLE;
+
+-- Trusted service-role jobs must continue during maintenance.
+SET ROLE service_role;
+SELECT set_config('request.jwt.claim.role', 'service_role', false);
+DO $
 BEGIN
   IF public.platform_maintenance_allows_tenant(NULL) IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Service/background execution must not be paused by maintenance mode';
   END IF;
+END;
+$;
+RESET ROLE;
+SELECT set_config('request.jwt.claim.role', 'authenticated', false);
 
+DO $
+BEGIN
   IF public.platform_maintenance_allows_tenant_for_user(
     '44444444-4444-4444-8444-444444444444',
     '33333333-3333-4333-8333-333333333333'
