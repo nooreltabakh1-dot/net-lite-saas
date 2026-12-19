@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Logo } from "@/components/app/logo";
 import { markAppReady } from "@/lib/app-ready";
 import {
@@ -90,11 +90,6 @@ function MaintenancePage() {
           {checking && (
             <p className="mt-5 text-xs text-muted-foreground">جارٍ التحقق من حالة الموقع...</p>
           )}
-          <div className="mt-7">
-            <Link to="/auth" search={{ maintenance_owner: "1" }} className="text-xs text-muted-foreground underline underline-offset-4">
-              دخول مالك المنصة
-            </Link>
-          </div>
         </div>
       </section>
     </main>
