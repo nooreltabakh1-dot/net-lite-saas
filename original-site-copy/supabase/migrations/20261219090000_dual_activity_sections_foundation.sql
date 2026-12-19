@@ -182,6 +182,10 @@ BEGIN
     RAISE EXCEPTION 'Platform owner permission required';
   END IF;
 
+  IF coalesce(auth.jwt() ->> 'aal', 'aal1') <> 'aal2' THEN
+    RAISE EXCEPTION 'MFA verification required';
+  END IF;
+
   SELECT * INTO v_request
     FROM public.tenant_section_requests
    WHERE id = p_request_id
