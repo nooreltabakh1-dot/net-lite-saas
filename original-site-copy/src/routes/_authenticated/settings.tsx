@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Upload, User, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck, Megaphone, Rocket, CreditCard } from "lucide-react";
+import { Download, Upload, User, Info, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck, Megaphone, Rocket, CreditCard } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus, whatsappConnect, whatsappDisconnect } from "@/lib/whatsapp.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification } from "@/lib/push.functions";
@@ -29,14 +29,51 @@ export const Route = createFileRoute("/_authenticated/settings")({
   component: SettingsPage,
 });
 
+const SECTION_HELP: Record<string, string> = {
+  "الحساب والأمان": "إدارة بريد الدخول وكلمة المرور، وتسجيل الخروج، وإجراءات حماية الحساب.",
+  "إشعارات الموبايل": "تفعيل إشعارات الهاتف واختيار التنبيهات التي تريد استقبالها ومراجعة آخر إشعار.",
+  "أسعار وخصومات الاشتراك": "ضبط سعر اشتراك التجار والخصومات وحالة مجانية المنصة.",
+  "طريقة دفع اشتراك المنصة": "تحديد وسيلة التحويل التي تظهر للتجار عند طلب الاشتراك أو التجديد.",
+  "تغيير كلمة المرور": "تحديث كلمة مرور الحساب بعد التأكد من كلمة المرور الحالية.",
+  "بيانات النشاط والفواتير": "تعديل بيانات نشاطك وبيانات الدفع التي تظهر للعملاء وإعدادات الفواتير.",
+  "قوالب الرسائل": "تخصيص نصوص رسائل الدفع والحجز وتأكيد استلام المبلغ.",
+  "النسخ الاحتياطي": "استيراد البيانات من ملف مدعوم إلى مساحة العمل الحالية.",
+  "ربط واتساب نت لايت": "ربط رقم واتساب الخاص بالنشاط والتحكم في طريقة إرسال الرسائل.",
+};
+
 function Section({ icon: Icon, title, children }: { icon: typeof User; title: string; children: React.ReactNode }) {
   return (
     <Card className="space-y-4">
-      <h2 className="flex items-center gap-2 text-lg font-bold">
-        <Icon className="size-5" /> {title}
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-lg font-bold">
+          <Icon className="size-5" /> {title}
+        </h2>
+        {SECTION_HELP[title] && <InfoHint text={SECTION_HELP[title]} label={title} />}
+      </div>
       {children}
     </Card>
+  );
+}
+
+function InfoHint({ text, label }: { text: string; label: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-flex shrink-0">
+      <button
+        type="button"
+        aria-label={`معلومات عن ${label}`}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Info className="size-4" />
+      </button>
+      {open && (
+        <span role="status" className="absolute end-0 top-8 z-50 w-64 max-w-[80vw] rounded-lg border bg-popover p-3 text-xs font-normal leading-5 text-popover-foreground shadow-lg">
+          {text}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -660,13 +697,13 @@ function SettingsPage() {
           </div>
         ) : <>
           <form className="grid gap-3" onSubmit={savePlatformBillingSettings}>
-            <Field label="سعر العميل الواحد شهريًا (جنيه)">
+            <Field label="سعر العميل الواحد شهريًا (جنيه)" info="السعر الشهري الذي يُحسب على كل عميل ضمن سعة اشتراك التاجر.">
               <Input type="number" min="0" step="0.01" inputMode="decimal" dir="ltr" value={platformBillingForm.price_per_customer} onChange={(e) => setPlatformBillingForm((v) => ({ ...v, price_per_customer: e.target.value }))} />
             </Field>
-            <Field label="نسبة الخصم (%)">
+            <Field label="نسبة الخصم (%)" info="نسبة التخفيض التي تُخصم من قيمة الاشتراك قبل تحصيلها.">
               <Input type="number" min="0" max="100" step="0.01" inputMode="decimal" dir="ltr" value={platformBillingForm.discount_percent} onChange={(e) => setPlatformBillingForm((v) => ({ ...v, discount_percent: e.target.value }))} />
             </Field>
-            <Field label="الخصم يتطبق على مين؟">
+            <Field label="الخصم يتطبق على مين؟" info="حدد إذا كان الخصم للتجار الجدد أو الحاليين أو للجميع.">
               <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={platformBillingForm.discount_audience} onChange={(e) => setPlatformBillingForm((v) => ({ ...v, discount_audience: e.target.value as typeof v.discount_audience }))}>
                 <option value="none">بدون خصم</option>
                 <option value="new">التجار الجدد فقط</option>
@@ -704,10 +741,10 @@ function SettingsPage() {
           </div>
         ) : (
           <form className="grid gap-3" onSubmit={savePlatformPaymentMethod}>
-            <Field label="اسم طريقة الدفع" hint="مثال: InstaPay أو فودافون كاش أو تحويل بنكي">
+            <Field label="اسم طريقة الدفع" info="الاسم الذي سيظهر للتاجر كوسيلة دفع، مثل إنستا باي أو محفظة إلكترونية." hint="مثال: InstaPay أو فودافون كاش أو تحويل بنكي">
               <Input value={platformPaymentForm.name} onChange={(e) => setPlatformPaymentForm((v) => ({ ...v, name: e.target.value }))} placeholder="اسم طريقة الدفع" />
             </Field>
-            <Field label="نوع التحويل">
+            <Field label="نوع التحويل" info="حدد نوع وسيلة الدفع حتى تظهر للتاجر التعليمات المناسبة.">
               <select
                 className="h-10 w-full rounded-md border bg-background px-3 text-sm"
                 value={platformPaymentForm.method_type}
@@ -721,7 +758,7 @@ function SettingsPage() {
             <Field label={platformPaymentForm.method_type === "bank" ? "رقم الحساب البنكي / IBAN" : "رقم الهاتف أو عنوان التحويل"}>
               <Input dir="ltr" className="text-start" value={platformPaymentForm.account_number} onChange={(e) => setPlatformPaymentForm((v) => ({ ...v, account_number: e.target.value }))} placeholder={platformPaymentForm.method_type === "bank" ? "رقم الحساب أو IBAN" : "رقم الهاتف أو عنوان التحويل"} />
             </Field>
-            <Field label="تعليمات التحويل للتاجر">
+            <Field label="تعليمات التحويل للتاجر" info="اكتب الخطوات أو البيانات التي يحتاج التاجر اتباعها لإتمام التحويل.">
               <Textarea rows={4} value={platformPaymentForm.instructions} onChange={(e) => setPlatformPaymentForm((v) => ({ ...v, instructions: e.target.value }))} placeholder="اكتب أي تعليمات تظهر أسفل بيانات التحويل..." />
             </Field>
             <label className="flex items-center justify-between gap-3 rounded-xl border p-3 text-sm">
@@ -754,10 +791,10 @@ function SettingsPage() {
             setActiveSection("account");
           }}
         >
-          <Field label="كلمة المرور الحالية">
+          <Field label="كلمة المرور الحالية" info="اكتب كلمة المرور المستخدمة حاليًا للتحقق من هويتك قبل التغيير.">
             <Input type="password" dir="ltr" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
           </Field>
-          <Field label="كلمة المرور الجديدة">
+          <Field label="كلمة المرور الجديدة" info="اكتب كلمة مرور جديدة لا تقل عن 8 أحرف.">
             <Input type="password" dir="ltr" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
           </Field>
           <Button type="submit" className="w-full">
@@ -775,26 +812,26 @@ function SettingsPage() {
 
       {activeSection === "business" && <Section icon={Building2} title="بيانات النشاط والفواتير">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="اسم النشاط">
+          <Field label="اسم النشاط" info="الاسم الذي يظهر في بيانات نشاطك والفواتير والرسائل المرسلة للعملاء.">
             <Input value={f.business_name} onChange={(e) => setF({ ...f, business_name: e.target.value })} />
           </Field>
-          <Field label="رقم التواصل">
+          <Field label="رقم التواصل" info="رقم الهاتف الذي يستطيع العملاء استخدامه للتواصل مع نشاطك.">
             <Input dir="ltr" className="text-start" value={f.business_phone} onChange={(e) => setF({ ...f, business_phone: e.target.value })} />
           </Field>
           <div className="sm:col-span-2">
-            <Field label="أرقام / طرق الدفع" hint="تظهر في رسائل طلب الدفع وعلى الفاتورة. مثال: فودافون كاش 010xxxxxxxx">
+            <Field label="أرقام / طرق الدفع" info="اكتب وسائل وأرقام التحويل الخاصة بنشاطك؛ ستظهر في طلبات الدفع والفواتير." hint="تظهر في رسائل طلب الدفع وعلى الفاتورة. مثال: فودافون كاش 010xxxxxxxx">
               <Input value={f.payment_numbers} onChange={(e) => setF({ ...f, payment_numbers: e.target.value })} />
             </Field>
           </div>
           <div className="sm:col-span-2">
-            <Field label="تذييل الفاتورة">
+            <Field label="تذييل الفاتورة" info="عبارة قصيرة تظهر أسفل الفاتورة، مثل الشكر أو تعليمات إضافية للعميل.">
               <Input value={f.invoice_footer} onChange={(e) => setF({ ...f, invoice_footer: e.target.value })} />
             </Field>
           </div>
           {invoiceFeatureAccess ? (
             <label className="flex items-center justify-between gap-3 rounded-xl border p-3 sm:col-span-2">
               <span className="text-sm">
-                إصدار الفواتير تلقائيًا يوم 12 ويوم 28
+                <span className="flex items-center gap-1.5 font-medium">إصدار الفواتير تلقائيًا يوم 12 ويوم 28 <InfoHint text="عند التفعيل، ينشئ النظام فواتير العملاء تلقائيًا يومي 12 و28 من كل شهر دون الحاجة لفتح التطبيق." label="إصدار الفواتير تلقائيًا" /></span>
                 <span className="block text-xs text-muted-foreground">ميزة متاحة أثناء الاشتراك المدفوع أو التجربة المجانية لمدة 3 أيام. تصدر الفواتير حتى مع إغلاق التطبيق، بدون تكرار، وتشمل المحجوزين.</span>
               </span>
               <Switch checked={f.auto_generate_invoices} onCheckedChange={(v) => setF({ ...f, auto_generate_invoices: v })} />
@@ -816,15 +853,15 @@ function SettingsPage() {
         <p className="text-xs text-muted-foreground">
           بيانات العميل والباقة والسعر والرقم المشترك تُسحب تلقائيًا من الفاتورة والاشتراك، ورقم التحويل يُسحب من إعدادات التاجر نفسه. المتغيرات المستخدمة: {"{الاسم}"} {"{رقم_الاشتراك}"} {"{الباقة}"} {"{المبلغ}"} {"{أرقام_الدفع}"}، وفي رسالة الحجز: {"{رقم_الواتساب}"} {"{رقم_الاشتراك}"} {"{موعد_التفعيل}"} {"{موعد_الفاتورة}"}، وفي فاتورة الدفع: {"{رقم_العائلة}"} {"{تاريخ_الدفع}"}.
         </p>
-        <Field label="نص طلب الدفع">
+        <Field label="نص طلب الدفع" info="الرسالة التي يرسلها النشاط للعميل لمطالبته بسداد قيمة الفاتورة.">
           <Textarea rows={18} value={f.payment_template || DEFAULT_PAYMENT_TEMPLATE} onChange={(e) => setF({ ...f, payment_template: e.target.value })} />
           <span className="block text-xs text-muted-foreground">يتم تخصيص اسم العميل ورقمه المشترك وباقته وسعره من بيانات الفاتورة، بينما رقم التحويل خاص بكل تاجر ويُقرأ من «بيانات النشاط وطرق الدفع».</span>
         </Field>
-        <Field label="رسالة تأكيد الحجز">
+        <Field label="رسالة تأكيد الحجز" info="الرسالة التي تؤكد للعميل تسجيل الحجز وموعد التفعيل أو الفاتورة.">
           <Textarea rows={18} value={f.booking_template || DEFAULT_BOOKING_TEMPLATE} onChange={(e) => setF({ ...f, booking_template: e.target.value })} />
           <span className="block text-xs text-muted-foreground">يمكنك تعديل النص كما تريد، وستُملأ المتغيرات تلقائيًا من بيانات الحجز.</span>
         </Field>
-        <Field label="رسالة تأكيد استلام المبلغ">
+        <Field label="رسالة تأكيد استلام المبلغ" info="الرسالة التي تصل للعميل بعد تسجيل استلام المبلغ وتأكيد الدفع.">
           <Textarea rows={16} value={f.paid_template || DEFAULT_PAID_TEMPLATE} onChange={(e) => setF({ ...f, paid_template: e.target.value })} />
           <span className="block text-xs text-muted-foreground">يمكنك تعديل النص كما تريد. تُملأ المتغيرات من بيانات العميل والفاتورة، ويُحذف سطر رقم العائلة تلقائيًا إذا لم يكن مسجلًا.</span>
         </Field>
@@ -917,7 +954,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
   const toggle = (k: Exclude<keyof WaForm, "whatsapp_test_number">, label: string, hint: string) => (
     <label className="flex items-center justify-between gap-3 rounded-xl border p-3">
       <span className="text-sm">
-        {label}
+        <span className="flex items-center gap-1.5 font-medium">{label} <InfoHint text={hint} label={label} /></span>
         <span className="block text-xs text-muted-foreground">{hint}</span>
       </span>
       <Switch
@@ -1059,7 +1096,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
       {toggle("whatsapp_auto_booking", "إرسال رسالة الحجز تلقائيًا", "عند تسجيل حجز جديد تُرسل رسالة الحجز للعميل مباشرة.")}
       {toggle("whatsapp_auto_paid", "إرسال تأكيد استلام المبلغ تلقائيًا", "يكون مفعّلًا افتراضيًا في نافذة تأكيد الدفع، ويمكن إلغاؤه لكل فاتورة.")}
       <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
-        <Field label="رقم لاستقبال رسائل الاختبار">
+        <Field label="رقم لاستقبال رسائل الاختبار" info="رقم تجريبي ترسل إليه رسالة للتأكد من أن اتصال واتساب والإرسال يعملان.">
           <Input inputMode="tel" dir="ltr" className="text-start" placeholder="01xxxxxxxxx" value={f.whatsapp_test_number} onChange={(e) => setF({ ...f, whatsapp_test_number: e.target.value })} />
         </Field>
         <Button
