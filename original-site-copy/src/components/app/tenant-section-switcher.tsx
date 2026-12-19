@@ -222,7 +222,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
         >
           <RefreshCw className="size-[18px] stroke-[2.2]" />
         </button>
-      </div>
+      </div>, document.body)}
       {children}
     </div>
   );
