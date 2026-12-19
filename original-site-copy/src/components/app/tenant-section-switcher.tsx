@@ -133,7 +133,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
       </button>
       {open && (
         <div
-          className="absolute start-1/2 top-[calc(100%-0.35rem)] z-0 flex w-[3.7rem] -translate-x-1/2 flex-col items-center gap-1.5 rounded-b-full rounded-t-[1.7rem] border border-t-0 border-white/60 bg-background/90 px-1.5 pb-2 pt-3 text-popover-foreground shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-background/85"
+          className="absolute left-1/2 top-[calc(100%-0.35rem)] z-0 flex w-[3.7rem] -translate-x-1/2 flex-col items-center gap-1.5 rounded-b-full rounded-t-[1.7rem] border border-t-0 border-white/60 bg-background/90 px-1.5 pb-2 pt-3 text-popover-foreground shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-background/85"
           aria-label="خيارات التبديل"
         >
           <button
