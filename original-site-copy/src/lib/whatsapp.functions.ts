@@ -175,6 +175,51 @@ export const whatsappStatus = createServerFn({ method: "GET" })
     }
   });
 
+export const listWhatsappConnections = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const ctx = context as unknown as Ctx;
+    await assertOwner(ctx);
+    const tenantId = await assertPaidSubscription(ctx);
+    const auth = await (ctx.supabase as any).auth.getUser();
+    const ownerId = auth.data?.user?.id;
+    if (auth.error || !ownerId) throw new Error("انتهت جلسة الدخول");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: currentAssignment, error: currentError } = await supabaseAdmin
+      .from("tenant_whatsapp_connection_assignments").select("connection_id")
+      .eq("tenant_id", tenantId).eq("account_owner_id", ownerId).maybeSingle();
+    if (currentError) throw new Error("تعذر قراءة تخصيص اتصال واتساب الحالي");
+    const { data, error } = await supabaseAdmin.from("account_whatsapp_connections")
+      .select("id,connection_status,connected_phone,connected_name,created_at")
+      .eq("owner_id", ownerId).order("created_at", { ascending: false }).limit(20);
+    if (error) throw new Error("تعذر تحميل اتصالات واتساب الخاصة بالحساب");
+    return (data ?? []).map((item: any) => ({ ...item, assignedToCurrent: item.id === currentAssignment?.connection_id }));
+  });
+
+export const assignWhatsappConnection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { connectionId: string }) => z.object({ connectionId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const ctx = context as unknown as Ctx;
+    await assertOwner(ctx);
+    const tenantId = await assertPaidSubscription(ctx);
+    const auth = await (ctx.supabase as any).auth.getUser();
+    const ownerId = auth.data?.user?.id;
+    if (auth.error || !ownerId) throw new Error("انتهت جلسة الدخول");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: membership, error: membershipError } = await supabaseAdmin.from("tenant_memberships")
+      .select("tenant_id").eq("tenant_id", tenantId).eq("user_id", ownerId).eq("role", "owner").eq("status", "active").maybeSingle();
+    if (membershipError || !membership) throw new Error("لا تملك صلاحية تخصيص اتصال واتساب لهذا القسم");
+    const { data: connection, error: connectionError } = await supabaseAdmin.from("account_whatsapp_connections")
+      .select("id").eq("id", data.connectionId).eq("owner_id", ownerId).maybeSingle();
+    if (connectionError || !connection) throw new Error("اتصال واتساب غير تابع لحسابك");
+    const { error } = await supabaseAdmin.from("tenant_whatsapp_connection_assignments").upsert({
+      tenant_id: tenantId, account_owner_id: ownerId, connection_id: connection.id, updated_at: new Date().toISOString(),
+    }, { onConflict: "tenant_id" });
+    if (error) throw new Error("تعذر تخصيص اتصال واتساب للقسم");
+    return { ok: true };
+  });
+
 /** Creates or reuses this tenant's own Omdaa session and returns its QR image. */
 export const whatsappConnect = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
