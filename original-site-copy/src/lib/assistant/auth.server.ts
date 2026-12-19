@@ -5,10 +5,19 @@ export type OwnerContext = { supabase: SupabaseClient<Database>; userId: string;
 export async function resolveAssistantContext(context:OwnerContext):Promise<OwnerContext>{
   const owner=await context.supabase.rpc('is_owner');
   if(owner.error)throw new Error('تعذر التحقق من صلاحيات الحساب');
-  if(owner.data)return {...context,scope:'platform'};
-  const tenant=await context.supabase.rpc('is_tenant_admin');
-  if(tenant.error||!tenant.data)throw new Error('غير مسموح: المساعد متاح لمالك المنصة أو مدير النشاط فقط');
-  return {...context,scope:'tenant'};
+  let scope: AssistantScope;
+  if(owner.data) {
+    scope='platform';
+  } else {
+    const tenant=await context.supabase.rpc('is_tenant_admin');
+    if(tenant.error||!tenant.data)throw new Error('غير مسموح: المساعد متاح لمالك المنصة أو مدير النشاط فقط');
+    scope='tenant';
+  }
+
+  const maintenance=await (context.supabase as any).rpc('is_platform_maintenance_allowed');
+  if(maintenance.error)throw new Error('تعذر التحقق من حالة صيانة المنصة');
+  if(maintenance.data!==true)throw new Error('الموقع تحت التحديث. حاول مرة أخرى لاحقًا');
+  return {...context,scope};
 }
 export async function assertAssistantOwner(context: OwnerContext) {
   const owner=await context.supabase.rpc('is_owner');
