@@ -399,6 +399,191 @@ $$;
 REVOKE ALL ON FUNCTION public.platform_maintenance_allows_tenant_for_user(uuid, uuid)
 FROM PUBLIC, anon, authenticated, service_role;
 
+CREATE OR REPLACE FUNCTION public.platform_maintenance_allows_user(p_user_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $
+DECLARE
+  v_enabled boolean;
+BEGIN
+  SELECT s.enabled INTO v_enabled
+  FROM public.platform_maintenance_settings s
+  WHERE s.id = true;
+
+  IF NOT COALESCE(v_enabled, false) THEN
+    RETURN true;
+  END IF;
+
+  IF p_user_id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.user_roles ur
+    WHERE ur.user_id = p_user_id AND ur.role = 'owner'
+  ) THEN
+    RETURN true;
+  END IF;
+
+  RETURN EXISTS (
+    SELECT 1
+    FROM public.tenant_memberships m
+    JOIN public.platform_maintenance_exemptions e ON e.tenant_id = m.tenant_id
+    WHERE m.user_id = p_user_id
+      AND m.status = 'active'
+  );
+END;
+$;
+
+REVOKE ALL ON FUNCTION public.platform_maintenance_allows_user(uuid)
+FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.prevent_maintenance_platform_account_link_writes()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $
+BEGIN
+  IF TG_OP IN ('UPDATE', 'DELETE') THEN
+    IF NOT public.platform_maintenance_allows_user(OLD.user_a_id)
+       OR NOT public.platform_maintenance_allows_user(OLD.user_b_id) THEN
+      RAISE EXCEPTION 'الموقع تحت التحديث. لا يمكن تعديل ربط الحسابات حاليًا.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  IF TG_OP IN ('INSERT', 'UPDATE') THEN
+    IF NOT public.platform_maintenance_allows_user(NEW.user_a_id)
+       OR NOT public.platform_maintenance_allows_user(NEW.user_b_id) THEN
+      RAISE EXCEPTION 'الموقع تحت التحديث. لا يمكن تعديل ربط الحسابات حاليًا.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS net_lite_maintenance_account_link_guard ON public.platform_account_links;
+CREATE TRIGGER net_lite_maintenance_account_link_guard
+BEFORE INSERT OR UPDATE OR DELETE ON public.platform_account_links
+FOR EACH ROW EXECUTE FUNCTION public.prevent_maintenance_platform_account_link_writes();
+
+-- These SECURITY DEFINER account-link RPCs bypass table RLS. Keep their
+-- read/decision paths closed for non-exempt merchants as well.
+CREATE OR REPLACE FUNCTION public.can_switch_linked_account(p_other_user_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'pg_catalog', 'public', 'auth'
+AS $
+  WITH RECURSIVE linked_users(user_id) AS (
+    SELECT CASE WHEN l.user_a_id = auth.uid() THEN l.user_b_id ELSE l.user_a_id END
+    FROM public.platform_account_links l
+    WHERE auth.uid() IS NOT NULL
+      AND (l.user_a_id = auth.uid() OR l.user_b_id = auth.uid())
+    UNION
+    SELECT CASE WHEN l.user_a_id = linked.user_id THEN l.user_b_id ELSE l.user_a_id END
+    FROM public.platform_account_links l
+    JOIN linked_users linked ON l.user_a_id = linked.user_id OR l.user_b_id = linked.user_id
+  )
+  SELECT public.is_platform_maintenance_allowed()
+    AND auth.uid() IS NOT NULL
+    AND p_other_user_id IS NOT NULL
+    AND p_other_user_id <> auth.uid()
+    AND EXISTS (SELECT 1 FROM linked_users WHERE user_id = p_other_user_id)
+    AND public.user_can_use_linked_accounts(auth.uid())
+    AND public.user_can_use_linked_accounts(p_other_user_id);
+$;
+
+CREATE OR REPLACE FUNCTION public.can_use_linked_accounts()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'pg_catalog', 'public', 'auth'
+AS $
+  SELECT public.is_platform_maintenance_allowed()
+    AND public.user_can_use_linked_accounts(auth.uid());
+$;
+
+CREATE OR REPLACE FUNCTION public.list_linked_accounts()
+RETURNS TABLE(user_id uuid, email text, display_name text, account_type text, business_name text, can_switch boolean)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'pg_catalog', 'public', 'auth'
+AS $
+  WITH RECURSIVE linked_users(user_id) AS (
+    SELECT CASE WHEN l.user_a_id = auth.uid() THEN l.user_b_id ELSE l.user_a_id END
+    FROM public.platform_account_links l
+    WHERE auth.uid() IS NOT NULL
+      AND (l.user_a_id = auth.uid() OR l.user_b_id = auth.uid())
+    UNION
+    SELECT CASE WHEN l.user_a_id = linked.user_id THEN l.user_b_id ELSE l.user_a_id END
+    FROM public.platform_account_links l
+    JOIN linked_users linked ON l.user_a_id = linked.user_id OR l.user_b_id = linked.user_id
+  )
+  SELECT
+    linked.user_id,
+    u.email::text,
+    coalesce(
+      nullif(u.raw_user_meta_data ->> 'full_name', ''),
+      nullif(u.raw_user_meta_data ->> 'name', ''),
+      u.email
+    )::text AS display_name,
+    CASE WHEN EXISTS (
+      SELECT 1 FROM public.user_roles ur
+      WHERE ur.user_id = u.id AND ur.role = 'owner'
+    ) THEN 'platform_owner' ELSE 'merchant' END::text AS account_type,
+    (
+      SELECT ts.business_name
+      FROM public.tenant_memberships tm
+      JOIN public.tenant_settings ts ON ts.tenant_id = tm.tenant_id
+      WHERE tm.user_id = u.id AND tm.status = 'active'
+      ORDER BY
+        (tm.tenant_id = (
+          SELECT context.active_tenant_id
+          FROM public.tenant_user_context context
+          WHERE context.user_id = u.id
+        )) DESC,
+        tm.created_at ASC
+      LIMIT 1
+    )::text AS business_name,
+    public.user_can_use_linked_accounts(u.id) AS can_switch
+  FROM linked_users linked
+  JOIN auth.users u ON u.id = linked.user_id
+  WHERE linked.user_id <> auth.uid()
+    AND public.is_platform_maintenance_allowed()
+    AND (
+      NOT EXISTS (
+        SELECT 1 FROM public.user_roles caller_role
+        WHERE caller_role.user_id = auth.uid() AND caller_role.role = 'owner'
+      )
+      OR (
+        (auth.jwt() ->> 'aal') = 'aal2'
+        AND EXISTS (
+          SELECT 1
+          FROM jsonb_array_elements(COALESCE(auth.jwt() -> 'amr', '[]'::jsonb)) AS auth_methods(method_claim)
+          WHERE method_claim ->> 'method' = 'totp'
+        )
+        AND EXISTS (
+          SELECT 1 FROM auth.mfa_factors factor
+          WHERE factor.user_id = auth.uid()
+            AND factor.factor_type = 'totp'
+            AND factor.status = 'verified'
+        )
+      )
+    )
+  ORDER BY display_name, u.email;
+$;
+
 CREATE OR REPLACE FUNCTION public.begin_tenant_account_deletion(p_user_id uuid)
 RETURNS uuid
 LANGUAGE plpgsql
