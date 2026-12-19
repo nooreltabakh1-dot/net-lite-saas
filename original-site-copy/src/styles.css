@@ -1527,3 +1527,68 @@ body:has(.nl-customer-dialog) [data-radix-dialog-overlay] {
 @media (prefers-reduced-motion: reduce) {
   .nl-unified-card { transition: none; }
 }
+
+
+/* Fast open and close motion for all shared dialogs and sheets. */
+.nl-liquid-dialog[data-state="open"],
+.nl-liquid-dialog[data-state="closed"],
+.nl-customer-dialog[data-state="open"],
+.nl-customer-dialog[data-state="closed"],
+body:has(.nl-liquid-dialog) [data-radix-dialog-overlay],
+body:has(.nl-customer-dialog) [data-radix-dialog-overlay],
+[data-radix-alert-dialog-content][data-state="open"],
+[data-radix-alert-dialog-content][data-state="closed"],
+[data-radix-alert-dialog-overlay][data-state="open"],
+[data-radix-alert-dialog-overlay][data-state="closed"] {
+  animation-duration: 100ms !important;
+}
+.nl-liquid-dialog {
+  backdrop-filter: blur(8px) saturate(1.08);
+  -webkit-backdrop-filter: blur(8px) saturate(1.08);
+}
+.nl-customer-dialog {
+  backdrop-filter: blur(6px) saturate(1.05);
+  -webkit-backdrop-filter: blur(6px) saturate(1.05);
+}
+
+/* The More menu is a frequently used mobile surface: prioritize instant compositing and scrolling. */
+.nl-more-glass-sheet {
+  animation-duration: 115ms !important;
+  transition-duration: 115ms !important;
+  animation-timing-function: cubic-bezier(0.2, 0.85, 0.25, 1);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  contain: layout paint;
+}
+.nl-more-glass-sheet[data-state="closed"] {
+  animation-duration: 90ms !important;
+  transition-duration: 90ms !important;
+  animation-timing-function: ease-in;
+}
+body:has(.nl-more-glass-sheet[data-state="open"]) [data-radix-dialog-overlay] {
+  animation-duration: 100ms !important;
+  transition-duration: 100ms !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+body:has(.nl-more-glass-sheet[data-state="closed"]) [data-radix-dialog-overlay] {
+  animation-duration: 80ms !important;
+  transition-duration: 80ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nl-liquid-dialog[data-state="open"],
+  .nl-liquid-dialog[data-state="closed"],
+  .nl-customer-dialog[data-state="open"],
+  .nl-customer-dialog[data-state="closed"],
+  .nl-more-glass-sheet[data-state="open"],
+  .nl-more-glass-sheet[data-state="closed"],
+  body:has(.nl-liquid-dialog) [data-radix-dialog-overlay],
+  body:has(.nl-customer-dialog) [data-radix-dialog-overlay],
+  body:has(.nl-more-glass-sheet) [data-radix-dialog-overlay] {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
