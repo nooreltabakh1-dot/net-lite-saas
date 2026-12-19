@@ -31,7 +31,7 @@ function PackageDialog({ open, onOpenChange, pkg, defaultType, subscribers }: { 
   const changed = pkg && (Number(pkg.price) !== f.price || Number(pkg.size_gb) !== f.size_gb || pkg.name !== f.name);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="nl-fast-entry-dialog">
         <DialogHeader>
           <DialogTitle>{pkg ? "تعديل الباقة" : "باقة جديدة"}</DialogTitle>
           {pkg && subscribers > 0 && (
