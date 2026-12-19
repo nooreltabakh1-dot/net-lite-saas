@@ -94,9 +94,9 @@ CREATE TABLE public.tenant_section_requests(
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE OR REPLACE FUNCTION public.is_owner() RETURNS boolean LANGUAGE sql STABLE AS $
+CREATE OR REPLACE FUNCTION public.is_owner() RETURNS boolean LANGUAGE sql STABLE AS $fn$
   SELECT coalesce(current_setting('test.is_owner', true), 'false') = 'true'
-$;
+$fn$;
 CREATE OR REPLACE FUNCTION public.current_tenant_id() RETURNS uuid LANGUAGE sql STABLE AS $fn$
   SELECT NULL::uuid
 $fn$;
