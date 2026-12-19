@@ -963,6 +963,11 @@ export type Database = {
       is_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
       platform_owner_tenant_id: { Args: Record<PropertyKey, never>; Returns: string | null }
       is_tenant_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      review_tenant_section_request: {
+        Args: { p_admin_note?: string; p_approve: boolean; p_request_id: string }
+        Returns: string
+      }
+      set_current_tenant: { Args: { p_tenant_id: string }; Returns: string }
       issue_scheduled_renewal_invoices: {
         Args: Record<PropertyKey, never>
         Returns: number
