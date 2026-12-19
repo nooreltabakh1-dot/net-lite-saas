@@ -36,11 +36,12 @@ const items = [
   { to: "/platform/subscriptions", label: "الاشتراكات والباقات", icon: CreditCard, ready: true },
   { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: true },
   { to: "/settings", label: "إعدادات المنصة", icon: Settings, ready: true },
+  { to: "/platform/section-requests", label: "طلبات إضافة الأقسام", icon: Layers, ready: true },
 ];
 
 // Mobile owner navigation: keep the four primary destinations in the bottom bar.
 const PLATFORM_BOTTOM = [items[0]!, items[2]!, items[3]!, items[4]!];
-const PLATFORM_MORE = [items[1]!, items[5]!];
+const PLATFORM_MORE = [items[1]!, items[5]!, items[7]!];
 
 
 function EtisalatHeaderBrand() {
