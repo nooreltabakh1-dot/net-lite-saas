@@ -380,13 +380,6 @@ BEGIN
     RETURN false;
   END IF;
 
-  IF EXISTS (
-    SELECT 1 FROM public.user_roles ur
-    WHERE ur.user_id = p_user_id AND ur.role = 'owner'
-  ) THEN
-    RETURN true;
-  END IF;
-
   RETURN EXISTS (
     SELECT 1
     FROM public.platform_maintenance_exemptions e
@@ -422,13 +415,6 @@ BEGIN
 
   IF p_user_id IS NULL THEN
     RETURN false;
-  END IF;
-
-  IF EXISTS (
-    SELECT 1 FROM public.user_roles ur
-    WHERE ur.user_id = p_user_id AND ur.role = 'owner'
-  ) THEN
-    RETURN true;
   END IF;
 
   RETURN EXISTS (
