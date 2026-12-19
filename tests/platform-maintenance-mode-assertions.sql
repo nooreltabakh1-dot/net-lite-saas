@@ -190,8 +190,14 @@ BEGIN
   IF visible_tenants <> 0 OR visible_customers <> 0 THEN
     RAISE EXCEPTION 'A non-exempt merchant must see no tenant data (tenants %, customers %)', visible_tenants, visible_customers;
   END IF;
+  BEGIN
+    PERFORM public.assistant_execute_action('dddddddd-dddd-4ddd-8ddd-dddddddddddd', false);
+    RAISE EXCEPTION 'A non-exempt merchant must not execute SECURITY DEFINER assistant actions during maintenance';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
 END;
-$$;
+$;
 RESET ROLE;
 
 -- An owner at AAL1 must not bypass maintenance or manage its settings.
