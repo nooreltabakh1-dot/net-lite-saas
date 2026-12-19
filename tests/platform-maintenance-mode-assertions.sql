@@ -229,6 +229,7 @@ DO $$
 DECLARE
   visible_tenants integer;
   visible_customers integer;
+  affected_rows integer;
 BEGIN
   IF public.is_platform_maintenance_allowed() IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'A non-exempt merchant must fail the maintenance gate';
@@ -250,19 +251,17 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-  BEGIN
-    UPDATE public.customers SET notes = 'blocked update'
-    WHERE id = '88888888-8888-4888-8888-888888888888';
+  UPDATE public.customers SET notes = 'blocked update'
+  WHERE id = '88888888-8888-4888-8888-888888888888';
+  GET DIAGNOSTICS affected_rows = ROW_COUNT;
+  IF affected_rows <> 0 THEN
     RAISE EXCEPTION 'A non-exempt merchant must not update tenant data during maintenance';
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
-  BEGIN
-    DELETE FROM public.customers WHERE id = '88888888-8888-4888-8888-888888888888';
+  END IF;
+  DELETE FROM public.customers WHERE id = '88888888-8888-4888-8888-888888888888';
+  GET DIAGNOSTICS affected_rows = ROW_COUNT;
+  IF affected_rows <> 0 THEN
     RAISE EXCEPTION 'A non-exempt merchant must not delete tenant data during maintenance';
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
+  END IF;
   BEGIN
     PERFORM public.assistant_execute_action('dddddddd-dddd-4ddd-8ddd-dddddddddddd', false);
     RAISE EXCEPTION 'A non-exempt merchant must not execute SECURITY DEFINER assistant actions during maintenance';
