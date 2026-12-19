@@ -57,7 +57,7 @@ AS $function$
    AND tm.status = 'active'
   WHERE t.id = public.current_tenant_id()
     AND t.status = 'suspended'
-    AND NOT public.has_role(v_user_id, 'owner')
+    AND NOT public.has_role(auth.uid(), 'owner')
   LIMIT 1
 $function$;
 REVOKE ALL ON FUNCTION public.current_user_tenant_suspension_reason() FROM PUBLIC, anon;
