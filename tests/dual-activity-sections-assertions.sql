@@ -89,3 +89,17 @@ BEGIN
       AND pg_get_constraintdef(oid) = 'UNIQUE (user_id)'
   ) THEN RAISE EXCEPTION 'Single-membership user constraint still exists'; END IF;
 END $$;
+
+SET request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
+SET test.is_owner = 'false';
+SET ROLE authenticated;
+DO $$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM public.tenants;
+  IF v_count <> 2 THEN RAISE EXCEPTION 'RLS did not expose exactly the two assigned activity sections'; END IF;
+  IF EXISTS (SELECT 1 FROM public.tenants WHERE id='20000000-0000-0000-0000-000000000002') THEN
+    RAISE EXCEPTION 'RLS exposed another merchant tenant';
+  END IF;
+END $$;
+RESET ROLE;
