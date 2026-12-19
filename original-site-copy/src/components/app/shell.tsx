@@ -802,7 +802,7 @@ function TenantAppShell() {
             <>
               {subscriptionBannerVisible && !platformSubscription.isLoading && !platformSubscription.error && (
                 <div className={cn(
-                  "mb-3 flex items-center gap-1 rounded-lg border px-2 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,0.45)] backdrop-blur-xl",
+                  "nl-subscription-banner mb-3 flex items-center gap-1 rounded-lg border px-2 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,0.45)] backdrop-blur-xl",
                   subscriptionExpired
                     ? "border-destructive/30 bg-destructive/8"
                     : "border-white/45 bg-background/55 dark:border-white/10 dark:bg-background/35",
