@@ -174,6 +174,43 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
 
+  // A root beforeLoad is not guaranteed to rerun for every in-app navigation
+  // while the root route remains mounted. Recheck active tabs so a newly
+  // enabled maintenance window closes existing merchant sessions promptly.
+  useEffect(() => {
+    let disposed = false;
+    const checkMaintenance = async () => {
+      if (disposed || window.location.pathname === "/maintenance") return;
+      const params = new URLSearchParams(window.location.search);
+      if (window.location.pathname === "/auth" && params.get("maintenance_owner") === "1") return;
+      try {
+        const status = await getPlatformMaintenanceStatus();
+        if (!status.enabled) return;
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        if (data.session && await isPlatformMaintenanceAccessAllowed()) return;
+      } catch {
+        // Fail closed if the maintenance status or access check is unavailable.
+      }
+      if (!disposed) {
+        void router.navigate({ to: "/maintenance", replace: true });
+      }
+    };
+    const checkWhenVisible = () => {
+      if (document.visibilityState === "visible") void checkMaintenance();
+    };
+    const interval = window.setInterval(checkWhenVisible, 10_000);
+    document.addEventListener("visibilitychange", checkWhenVisible);
+    window.addEventListener("focus", checkWhenVisible);
+    checkWhenVisible();
+    return () => {
+      disposed = true;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", checkWhenVisible);
+      window.removeEventListener("focus", checkWhenVisible);
+    };
+  }, [router]);
+
   // Keep Android/Chrome's installed-app system bars aligned with the surface
   // actually visible in the current section and color mode.
   useEffect(() => {
