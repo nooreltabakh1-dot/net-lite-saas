@@ -1,5 +1,6 @@
 -- Suspended merchants keep read access, but must not be able to mutate
--- tenant-owned business data through direct REST/RPC writes.
+-- tenant-owned business data through direct REST/RPC writes. Subscription
+-- renewal requests are intentionally excluded so suspended merchants can renew.
 CREATE OR REPLACE FUNCTION public.prevent_suspended_tenant_writes()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -60,7 +61,6 @@ DECLARE
     'invoices',
     'package_history',
     'packages',
-    'platform_subscription_requests',
     'platform_subscriptions',
     'subscriptions',
     'tenant_assistant_threads',
