@@ -1592,3 +1592,13 @@ body:has(.nl-more-glass-sheet[data-state="closed"]) [data-radix-dialog-overlay] 
     transition-duration: 1ms !important;
   }
 }
+
+
+/* Match family-line and package entry dialogs to the lightweight customer dialog surface. */
+.nl-fast-entry-dialog {
+  backdrop-filter: blur(6px) saturate(1.05);
+  -webkit-backdrop-filter: blur(6px) saturate(1.05);
+  animation-duration: 100ms !important;
+  transition-duration: 100ms !important;
+  will-change: transform, opacity;
+}
