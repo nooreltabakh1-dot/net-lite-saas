@@ -137,7 +137,7 @@ UPDATE public.platform_maintenance_settings
 SET enabled = true
 WHERE id = true;
 
-DO $
+DO $$
 BEGIN
   IF public.platform_maintenance_allows_tenant(NULL) IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'Anonymous requests must be blocked while maintenance is enabled';
