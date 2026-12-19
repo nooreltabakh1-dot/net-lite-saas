@@ -164,7 +164,7 @@ function Debts() {
                 </div>
                 <div className="my-3 space-y-1.5">
                   {g.invoices.map((i) => (
-                    <div key={i.id} className="flex items-center justify-between gap-2 rounded-xl bg-muted/60 px-3 py-2 text-sm">
+                    <div key={i.id} className="nl-liquid-card flex items-center justify-between gap-2 rounded-xl bg-muted/60 px-3 py-2 text-sm">
                       <div className="min-w-0">
                         <p className="truncate">
                           {i.subscription ? `${i.subscription.label ? i.subscription.label + " · " : ""}${packageLabel(i.subscription)}` : i.invoice_number}
