@@ -1,31 +1,30 @@
-import { act, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { act, render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppReadyOverlay } from "@/components/app/app-ready-overlay";
-import { markAppReady } from "@/lib/app-ready";
 
 describe("AppReadyOverlay", () => {
-  beforeEach(() => {
-    delete document.documentElement.dataset["netLiteAppReady"];
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
-  it("does not cover the app when readiness was signaled before mount", () => {
-    markAppReady();
+  it("shows the new Net Lite brand intro for four seconds on app load", () => {
+    vi.useFakeTimers();
+    const { container } = render(<AppReadyOverlay />);
 
-    render(<AppReadyOverlay />);
-
-    expect(screen.queryByRole("status", { name: "جارٍ تشغيل Net Lite" })).not.toBeInTheDocument();
-  });
-
-  it("removes the startup overlay when readiness is signaled after mount", () => {
-    render(<AppReadyOverlay />);
-
-    expect(screen.getByRole("status", { name: "جارٍ تشغيل Net Lite" })).toBeInTheDocument();
+    expect(container.querySelector(".nl-startup-overlay")).toBeInTheDocument();
+    expect(container.querySelector(".nl-intro-app-icon")).toBeInTheDocument();
+    expect(container.querySelector(".nl-intro-monogram")).toBeInTheDocument();
+    expect(container.querySelector(".nl-intro-wordmark")).toHaveTextContent("Net Lite");
 
     act(() => {
-      markAppReady();
+      vi.advanceTimersByTime(3999);
     });
+    expect(container.querySelector(".nl-startup-overlay")).toBeInTheDocument();
 
-    expect(screen.queryByRole("status", { name: "جارٍ تشغيل Net Lite" })).not.toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(container.querySelector(".nl-startup-overlay")).not.toBeInTheDocument();
   });
 });
