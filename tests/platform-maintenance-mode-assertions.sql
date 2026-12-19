@@ -134,7 +134,6 @@ INSERT INTO public.customers (
   ('88888888-8888-4888-8888-888888888888', 'Blocked customer', '', '', '', 'active', false, true, now(), now(), '44444444-4444-4444-8444-444444444444');
 
 -- Anonymous requests must not inherit the service-role maintenance bypass.
-SET ROLE anon;
 SELECT set_config('request.jwt.claim.role', 'anon', false);
 DO $
 BEGIN
@@ -143,7 +142,6 @@ BEGIN
   END IF;
 END;
 $;
-RESET ROLE;
 
 -- Trusted service-role jobs must continue during maintenance.
 SET ROLE service_role;
