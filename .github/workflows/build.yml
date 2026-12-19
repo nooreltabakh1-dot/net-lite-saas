@@ -89,9 +89,6 @@ jobs:
         run: npm install --global npm@11.6.0
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: TypeScript typecheck (report existing baseline issues without blocking release build)
-        run: npm run typecheck
-        continue-on-error: true
       - name: ESLint (report existing baseline issues without blocking release build)
         run: npm --workspace original-site-copy run lint
         continue-on-error: true
@@ -99,6 +96,9 @@ jobs:
         run: npm --workspace original-site-copy run test
       - name: Build application
         run: npm run build
+      - name: TypeScript typecheck (report existing baseline issues without blocking release build)
+        run: npm run typecheck
+        continue-on-error: true
       - name: Deploy production Worker when manually requested from main
         if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
         env:
