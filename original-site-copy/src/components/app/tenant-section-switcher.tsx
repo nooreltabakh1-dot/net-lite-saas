@@ -158,6 +158,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
   return (
     <div ref={rootRef} className="relative z-40 inline-flex w-fit">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-label="تبديل القسم والحسابات المرتبطة"
