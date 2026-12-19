@@ -5,6 +5,7 @@ import { savePushSubscription } from "@/lib/push.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app/shell";
 import { isNetworkUnavailable, readOfflineAppState } from "@/lib/offline-app-state";
+import { getPlatformMaintenanceStatus, isPlatformMaintenanceAccessAllowed } from "@/lib/platform-maintenance";
 
 const LAST_NON_ASSISTANT_PATH_KEY = "nl-last-non-assistant-path-v1";
 
@@ -76,10 +77,45 @@ function AuthenticatedApp() {
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async ({ location }) => {
+    let maintenanceEnabled = true;
+    try {
+      maintenanceEnabled = (await getPlatformMaintenanceStatus()).enabled;
+    } catch {
+      // Fail closed when the maintenance state cannot be verified.
+      throw redirect({ to: "/maintenance" });
+    }
+
     const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
     const sessionUser = sessionData.session?.user;
     if (sessionError || !sessionUser) {
+      if (maintenanceEnabled) throw redirect({ to: "/maintenance" });
       throw redirect({ to: "/auth", search: { redirect: location.href } });
+    }
+
+    if (maintenanceEnabled) {
+      try {
+        const { data: currentUser, error: currentUserError } = await supabase.auth.getUser();
+        if (currentUserError || !currentUser.user) throw new Error("تعذر التحقق من الحساب.");
+
+        const { data: ownerRole, error: ownerRoleError } = await supabase.rpc("has_role", {
+          _user_id: currentUser.user.id,
+          _role: "owner",
+        });
+        if (ownerRoleError) throw ownerRoleError;
+
+        if (ownerRole === true) {
+          const { data: ownerVerified, error: ownerVerifyError } = await supabase.rpc("is_owner");
+          if (ownerVerifyError) throw ownerVerifyError;
+          if (ownerVerified !== true) {
+            throw redirect({ to: "/auth", search: { redirect: location.href } });
+          }
+        } else if (!(await isPlatformMaintenanceAccessAllowed())) {
+          throw redirect({ to: "/maintenance" });
+        }
+      } catch (error) {
+        if (error && typeof error === "object" && "options" in error) throw error;
+        throw redirect({ to: "/maintenance" });
+      }
     }
 
     // The owner may use the platform assistant and account/security settings; all merchant workspace routes remain blocked.
