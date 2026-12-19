@@ -11,6 +11,7 @@ AS $function$
 DECLARE
   v_tenant_id uuid;
   v_job_id uuid;
+  v_membership_count integer;
   v_active_owner_count integer;
 BEGIN
   IF EXISTS (
@@ -36,13 +37,14 @@ BEGIN
     RETURN v_job_id;
   END IF;
 
-  SELECT count(*) INTO v_active_owner_count
+  SELECT
+    count(*),
+    count(*) FILTER (WHERE role = 'owner' AND status = 'active')
+  INTO v_membership_count, v_active_owner_count
   FROM public.tenant_memberships
-  WHERE user_id = p_user_id
-    AND role = 'owner'
-    AND status = 'active';
+  WHERE user_id = p_user_id;
 
-  IF v_active_owner_count <> 1 THEN
+  IF v_membership_count <> 1 OR v_active_owner_count <> 1 THEN
     RAISE EXCEPTION 'Account deletion requires exactly one active activity; multi-section account deletion is not yet supported';
   END IF;
 
