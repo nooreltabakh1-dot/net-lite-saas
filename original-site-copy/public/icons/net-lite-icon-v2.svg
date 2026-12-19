@@ -1,8 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" fill="#000"/>
-  <g fill="#fff" shape-rendering="geometricPrecision">
-    <path d="M220 330h90v320h-90z M292 330h98l200 320h-98z M572 330h90v320h-90z"/>
-    <path d="M720 330h90v235h110v85H720z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#fff"/>
+  <rect x="1.5" y="1.5" width="509" height="509" rx="110.5" fill="none" stroke="#f1f1f1" stroke-width="3"/>
+  <text x="256" y="224" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="204" font-weight="900" fill="#e50919">N</text>
+  <g fill="none" stroke-linecap="round">
+    <path d="M328 253 A106 106 0 0 1 434 359" stroke="#79509a" stroke-width="8"/>
+    <path d="M342 284 A76 76 0 0 1 418 360" stroke="#b02b61" stroke-width="7"/>
+    <path d="M356 316 A45 45 0 0 1 401 361" stroke="#d51b2b" stroke-width="6"/>
   </g>
-  <rect x="330" y="755" width="364" height="57" rx="28.5" fill="#00e65c"/>
+  <text x="76" y="395" font-family="Arial, Helvetica, sans-serif" font-size="104" font-weight="800" letter-spacing="-5" fill="#e50919">Net</text>
+  <text x="263" y="395" font-family="Arial, Helvetica, sans-serif" font-size="104" font-weight="800" letter-spacing="-5" fill="#592b91">Lite</text>
 </svg>
