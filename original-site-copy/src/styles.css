@@ -874,3 +874,71 @@ body:has(.nl-more-glass-sheet[data-state="closed"]) [data-radix-dialog-overlay] 
   border-color: oklch(0.72 0.12 178 / 62%);
   color: oklch(0.99 0.01 185);
 }
+
+
+/* Dashboard cards adapt to the available screen width and height. The visible
+   subscription strip uses a slightly denser rhythm; closing it lets the cards
+   breathe without changing their content or navigation. */
+.nl-dashboard-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+  gap: clamp(0.5rem, 1vw, 0.75rem);
+  align-items: stretch;
+}
+
+.nl-dashboard-stat {
+  min-height: clamp(6.25rem, 13svh, 8rem);
+  padding: clamp(0.65rem, 1.1svh, 0.9rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.nl-dashboard-stat > :last-child {
+  overflow-wrap: anywhere;
+}
+
+body:has(.nl-subscription-banner) .nl-dashboard-stat {
+  min-height: clamp(5.75rem, 11.5svh, 7.25rem);
+  padding-block: clamp(0.55rem, 0.9svh, 0.75rem);
+}
+
+@media (max-width: 380px) {
+  .nl-dashboard-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  .nl-dashboard-stat {
+    min-height: 5.6rem;
+    padding: 0.55rem;
+  }
+
+  .nl-dashboard-stat .text-2xl {
+    font-size: clamp(1.15rem, 5vw, 1.45rem);
+  }
+}
+
+@media (min-width: 1280px) {
+  .nl-dashboard-layout {
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  }
+}
+
+@media (max-height: 700px) {
+  .nl-dashboard-stat {
+    min-height: 5.5rem;
+    padding-block: 0.5rem;
+  }
+
+  body:has(.nl-subscription-banner) .nl-dashboard-stat {
+    min-height: 5.1rem;
+    padding-block: 0.45rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-dashboard-stat {
+    transition: none;
+  }
+}
