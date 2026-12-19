@@ -43,5 +43,7 @@ jobs:
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219090000_dual_activity_sections_foundation.sql
       - name: Apply account WhatsApp connections migration
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219093000_account_whatsapp_connections.sql
+      - name: Apply selected-activity authorization migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219100000_scope_helpers_to_selected_activity.sql
       - name: Verify multi-membership, tenant selection, MFA approval, key and WhatsApp preservation
         run: psql --set ON_ERROR_STOP=1 --file tests/dual-activity-sections-assertions.sql
