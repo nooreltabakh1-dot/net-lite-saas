@@ -85,10 +85,10 @@ function lineRow(l: LineInput) {
   };
 }
 
-function assertRequiredLineDetails(l: LineInput) {
+function assertRequiredLineDetails(l: LineInput, requireFamily = true) {
   if (!l.package_id) throw new Error("اختر الباقة قبل الحفظ");
   if (!clean(l.activation_number)) throw new Error("رقم التفعيل مطلوب قبل الحفظ");
-  if (!clean(l.family_number)) throw new Error("رقم المجموعة العائلية / Emerald مطلوب قبل الحفظ");
+  if (requireFamily && !clean(l.family_number)) throw new Error("رقم المجموعة العائلية / Emerald مطلوب قبل الحفظ");
   if (l.renewal_day !== 1 && l.renewal_day !== 15) throw new Error("حدد موعد التجديد يوم 1 أو 15");
 }
 
@@ -105,9 +105,9 @@ async function assertFamilyGroupExists(familyNumber: string, tenantId: string) {
 }
 
 export async function createCustomer(c: CustomerInput, firstLine: LineInput) {
-  assertRequiredLineDetails(firstLine);
+  assertRequiredLineDetails(firstLine, c.status !== "reserved");
   const tenantId = await requireCurrentTenantId();
-  await assertFamilyGroupExists(firstLine.family_number, tenantId);
+  if (clean(firstLine.family_number)) await assertFamilyGroupExists(firstLine.family_number, tenantId);
   const createdId = ok(await supabase.rpc("create_customer_with_subscription", {
     p_name: clean(c.name),
     p_whatsapp_number: clean(c.whatsapp_number),
@@ -182,11 +182,17 @@ export async function deleteCustomer(id: string) {
   }
 }
 
-export async function activateCustomer(id: string, activation: { activation_date: string; numbers: Record<string, string> }) {
+export async function activateCustomer(id: string, activation: { activation_date: string; numbers: Record<string, string>; family_numbers?: Record<string, string> }) {
   const tenantId = await requireCurrentTenantId();
+  const familyNumbers = activation.family_numbers ?? {};
+  for (const familyNumber of Object.values(familyNumbers)) {
+    if (!clean(familyNumber)) throw new Error("أضف رقم خط العيلة لكل خط ناقص قبل التفعيل");
+    await assertFamilyGroupExists(familyNumber, tenantId);
+  }
   for (const [lineId, num] of Object.entries(activation.numbers)) {
     const patch: TablesUpdate<"subscriptions"> = { activation_date: activation.activation_date };
     if (clean(num)) patch.activation_number = clean(num);
+    if (clean(familyNumbers[lineId])) patch.family_number = clean(familyNumbers[lineId]);
     ok(await supabase.from("subscriptions").update(patch).eq("id", lineId).eq("customer_id", id).eq("tenant_id", tenantId));
   }
   ok(await supabase.from("customers").update({ status: "active", activated_at: nowIsoMinute() }).eq("id", id).eq("tenant_id", tenantId));

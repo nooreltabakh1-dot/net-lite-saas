@@ -54,9 +54,16 @@ function CustomerPage() {
 
   return (
     <div className="nl-customer-detail-page space-y-4">
-      <Link to={c.status === "archived" ? "/archive" : c.status === "reserved" ? "/bookings" : "/customers"} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <button
+        type="button"
+        onClick={() => {
+          if (window.history.length > 1) window.history.back();
+          else navigate({ to: c.status === "archived" ? "/archive" : c.status === "reserved" ? "/bookings" : "/customers" });
+        }}
+        className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
         <ArrowRight className="size-4" /> رجوع
-      </Link>
+      </button>
 
       <Card className="nl-customer-detail-card">
         <div className="flex items-start justify-between gap-3">
