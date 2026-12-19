@@ -89,7 +89,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Net Lite – نت لايت | إدارة العملاء والاشتراكات" },
       { name: "description", content: "لوحة تحكم Net Lite لإدارة العملاء والباقات والتجديدات والفواتير والمديونيات." },
-      { name: "theme-color", content: "#e50920" },
+      { name: "theme-color", content: "#fff1f1" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "Net Lite" },
