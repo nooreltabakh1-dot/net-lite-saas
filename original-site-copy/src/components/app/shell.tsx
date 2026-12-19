@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard, Store, ClipboardList, Bot, LogOut, Moon, Sun, ShieldCheck,
   LayoutGrid, Users, CalendarClock, Wallet, Layers, BookmarkPlus, CreditCard,
-  Network, Search, Archive, Tags, Settings, MessageCircle, Bug, ShieldAlert, MoreHorizontal,
+  Network, Search, Archive, Tags, Settings, MessageCircle, Bug, ShieldAlert, MoreHorizontal, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -364,7 +364,10 @@ function TenantAppShell() {
   const tenantMobileActiveIndex = tenantBottomActiveIndex >= 0 ? tenantBottomActiveIndex : 4;
   const isSubscriptionScreen = isActive(path, "/subscription");
   const [more, setMore] = useState(false);
+  // Keep the banner dismissal only in component state: it survives route navigation
+  // but resets naturally on a full page reload or a fresh login session.
   const [dark, setDark] = useState(false);
+  const [subscriptionBannerVisible, setSubscriptionBannerVisible] = useState(true);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const owner = useOwnerCheck();
@@ -798,52 +801,67 @@ function TenantAppShell() {
             </div>
           ) : (
             <>
-              {!isAssistantScreen && !isSubscriptionScreen && !platformSubscription.isLoading && !platformSubscription.error && (
-                <Link
-                  to="/subscription"
-                  aria-label="فتح تفاصيل اشتراك المنصة وتجديده أو زيادة عدد العملاء"
-                  className={cn(
-                    "mb-3 block rounded-lg border px-3 py-2 transition-colors hover:bg-accent/60",
-                    subscriptionExpired ? "border-destructive/30 bg-destructive/5" : "bg-card/70",
-                  )}
-                >
-                  {merchantDiscountApplies && (
-                    <div className="mb-1 flex justify-start">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-extrabold text-rose-700 dark:text-rose-300">
-                        خصم {configuredSubscriptionDiscount}% على الاشتراك
+              {subscriptionBannerVisible && !platformSubscription.isLoading && !platformSubscription.error && (
+                <div className={cn(
+                  "mb-3 flex items-start gap-2 rounded-2xl border p-2 shadow-[0_8px_24px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.5)] backdrop-blur-xl",
+                  subscriptionExpired
+                    ? "border-destructive/30 bg-destructive/8"
+                    : "border-white/45 bg-background/55 dark:border-white/10 dark:bg-background/35",
+                )}>
+                  <Link
+                    to="/subscription"
+                    aria-label="فتح تفاصيل اشتراك المنصة وتجديده أو زيادة عدد العملاء"
+                    className="min-w-0 flex-1 rounded-xl px-2 py-1 transition-colors hover:bg-accent/50"
+                  >
+                    {merchantDiscountApplies && (
+                      <div className="mb-1 flex justify-start">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-extrabold text-rose-700 dark:text-rose-300">
+                          خصم {configuredSubscriptionDiscount}% على الاشتراك
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <CreditCard className={cn("size-3.5 shrink-0", subscriptionExpired ? "text-destructive" : "text-muted-foreground")} />
+                        <span className="truncate font-semibold">
+                          {globalFreeMode ? "اشتراك مجاني حاليًا" : subscriptionExpired ? "الاشتراك منتهي" : subscriptionActive ? "الخطة المدفوعة" : subscriptionTrialActive ? "التجربة المجانية" : "الخطة المجانية"}
+                        </span>
+                        <span className="shrink-0 text-muted-foreground">
+                          · {globalFreeMode ? "بدون حد أقصى للعملاء" : subscriptionTrialActive ? "حتى 100 عميل" : (subscriptionActive || subscriptionExpired) ? (platformSubscription.data?.customer_limit ?? 10) + " عميل" : "حتى 10 عملاء"}
+                        </span>
+                      </div>
+                      <span className={cn(
+                        "shrink-0 font-semibold",
+                        subscriptionExpired ? "text-destructive" : subscriptionActive && subscriptionDaysLeft <= 5 ? "text-amber-600" : "text-primary",
+                      )}>
+                        {globalFreeMode ? "كل المميزات مفتوحة ←" : subscriptionExpired ? (subscriptionGraceDaysLeft > 0 ? `متبقي ${subscriptionGraceDaysLeft} يوم للتجديد ←` : "جارٍ الرجوع للخطة المجانية") : subscriptionActive ? subscriptionDaysLeft + " يوم متبقي · التفاصيل ←" : subscriptionTrialActive ? `متبقي ${subscriptionTrialDaysLeft} يوم في التجربة ←` : "اشترك الآن ←"}
                       </span>
                     </div>
-                  )}
-                  <div className="flex min-w-0 items-center justify-between gap-3 text-xs">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <CreditCard className={cn("size-3.5 shrink-0", subscriptionExpired ? "text-destructive" : "text-muted-foreground")} />
-                      <span className="truncate font-semibold">
-                        {globalFreeMode ? "اشتراك مجاني حاليًا" : subscriptionExpired ? "الاشتراك منتهي" : subscriptionActive ? "الخطة المدفوعة" : subscriptionTrialActive ? "التجربة المجانية" : "الخطة المجانية"}
-                      </span>
-                      <span className="shrink-0 text-muted-foreground">
-                        · {globalFreeMode ? "بدون حد أقصى للعملاء" : subscriptionTrialActive ? "حتى 100 عميل" : (subscriptionActive || subscriptionExpired) ? (platformSubscription.data?.customer_limit ?? 10) + " عميل" : "حتى 10 عملاء"}
-                      </span>
-                    </div>
-                    <span className={cn(
-                      "shrink-0 font-semibold",
-                      subscriptionExpired ? "text-destructive" : subscriptionActive && subscriptionDaysLeft <= 5 ? "text-amber-600" : "text-primary",
-                    )}>
-                      {globalFreeMode ? "كل المميزات مفتوحة ←" : subscriptionExpired ? (subscriptionGraceDaysLeft > 0 ? `متبقي ${subscriptionGraceDaysLeft} يوم للتجديد ←` : "جارٍ الرجوع للخطة المجانية") : subscriptionActive ? subscriptionDaysLeft + " يوم متبقي · التفاصيل ←" : subscriptionTrialActive ? `متبقي ${subscriptionTrialDaysLeft} يوم في التجربة ←` : "اشترك الآن ←"}
-                    </span>
-                  </div>
-                  {!globalFreeMode && subscriptionActive && (
-                    <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
-                      <div className="h-full rounded-full bg-primary/80 transition-all" style={{ width: subscriptionProgress + "%" }} />
-                    </div>
-                  )}
-                  {!globalFreeMode && subscriptionExpired && (
-                    <p className="mt-1 text-[11px] text-destructive">
-                      {subscriptionGraceDaysLeft > 0
-                        ? "بياناتك محفوظة بالكامل خلال مهلة التجديد، ولن يتم تقليل العملاء قبل انتهائها."
-                        : "انتهت مهلة الاحتفاظ؛ جارٍ تحويل الحساب للخطة المجانية."}
-                    </p>
-                  )}
-                </Link>
+                    {!globalFreeMode && subscriptionActive && (
+                      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full bg-primary/80 transition-all" style={{ width: subscriptionProgress + "%" }} />
+                      </div>
+                    )}
+                    {!globalFreeMode && subscriptionExpired && (
+                      <p className="mt-1 text-[11px] text-destructive">
+                        {subscriptionGraceDaysLeft > 0
+                          ? "بياناتك محفوظة بالكامل خلال مهلة التجديد، ولن يتم تقليل العملاء قبل انتهائها."
+                          : "انتهت مهلة الاحتفاظ؛ جارٍ تحويل الحساب للخطة المجانية."}
+                      </p>
+                    )}
+                  </Link>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 shrink-0 rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                    aria-label="إخفاء شريط الاشتراك حتى إعادة تحميل الموقع"
+                    title="إخفاء الشريط"
+                    onClick={() => setSubscriptionBannerVisible(false)}
+                  >
+                    <X className="size-4" />
+                  </Button>
+                </div>
               )}
               <OfflineNotice />
               <Outlet />
