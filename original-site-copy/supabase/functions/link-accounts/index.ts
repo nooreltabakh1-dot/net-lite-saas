@@ -119,9 +119,9 @@ Deno.serve(async (req: Request) => {
 
   const [primaryOwner, primaryMembership, secondaryOwner, secondaryMembership] = await Promise.all([
     admin.from("user_roles").select("user_id").eq("user_id", primaryData.user.id).eq("role", "owner").maybeSingle(),
-    admin.from("tenant_memberships").select("user_id").eq("user_id", primaryData.user.id).eq("status", "active").maybeSingle(),
+    admin.from("tenant_memberships").select("user_id").eq("user_id", primaryData.user.id).eq("status", "active").limit(1).maybeSingle(),
     admin.from("user_roles").select("user_id").eq("user_id", secondaryData.user.id).eq("role", "owner").maybeSingle(),
-    admin.from("tenant_memberships").select("user_id").eq("user_id", secondaryData.user.id).eq("status", "active").maybeSingle(),
+    admin.from("tenant_memberships").select("user_id").eq("user_id", secondaryData.user.id).eq("status", "active").limit(1).maybeSingle(),
   ]);
   if ([primaryOwner, primaryMembership, secondaryOwner, secondaryMembership].some(result => result.error)) {
     return respond({ error: "تعذر التحقق من صلاحيات الحسابين." }, 500);
