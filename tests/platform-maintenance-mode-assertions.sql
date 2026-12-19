@@ -278,9 +278,9 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public, auth
-AS $
+AS $owner_test$
   SELECT NULL::uuid
-$;
+$owner_test$;
 
 -- A verified TOTP owner retains full platform access and can manage maintenance.
 SET ROLE authenticated;
