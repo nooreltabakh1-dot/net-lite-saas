@@ -99,7 +99,9 @@ DECLARE
   v_etisalat uuid := '20000000-0000-0000-0000-000000000001';
 BEGIN
   SELECT id INTO v_we FROM public.tenants WHERE slug='we-test-1';
+  PERFORM public.set_current_tenant(v_etisalat);
   UPDATE public.tenants SET status='suspended', suspension_reason='اختبار إيقاف القسم' WHERE id=v_we;
+  PERFORM public.set_current_tenant(v_we);
 
   IF public.current_user_tenant_status() <> 'suspended' THEN
     RAISE EXCEPTION 'Current tenant status returned a different section status';
