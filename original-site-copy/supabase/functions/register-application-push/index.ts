@@ -98,10 +98,10 @@ Deno.serve(async (req: Request) => {
     : maintenanceStatus;
   if (maintenanceStatusError || !maintenanceRow) {
     console.error("[Maintenance] status check failed", maintenanceStatusError?.message ?? "empty status");
-    return json({ error: "تعذر التحقق من حالة صيانة المنصة. حاول مرة أخرى لاحقًا." }, 503, corsOrigin);
+    return response({ error: "تعذر التحقق من حالة صيانة المنصة. حاول مرة أخرى لاحقًا." }, 503, origin);
   }
   if (maintenanceRow.enabled === true) {
-    return json({ error: "الموقع تحت التحديث. حاول مرة أخرى لاحقًا." }, 503, corsOrigin);
+    return response({ error: "الموقع تحت التحديث. حاول مرة أخرى لاحقًا." }, 503, origin);
   }
 
   const tokenDigest = await crypto.subtle.digest(
