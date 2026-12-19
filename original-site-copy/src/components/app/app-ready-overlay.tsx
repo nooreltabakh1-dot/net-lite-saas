@@ -1,19 +1,21 @@
 import { useEffect, useState } from "react";
 
-import { subscribeToAppReady } from "@/lib/app-ready";
-
 export function AppReadyOverlay() {
   const [visible, setVisible] = useState(true);
 
-  useEffect(() => subscribeToAppReady(() => setVisible(false)), []);
+  useEffect(() => {
+    // The animated logo itself is the complete startup screen.
+    // Reveal the app as soon as the logo entrance finishes; do not wait
+    // for a second loading state or readiness overlay.
+    const timeoutId = window.setTimeout(() => setVisible(false), 980);
+    return () => window.clearTimeout(timeoutId);
+  }, []);
 
   if (!visible) return null;
 
   return (
     <div
-      role="status"
-      aria-live="polite"
-      aria-label="جارٍ تشغيل Net Lite"
+      aria-hidden="true"
       className="nl-startup-overlay"
     >
       <style>{`
