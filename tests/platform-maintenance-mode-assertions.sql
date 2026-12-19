@@ -85,8 +85,8 @@ END;
 $$;
 
 -- An authenticated non-owner without an active tenant exception must not pass.
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub', '', true);
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
 DO $$
 BEGIN
   IF public.is_platform_maintenance_allowed() IS DISTINCT FROM false THEN
