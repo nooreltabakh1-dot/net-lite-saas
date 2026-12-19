@@ -802,7 +802,7 @@ function TenantAppShell() {
             <>
               {subscriptionBannerVisible && !platformSubscription.isLoading && !platformSubscription.error && (
                 <div className={cn(
-                  "mb-3 flex items-start gap-2 rounded-2xl border p-2 shadow-[0_8px_24px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.5)] backdrop-blur-xl",
+                  "mb-3 flex items-center gap-1 rounded-lg border px-2 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,0.45)] backdrop-blur-xl",
                   subscriptionExpired
                     ? "border-destructive/30 bg-destructive/8"
                     : "border-white/45 bg-background/55 dark:border-white/10 dark:bg-background/35",
@@ -811,7 +811,7 @@ function TenantAppShell() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="size-8 shrink-0 rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                    className="size-7 shrink-0 rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
                     aria-label="إخفاء شريط الاشتراك حتى إعادة تحميل الموقع"
                     title="إخفاء الشريط"
                     onClick={() => setSubscriptionBannerVisible(false)}
@@ -821,7 +821,7 @@ function TenantAppShell() {
                   <Link
                     to="/subscription"
                     aria-label="فتح تفاصيل اشتراك المنصة وتجديده أو زيادة عدد العملاء"
-                    className="min-w-0 flex-1 rounded-xl px-2 py-1 transition-colors hover:bg-accent/50"
+                    className="min-w-0 flex-1 rounded-md px-1 py-0 transition-colors hover:bg-accent/50"
                   >
                     {merchantDiscountApplies && (
                       <div className="mb-1 flex justify-start">
@@ -830,7 +830,7 @@ function TenantAppShell() {
                         </span>
                       </div>
                     )}
-                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+                    <div className="flex min-w-0 items-center justify-between gap-2 text-xs">
                       <div className="flex min-w-0 items-center gap-2">
                         <CreditCard className={cn("size-3.5 shrink-0", subscriptionExpired ? "text-destructive" : "text-muted-foreground")} />
                         <span className="truncate font-semibold">
