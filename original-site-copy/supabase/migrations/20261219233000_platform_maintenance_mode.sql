@@ -285,6 +285,7 @@ BEGIN
     'platform_account_links',
     'platform_billing_settings',
     'platform_payment_methods',
+    'tenant_section_requests',
     'user_roles'
   ]
   LOOP
