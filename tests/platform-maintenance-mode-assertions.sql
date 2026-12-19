@@ -98,10 +98,7 @@ SELECT enabled, message
 FROM public.get_platform_maintenance_status();
 RESET ROLE;
 
--- Background/service-role execution without an end-user JWT must remain allowed.
-UPDATE public.platform_maintenance_settings
-SET enabled = true
-WHERE id = true;
+-- Prepare test identities and tenant data before enabling the maintenance write guard.
 INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
   ('22222222-2222-4222-8222-222222222222', 'exempt-merchant@test.invalid', '{}'::jsonb),
   ('33333333-3333-4333-8333-333333333333', 'blocked-merchant@test.invalid', '{}'::jsonb),
@@ -135,7 +132,12 @@ INSERT INTO public.customers (
 
 -- Anonymous requests must not inherit the service-role maintenance bypass.
 SELECT set_config('request.jwt.claim.role', 'anon', false);
-DO $$
+-- Turn maintenance on only after all fixture rows are ready.
+UPDATE public.platform_maintenance_settings
+SET enabled = true
+WHERE id = true;
+
+DO $
 BEGIN
   IF public.platform_maintenance_allows_tenant(NULL) IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'Anonymous requests must be blocked while maintenance is enabled';
