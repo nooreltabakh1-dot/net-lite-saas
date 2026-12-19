@@ -110,6 +110,15 @@ Deno.serve(async (req: Request) => {
   if (authError || !authData.user) return response({ error: "جلسة الدخول غير صالحة." }, 401, corsOrigin);
   const actorUserId = authData.user.id;
 
+  const { data: maintenanceAllowed, error: maintenanceError } =
+    await userClient.rpc("is_platform_maintenance_allowed");
+  if (maintenanceError) {
+    const missingRpc = maintenanceError.code === "PGRST202" || maintenanceError.code === "42883";
+    if (!missingRpc) return response({ error: "تعذر التحقق من حالة صيانة المنصة." }, 503, corsOrigin);
+  } else if (maintenanceAllowed !== true) {
+    return response({ error: "الموقع تحت التحديث. لا يمكن تنفيذ هذه العملية حاليًا." }, 503, corsOrigin);
+  }
+
   const { data: platformRole, error: platformRoleError } = await admin
     .from("user_roles").select("role").eq("user_id", actorUserId).eq("role", "owner").maybeSingle();
   if (platformRoleError) return response({ error: "تعذر التحقق من صلاحيات الحساب." }, 500, corsOrigin);

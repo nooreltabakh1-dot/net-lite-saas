@@ -117,6 +117,19 @@ Deno.serve(async (req: Request) => {
   }
   if (primaryData.user.id === secondaryData.user.id) return respond({ error: "هذا هو الحساب الحالي بالفعل." }, 400);
 
+  const [primaryMaintenance, secondaryMaintenance] = await Promise.all([
+    primaryClient.rpc("is_platform_maintenance_allowed"),
+    secondaryClient.rpc("is_platform_maintenance_allowed"),
+  ]);
+  for (const result of [primaryMaintenance, secondaryMaintenance]) {
+    if (result.error) {
+      const missingRpc = result.error.code === "PGRST202" || result.error.code === "42883";
+      if (!missingRpc) return respond({ error: "تعذر التحقق من حالة صيانة المنصة." }, 503);
+    } else if (result.data !== true) {
+      return respond({ error: "الموقع تحت التحديث. لا يمكن ربط الحسابات حاليًا." }, 503);
+    }
+  }
+
   const [primaryOwner, primaryMembership, secondaryOwner, secondaryMembership] = await Promise.all([
     admin.from("user_roles").select("user_id").eq("user_id", primaryData.user.id).eq("role", "owner").maybeSingle(),
     admin.from("tenant_memberships").select("user_id").eq("user_id", primaryData.user.id).eq("status", "active").limit(1).maybeSingle(),

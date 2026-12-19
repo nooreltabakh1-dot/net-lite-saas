@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -7,8 +7,19 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/app/common";
 import { Logo } from "@/components/app/logo";
 import { markAppReady } from "@/lib/app-ready";
+import { getPlatformMaintenanceStatus } from "@/lib/platform-maintenance";
 
 export const Route = createFileRoute("/reset-password")({
+  beforeLoad: async () => {
+    let maintenanceEnabled = true;
+    try {
+      maintenanceEnabled = (await getPlatformMaintenanceStatus()).enabled;
+    } catch {
+      // Fail closed when the platform maintenance state cannot be verified.
+      throw redirect({ to: "/maintenance" });
+    }
+    if (maintenanceEnabled) throw redirect({ to: "/maintenance" });
+  },
   head: () => ({
     meta: [
       { title: "تفعيل الحساب | Net Lite" },

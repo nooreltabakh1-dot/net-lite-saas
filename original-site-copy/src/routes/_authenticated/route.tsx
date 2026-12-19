@@ -1,10 +1,12 @@
-import { createFileRoute, redirect, useRouterState } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { createFileRoute, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { savePushSubscription } from "@/lib/push.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app/shell";
 import { isNetworkUnavailable, readOfflineAppState } from "@/lib/offline-app-state";
+import { getPlatformMaintenanceStatus, isPlatformMaintenanceAccessAllowed } from "@/lib/platform-maintenance";
 
 const LAST_NON_ASSISTANT_PATH_KEY = "nl-last-non-assistant-path-v1";
 
@@ -55,9 +57,76 @@ function PushAccountSync() {
 
   return null;
 }
+function MaintenanceSessionGuard() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    let active = true;
+    let checking = false;
+    const verifyAccess = async () => {
+      if (!active || checking) return;
+      checking = true;
+      try {
+        const status = await getPlatformMaintenanceStatus();
+        if (status.enabled && !(await isPlatformMaintenanceAccessAllowed())) {
+          // Remove in-memory merchant data before leaving the authenticated shell.
+          // Keep the encrypted offline database intact so pending offline work is not lost.
+          queryClient.clear();
+          await navigate({ to: "/maintenance", replace: true });
+        }
+      } catch {
+        // Fail closed if the platform cannot verify whether maintenance is active.
+        queryClient.clear();
+        await navigate({ to: "/maintenance", replace: true });
+      } finally {
+        checking = false;
+      }
+    };
+
+    void verifyAccess();
+    const interval = window.setInterval(() => void verifyAccess(), 3_000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void verifyAccess();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [navigate, queryClient]);
+
+  return null;
+}
 function AuthenticatedApp() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { user, isPlatformOwner } = Route.useRouteContext();
+  const [maintenanceAccessVerified, setMaintenanceAccessVerified] = useState(false);
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+
+  // Never render the merchant shell until the current maintenance state and
+  // this account's exemption have been verified. This prevents a brief flash
+  // of cached merchant data when maintenance is enabled during an open session.
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const status = await getPlatformMaintenanceStatus();
+        if (!status.enabled || await isPlatformMaintenanceAccessAllowed()) {
+          if (active) setMaintenanceAccessVerified(true);
+          return;
+        }
+      } catch {
+        // A failed verification must never reveal the authenticated workspace.
+      }
+      if (!active) return;
+      queryClient.clear();
+      await navigate({ to: "/maintenance", replace: true });
+    })();
+    return () => { active = false; };
+  }, [navigate, queryClient, user.id]);
 
   // Keep the last authenticated section outside the assistant. The assistant's
   // own routes (including its key/settings page) must never replace this value.
@@ -70,16 +139,63 @@ function AuthenticatedApp() {
     }
   }, [pathname]);
 
-  return <><PushAccountSync /><AppShell initialOwner={{ userId: user.id, isOwner: isPlatformOwner }} /></>;
+  if (!maintenanceAccessVerified) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-background px-5 text-foreground" dir="rtl">
+        <p className="text-sm text-muted-foreground">جارٍ التحقق من صلاحية الدخول...</p>
+      </main>
+    );
+  }
+
+  return <><MaintenanceSessionGuard /><PushAccountSync /><AppShell initialOwner={{ userId: user.id, isOwner: isPlatformOwner }} /></>;
 }
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async ({ location }) => {
+    let maintenanceEnabled = true;
+    try {
+      maintenanceEnabled = (await getPlatformMaintenanceStatus()).enabled;
+    } catch {
+      // Fail closed when the maintenance state cannot be verified.
+      throw redirect({ to: "/maintenance" });
+    }
+
     const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
     const sessionUser = sessionData.session?.user;
     if (sessionError || !sessionUser) {
+      if (maintenanceEnabled) throw redirect({ to: "/maintenance" });
       throw redirect({ to: "/auth", search: { redirect: location.href } });
+    }
+
+    if (maintenanceEnabled) {
+      let ownerNeedsMfa = false;
+      let maintenanceAccessAllowed = false;
+      try {
+        const { data: currentUser, error: currentUserError } = await supabase.auth.getUser();
+        if (currentUserError || !currentUser.user) throw new Error("تعذر التحقق من الحساب.");
+
+        const { data: ownerRole, error: ownerRoleError } = await supabase.rpc("has_role", {
+          _user_id: currentUser.user.id,
+          _role: "owner",
+        });
+        if (ownerRoleError) throw ownerRoleError;
+
+        if (ownerRole === true) {
+          const { data: ownerVerified, error: ownerVerifyError } = await (supabase as any)
+            .rpc("is_platform_owner_verified");
+          if (ownerVerifyError) throw ownerVerifyError;
+          ownerNeedsMfa = ownerVerified !== true;
+          maintenanceAccessAllowed = ownerVerified === true;
+        } else {
+          maintenanceAccessAllowed = await isPlatformMaintenanceAccessAllowed();
+        }
+      } catch {
+        throw redirect({ to: "/maintenance" });
+      }
+
+      if (ownerNeedsMfa) throw redirect({ to: "/auth", search: { redirect: location.href } });
+      if (!maintenanceAccessAllowed) throw redirect({ to: "/maintenance" });
     }
 
     // The owner may use the platform assistant and account/security settings; all merchant workspace routes remain blocked.
