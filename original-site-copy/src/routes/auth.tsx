@@ -99,7 +99,8 @@ function AuthPage() {
     } catch { /* Storage may be unavailable. */ }
   }, []);
 
-  const { redirect } = Route.useSearch();
+  const { redirect, maintenance_owner } = Route.useSearch();
+  const maintenanceOwnerEntry = maintenance_owner === "1";
   const navigate = useNavigate();
   const [mode, setMode] = useState<"login" | "request" | "forgot">("login");
   const [email, setEmail] = useState("");
@@ -286,6 +287,10 @@ function AuthPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (maintenanceOwnerEntry && mode !== "login") {
+      setMode("login");
+      return;
+    }
     const em = email.trim().toLowerCase();
     if (!z.string().email().safeParse(em).success) return void toast.error("اكتب بريدًا إلكترونيًا صحيحًا");
     setBusy(true);
@@ -476,7 +481,7 @@ function AuthPage() {
     }
   }
 
-  if (deletedAccountNotice) {
+  if (deletedAccountNotice && !maintenanceOwnerEntry) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-white px-4 py-8 text-slate-900" dir="rtl">
         <div className="w-full max-w-lg">
@@ -598,7 +603,7 @@ function AuthPage() {
               </Button>
             </form>
           )}
-          {!sent && !ownerMfa && (
+          {!maintenanceOwnerEntry && !sent && !ownerMfa && (
             <div className="mt-5 flex flex-col items-center gap-2 text-sm">
               {mode === "login" ? (
                 <>
