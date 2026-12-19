@@ -108,8 +108,9 @@ function PackagesPage() {
         title="الباقات والأسعار"
         icon={<Layers className="size-6" />}
         action={
-          <Button onClick={() => setDlg({ open: true, pkg: null })}>
-            <Plus /> باقة جديدة
+          <Button className="nl-new-customer-button h-11 rounded-full px-5 text-white" onClick={() => setDlg({ open: true, pkg: null })}>
+            <span>باقة جديدة</span>
+            <Plus className="size-5" />
           </Button>
         }
       />

@@ -44,7 +44,8 @@ function Bookings() {
         title="الحجوزات والتفعيل"
         subtitle="العملاء المحجوزون. عند التفعيل ينتقلون لقسم العملاء النشطين."
         action={
-          <Button size="icon" className="size-12 rounded-full" onClick={() => setAdd(true)} aria-label="حجز جديد">
+          <Button className="nl-new-customer-button h-11 rounded-full px-5 text-white" onClick={() => setAdd(true)} aria-label="حجز جديد">
+            <span>حجز جديد</span>
             <Plus className="size-5" />
           </Button>
         }

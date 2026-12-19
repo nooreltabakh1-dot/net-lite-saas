@@ -47,7 +47,8 @@ function Groups() {
       <PageHeader
         title="خطوط العائله"
         action={
-          <Button size="icon" className="size-12 rounded-full" onClick={() => setAdd(true)} aria-label="خط عائله جديد">
+          <Button className="nl-new-customer-button h-11 rounded-full px-5 text-white" onClick={() => setAdd(true)} aria-label="خط جديد">
+            <span>خط جديد</span>
             <Plus className="size-5" />
           </Button>
         }
