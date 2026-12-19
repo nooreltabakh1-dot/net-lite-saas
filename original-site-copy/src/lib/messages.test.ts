@@ -54,7 +54,7 @@ describe("payment receipt message", () => {
     expect(text).toContain("رقم العائلة: 01255556666");
     expect(text).toContain("الباقة: باقة 50 جيجا");
     expect(text).toContain("المبلغ المدفوع: 500 جنيه");
-    expect(text).toContain("تاريخ الدفع: 22/11/2026");
+    expect(text).toContain("تاريخ الدفع: 2026/11/22");
     expect(text).toContain("تم استلام المبلغ بنجاح");
   });
 
@@ -124,7 +124,7 @@ describe("individual renewal invoice data", () => {
     expect(two.name).toBe("سلمى");
     expect(two.phone).toBe("01177776666");
     expect(two.amount).toBe(550);
-    expect(one.deadline).toBe("14/11/2026 · الساعة 4:00 عصرًا (بتوقيت القاهرة)");
-    expect(two.deadline).toBe("30/11/2026 · الساعة 4:00 عصرًا (بتوقيت القاهرة)");
+    expect(one.deadline).toBe("2026/11/14 · الساعة 4:00 عصرًا (بتوقيت القاهرة)");
+    expect(two.deadline).toBe("2026/11/30 · الساعة 4:00 عصرًا (بتوقيت القاهرة)");
   });
 });
