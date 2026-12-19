@@ -13,13 +13,13 @@ export const Route = createFileRoute("/")({
     ],
   }),
   beforeLoad: async () => {
+    let maintenance;
     try {
-      const maintenance = await getPlatformMaintenanceStatus();
-      throw redirect({ to: maintenance.enabled ? "/maintenance" : "/dashboard" });
-    } catch (error) {
-      if (error && typeof error === "object" && "to" in error) throw error;
+      maintenance = await getPlatformMaintenanceStatus();
+    } catch {
       // If the platform status cannot be verified, never render merchant data.
       throw redirect({ to: "/maintenance" });
     }
+    throw redirect({ to: maintenance.enabled ? "/maintenance" : "/dashboard" });
   },
 });
