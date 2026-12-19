@@ -53,12 +53,12 @@ function CustomerPage() {
   const lines = [...c.subscriptions].sort((a, b) => (a.status === b.status ? a.created_at.localeCompare(b.created_at) : a.status === "active" ? -1 : 1));
 
   return (
-    <div className="space-y-4">
+    <div className="nl-customer-detail-page space-y-4">
       <Link to={c.status === "archived" ? "/archive" : c.status === "reserved" ? "/bookings" : "/customers"} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowRight className="size-4" /> رجوع
       </Link>
 
-      <Card>
+      <Card className="nl-customer-detail-card">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="flex items-center gap-2 text-2xl font-bold">
@@ -132,7 +132,7 @@ function CustomerPage() {
         ) : (
           <div className="space-y-2">
             {lines.map((l) => (
-              <div key={l.id} className={`rounded-xl border p-3 ${l.status === "archived" ? "opacity-60" : ""}`}>
+              <div key={l.id} className={`nl-customer-detail-item rounded-xl border p-3 ${l.status === "archived" ? "opacity-60" : ""}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-semibold">
