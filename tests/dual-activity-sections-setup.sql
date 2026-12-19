@@ -71,7 +71,7 @@ CREATE TABLE public.platform_subscriptions(
   trial_ends_at timestamptz
 );
 CREATE OR REPLACE FUNCTION public.platform_free_mode_enabled() RETURNS boolean LANGUAGE sql STABLE AS $fn$ SELECT false $fn$;
-CREATE TABLE public.tenant_account_deletion_jobs(user_id uuid NOT NULL, status text NOT NULL);
+CREATE TABLE public.tenant_account_deletion_jobs(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL, user_id uuid, status text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE public.merchant_issue_reports(
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES public.tenants(id),
