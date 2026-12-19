@@ -807,6 +807,17 @@ function TenantAppShell() {
                     ? "border-destructive/30 bg-destructive/8"
                     : "border-white/45 bg-background/55 dark:border-white/10 dark:bg-background/35",
                 )}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 shrink-0 rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                    aria-label="إخفاء شريط الاشتراك حتى إعادة تحميل الموقع"
+                    title="إخفاء الشريط"
+                    onClick={() => setSubscriptionBannerVisible(false)}
+                  >
+                    <X className="size-4" />
+                  </Button>
                   <Link
                     to="/subscription"
                     aria-label="فتح تفاصيل اشتراك المنصة وتجديده أو زيادة عدد العملاء"
@@ -849,17 +860,6 @@ function TenantAppShell() {
                       </p>
                     )}
                   </Link>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-8 shrink-0 rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
-                    aria-label="إخفاء شريط الاشتراك حتى إعادة تحميل الموقع"
-                    title="إخفاء الشريط"
-                    onClick={() => setSubscriptionBannerVisible(false)}
-                  >
-                    <X className="size-4" />
-                  </Button>
                 </div>
               )}
               <OfflineNotice />
