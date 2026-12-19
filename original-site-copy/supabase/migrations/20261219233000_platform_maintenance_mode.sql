@@ -322,3 +322,6 @@ $$;
 
 -- Tenant deletion and scheduled maintenance are not paused: service_role has
 -- no auth.uid() and passes the trigger guard by design.
+
+-- Refresh PostgREST's function/policy schema cache after the migration commits.
+NOTIFY pgrst, 'reload schema';
