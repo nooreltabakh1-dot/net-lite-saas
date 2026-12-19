@@ -71,7 +71,7 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
 
 export function Card({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("nl-liquid-card rounded-2xl border bg-card p-4 text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,0.03)]", className)} {...rest}>
+    <div className={cn("nl-unified-card nl-liquid-card rounded-2xl border bg-card p-4 text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,0.03)]", className)} {...rest}>
       {children}
     </div>
   );
