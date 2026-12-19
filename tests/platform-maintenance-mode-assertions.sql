@@ -268,8 +268,8 @@ BEGIN
   END IF;
   SELECT count(*) INTO visible_tenants FROM public.tenants;
   SELECT count(*) INTO visible_customers FROM public.customers;
-  IF visible_tenants <> 3 OR visible_customers <> 2 THEN
-    RAISE EXCEPTION 'A verified owner must see all platform tenant data (tenants %, customers %)', visible_tenants, visible_customers;
+  IF visible_tenants <> 3 OR visible_customers <> 0 THEN
+    RAISE EXCEPTION 'A verified owner must retain platform tenant visibility without broadening existing customer-table permissions (tenants %, customers %)', visible_tenants, visible_customers;
   END IF;
   PERFORM public.set_platform_maintenance(
     true,
