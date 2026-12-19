@@ -63,7 +63,7 @@ describe("TenantSectionSwitcher", () => {
     const trigger = screen.getByRole("button", { name: "تبديل القسم والحسابات المرتبطة" });
     expect(trigger.parentElement).toHaveClass("inline-flex", "w-fit");
     fireEvent.click(trigger);
-    const menu = screen.getByRole("group", { name: "خيارات التبديل" });
+    const menu = await screen.findByRole("group", { name: "خيارات التبديل" });
     expect(menu).toHaveAttribute("data-state", "open");
     expect(menu).toHaveClass("fixed");
     expect(menu.parentElement).toBe(document.body);
@@ -72,7 +72,7 @@ describe("TenantSectionSwitcher", () => {
     expect(screen.getByLabelText("خيارات التبديل", { selector: '[role="group"]' })).toHaveAttribute("data-state", "closed");
   });
 
-  it("does not dismiss the menu when the pointer interaction starts inside it", () => {
+  it("does not dismiss the menu when the pointer interaction starts inside it", async () => {
     const queryClient = new QueryClient();
 
     render(
