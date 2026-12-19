@@ -46,6 +46,25 @@ jobs:
           run_psql < original-site-copy/supabase/test-baseline/function_execute_acl.sql
           run_psql < original-site-copy/supabase/test-baseline/storage_bucket_config_and_rls.sql
           run_psql < original-site-copy/supabase/test-baseline/table_privileges.sql
+      - name: Upgrade isolated baseline through current multi-activity migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          pg_container="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          run_psql() {
+            docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1
+          }
+          run_psql < original-site-copy/supabase/migrations/20261219192943_dual_activity_sections_foundation.sql
+          run_psql < original-site-copy/supabase/migrations/20261219192947_account_whatsapp_connections.sql
+          run_psql < original-site-copy/supabase/migrations/20261219192949_scope_helpers_to_selected_activity.sql
+          run_psql < original-site-copy/supabase/migrations/20261219192951_guard_multi_section_account_deletion.sql
+          run_psql < original-site-copy/supabase/migrations/20261219192954_tenant_section_policy_and_index_tuning.sql
+          run_psql < original-site-copy/supabase/migrations/20261219192956_enforce_one_we_section_per_account.sql
+          run_psql < original-site-copy/supabase/migrations/20261219192958_allow_readonly_switch_to_suspended_activity.sql
+          run_psql < original-site-copy/supabase/migrations/20261219193000_enforce_suspended_tenant_readonly.sql
+          run_psql < original-site-copy/supabase/migrations/20261219193003_require_totp_for_section_reviews.sql
+          run_psql < original-site-copy/supabase/migrations/20261219193006_fallback_to_suspended_single_activity.sql
+          run_psql < original-site-copy/supabase/migrations/20261219193010_tenant_assistant_preferences.sql
       - name: Apply platform maintenance migration
         shell: bash
         run: |
