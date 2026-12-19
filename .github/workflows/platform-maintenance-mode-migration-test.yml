@@ -41,9 +41,7 @@ jobs:
           run_psql() {
             docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1
           }
-          run_psql <<'SQL'
-          CREATE SCHEMA IF NOT EXISTS extensions;
-          SQL
+          run_psql < tests/platform-maintenance-mode-setup.sql
           run_psql < original-site-copy/supabase/test-baseline/current_schema_snapshot.sql
           run_psql < original-site-copy/supabase/test-baseline/function_execute_acl.sql
           run_psql < original-site-copy/supabase/test-baseline/storage_bucket_config_and_rls.sql
