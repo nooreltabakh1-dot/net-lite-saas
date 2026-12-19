@@ -24,12 +24,14 @@ export function CustomerDialog({
   customer,
   defaultStatus = "active",
   showStatusSelector = true,
+  fastOpen = false,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   customer?: Customer | null;
   defaultStatus?: "active" | "reserved";
   showStatusSelector?: boolean;
+  fastOpen?: boolean;
 }) {
   const editing = !!customer;
   const [form, setForm] = useState<CustomerInput>(blank(defaultStatus));
@@ -95,7 +97,7 @@ export function CustomerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="nl-customer-dialog max-w-2xl">
+      <DialogContent className={`nl-customer-dialog max-w-2xl${fastOpen ? " nl-fast-entry-dialog" : ""}`}>
         <DialogHeader className="nl-customer-dialog-header">
           <DialogTitle>{editing ? "تعديل بيانات العميل" : form.status === "reserved" ? "حجز عميل جديد" : "إضافة عميل جديد"}</DialogTitle>
         </DialogHeader>

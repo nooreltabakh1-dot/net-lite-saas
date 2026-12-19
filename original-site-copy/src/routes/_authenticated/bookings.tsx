@@ -109,7 +109,7 @@ function Bookings() {
         )}
         {more}
       </div>
-      <CustomerDialog open={add} onOpenChange={setAdd} defaultStatus="reserved" showStatusSelector={false} />
+      <CustomerDialog open={add} onOpenChange={setAdd} defaultStatus="reserved" showStatusSelector={false} fastOpen />
       <ActivateDialog open={!!act} onOpenChange={(v) => !v && setAct(null)} customer={act} />
     </div>
   );
