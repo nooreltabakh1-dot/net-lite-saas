@@ -130,8 +130,8 @@ BEGIN
   END IF;
 
   IF public.platform_maintenance_allows_tenant_for_user(
-    '11111111-1111-4111-8111-111111111111',
-    '22222222-2222-4222-8222-222222222222'
+    '44444444-4444-4444-8444-444444444444',
+    '33333333-3333-4333-8333-333333333333'
   ) IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'Non-exempt merchant deletion must be blocked during maintenance';
   END IF;
