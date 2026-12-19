@@ -31,15 +31,41 @@ DROP POLICY IF EXISTS "platform owner manages maintenance settings" ON public.pl
 CREATE POLICY "platform owner manages maintenance settings"
 ON public.platform_maintenance_settings
 FOR ALL TO authenticated
-USING (public.is_owner())
-WITH CHECK (public.is_owner());
+USING (public.is_platform_owner_verified())
+WITH CHECK (public.is_platform_owner_verified());
 
 DROP POLICY IF EXISTS "platform owner manages maintenance exemptions" ON public.platform_maintenance_exemptions;
 CREATE POLICY "platform owner manages maintenance exemptions"
 ON public.platform_maintenance_exemptions
 FOR ALL TO authenticated
-USING (public.is_owner())
-WITH CHECK (public.is_owner());
+USING (public.is_platform_owner_verified())
+WITH CHECK (public.is_platform_owner_verified());
+
+CREATE OR REPLACE FUNCTION public.is_platform_owner_verified()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $
+  SELECT public.is_owner()
+    AND COALESCE(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
+    AND EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(COALESCE(auth.jwt() -> 'amr', '[]'::jsonb)) AS auth_methods(method_claim)
+      WHERE method_claim ->> 'method' = 'totp'
+    )
+    AND EXISTS (
+      SELECT 1
+      FROM auth.mfa_factors factor
+      WHERE factor.user_id = auth.uid()
+        AND factor.factor_type = 'totp'
+        AND factor.status = 'verified'
+    );
+$;
+
+REVOKE ALL ON FUNCTION public.is_platform_owner_verified() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_platform_owner_verified() TO authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.platform_maintenance_allows_tenant(p_tenant_id uuid)
 RETURNS boolean
@@ -64,7 +90,7 @@ BEGIN
     RETURN true;
   END IF;
 
-  IF public.is_owner() THEN
+  IF public.is_platform_owner_verified() THEN
     RETURN true;
   END IF;
 
@@ -118,7 +144,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, auth
 AS $$
 BEGIN
-  IF NOT public.is_owner() THEN
+  IF NOT public.is_platform_owner_verified() THEN
     RAISE EXCEPTION 'Platform owner access required' USING ERRCODE = '42501';
   END IF;
 
@@ -149,7 +175,7 @@ DECLARE
   v_owner_tenant_id uuid;
   v_ids uuid[];
 BEGIN
-  IF NOT public.is_owner() THEN
+  IF NOT public.is_platform_owner_verified() THEN
     RAISE EXCEPTION 'Platform owner access required' USING ERRCODE = '42501';
   END IF;
 
@@ -295,7 +321,7 @@ DECLARE
   v_old_tenant_id uuid;
   v_new_tenant_id uuid;
 BEGIN
-  IF auth.uid() IS NULL OR public.is_owner() THEN
+  IF auth.uid() IS NULL OR public.is_platform_owner_verified() THEN
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
   END IF;
@@ -438,7 +464,7 @@ SET search_path = pg_catalog, public, auth
 AS $$
 BEGIN
   IF auth.role() = 'service_role'
-     OR (auth.uid() IS NOT NULL AND public.is_owner()) THEN
+     OR (auth.uid() IS NOT NULL AND public.is_platform_owner_verified()) THEN
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
   END IF;
