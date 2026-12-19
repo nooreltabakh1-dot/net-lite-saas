@@ -39,7 +39,7 @@ jobs:
             exit 1
           fi
           run_psql() {
-            docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1
+            docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1 "$@"
           }
           run_psql < tests/platform-maintenance-mode-setup.sql
           run_psql < original-site-copy/supabase/test-baseline/current_schema_snapshot.sql
@@ -59,7 +59,7 @@ jobs:
           set -euo pipefail
           pg_container="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
           run_psql() {
-            docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1
+            docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1 "$@"
           }
           run_psql -c "DROP FUNCTION IF EXISTS public.list_linked_accounts();"
           run_psql < original-site-copy/supabase/migrations/20261213003000_link_platform_accounts.sql
