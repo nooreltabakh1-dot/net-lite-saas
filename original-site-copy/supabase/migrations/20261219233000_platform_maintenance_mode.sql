@@ -86,9 +86,14 @@ BEGIN
     RETURN true;
   END IF;
 
-  -- Service-role jobs have no end-user identity and must continue running.
-  IF auth.uid() IS NULL THEN
+  -- Only trusted service-role jobs bypass maintenance without an end-user identity.
+  -- Anonymous requests must remain blocked while maintenance is enabled.
+  IF auth.role() = 'service_role' THEN
     RETURN true;
+  END IF;
+
+  IF auth.uid() IS NULL THEN
+    RETURN false;
   END IF;
 
   IF public.is_platform_owner_verified() THEN
@@ -323,7 +328,7 @@ DECLARE
   v_old_tenant_id uuid;
   v_new_tenant_id uuid;
 BEGIN
-  IF auth.uid() IS NULL OR public.is_platform_owner_verified() THEN
+  IF auth.role() = 'service_role' OR public.is_platform_owner_verified() THEN
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
   END IF;
