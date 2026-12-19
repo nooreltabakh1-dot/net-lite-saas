@@ -2,10 +2,34 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+const { supabaseMock } = vi.hoisted(() => {
+  const createQuery = () => {
+    const query: Record<string, any> = {};
+    query.select = vi.fn(() => query);
+    query.eq = vi.fn(() => query);
+    query.in = vi.fn(() => query);
+    query.order = vi.fn(() => query);
+    query.limit = vi.fn(async () => ({ data: [], error: null }));
+    return query;
+  };
+
+  return {
+    supabaseMock: {
+      auth: {
+        getUser: vi.fn(async () => ({ data: { user: { id: "merchant-1" } }, error: null })),
+      },
+      rpc: vi.fn(async () => ({ data: "tenant-1", error: null })),
+      from: vi.fn(() => createQuery()),
+    },
+  };
+});
+
+vi.mock("@/integrations/supabase/client", () => ({ supabase: supabaseMock }));
+
 import { TenantSectionSwitcher } from "@/components/app/tenant-section-switcher";
 
-describe("TenantSectionSwitcher owner mode", () => {
-  it("keeps the linked-account trigger and sheet without loading merchant sections", () => {
+describe("TenantSectionSwitcher", () => {
+  it("keeps the linked-account trigger and sheet without loading merchant sections in owner mode", () => {
     const queryClient = new QueryClient();
     const onOpenLinkedAccounts = vi.fn();
 
@@ -25,5 +49,38 @@ describe("TenantSectionSwitcher owner mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "الحسابات المرتبطة" }));
     expect(onOpenLinkedAccounts).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("جارٍ تحميل الأقسام...")).not.toBeInTheDocument();
+  });
+
+  it("closes the animated section menu when the user interacts outside it", async () => {
+    const queryClient = new QueryClient();
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TenantSectionSwitcher trigger={<span>التبديل</span>} onOpenLinkedAccounts={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "تبديل القسم والحسابات المرتبطة" });
+    expect(trigger.parentElement).toHaveClass("inline-flex", "w-fit");
+    fireEvent.click(trigger);
+    expect(screen.getByRole("group", { name: "خيارات التبديل" })).toHaveAttribute("data-state", "open");
+
+    fireEvent.pointerDown(document.body);
+    expect(screen.getByLabelText("خيارات التبديل", { selector: '[role="group"]' })).toHaveAttribute("data-state", "closed");
+  });
+
+  it("does not dismiss the menu when the pointer interaction starts inside it", () => {
+    const queryClient = new QueryClient();
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TenantSectionSwitcher trigger={<span>التبديل</span>} onOpenLinkedAccounts={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "تبديل القسم والحسابات المرتبطة" }));
+    const menu = screen.getByRole("group", { name: "خيارات التبديل" });
+    fireEvent.pointerDown(menu);
+    expect(menu).toHaveAttribute("data-state", "open");
   });
 });
