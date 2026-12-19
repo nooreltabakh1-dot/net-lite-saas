@@ -98,8 +98,16 @@ export function TenantSectionSwitcher() {
         aria-expanded={open}
         className="flex size-9 items-center justify-center rounded-full border bg-background/80 text-foreground shadow-sm transition-colors hover:bg-accent"
       >
-        <Radio className="size-4" />
-        <ChevronDown className="ms-0.5 size-3" />
+        {!hasWe ? (
+          <span className="flex size-6 items-center justify-center rounded-full border border-primary/50 bg-primary/10 text-primary">
+            <Plus className="size-4" />
+          </span>
+        ) : (
+          <>
+            <Radio className="size-4" />
+            <ChevronDown className="ms-0.5 size-3" />
+          </>
+        )}
       </button>
       {open && (
         <div className="absolute start-0 top-full mt-2 min-w-44 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-xl">
