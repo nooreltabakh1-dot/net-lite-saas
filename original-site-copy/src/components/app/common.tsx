@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Search, Loader2, Inbox, Crown } from "lucide-react";
+import { Search, Loader2, Inbox, Crown, Info } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -132,10 +132,31 @@ export async function copyText(text: string, success = "تم النسخ") {
   }
 }
 
-export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+export function Field({ label, children, hint, info }: { label: string; children: ReactNode; hint?: string; info?: string }) {
+  const [infoOpen, setInfoOpen] = useState(false);
   return (
     <label className="block space-y-1.5">
-      <span className="text-sm font-medium">{label}</span>
+      <span className="flex items-center gap-1.5 text-sm font-medium">
+        {label}
+        {info && (
+          <span className="relative inline-flex">
+            <button
+              type="button"
+              aria-label={`معلومات عن ${label}`}
+              aria-expanded={infoOpen}
+              onClick={(event) => { event.preventDefault(); event.stopPropagation(); setInfoOpen((open) => !open); }}
+              className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Info className="size-4" />
+            </button>
+            {infoOpen && (
+              <span role="status" className="absolute start-0 top-7 z-50 w-64 max-w-[80vw] rounded-lg border bg-popover p-3 text-xs font-normal leading-5 text-popover-foreground shadow-lg">
+                {info}
+              </span>
+            )}
+          </span>
+        )}
+      </span>
       {children}
       {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
     </label>
