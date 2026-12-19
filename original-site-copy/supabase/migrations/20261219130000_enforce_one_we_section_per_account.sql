@@ -29,12 +29,6 @@ CREATE POLICY "merchant creates own section requests"
         AND m.status = 'active'
         AND t.slug LIKE 'we-%'
     )
-    AND NOT EXISTS (
-      SELECT 1
-      FROM public.tenant_account_deletion_jobs j
-      WHERE j.user_id = (SELECT auth.uid())
-        AND j.status <> 'completed'
-    )
   );
 
 CREATE OR REPLACE FUNCTION public.review_tenant_section_request(
