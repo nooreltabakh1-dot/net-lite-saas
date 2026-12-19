@@ -45,5 +45,7 @@ jobs:
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219093000_account_whatsapp_connections.sql
       - name: Apply selected-activity authorization migration
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219100000_scope_helpers_to_selected_activity.sql
+      - name: Apply multi-section account deletion safety migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219110000_guard_multi_section_account_deletion.sql
       - name: Verify multi-membership, tenant selection, MFA approval, key and WhatsApp preservation
         run: psql --set ON_ERROR_STOP=1 --file tests/dual-activity-sections-assertions.sql
