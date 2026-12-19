@@ -1594,12 +1594,21 @@ body:has(.nl-more-glass-sheet[data-state="closed"]) [data-radix-dialog-overlay] 
 }
 
 
-/* Match family-line and package entry dialogs to the lightweight customer dialog surface. */
+/* Match family-line and booking entry dialogs to the customer dialog's opening rhythm. */
 .nl-fast-entry-dialog {
-  /* Avoid GPU-heavy backdrop filtering on entry dialogs, especially on mobile. */
+  /* Keep the lightweight surface, but synchronize content and overlay timing with customer dialogs. */
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  animation-duration: 1ms !important;
-  transition-duration: 1ms !important;
+  animation-duration: 120ms !important;
+  transition-duration: 120ms !important;
   will-change: auto;
+}
+.nl-fast-entry-dialog[data-state="open"],
+.nl-fast-entry-dialog[data-state="closed"] {
+  animation-duration: 120ms !important;
+  transition-duration: 120ms !important;
+}
+body:has(.nl-fast-entry-dialog) [data-radix-dialog-overlay] {
+  animation-duration: 120ms !important;
+  transition-duration: 120ms !important;
 }
