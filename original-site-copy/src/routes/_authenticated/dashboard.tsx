@@ -1,15 +1,13 @@
-import { lazy, Suspense, useState } from "react";
+
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Users, CalendarPlus, AlertCircle, Wallet, CheckCircle2, BookmarkPlus, Plus, Sparkles, ArrowUpLeft } from "lucide-react";
+import { Users, CalendarPlus, AlertCircle, Wallet, CheckCircle2, BookmarkPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, ErrorBox, Loading, Num } from "@/components/app/common";
 import { dashboardRenewalCountsQuery, statsQuery } from "@/lib/data";
 import { cycleLabel, currentCycle, money, nextCycle, todayCairo, parseISO, nextInvoiceIssue } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import { isPlatformFeatureEnabled } from "@/lib/platform-feature-flags";
-
-const CustomerDialog = lazy(() => import("@/components/app/customer-dialog").then((module) => ({ default: module.CustomerDialog })));
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({ meta: [{ title: "لوحة التحكم | Net Lite" }, { name: "description", content: "لوحة التحكم وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "لوحة التحكم | Net Lite" }, { property: "og:description", content: "لوحة التحكم وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -45,7 +43,6 @@ function Dashboard() {
   });
   // This dataset also powers the always-visible next-cycle dashboard counter.
   const renewalCounts = useQuery(dashboardRenewalCountsQuery());
-  const [add, setAdd] = useState(false);
   const today = todayCairo();
   const todayDay = parseISO(today).d;
   const next = nextCycle(today);
@@ -64,21 +61,13 @@ function Dashboard() {
 
   return (
     <div>
-      <section className="relative mb-5 overflow-hidden rounded-[1.75rem] border border-white/45 bg-[radial-gradient(ellipse_at_top_right,rgba(255,255,255,0.78),transparent_58%),linear-gradient(125deg,rgba(220,245,241,0.76),rgba(238,244,249,0.72)_52%,rgba(255,255,255,0.58))] p-4 shadow-[0_14px_36px_rgba(0,0,0,0.07),inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-2xl sm:p-6 dark:border-white/10 dark:bg-[radial-gradient(ellipse_at_top_right,rgba(255,255,255,0.12),transparent_58%),linear-gradient(125deg,rgba(25,68,65,0.58),rgba(25,43,56,0.72)_52%,rgba(20,28,39,0.68))]">
-        <div className="pointer-events-none absolute -left-12 -top-16 size-40 rounded-full bg-primary/10 blur-3xl" />
-        <div className="relative flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-white/55 bg-white/45 px-2.5 py-1 text-[11px] font-bold text-primary shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-white/10 dark:text-primary-foreground">
-              <Sparkles className="size-3.5" /> مساحة نشاطك
-            </div>
-            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">الرئيسية</h1>
-            <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
-              اليوم {cycleLabel(today)} · {nextInv.issue === today ? "الفواتير تنزل اليوم" : `الفواتير القادمة تنزل ${cycleLabel(nextInv.issue)}`} (لتجديد {cycleLabel(nextInv.period)})
-            </p>
-          </div>
-          <Button onClick={() => setAdd(true)} className="shrink-0 rounded-xl shadow-md">
-            <Plus /> <span>عميل جديد</span> <ArrowUpLeft className="size-4" />
-          </Button>
+      <section className="relative mb-4 overflow-hidden rounded-2xl border border-white/45 bg-[radial-gradient(ellipse_at_top_right,rgba(255,255,255,0.78),transparent_58%),linear-gradient(125deg,rgba(220,245,241,0.76),rgba(238,244,249,0.72)_52%,rgba(255,255,255,0.58))] p-3 shadow-[0_10px_28px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-2xl sm:p-4 dark:border-white/10 dark:bg-[radial-gradient(ellipse_at_top_right,rgba(255,255,255,0.12),transparent_58%),linear-gradient(125deg,rgba(25,68,65,0.58),rgba(25,43,56,0.72)_52%,rgba(20,28,39,0.68))]">
+        <div className="pointer-events-none absolute -left-10 -top-12 size-32 rounded-full bg-primary/10 blur-3xl" />
+        <div className="relative min-w-0">
+          <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">الرئيسية</h1>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground sm:text-sm">
+            اليوم {cycleLabel(today)} · {nextInv.issue === today ? "الفواتير تنزل اليوم" : `الفواتير القادمة تنزل ${cycleLabel(nextInv.issue)}`} (لتجديد {cycleLabel(nextInv.period)})
+          </p>
         </div>
       </section>
       {renewalOverviewFlag.isError && (
@@ -151,11 +140,6 @@ function Dashboard() {
         </Card>
       )}
 
-      {add && (
-        <Suspense fallback={null}>
-          <CustomerDialog open={add} onOpenChange={setAdd} />
-        </Suspense>
-      )}
     </div>
   );
 }
