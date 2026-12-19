@@ -1297,9 +1297,3 @@ body:has(.nl-customer-dialog) [data-radix-dialog-overlay] {
     inset -1px 0 0 oklch(1 0 0 / 12%),
     8px 0 28px oklch(0 0 0 / 18%);
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .nl-desktop-glass-sidebar {
-    scroll-behavior: auto;
-  }
-}
