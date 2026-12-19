@@ -208,3 +208,27 @@ BEGIN
 END $$;
 DELETE FROM public.tenant_account_deletion_jobs
 WHERE user_id='10000000-0000-0000-0000-000000000001';
+
+DO $$
+DECLARE
+  v_select_policies integer;
+  v_insert_policies integer;
+BEGIN
+  IF to_regclass('public.tenant_memberships_user_id_idx') IS NULL
+     OR to_regclass('public.tenant_user_context_active_tenant_id_idx') IS NULL
+     OR to_regclass('public.tenant_section_requests_source_tenant_id_idx') IS NULL
+     OR to_regclass('public.tenant_whatsapp_connection_assignments_account_owner_id_idx') IS NULL THEN
+    RAISE EXCEPTION 'Required multi-section lookup indexes are missing';
+  END IF;
+
+  SELECT count(*) INTO v_select_policies
+  FROM pg_policies
+  WHERE schemaname='public' AND tablename='tenant_section_requests' AND cmd='SELECT';
+  SELECT count(*) INTO v_insert_policies
+  FROM pg_policies
+  WHERE schemaname='public' AND tablename='tenant_section_requests' AND cmd='INSERT';
+
+  IF v_select_policies <> 1 OR v_insert_policies <> 1 THEN
+    RAISE EXCEPTION 'Section request RLS policies overlap unexpectedly';
+  END IF;
+END $$;
