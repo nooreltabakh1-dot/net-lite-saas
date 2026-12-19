@@ -23,27 +23,38 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres -d netlite_maintenance_test"
           --health-interval 5s
-          --health-timeout 5s
+          --timeout 5s
           --health-retries 20
     env:
-      PGHOST: localhost
-      PGPORT: 5432
-      PGUSER: postgres
-      PGPASSWORD: postgres
       PGDATABASE: netlite_maintenance_test
     steps:
       - uses: actions/checkout@v4
-      - name: Install PostgreSQL client
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes postgresql-client
       - name: Restore isolated Net Lite schema and security baseline
+        shell: bash
         run: |
-          psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/test-baseline/current_schema_snapshot.sql
-          psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/test-baseline/function_execute_acl.sql
-          psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/test-baseline/storage_bucket_config_and_rls.sql
-          psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/test-baseline/table_privileges.sql
+          set -euo pipefail
+          pg_container="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          if [[ -z "$pg_container" ]]; then
+            echo "::error::PostgreSQL test container was not found."
+            exit 1
+          fi
+          run_psql() {
+            docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1
+          }
+          run_psql <<'SQL'
+          CREATE SCHEMA IF NOT EXISTS extensions;
+          SQL
+          run_psql < original-site-copy/supabase/test-baseline/current_schema_snapshot.sql
+          run_psql < original-site-copy/supabase/test-baseline/function_execute_acl.sql
+          run_psql < original-site-copy/supabase/test-baseline/storage_bucket_config_and_rls.sql
+          run_psql < original-site-copy/supabase/test-baseline/table_privileges.sql
       - name: Apply platform maintenance migration
-        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219233000_platform_maintenance_mode.sql
+        shell: bash
+        run: |
+          pg_container="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1 < original-site-copy/supabase/migrations/20261219233000_platform_maintenance_mode.sql
       - name: Verify maintenance defaults, restrictive policies, triggers and service-job bypass
-        run: psql --set ON_ERROR_STOP=1 --file tests/platform-maintenance-mode-assertions.sql
+        shell: bash
+        run: |
+          pg_container="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1 < tests/platform-maintenance-mode-assertions.sql
