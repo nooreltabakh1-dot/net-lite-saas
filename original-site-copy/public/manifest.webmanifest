@@ -22,7 +22,7 @@
       "src": "/icons/net-lite-official-512.webp",
       "sizes": "512x512",
       "type": "image/webp",
-      "purpose": "any"
+      "purpose": "any maskable"
     }
   ]
 }
