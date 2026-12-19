@@ -511,7 +511,7 @@ export const archivedCustomerListQuery = () =>
 
 type DeadlinePaymentMapInvoice = DeadlineInvoice & { customer_id: string };
 
-/** Minimal unpaid-invoice data for customer cards; the debts page keeps its richer query. */
+/** Invoice history needed to distinguish customers with no invoices from customers who have paid. */
 export const paymentMapInvoicesQuery = () =>
   queryOptions({
     queryKey: ["invoices", "payment-map"],
@@ -520,7 +520,6 @@ export const paymentMapInvoicesQuery = () =>
         supabase
           .from("invoices")
           .select("customer_id,status,due_date,payment_deadline_at,billing_period,subscription:subscriptions!invoices_tenant_subscription_fkey(renewal_day)")
-          .eq("status", "pending")
           .order("due_date", { ascending: true })
           .range(from, to) as unknown as PromiseLike<{ data: DeadlinePaymentMapInvoice[] | null; error: unknown }>,
       ),
