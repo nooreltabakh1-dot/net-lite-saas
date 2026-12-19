@@ -316,7 +316,7 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
           {selectedTenant ? <><span className="font-semibold">{selectedTenant.name}</span><span className="ms-2 text-xs text-muted-foreground">حساب الاختبار الحالي</span></> : "لم يتم تحديد حساب اختبار بعد"}
         </div>
       </div>
-      {tenants.data.length === 0 && <p className="text-xs text-muted-foreground">لا توجد حسابات تجار نشطة متاحة للاختيار حاليًا.</p>}
+      {testTenantOptions.length === 0 && <p className="text-xs text-muted-foreground">لا توجد حسابات تجار نشطة متاحة للاختيار حاليًا.</p>}
       <p className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="size-4"/> الاختيار محفوظ في قاعدة البيانات ولا يغيّر حساب المالك أو عضويات التجار.</p>
     </Card>
 
