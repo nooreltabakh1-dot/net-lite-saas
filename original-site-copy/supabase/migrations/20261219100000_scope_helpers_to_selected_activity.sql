@@ -144,7 +144,7 @@ BEGIN
       AND tm.status = 'active'
       AND tm.role IN ('owner', 'admin')
       AND t.status = 'suspended'
-      AND NOT public.is_owner()
+      AND NOT public.has_role(v_user_id, 'owner')
       AND NOT EXISTS (
         SELECT 1 FROM public.tenant_account_deletion_jobs j
         WHERE j.user_id = v_user_id AND j.status <> 'completed'
