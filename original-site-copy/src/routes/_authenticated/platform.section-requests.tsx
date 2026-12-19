@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import React from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CheckCircle2, XCircle, RefreshCw } from "lucide-react";
@@ -78,7 +78,7 @@ function PlatformSectionRequests() {
 }
 
 function ReviewActions({ id, busy, onReview }: { id: string; busy: boolean; onReview: (approve: boolean, note: string) => void }) {
-  const [note, setNote] = React.useState("");
+  const [note, setNote] = useState("");
   return (
     <div className="space-y-2 border-t pt-3">
       <Textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="ملاحظة اختيارية للتاجر" rows={2} />
