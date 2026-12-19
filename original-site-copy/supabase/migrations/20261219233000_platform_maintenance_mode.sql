@@ -524,7 +524,9 @@ AS $
     AND public.user_can_use_linked_accounts(auth.uid());
 $;
 
-CREATE OR REPLACE FUNCTION public.list_linked_accounts()
+DROP FUNCTION IF EXISTS public.list_linked_accounts();
+
+CREATE FUNCTION public.list_linked_accounts()
 RETURNS TABLE(user_id uuid, email text, display_name text, account_type text, business_name text, can_switch boolean)
 LANGUAGE sql
 STABLE
