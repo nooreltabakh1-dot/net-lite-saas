@@ -1,7 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { getPlatformMaintenanceStatus } from "@/lib/platform-maintenance";
+import { getPlatformMaintenanceStatus, isPlatformMaintenanceAccessAllowed } from "@/lib/platform-maintenance";
 
 export const Route = createFileRoute("/")({
+  ssr: false,
   head: () => ({
     meta: [
       { title: "Net Lite – نت لايت" },
@@ -20,6 +21,15 @@ export const Route = createFileRoute("/")({
       // If the platform status cannot be verified, never render merchant data.
       throw redirect({ to: "/maintenance" });
     }
-    throw redirect({ to: maintenance.enabled ? "/maintenance" : "/dashboard" });
+    if (maintenance.enabled) {
+      let accessAllowed = false;
+      try {
+        accessAllowed = await isPlatformMaintenanceAccessAllowed();
+      } catch {
+        accessAllowed = false;
+      }
+      throw redirect({ to: accessAllowed ? "/dashboard" : "/maintenance" });
+    }
+    throw redirect({ to: "/dashboard" });
   },
 });
