@@ -260,7 +260,7 @@ export function AppReadyOverlay() {
             <span
               className="nl-intro-letter"
               key={index}
-              style={{ animationDelay: `${2.2 + index * 0.055}s` }}
+              style={{ animationDelay: `${index * 0.055}s` }}
             >
               {letter === " " ? "\u00a0" : letter}
             </span>
