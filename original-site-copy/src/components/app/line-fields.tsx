@@ -43,7 +43,7 @@ export function lineFromSub(s: Pick<Subscription, "package_id" | "package_type" 
   };
 }
 
-export function LineFields({ value, onChange, showLabel, showRenewalDay = true }: { value: LineInput; onChange: (v: LineInput) => void; showLabel?: boolean; showRenewalDay?: boolean }) {
+export function LineFields({ value, onChange, showLabel, showRenewalDay = true, familyRequired = true }: { value: LineInput; onChange: (v: LineInput) => void; showLabel?: boolean; showRenewalDay?: boolean; familyRequired?: boolean }) {
   const { data: packages = [] } = useQuery(packagesQuery());
   const { data: groups = [] } = useQuery(groupsQuery());
   const set = (patch: Partial<LineInput>) => onChange({ ...value, ...patch });
@@ -93,13 +93,15 @@ export function LineFields({ value, onChange, showLabel, showRenewalDay = true }
         <Input required inputMode="tel" dir="ltr" className="text-start" value={value.activation_number} onChange={(e) => set({ activation_number: e.target.value })} />
       </Field>
       <Field
-        label="خط العيلة / Emerald *"
-        hint={value.family_number.trim() && !groups.some((g) => g.group_number === value.family_number.trim())
-          ? "اختار رقم موجود بالفعل في قسم خطوط العيلة."
-          : "اضغط على الحقل لاختيار خط مسجل، أو اكتب الرقم للبحث عنه."}
+        label={`خط العيلة / Emerald ${familyRequired ? "*" : "(اختياري)"}`}
+        hint={!familyRequired && !value.family_number.trim()
+          ? "يمكن إضافة خط العيلة عند تفعيل الحجز."
+          : value.family_number.trim() && !groups.some((g) => g.group_number === value.family_number.trim())
+            ? "اختار رقم موجود بالفعل في قسم خطوط العيلة."
+            : "اضغط على الحقل لاختيار خط مسجل، أو اكتب الرقم للبحث عنه."}
       >
         <Input
-          required
+          required={familyRequired}
           inputMode="tel"
           dir="ltr"
           className="text-start"
