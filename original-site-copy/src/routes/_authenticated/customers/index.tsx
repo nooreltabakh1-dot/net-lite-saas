@@ -44,7 +44,12 @@ function CustomersPage() {
         title="العملاء"
         subtitle={`${active.length} عميل نشط`}
         action={
-          <Button size="icon" className="size-12 rounded-full" onClick={() => setAdd(true)} aria-label="إضافة عميل">
+          <Button
+            className="h-11 rounded-full bg-black px-4 text-white hover:bg-black/90 dark:bg-black dark:text-white"
+            onClick={() => setAdd(true)}
+            aria-label="عميل جديد"
+          >
+            <span>عميل جديد</span>
             <Plus className="size-5" />
           </Button>
         }
@@ -71,7 +76,7 @@ function CustomersPage() {
           <EmptyState
             title={search ? "لا توجد نتائج" : "لا يوجد عملاء هنا بعد"}
             hint={search ? "جرّب رقمًا أو اسمًا آخر" : "ابدأ بإضافة أول عميل أو استورد بياناتك القديمة من الإعدادات."}
-            action={!search && <Button onClick={() => setAdd(true)}><Plus /> إضافة عميل</Button>}
+            action={!search && <Button className="rounded-full bg-black text-white hover:bg-black/90 dark:bg-black dark:text-white" onClick={() => setAdd(true)}><span>عميل جديد</span><Plus className="size-4" /></Button>}
           />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
