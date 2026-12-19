@@ -148,3 +148,15 @@ BEGIN
   END IF;
 END $$;
 RESET ROLE;
+
+SET request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
+SET test.is_owner = 'true';
+DO $$
+BEGIN
+  IF public.current_tenant_id() IS NOT NULL THEN
+    RAISE EXCEPTION 'Platform owner was incorrectly assigned a merchant activity context';
+  END IF;
+  IF public.is_tenant_admin() THEN
+    RAISE EXCEPTION 'Platform owner was incorrectly treated as a merchant tenant admin';
+  END IF;
+END $$;
