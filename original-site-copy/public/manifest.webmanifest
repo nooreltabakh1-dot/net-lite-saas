@@ -10,7 +10,7 @@
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#fff1f1",
-  "theme_color": "#fff1f1",
+  "theme_color": "#ffffff",
   "icons": [
     {
       "src": "/icons/net-lite-official-192.png",
