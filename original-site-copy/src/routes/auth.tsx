@@ -13,6 +13,7 @@ import { getPushPublicKey, notifyOwnerOfNewApplication } from "@/lib/push.functi
 import { markAppReady } from "@/lib/app-ready";
 import { AccountAccessSupportForm } from "@/components/app/account-access-support-form";
 import { refreshPlatformOwnerAccess } from "@/lib/platform-access";
+import { getPlatformMaintenanceStatus } from "@/lib/platform-maintenance";
 
 const TURNSTILE_SITE_KEY = "0x4AAAAAAGyByskg8ezU1k2P";
 
@@ -32,7 +33,7 @@ declare global {
   }
 }
 
-const search = z.object({ redirect: z.string().optional() });
+const search = z.object({ redirect: z.string().optional(), maintenance_owner: z.enum(["1"]).optional() });
 
 export const Route = createFileRoute("/auth")({
   validateSearch: search,
@@ -98,7 +99,8 @@ function AuthPage() {
     } catch { /* Storage may be unavailable. */ }
   }, []);
 
-  const { redirect } = Route.useSearch();
+  const { redirect, maintenance_owner } = Route.useSearch();
+  const maintenanceOwnerEntry = maintenance_owner === "1";
   const navigate = useNavigate();
   const [mode, setMode] = useState<"login" | "request" | "forgot">("login");
   const [email, setEmail] = useState("");
@@ -285,6 +287,10 @@ function AuthPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (maintenanceOwnerEntry && mode !== "login") {
+      setMode("login");
+      return;
+    }
     const em = email.trim().toLowerCase();
     if (!z.string().email().safeParse(em).success) return void toast.error("اكتب بريدًا إلكترونيًا صحيحًا");
     setBusy(true);
@@ -304,6 +310,17 @@ function AuthPage() {
         }
         if (await isOwnerAccount(loginData.user.id)) {
           await beginOwnerMfa();
+          return;
+        }
+        // A merchant may reach this form through the owner's maintenance
+        // sign-in link, but must never enter the application while maintenance is on.
+        try {
+          if ((await getPlatformMaintenanceStatus()).enabled) {
+            navigate({ to: "/maintenance", replace: true });
+            return;
+          }
+        } catch {
+          navigate({ to: "/maintenance", replace: true });
           return;
         }
         try { localStorage.removeItem("nl-account-deleted"); } catch { /* Storage may be unavailable. */ }
@@ -464,7 +481,7 @@ function AuthPage() {
     }
   }
 
-  if (deletedAccountNotice) {
+  if (deletedAccountNotice && !maintenanceOwnerEntry) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-white px-4 py-8 text-slate-900" dir="rtl">
         <div className="w-full max-w-lg">
@@ -586,7 +603,7 @@ function AuthPage() {
               </Button>
             </form>
           )}
-          {!sent && !ownerMfa && (
+          {!maintenanceOwnerEntry && !sent && !ownerMfa && (
             <div className="mt-5 flex flex-col items-center gap-2 text-sm">
               {mode === "login" ? (
                 <>

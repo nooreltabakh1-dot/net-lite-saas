@@ -152,6 +152,19 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(supabaseUrl, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const { data: maintenanceStatus, error: maintenanceStatusError } =
+    await admin.rpc("get_platform_maintenance_status");
+  const maintenanceRow = Array.isArray(maintenanceStatus)
+    ? maintenanceStatus[0]
+    : maintenanceStatus;
+  if (maintenanceStatusError || !maintenanceRow) {
+    console.error("[Maintenance] status check failed", maintenanceStatusError?.message ?? "empty status");
+    return json({ error: "تعذر التحقق من حالة صيانة المنصة. حاول مرة أخرى لاحقًا." }, 503, corsOrigin);
+  }
+  if (maintenanceRow.enabled === true) {
+    return json({ error: "الموقع تحت التحديث. حاول مرة أخرى لاحقًا." }, 503, corsOrigin);
+  }
+
   const fingerprint = await fingerprintIp(ip, secretKey);
   const { data: allowed, error: limitError } = await admin.rpc(
     "consume_tenant_application_rate_limit",

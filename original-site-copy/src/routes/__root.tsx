@@ -3,15 +3,20 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
+  redirect,
   useRouter,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { DirectionProvider } from "@radix-ui/react-direction";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  getPlatformMaintenanceStatus,
+  isPlatformMaintenanceAccessAllowed,
+} from "@/lib/platform-maintenance";
 import { AppReadyOverlay } from "@/components/app/app-ready-overlay";
 
 import appCss from "../styles.css?url";
@@ -81,6 +86,33 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  beforeLoad: async ({ location }) => {
+    // Supabase browser storage is unavailable during SSR. The client gate below
+    // checks the real session before rendering any protected route.
+    if (typeof window === "undefined") return;
+    if (location.pathname === "/maintenance") return;
+    let enabled = false;
+    try {
+      enabled = (await getPlatformMaintenanceStatus()).enabled;
+    } catch {
+      throw redirect({ to: "/maintenance", replace: true });
+    }
+    if (!enabled) return;
+    if (
+      location.pathname === "/auth" &&
+      (location.search as { maintenance_owner?: string }).maintenance_owner === "1"
+    ) {
+      return;
+    }
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (error) throw error;
+      if (data.session && (await isPlatformMaintenanceAccessAllowed())) return;
+    } catch {
+      // Unknown sessions must not bypass maintenance.
+    }
+    throw redirect({ to: "/maintenance", replace: true });
+  },
   head: () => ({
     // Replace these placeholders with the app's name and description when first building the app.
     // Each content route, / included, must still set its own head(). Never add og:image or
@@ -144,6 +176,58 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+  const [maintenanceGateReady, setMaintenanceGateReady] = useState(false);
+
+  // A root beforeLoad is not guaranteed to rerun for every in-app navigation
+  // while the root route remains mounted. Recheck active tabs so a newly
+  // enabled maintenance window closes existing merchant sessions promptly.
+  useEffect(() => {
+    let disposed = false;
+    const checkMaintenance = async () => {
+      if (disposed) return;
+      if (window.location.pathname === "/maintenance") {
+        setMaintenanceGateReady(true);
+        return;
+      }
+      const params = new URLSearchParams(window.location.search);
+      if (window.location.pathname === "/auth" && params.get("maintenance_owner") === "1") {
+        setMaintenanceGateReady(true);
+        return;
+      }
+      try {
+        const status = await getPlatformMaintenanceStatus();
+        if (!status.enabled) {
+          setMaintenanceGateReady(true);
+          return;
+        }
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        if (data.session && await isPlatformMaintenanceAccessAllowed()) {
+          setMaintenanceGateReady(true);
+          return;
+        }
+      } catch {
+        // Fail closed if the maintenance status or access check is unavailable.
+      }
+      if (!disposed) {
+        setMaintenanceGateReady(false);
+        void router.navigate({ to: "/maintenance", replace: true });
+      }
+    };
+    const checkWhenVisible = () => {
+      if (document.visibilityState === "visible") void checkMaintenance();
+    };
+    const interval = window.setInterval(checkWhenVisible, 10_000);
+    document.addEventListener("visibilitychange", checkWhenVisible);
+    window.addEventListener("focus", checkWhenVisible);
+    checkWhenVisible();
+    return () => {
+      disposed = true;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", checkWhenVisible);
+      window.removeEventListener("focus", checkWhenVisible);
+    };
+  }, [router]);
 
   // Keep Android/Chrome's installed-app system bars aligned with the surface
   // actually visible in the current section and color mode.
@@ -374,7 +458,7 @@ function RootComponent() {
       <DirectionProvider dir="rtl">
         <AppReadyOverlay />
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-        <Outlet />
+        {maintenanceGateReady ? <Outlet /> : null}
         <Toaster position="top-center" richColors dir="rtl" />
       </DirectionProvider>
     </QueryClientProvider>

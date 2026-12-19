@@ -91,7 +91,7 @@ function MaintenancePage() {
             <p className="mt-5 text-xs text-muted-foreground">جارٍ التحقق من حالة الموقع...</p>
           )}
           <div className="mt-7">
-            <Link to="/auth" className="text-xs text-muted-foreground underline underline-offset-4">
+            <Link to="/auth" search={{ maintenance_owner: "1" }} className="text-xs text-muted-foreground underline underline-offset-4">
               دخول مالك المنصة
             </Link>
           </div>
