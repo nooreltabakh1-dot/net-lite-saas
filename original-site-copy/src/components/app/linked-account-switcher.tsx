@@ -294,19 +294,19 @@ export function LinkedAccountSwitcher() {
         onClick={() => { setOpen(true); void loadAccounts(); }}
         aria-label="الحسابات المرتبطة والتبديل بينها"
         title="تبديل الحسابات"
-        className="size-10 shrink-0 rounded-full border border-primary/30 bg-primary/5 text-primary shadow-sm transition-all hover:border-primary/50 hover:bg-primary/10 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary/30"
+        className="nl-linked-account-trigger size-10 shrink-0 rounded-full border text-primary shadow-sm transition-all focus-visible:ring-2 focus-visible:ring-primary/30"
       >
         <UsersRound className="size-[18px] stroke-[2.25]" />
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="!bottom-auto !top-3 !h-auto !max-h-[calc(100dvh-1.5rem)] flex w-[min(82vw,18rem)] flex-col gap-0 overflow-hidden rounded-2xl border bg-background p-0 shadow-xl sm:max-w-[18rem]">
-          <SheetHeader className="shrink-0 border-b bg-muted/20 px-3.5 py-3 text-right">
+        <SheetContent side="right" className="nl-linked-account-sheet !bottom-auto !top-3 !h-auto !max-h-[calc(100dvh-1.5rem)] flex w-[min(86vw,20rem)] flex-col gap-0 overflow-hidden rounded-[1.6rem] border p-0 sm:max-w-[20rem]">
+          <SheetHeader className="nl-linked-account-header shrink-0 border-b px-4 py-3.5 text-right">
             <SheetTitle className="flex items-center gap-2 text-sm font-semibold"><span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary"><ArrowLeftRight className="size-4" /></span> الحسابات المرتبطة</SheetTitle>
             <SheetDescription className="text-[11px] leading-4">يمكنك التبديل بين حسابات المجموعة أو فك ارتباط أي حساب منها.</SheetDescription>
           </SheetHeader>
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-3">
             {diagnosticReport && (
-              <div className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3" role="alert">
+              <div className="nl-linked-account-alert space-y-2 rounded-2xl border border-destructive/30 bg-destructive/5 p-3" role="alert">
                 <p className="text-xs font-semibold">تقرير تشخيص فشل التبديل</p>
                 <p className="text-[11px] leading-5 text-muted-foreground">التقرير يحتوي على مرحلة الخطأ ورمزه فقط، ولا يحتوي على كلمة المرور أو رموز الجلسات أو البريد أو معرفات الحسابات.</p>
                 <Button
@@ -336,18 +336,18 @@ export function LinkedAccountSwitcher() {
             )}
             {loading ? <div className="flex justify-center py-5"><Loader2 className="size-5 animate-spin" /></div> :
               accounts.map((account) => (
-                <div key={account.user_id} className="group rounded-xl border border-border/70 bg-card p-2 shadow-sm transition-colors hover:border-primary/25 hover:bg-accent/20">
+                <div key={account.user_id} className="nl-linked-account-card group rounded-2xl border p-3 shadow-sm transition-colors">
                   <div className="flex items-center gap-2">
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <span className="nl-linked-account-icon flex size-9 shrink-0 items-center justify-center rounded-xl text-primary">
                       {account.account_type === "platform_owner" ? <ShieldCheck className="size-4" /> : <Store className="size-4" />}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-semibold leading-4">{account.business_name || account.display_name}</p>
                       <p className="truncate text-[10px] leading-4 text-muted-foreground" dir="ltr">{account.email}</p>
-                      <p className="mt-1 inline-flex rounded-full bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground">{account.account_type === "platform_owner" ? "مالك المنصة" : "حساب تاجر"}</p>
+                      <p className="nl-linked-account-type mt-1 inline-flex rounded-full px-2 py-0.5 text-[9px] text-muted-foreground">{account.account_type === "platform_owner" ? "مالك المنصة" : "حساب تاجر"}</p>
                     </div>
                   </div>
-                  <div className="mt-2 flex gap-1.5 border-t border-border/60 pt-2">
+                  <div className="nl-linked-account-actions mt-3 flex gap-2 border-t pt-2.5">
                     {hasLinkedAccountSession(account.user_id) ? (
                       <Button className="h-8 flex-1 rounded-lg px-2 text-[11px] shadow-none" size="sm" disabled={!!switching || canUseFeature !== true || !account.can_switch} onClick={() => void switchAccount(account)}>
                         {switching === account.user_id ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-3.5" />}
@@ -378,7 +378,7 @@ export function LinkedAccountSwitcher() {
                 </div>
               ))}
             {showAdd && canUseFeature === true ? (
-              <div className="space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3">
+              <div className="nl-linked-account-add space-y-2 rounded-2xl border p-3">
                 <p className="text-xs font-semibold">{activatingAccount ? "تفعيل الحساب المرتبط على هذا الجهاز" : "إضافة حساب تملكه"}</p>
                 <label className="block space-y-1 text-sm">البريد الإلكتروني للحساب الثاني
                   <Input type="email" dir="ltr" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
