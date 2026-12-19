@@ -51,5 +51,7 @@ jobs:
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219120000_tenant_section_policy_and_index_tuning.sql
       - name: Apply one-WE-section-per-account guard migration
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219130000_enforce_one_we_section_per_account.sql
+      - name: Apply suspended-section read-only switching migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219140000_allow_readonly_switch_to_suspended_activity.sql
       - name: Verify multi-membership, tenant selection, MFA approval, key and WhatsApp preservation
         run: psql --set ON_ERROR_STOP=1 --file tests/dual-activity-sections-assertions.sql
