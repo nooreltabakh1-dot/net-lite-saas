@@ -3,6 +3,7 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
+  redirect,
   useRouter,
   HeadContent,
   Scripts,
@@ -12,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import { DirectionProvider } from "@radix-ui/react-direction";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { getPlatformMaintenanceStatus, isPlatformMaintenanceAccessAllowed } from "@/lib/platform-maintenance";
 import { AppReadyOverlay } from "@/components/app/app-ready-overlay";
 
 import appCss from "../styles.css?url";
@@ -81,6 +83,26 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  beforeLoad: async ({ location }) => {
+    if (location.pathname === "/maintenance") return;
+    let enabled = false;
+    try {
+      enabled = (await getPlatformMaintenanceStatus()).enabled;
+    } catch {
+      throw redirect({ to: "/maintenance", replace: true });
+    }
+    if (!enabled) return;
+    if (location.pathname === "/auth" &&
+      (location.search as { maintenance_owner?: string }).maintenance_owner === "1") return;
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (error) throw error;
+      if (data.session && await isPlatformMaintenanceAccessAllowed()) return;
+    } catch {
+      // Unknown sessions must not bypass maintenance.
+    }
+    throw redirect({ to: "/maintenance", replace: true });
+  },
   head: () => ({
     // Replace these placeholders with the app's name and description when first building the app.
     // Each content route, / included, must still set its own head(). Never add og:image or
