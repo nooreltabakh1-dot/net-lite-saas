@@ -46,6 +46,7 @@ AS $$
         AND m.tenant_id = c.active_tenant_id
         AND m.status = 'active'
       WHERE c.user_id = auth.uid()
+        AND NOT public.is_owner()
       LIMIT 1),
     (SELECT m.tenant_id
        FROM public.tenant_memberships m
@@ -53,6 +54,7 @@ AS $$
       WHERE m.user_id = auth.uid()
         AND m.status = 'active'
         AND t.status IN ('active', 'trial')
+        AND NOT public.is_owner()
       ORDER BY m.created_at, m.tenant_id
       LIMIT 1)
   )
