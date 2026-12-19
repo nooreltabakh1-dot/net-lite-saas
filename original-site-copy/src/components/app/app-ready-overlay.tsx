@@ -17,7 +17,7 @@ export function AppReadyOverlay() {
     <div className="nl-startup-overlay" aria-label="Net Lite" role="img">
       <style>{`
         @keyframes nl-intro-background {
-          0%, 19% { background-color: #F9F9F9; }
+          0%, 19% { background-color: #fff1f1; }
           23%, 100% { background-color: #E30613; }
         }
 
@@ -79,7 +79,7 @@ export function AppReadyOverlay() {
           display: grid;
           place-items: center;
           overflow: hidden;
-          background: #F9F9F9;
+          background: #fff1f1;
           animation: nl-intro-background 4s linear forwards;
           isolation: isolate;
         }
