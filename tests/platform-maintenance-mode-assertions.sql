@@ -26,9 +26,9 @@ BEGIN
     AND policyname = 'net_lite_maintenance_gate'
     AND permissive = 'RESTRICTIVE';
 
-  IF maintenance_policies <> tenant_scoped_tables + 1 THEN
-    RAISE EXCEPTION 'Expected % restrictive policies for tenant tables plus tenants, found %',
-      tenant_scoped_tables + 1, maintenance_policies;
+  IF maintenance_policies <> tenant_scoped_tables + 6 THEN
+    RAISE EXCEPTION 'Expected % restrictive policies for tenant tables, tenants and account-level tables, found %',
+      tenant_scoped_tables + 6, maintenance_policies;
   END IF;
 
   SELECT count(*)
