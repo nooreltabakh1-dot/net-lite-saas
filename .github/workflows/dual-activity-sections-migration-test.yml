@@ -59,5 +59,7 @@ jobs:
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219160000_require_totp_for_section_reviews.sql
       - name: Preserve read-only context for a single suspended activity
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219170000_fallback_to_suspended_single_activity.sql
+      - name: Apply tenant-scoped assistant model preferences migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219180000_tenant_assistant_preferences.sql
       - name: Verify multi-membership, tenant selection, MFA approval, key and WhatsApp preservation
         run: psql --set ON_ERROR_STOP=1 --file tests/dual-activity-sections-assertions.sql
