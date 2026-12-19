@@ -21,7 +21,6 @@ function Groups() {
   const cq = useQuery(groupMembersQuery());
   const [tab, setTab] = useState<"all" | "d1" | "d15">("all");
   const [search, setSearch] = useState("");
-  const [add, setAdd] = useState(false);
   const members = useMemo(() => membersByGroup(cq.data ?? []), [cq.data]);
   const today = todayCairo();
 
@@ -45,12 +44,7 @@ function Groups() {
     <div>
       <PageHeader
         title="خطوط العائله"
-        action={
-          <Button className="nl-new-customer-button h-11 rounded-full px-5 text-white" onClick={() => setAdd(true)} aria-label="خط جديد">
-            <span>خط جديد</span>
-            <Plus className="size-5" />
-          </Button>
-        }
+        action={<NewGroupDialog />}
       />
       <div className="space-y-3">
         <Segmented
@@ -118,7 +112,20 @@ function Groups() {
         )}
         {more}
       </div>
-      <GroupDialog open={add} onOpenChange={setAdd} />
-    </div>
+      </div>
+  );
+}
+
+function NewGroupDialog() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <Button className="nl-new-customer-button h-11 rounded-full px-5 text-white" onClick={() => setOpen(true)} aria-label="خط جديد">
+        <span>خط جديد</span>
+        <Plus className="size-5" />
+      </Button>
+      <GroupDialog open={open} onOpenChange={setOpen} />
+    </>
   );
 }
