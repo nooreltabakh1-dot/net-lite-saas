@@ -16,6 +16,12 @@ $fn$;
 CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $fn$
   SELECT coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), 'authenticated')
 $fn$;
+-- Minimal placeholder needed by the baseline tenant RLS policies.
+-- The feature migration replaces it with selected-membership resolution.
+CREATE OR REPLACE FUNCTION public.current_tenant_id()
+RETURNS uuid LANGUAGE sql STABLE AS $fn$
+  SELECT NULL::uuid
+$fn$;
 GRANT USAGE ON SCHEMA auth TO authenticated;
 GRANT EXECUTE ON FUNCTION auth.uid(), auth.jwt() TO authenticated;
 CREATE TABLE public.tenants(
