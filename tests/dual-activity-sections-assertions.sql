@@ -296,3 +296,47 @@ BEGIN
   END IF;
 END $$;
 RESET ROLE;
+
+-- Suspended sections remain readable but direct tenant data mutations fail at
+-- the database trigger, even if a client bypasses the disabled UI controls.
+DO $$
+DECLARE v_we uuid;
+BEGIN
+  SELECT id INTO v_we FROM public.tenants WHERE slug='we-test-1';
+  INSERT INTO public.customers(tenant_id,name)
+  VALUES(v_we,'عميل موجود أثناء الإيقاف');
+  UPDATE public.tenants
+  SET status='suspended', suspension_reason='اختبار القراءة فقط'
+  WHERE id=v_we;
+  PERFORM public.set_current_tenant(v_we);
+END $$;
+
+SET request.jwt.claim.role = 'authenticated';
+SET ROLE authenticated;
+DO $$
+DECLARE
+  v_count integer;
+  v_blocked boolean := false;
+  v_we uuid;
+BEGIN
+  SELECT id INTO v_we FROM public.tenants WHERE slug='we-test-1';
+  SELECT count(*) INTO v_count FROM public.customers WHERE tenant_id=v_we;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'Suspended section data is not readable'; END IF;
+
+  BEGIN
+    UPDATE public.customers SET name='محاولة تعديل أثناء الإيقاف' WHERE tenant_id=v_we;
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '%هذا النشاط موقوف%' THEN v_blocked := true; ELSE RAISE; END IF;
+  END;
+  IF NOT v_blocked THEN RAISE EXCEPTION 'Suspended section allowed a direct customer update'; END IF;
+END $$;
+RESET ROLE;
+
+DO $$
+BEGIN
+  UPDATE public.tenants
+  SET status='active', suspension_reason=NULL
+  WHERE slug='we-test-1';
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  PERFORM public.set_current_tenant('20000000-0000-0000-0000-000000000001');
+END $$;
