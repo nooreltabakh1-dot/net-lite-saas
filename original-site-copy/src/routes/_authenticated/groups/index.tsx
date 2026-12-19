@@ -112,7 +112,6 @@ function Groups() {
         )}
         {more}
       </div>
-      </div>
   );
 }
 
