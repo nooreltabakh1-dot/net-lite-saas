@@ -58,15 +58,14 @@ function EtisalatHeaderBrand({ tenantAware = true }: { tenantAware?: boolean } =
   });
   const isWe = tenantAware && activeTenant.data === "we";
   return isWe ? (
-    <div className="pointer-events-none flex flex-col items-center justify-center gap-0.5" aria-label="WE">
+    <div className="pointer-events-none flex items-center justify-center" aria-label="WE">
       <img
-        src="https://upload.wikimedia.org/wikipedia/commons/9/9e/We_logo.svg"
-        alt="رمز WE الرسمي"
-        className="size-7 object-contain"
+        src="https://www.coreations.com/media/js0jww1m/we.png"
+        alt="شعار WE"
+        className="h-10 w-[58px] object-contain"
         loading="eager"
         decoding="async"
       />
-      <span className="text-[11px] font-extrabold leading-none tracking-wide text-[#5B2C91]">we</span>
     </div>
   ) : (
     <div className="pointer-events-none flex items-center justify-center" aria-label="اتصالات">
