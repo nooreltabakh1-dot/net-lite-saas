@@ -44,7 +44,23 @@ const PLATFORM_MORE = [items[1]!, items[5]!];
 
 
 function EtisalatHeaderBrand() {
-  return (
+  const activeTenant = useQuery({
+    queryKey: ["header-activity-brand"],
+    queryFn: async () => {
+      const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
+      if (tenantError || !tenantId) throw tenantError ?? new Error("تعذر تحديد النشاط");
+      const { data, error } = await (supabase as any).from("tenants").select("slug").eq("id", tenantId).single();
+      if (error) throw error;
+      return String(data.slug).startsWith("we-") ? "we" : "etisalat";
+    },
+    staleTime: 15_000,
+  });
+  const isWe = activeTenant.data === "we";
+  return isWe ? (
+    <div className="pointer-events-none flex items-center justify-center" aria-label="WE">
+      <span className="text-2xl font-black tracking-tight text-fuchsia-600">WE</span>
+    </div>
+  ) : (
     <div className="pointer-events-none flex items-center justify-center" aria-label="اتصالات">
       <img
         src="https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Etisalat_AR_Logo.svg/960px-Etisalat_AR_Logo.svg.png"
@@ -711,7 +727,7 @@ function TenantAppShell() {
         <div className="flex h-16 items-center justify-between gap-2 border-b px-4">
           <LinkedAccountSwitcher />
           <TenantSectionSwitcher />
-          <Logo />
+          <EtisalatHeaderBrand />
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
           {DESKTOP_NAV.map((n) => (
