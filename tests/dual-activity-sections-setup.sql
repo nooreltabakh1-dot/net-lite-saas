@@ -41,6 +41,11 @@ CREATE TABLE public.assistant_settings(
   updated_at timestamptz NOT NULL DEFAULT now(),
   tenant_id uuid
 );
+CREATE TABLE public.customers(
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  name text NOT NULL
+);
 CREATE TABLE public.tenant_whatsapp_sessions(
   tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
   omdaa_session_id text NOT NULL UNIQUE,
@@ -89,6 +94,8 @@ INSERT INTO public.tenant_memberships(tenant_id,user_id,role,status) VALUES
 INSERT INTO public.tenant_settings(tenant_id,business_name) VALUES
  ('20000000-0000-0000-0000-000000000001','اتصالات'),
  ('20000000-0000-0000-0000-000000000002','نشاط تاجر آخر');
+INSERT INTO public.customers(tenant_id,name) VALUES
+ ('20000000-0000-0000-0000-000000000001','عميل اتصالات موجود');
 INSERT INTO public.assistant_settings(owner_id,model,encrypted_api_key,tenant_id) VALUES
  ('10000000-0000-0000-0000-000000000001','gemini-3.1-flash-lite','ciphertext:keep-exactly','20000000-0000-0000-0000-000000000001');
 INSERT INTO public.tenant_whatsapp_sessions(tenant_id,omdaa_session_id,connection_status,connected_phone,connected_name,last_connected_at) VALUES
