@@ -36,6 +36,27 @@ export type Database = {
         }
         Relationships: []
       }
+      tenant_assistant_preferences: {
+        Row: {
+          model: string
+          owner_id: string
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          model?: string
+          owner_id: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          model?: string
+          owner_id?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       account_whatsapp_connections: {
         Row: {
           connected_name: string | null
