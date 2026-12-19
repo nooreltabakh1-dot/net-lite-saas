@@ -17,6 +17,7 @@ CREATE TABLE public.tenants(
   name text NOT NULL,
   slug text NOT NULL UNIQUE,
   status text NOT NULL DEFAULT 'trial',
+  suspension_reason text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -56,6 +57,24 @@ CREATE TABLE public.tenant_whatsapp_sessions(
   last_error text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE public.user_roles(user_id uuid NOT NULL REFERENCES auth.users(id), role text NOT NULL);
+CREATE TABLE public.platform_release_settings(id boolean PRIMARY KEY DEFAULT true, test_tenant_id uuid);
+CREATE TABLE public.platform_subscriptions(
+  tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id),
+  status text NOT NULL,
+  ends_at timestamptz,
+  trial_ends_at timestamptz
+);
+CREATE OR REPLACE FUNCTION public.platform_free_mode_enabled() RETURNS boolean LANGUAGE sql STABLE AS $ SELECT false $;
+CREATE TABLE public.tenant_account_deletion_jobs(user_id uuid NOT NULL, status text NOT NULL);
+CREATE TABLE public.merchant_issue_reports(
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+  submitted_by uuid NOT NULL,
+  issue_description text NOT NULL,
+  issue_location text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE public.tenant_section_requests(
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
