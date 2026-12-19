@@ -182,7 +182,8 @@ export const Route = createFileRoute("/_authenticated")({
         if (ownerRoleError) throw ownerRoleError;
 
         if (ownerRole === true) {
-          const { data: ownerVerified, error: ownerVerifyError } = await supabase.rpc("is_owner");
+          const { data: ownerVerified, error: ownerVerifyError } = await (supabase as any)
+            .rpc("is_platform_owner_verified");
           if (ownerVerifyError) throw ownerVerifyError;
           ownerNeedsMfa = ownerVerified !== true;
           maintenanceAccessAllowed = ownerVerified === true;
