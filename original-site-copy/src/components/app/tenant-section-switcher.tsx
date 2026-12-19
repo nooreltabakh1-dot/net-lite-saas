@@ -135,7 +135,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
   }
 
   return (
-    <div ref={rootRef} className="relative z-40">
+    <div ref={rootRef} className="relative z-40 inline-flex w-fit">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}

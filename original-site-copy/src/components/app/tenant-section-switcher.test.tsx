@@ -60,7 +60,9 @@ describe("TenantSectionSwitcher", () => {
       </QueryClientProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "تبديل القسم والحسابات المرتبطة" }));
+    const trigger = screen.getByRole("button", { name: "تبديل القسم والحسابات المرتبطة" });
+    expect(trigger.parentElement).toHaveClass("inline-flex", "w-fit");
+    fireEvent.click(trigger);
     expect(screen.getByRole("group", { name: "خيارات التبديل" })).toHaveAttribute("data-state", "open");
 
     fireEvent.pointerDown(document.body);
