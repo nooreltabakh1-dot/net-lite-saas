@@ -197,7 +197,7 @@ BEGIN
     NULL;
   END;
 END;
-$;
+$$;
 RESET ROLE;
 
 -- An owner at AAL1 must not bypass maintenance or manage its settings.
@@ -240,13 +240,13 @@ RESET ROLE;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '99999999-9999-4999-8999-999999999999', false);
 SELECT set_config('request.jwt.claims', '{"aal":"aal2","amr":[{"method":"webauthn"}]}', false);
-DO $
+DO $$
 BEGIN
   IF public.is_platform_owner_verified() IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'AAL2 without TOTP must not pass the platform owner check';
   END IF;
 END;
-$;
+$$;
 RESET ROLE;
 
 -- A verified TOTP owner retains full platform access and can manage maintenance.
