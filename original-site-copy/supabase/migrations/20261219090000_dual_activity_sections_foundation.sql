@@ -49,8 +49,10 @@ AS $$
       LIMIT 1),
     (SELECT m.tenant_id
        FROM public.tenant_memberships m
+       JOIN public.tenants t ON t.id = m.tenant_id
       WHERE m.user_id = auth.uid()
         AND m.status = 'active'
+        AND t.status IN ('active', 'trial')
       ORDER BY m.created_at, m.tenant_id
       LIMIT 1)
   )
