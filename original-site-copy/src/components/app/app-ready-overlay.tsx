@@ -291,11 +291,14 @@ export function AppReadyOverlay() {
 
     async function resolveActiveSection() {
       try {
-        const [{ data: authData, error: authError }, { data: tenantId, error: tenantError }] = await Promise.all([
-          supabase.auth.getUser(),
-          supabase.rpc("current_tenant_id"),
-        ]);
-        if (authError || tenantError || !authData.user || !tenantId) {
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        if (authError || !authData.user) {
+          if (!cancelled) setSection("etisalat");
+          return;
+        }
+
+        const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
+        if (tenantError || !tenantId) {
           if (!cancelled) setSection("etisalat");
           return;
         }
