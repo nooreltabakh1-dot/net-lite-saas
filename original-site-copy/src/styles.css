@@ -385,21 +385,21 @@ nav [role="tab"][data-state="active"] {
 }
 
 .dark .nl-customer-glass-card {
-  border-color: oklch(0.58 0.055 20 / 76%);
+  border-color: oklch(0.62 0 0 / 78%);
   background:
     linear-gradient(
       135deg,
-      oklch(0.31 0.085 20 / 96%),
-      oklch(0.265 0.075 18 / 94%) 52%,
-      oklch(0.215 0.05 22 / 92%)
+      oklch(0.34 0.075 20 / 94%),
+      oklch(0.29 0.065 18 / 92%) 52%,
+      oklch(0.23 0.035 260 / 90%)
     );
   box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 44%),
-    inset 1px 0 0 oklch(1 0 0 / 28%),
-    inset -1px 0 0 oklch(1 0 0 / 14%),
-    inset 0 -1px 0 oklch(1 0 0 / 10%),
-    0 0 10px oklch(1 0 0 / 11%),
-    0 8px 20px oklch(1 0 0 / 16%);
+    inset 0 1px 0 oklch(1 0 0 / 52%),
+    inset 1px 0 0 oklch(1 0 0 / 34%),
+    inset -1px 0 0 oklch(1 0 0 / 16%),
+    inset 0 -1px 0 oklch(1 0 0 / 12%),
+    0 0 14px oklch(1 0 0 / 16%),
+    0 10px 28px oklch(1 0 0 / 24%);
 }
 
 @media (prefers-reduced-motion: reduce) {
