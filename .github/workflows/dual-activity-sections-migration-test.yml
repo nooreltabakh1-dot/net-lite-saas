@@ -1,0 +1,65 @@
+name: Test dual activity sections migration
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  dual-sections:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: netlite_dual_sections_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d netlite_dual_sections_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: netlite_dual_sections_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Prepare isolated Supabase-like schema and existing merchant data
+        run: psql --set ON_ERROR_STOP=1 --file tests/dual-activity-sections-setup.sql
+      - name: Apply dual activity sections migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219192943_dual_activity_sections_foundation.sql
+      - name: Apply account WhatsApp connections migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219192947_account_whatsapp_connections.sql
+      - name: Apply selected-activity authorization migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219192949_scope_helpers_to_selected_activity.sql
+      - name: Apply multi-section account deletion safety migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219192951_guard_multi_section_account_deletion.sql
+      - name: Apply multi-section policy and index tuning migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219192954_tenant_section_policy_and_index_tuning.sql
+      - name: Apply one-WE-section-per-account guard migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219192956_enforce_one_we_section_per_account.sql
+      - name: Apply suspended-section read-only switching migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219192958_allow_readonly_switch_to_suspended_activity.sql
+      - name: Apply suspended-tenant write protection migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219193000_enforce_suspended_tenant_readonly.sql
+      - name: Require verified TOTP for section request reviews
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219193003_require_totp_for_section_reviews.sql
+      - name: Preserve read-only context for a single suspended activity
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219193006_fallback_to_suspended_single_activity.sql
+      - name: Apply tenant-scoped assistant model preferences migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219193010_tenant_assistant_preferences.sql
+      - name: Verify multi-membership, tenant selection, MFA approval, key and WhatsApp preservation
+        run: psql --set ON_ERROR_STOP=1 --file tests/dual-activity-sections-assertions.sql

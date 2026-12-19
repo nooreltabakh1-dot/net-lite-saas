@@ -35,15 +35,33 @@ const items = [
   { to: "/platform/subscriptions", label: "الاشتراكات والباقات", icon: CreditCard, ready: true },
   { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: true },
   { to: "/settings", label: "إعدادات المنصة", icon: Settings, ready: true },
+  { to: "/platform/section-requests", label: "طلبات إضافة الأقسام", icon: Layers, ready: true },
 ];
 
 // Mobile owner navigation: keep the four primary destinations in the bottom bar.
 const PLATFORM_BOTTOM = [items[0]!, items[2]!, items[3]!, items[4]!];
-const PLATFORM_MORE = [items[1]!, items[5]!];
+const PLATFORM_MORE = [items[1]!, items[5]!, items[7]!];
 
 
-function EtisalatHeaderBrand() {
-  return (
+function EtisalatHeaderBrand({ tenantAware = true }: { tenantAware?: boolean } = {}) {
+  const activeTenant = useQuery({
+    queryKey: ["header-activity-brand"],
+    queryFn: async () => {
+      const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
+      if (tenantError || !tenantId) throw tenantError ?? new Error("تعذر تحديد النشاط");
+      const { data, error } = await (supabase as any).from("tenants").select("slug").eq("id", tenantId).single();
+      if (error) throw error;
+      return String(data.slug).startsWith("we-") ? "we" : "etisalat";
+    },
+    staleTime: 15_000,
+    enabled: tenantAware,
+  });
+  const isWe = tenantAware && activeTenant.data === "we";
+  return isWe ? (
+    <div className="pointer-events-none flex items-center justify-center" aria-label="WE">
+      <span className="text-2xl font-black tracking-tight text-fuchsia-600">WE</span>
+    </div>
+  ) : (
     <div className="pointer-events-none flex items-center justify-center" aria-label="اتصالات">
       <img
         src="https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Etisalat_AR_Logo.svg/960px-Etisalat_AR_Logo.svg.png"
@@ -123,7 +141,7 @@ export function PlatformShell() {
   return (
     <div className="nl-app-background min-h-dvh bg-background">
       <aside className="nl-desktop-glass-sidebar fixed inset-y-0 start-0 z-30 hidden w-72 flex-col border-e bg-sidebar lg:flex">
-        <div className="flex h-16 items-center justify-between gap-2 border-b px-4"><LinkedAccountSwitcher /><Logo /></div>
+        <div className="flex h-16 items-center justify-between gap-2 border-b px-4"><LinkedAccountSwitcher tenantSectionsEnabled={false} /><Logo /></div>
         <div className="border-b px-5 py-4">
           <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="size-4 text-primary" /> لوحة الإدارة المركزية</div>
           <p className="mt-1 text-xs text-muted-foreground">مساحة مالك المنصة</p>
@@ -141,8 +159,8 @@ export function PlatformShell() {
         </div>
       </aside>
       <header className="sticky top-2 z-20 mx-3 mt-2 grid h-[4.35rem] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 rounded-[1.75rem] border border-white/35 bg-background/52 px-2 shadow-[0_8px_26px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print nl-mobile-top-header dark:border-white/10 dark:bg-background/42">
-        <div className="relative z-10 flex min-w-0 items-center justify-self-start gap-1"><LinkedAccountSwitcher /><span className="shrink-0 text-base font-bold tracking-tight" dir="ltr">Net Lite</span></div>
-        <EtisalatHeaderBrand />
+        <div className="relative z-10 flex min-w-0 items-center justify-self-start gap-1"><LinkedAccountSwitcher tenantSectionsEnabled={false} /><span className="shrink-0 text-base font-bold tracking-tight" dir="ltr">Net Lite</span></div>
+        <EtisalatHeaderBrand tenantAware={false} />
         <div className="relative z-10 flex shrink-0 items-center justify-self-end gap-0">
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="تغيير المظهر">{dark ? <Sun /> : <Moon />}</Button>
           <Button variant="ghost" size="icon" onClick={() => navigate({ to: "/settings" })} aria-label="إعدادات المنصة"><Settings /></Button>
@@ -667,7 +685,10 @@ function TenantAppShell() {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-white px-4 py-8 text-slate-900" dir="rtl">
         <div className="w-full max-w-lg">
-          <div className="mb-5 flex justify-center"><Logo size="lg" /></div>
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <LinkedAccountSwitcher />
+            <Logo size="lg" />
+          </div>
           <div className="rounded-3xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-7">
             <ShieldAlert className="mx-auto mb-3 size-10 text-destructive" />
             <h1 className="text-xl font-bold">حسابك موقوف</h1>
@@ -709,7 +730,7 @@ function TenantAppShell() {
       <aside className="nl-desktop-glass-sidebar fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex no-print">
         <div className="flex h-16 items-center justify-between gap-2 border-b px-4">
           <LinkedAccountSwitcher />
-          <Logo />
+          <EtisalatHeaderBrand />
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
           {DESKTOP_NAV.map((n) => (

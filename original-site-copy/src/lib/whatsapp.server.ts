@@ -9,11 +9,20 @@ export async function getTenantWhatsappCredentials(context: OwnerContext): Promi
   await assertAssistantOwner(context);
   const tenant = await context.supabase.rpc("current_tenant_id");
   if (tenant.error || !tenant.data) throw new Error("تعذر تحديد النشاط الحالي");
-  const { data, error } = await supabaseAdmin.from("tenant_whatsapp_sessions")
-    .select("omdaa_session_id,connection_status")
+  const { data: assignment, error: assignmentError } = await supabaseAdmin
+    .from("tenant_whatsapp_connection_assignments")
+    .select("connection_id")
     .eq("tenant_id", tenant.data)
+    .eq("account_owner_id", context.userId)
     .maybeSingle();
-  if (error) throw new Error("تعذر قراءة جلسة واتساب الخاصة بالنشاط");
+  if (assignmentError) throw new Error("تعذر قراءة تخصيص واتساب للقسم");
+  if (!assignment) throw new Error("اربط رقم واتساب الخاص بنشاطك من الإعدادات أولًا");
+  const { data, error } = await supabaseAdmin.from("account_whatsapp_connections")
+    .select("omdaa_session_id,connection_status")
+    .eq("id", assignment.connection_id)
+    .eq("owner_id", context.userId)
+    .maybeSingle();
+  if (error) throw new Error("تعذر قراءة جلسة واتساب الخاصة بالحساب");
   if (!data?.omdaa_session_id || data.connection_status !== "connected") {
     throw new Error("اربط رقم واتساب الخاص بنشاطك من الإعدادات أولًا");
   }

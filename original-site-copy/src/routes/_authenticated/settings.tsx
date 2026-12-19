@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Upload, User, Info, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck, Megaphone, Rocket, CreditCard } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
-import { whatsappStatus, whatsappConnect, whatsappDisconnect } from "@/lib/whatsapp.functions";
+import { whatsappStatus, whatsappConnect, whatsappDisconnect, listWhatsappConnections, assignWhatsappConnection } from "@/lib/whatsapp.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification } from "@/lib/push.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { toast } from "sonner";
@@ -201,10 +201,13 @@ function SettingsPage() {
     queryKey: ["account-tenant-membership", user.data?.id],
     enabled: !!user.data?.id && platformOwner.data === false,
     queryFn: async () => {
+      const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
+      if (tenantError || !tenantId) throw new Error("تعذر تحديد النشاط الحالي");
       const { data, error } = await supabase
         .from("tenant_memberships")
         .select("role, status")
         .eq("user_id", user.data!.id)
+        .eq("tenant_id", tenantId)
         .maybeSingle();
       if (error) throw new Error(arabicError(error));
       return data;
@@ -943,12 +946,15 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
   const getStatus = useServerFn(whatsappStatus);
   const connectWhatsapp = useServerFn(whatsappConnect);
   const disconnectWhatsapp = useServerFn(whatsappDisconnect);
+  const getConnections = useServerFn(listWhatsappConnections);
+  const assignConnection = useServerFn(assignWhatsappConnection);
   const queryClient = useQueryClient();
   const [qrImage, setQrImage] = useState("");
   const [connectionBusy, setConnectionBusy] = useState(false);
   const [savingSetting, setSavingSetting] = useState<string | null>(null);
   const [savingTestNumber, setSavingTestNumber] = useState(false);
   const status = useQuery({ queryKey: ["wa-status"], queryFn: () => getStatus(), staleTime: 60_000, retry: false });
+  const connections = useQuery({ queryKey: ["wa-account-connections"], queryFn: () => getConnections(), staleTime: 60_000, retry: false });
   const wa = useWhatsApp();
   const st = status.data;
   const toggle = (k: Exclude<keyof WaForm, "whatsapp_test_number">, label: string, hint: string) => (
@@ -1033,12 +1039,15 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
             if (connectionBusy) return;
             setConnectionBusy(true);
             try {
-              await disconnectWhatsapp();
+              const result = await disconnectWhatsapp();
               setQrImage("");
               queryClient.setQueryData(["wa-status"], (current: typeof status.data) => current
-                ? { ...current, connected: false, state: "disconnected", phone: "", name: "", error: "تم فصل واتساب" }
+                ? { ...current, connected: false, hasSession: !result?.unlinkedOnly, needsSetup: !!result?.unlinkedOnly, state: "disconnected", phone: "", name: "", error: "تم فصل واتساب" }
                 : current);
-              toast.success("تم فصل رقم واتساب الخاص بالنشاط");
+              toast.success(result?.unlinkedOnly
+                ? "تم إلغاء استخدام الاتصال من هذا القسم فقط، وسيظل متاحًا للقسم الآخر."
+                : "تم فصل رقم واتساب الخاص بالنشاط");
+              await connections.refetch();
             } catch (error) {
               toast.error(arabicError(error));
             } finally {
@@ -1060,6 +1069,30 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
             } catch (error) { toast.error(arabicError(error)); }
             finally { setConnectionBusy(false); }
           }} disabled={connectionBusy}><RefreshCw /> تحديث رمز QR</Button>
+        </div>
+      )}
+      {connections.data && connections.data.filter((connection: any) => connection.connection_status === "connected" && !connection.assignedToCurrent).length > 0 && (
+        <div className="space-y-2 rounded-xl border border-primary/20 bg-primary/5 p-3">
+          <p className="text-sm font-semibold">استخدام اتصال واتساب من قسم آخر</p>
+          <p className="text-xs text-muted-foreground">تقدر تستخدم نفس رقم واتساب في القسمين، أو تسيب لكل قسم رقم مستقل. مشاركة الاتصال لا تنقل بيانات العملاء بين القسمين.</p>
+          {connections.data.filter((connection: any) => connection.connection_status === "connected" && !connection.assignedToCurrent).map((connection: any) => (
+            <div key={connection.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-background p-2">
+              <span className="text-sm" dir="ltr">+{connection.connected_phone || "رقم متصل"}</span>
+              <Button size="sm" variant="outline" disabled={connectionBusy || connections.isFetching} onClick={async () => {
+                setConnectionBusy(true);
+                try {
+                  await assignConnection({ data: { connectionId: connection.id } });
+                  await Promise.all([status.refetch(), connections.refetch()]);
+                  setQrImage("");
+                  toast.success("تم استخدام اتصال واتساب نفسه في هذا القسم");
+                } catch (error) {
+                  toast.error(arabicError(error));
+                } finally {
+                  setConnectionBusy(false);
+                }
+              }}>استخدام هذا الاتصال</Button>
+            </div>
+          ))}
         </div>
       )}
       <p className="text-xs text-muted-foreground">

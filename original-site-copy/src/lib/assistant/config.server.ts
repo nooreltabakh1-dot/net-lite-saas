@@ -5,9 +5,9 @@ import { z } from 'zod';
 export const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
 export async function assistantConfig(context: OwnerContext, encryptionSecret: string | undefined) {
   const scoped = await resolveAssistantContext(context);
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
   if (scoped.scope === 'platform') {
     await assertPlatformOwner(scoped);
-    const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const r = await (supabaseAdmin as any).from('platform_assistant_settings').select('model,encrypted_api_key').eq('owner_id',scoped.userId).maybeSingle();
     if (r.error) throw new Error('تعذر قراءة إعدادات مساعد المنصة');
     let apiKey = '';
@@ -15,14 +15,16 @@ export async function assistantConfig(context: OwnerContext, encryptionSecret: s
     return { apiKey, model:r.data?.model || DEFAULT_MODEL };
   }
   await assertAssistantOwner(scoped);
-  const tenant = await scoped.supabase.rpc('current_tenant_id');
-  if (tenant.error || !tenant.data) throw new Error('تعذر تحديد مساحة النشاط الحالية');
-  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const r = await supabaseAdmin.from('assistant_settings').select('model,encrypted_api_key').eq('owner_id',scoped.userId).eq('tenant_id',tenant.data).maybeSingle();
-  if (r.error) throw new Error('تعذر قراءة إعدادات المساعد');
+  const tenant = await context.supabase.rpc('current_tenant_id');
+  if (tenant.error || !tenant.data) throw new Error('تعذر تحديد النشاط الحالي');
+  const [keyResult, preferenceResult] = await Promise.all([
+    (supabaseAdmin as any).from('account_assistant_settings').select('encrypted_api_key').eq('owner_id',scoped.userId).maybeSingle(),
+    (supabaseAdmin as any).from('tenant_assistant_preferences').select('model').eq('owner_id',scoped.userId).eq('tenant_id',tenant.data).maybeSingle(),
+  ]);
+  if (keyResult.error || preferenceResult.error) throw new Error('تعذر قراءة إعدادات المساعد');
   let apiKey = '';
-  if (r.data?.encrypted_api_key) { if (!encryptionSecret) throw new Error('إعداد حماية المفتاح غير متاح'); apiKey = await decryptApiKey(r.data.encrypted_api_key,encryptionSecret); }
-  return { apiKey, model:r.data?.model || DEFAULT_MODEL };
+  if (keyResult.data?.encrypted_api_key) { if (!encryptionSecret) throw new Error('إعداد حماية المفتاح غير متاح'); apiKey = await decryptApiKey(keyResult.data.encrypted_api_key,encryptionSecret); }
+  return { apiKey, model:preferenceResult.data?.model || DEFAULT_MODEL };
 }
 export async function geminiModels(apiKey: string) {
   if (!apiKey) return [];

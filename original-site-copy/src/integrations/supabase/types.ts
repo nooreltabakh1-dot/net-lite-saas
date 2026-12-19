@@ -14,6 +14,89 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_assistant_settings: {
+        Row: {
+          encrypted_api_key: string | null
+          model: string
+          owner_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          encrypted_api_key?: string | null
+          model?: string
+          owner_id: string
+          updated_at?: string
+        }
+        Update: {
+          encrypted_api_key?: string | null
+          model?: string
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      tenant_assistant_preferences: {
+        Row: {
+          model: string
+          owner_id: string
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          model?: string
+          owner_id: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          model?: string
+          owner_id?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      account_whatsapp_connections: {
+        Row: {
+          connected_name: string | null
+          connected_phone: string | null
+          connection_status: string
+          created_at: string
+          id: string
+          last_connected_at: string | null
+          last_error: string | null
+          omdaa_session_id: string
+          owner_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          connected_name?: string | null
+          connected_phone?: string | null
+          connection_status?: string
+          created_at?: string
+          id?: string
+          last_connected_at?: string | null
+          last_error?: string | null
+          omdaa_session_id: string
+          owner_id: string
+          updated_at?: string
+        }
+        Update: {
+          connected_name?: string | null
+          connected_phone?: string | null
+          connection_status?: string
+          created_at?: string
+          id?: string
+          last_connected_at?: string | null
+          last_error?: string | null
+          omdaa_session_id?: string
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       allowed_emails: {
         Row: {
           created_at: string
@@ -714,6 +797,134 @@ export type Database = {
         }
         Relationships: []
       }
+      tenant_section_requests: {
+        Row: {
+          admin_note: string
+          created_at: string
+          created_tenant_id: string | null
+          id: string
+          merchant_note: string
+          requested_section: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          source_tenant_id: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_note?: string
+          created_at?: string
+          created_tenant_id?: string | null
+          id?: string
+          merchant_note?: string
+          requested_section?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          source_tenant_id: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          admin_note?: string
+          created_at?: string
+          created_tenant_id?: string | null
+          id?: string
+          merchant_note?: string
+          requested_section?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          source_tenant_id?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_section_requests_source_tenant_id_fkey"
+            columns: ["source_tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tenant_section_requests_created_tenant_id_fkey"
+            columns: ["created_tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_user_context: {
+        Row: {
+          active_tenant_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active_tenant_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          active_tenant_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_user_context_active_tenant_id_fkey"
+            columns: ["active_tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_whatsapp_connection_assignments: {
+        Row: {
+          account_owner_id: string
+          connection_id: string
+          created_at: string
+          tenant_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_owner_id: string
+          connection_id: string
+          created_at?: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          account_owner_id?: string
+          connection_id?: string
+          created_at?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_whatsapp_connection_assignments_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "account_whatsapp_connections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tenant_whatsapp_connection_assignments_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tenant_memberships: {
         Row: {
           created_at: string
@@ -942,6 +1153,7 @@ export type Database = {
       }
       current_tenant_id: { Args: Record<PropertyKey, never>; Returns: string }
       current_user_tenant_status: { Args: Record<PropertyKey, never>; Returns: string | null }
+      current_user_tenant_suspension_reason: { Args: Record<PropertyKey, never>; Returns: string | null }
       current_user_tenant_deletion_status: { Args: Record<PropertyKey, never>; Returns: string | null }
       dashboard_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       generate_due_invoices: {
@@ -963,6 +1175,11 @@ export type Database = {
       is_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
       platform_owner_tenant_id: { Args: Record<PropertyKey, never>; Returns: string | null }
       is_tenant_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      review_tenant_section_request: {
+        Args: { p_admin_note?: string; p_approve: boolean; p_request_id: string }
+        Returns: string
+      }
+      set_current_tenant: { Args: { p_tenant_id: string }; Returns: string }
       issue_scheduled_renewal_invoices: {
         Args: Record<PropertyKey, never>
         Returns: number
