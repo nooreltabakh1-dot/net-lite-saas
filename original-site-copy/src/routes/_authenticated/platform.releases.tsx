@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { DEFAULT_PLATFORM_MAINTENANCE_MESSAGE } from "@/lib/platform-maintenance";
 
 export const Route = createFileRoute("/_authenticated/platform/releases")({
   beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
@@ -20,6 +21,7 @@ export const Route = createFileRoute("/_authenticated/platform/releases")({
 
 type TenantOption = { id: string; name: string; slug: string; status: string };
 type ReleaseSetting = { id: boolean; test_tenant_id: string | null };
+type MaintenanceSetting = { enabled: boolean; message: string; exempt_tenant_ids: string[]; available?: boolean };
 type FeatureRollout = { id: string; feature_key: string; title: string; description: string; status: "testing" | "released" | "disabled"; updated_at: string };
 
 export function PlatformReleases({ embedded = false }: { embedded?: boolean } = {}) {
@@ -28,6 +30,7 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
   const [featureKey, setFeatureKey] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [maintenanceDraft, setMaintenanceDraft] = useState<MaintenanceSetting | null>(null);
 
   const tenants = useQuery({
     queryKey: ["platform-release-test-tenants"],
@@ -43,6 +46,54 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
     },
     staleTime: 60_000,
   });
+  const maintenanceTenants = useQuery({
+    queryKey: ["platform-maintenance-tenants"],
+    queryFn: async () => {
+      const ownerTenantId = await getPlatformOwnerTenantId();
+      const { data, error } = await db.from("tenants")
+        .select("id,name,slug,status")
+        .neq("id", ownerTenantId)
+        .order("name");
+      if (error) throw error;
+      return (data ?? []) as TenantOption[];
+    },
+    staleTime: 60_000,
+  });
+  const maintenance = useQuery({
+    queryKey: ["platform-maintenance-settings"],
+    queryFn: async () => {
+      const { data, error } = await db.rpc("get_platform_maintenance_settings");
+      if (error) {
+        const migrationMissing = error.code === "PGRST202" || error.code === "42883";
+        if (migrationMissing) {
+          return {
+            enabled: false,
+            message: DEFAULT_PLATFORM_MAINTENANCE_MESSAGE,
+            exempt_tenant_ids: [],
+            available: false,
+          } satisfies MaintenanceSetting;
+        }
+        throw error;
+      }
+      const row = Array.isArray(data) ? data[0] : data;
+      return {
+        enabled: row?.enabled === true,
+        message: typeof row?.message === "string" && row.message.trim()
+          ? row.message
+          : DEFAULT_PLATFORM_MAINTENANCE_MESSAGE,
+        exempt_tenant_ids: Array.isArray(row?.exempt_tenant_ids) ? row.exempt_tenant_ids : [],
+        available: true,
+      } satisfies MaintenanceSetting;
+    },
+    staleTime: 15_000,
+  });
+  const maintenanceValue: MaintenanceSetting = maintenanceDraft ?? maintenance.data ?? {
+    enabled: false,
+    message: DEFAULT_PLATFORM_MAINTENANCE_MESSAGE,
+    exempt_tenant_ids: [],
+    available: false,
+  };
+
   const settings = useQuery({
     queryKey: ["platform-release-settings"],
     queryFn: async () => {
@@ -86,6 +137,26 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
       await qc.invalidateQueries({ queryKey: ["platform-release-settings"] });
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر حفظ حساب الاختبار."),
+  });
+
+  const saveMaintenance = useMutation({
+    mutationFn: async (value: MaintenanceSetting) => {
+      if (value.message.trim().length < 10 || value.message.trim().length > 500) {
+        throw new Error("رسالة الصيانة لازم تكون من 10 إلى 500 حرف.");
+      }
+      const { error } = await db.rpc("set_platform_maintenance", {
+        p_enabled: value.enabled,
+        p_message: value.message.trim(),
+        p_exempt_tenant_ids: value.exempt_tenant_ids,
+      });
+      if (error) throw error;
+    },
+    onSuccess: async () => {
+      setMaintenanceDraft(null);
+      toast.success("تم حفظ إعدادات الصيانة وتطبيقها.");
+      await qc.invalidateQueries({ queryKey: ["platform-maintenance-settings"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر حفظ إعدادات الصيانة."),
   });
 
   const createFeature = useMutation({
@@ -140,8 +211,10 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
     onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر حذف التحديث."),
   });
 
-  if (tenants.isLoading || settings.isLoading || rollouts.isLoading) return <Loading label="جارٍ تحميل إعدادات التحديثات..." />;
+  if (tenants.isLoading || maintenanceTenants.isLoading || settings.isLoading || maintenance.isLoading || rollouts.isLoading) return <Loading label="جارٍ تحميل إعدادات التحديثات..." />;
   if (tenants.error) return <ErrorBox error={tenants.error} onRetry={() => void tenants.refetch()} />;
+  if (maintenanceTenants.error) return <ErrorBox error={maintenanceTenants.error} onRetry={() => void maintenanceTenants.refetch()} />;
+  if (maintenance.error) return <ErrorBox error={maintenance.error} onRetry={() => void maintenance.refetch()} />;
   if (settings.error) return <ErrorBox error={settings.error} onRetry={() => void settings.refetch()} />;
   if (rollouts.error) return <ErrorBox error={rollouts.error} onRetry={() => void rollouts.refetch()} />;
 
@@ -151,6 +224,78 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
       <h1 className="text-2xl font-bold">إدارة التحديثات</h1>
       <p className="mt-1 text-sm leading-6 text-muted-foreground">اختبر الميزات الجديدة على حساب تاجر واحد أولًا، ثم عمّمها على التجار بعد اعتمادك.</p>
     </div>
+
+    <Card className="space-y-4 border-primary/20 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2"><CirclePause className="size-5 text-primary"/><h2 className="font-bold">وضع صيانة الموقع</h2></div>
+        <Pill tone={maintenanceValue.enabled ? "warning" : "success"}>{maintenanceValue.enabled ? "الصيانة مفعّلة" : "الموقع يعمل بشكل طبيعي"}</Pill>
+      </div>
+      <p className="text-sm leading-6 text-muted-foreground">
+        عند التفعيل، لن يظهر للتجار غير المستثنين أي جزء من الموقع أو بياناته، حتى مع وجود جلسة دخول مفتوحة. المالك والتجار المحددون في قائمة الاستثناءات يواصلون الاستخدام بشكل طبيعي.
+      </p>
+      {!maintenanceValue.available && (
+        <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-6 text-muted-foreground">
+          إعداد الصيانة جاهز في واجهة الإدارة، لكن يلزم تطبيق Migration قاعدة البيانات أولًا حتى يمكن حفظ الإعداد وتفعيله.
+        </p>
+      )}
+      <label className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
+        <span className="text-sm font-semibold">إيقاف الموقع عن التجار غير المستثنين</span>
+        <input
+          type="checkbox"
+          className="size-5 accent-primary"
+          checked={maintenanceValue.enabled}
+          disabled={!maintenanceValue.available || saveMaintenance.isPending}
+          onChange={(event) => setMaintenanceDraft({ ...maintenanceValue, enabled: event.target.checked })}
+        />
+      </label>
+      <div className="space-y-2">
+        <Label htmlFor="platform-maintenance-message">رسالة الصيانة التي ستظهر للتجار</Label>
+        <Textarea
+          id="platform-maintenance-message"
+          value={maintenanceValue.message}
+          onChange={(event) => setMaintenanceDraft({ ...maintenanceValue, message: event.target.value })}
+          rows={4}
+          maxLength={500}
+          disabled={!maintenanceValue.available || saveMaintenance.isPending}
+        />
+        <p className="text-[11px] text-muted-foreground">{maintenanceValue.message.length}/500 حرف</p>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="platform-maintenance-exemptions">التجار المستثنون من الصيانة</Label>
+        <select
+          id="platform-maintenance-exemptions"
+          multiple
+          value={maintenanceValue.exempt_tenant_ids}
+          onChange={(event) => setMaintenanceDraft({
+            ...maintenanceValue,
+            exempt_tenant_ids: Array.from(event.currentTarget.selectedOptions, (option) => option.value),
+          })}
+          disabled={!maintenanceValue.available || saveMaintenance.isPending}
+          className="min-h-44 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+        >
+          {maintenanceTenants.data.map((tenant) => (
+            <option key={tenant.id} value={tenant.id}>
+              {tenant.name} — {tenant.status === "active" ? "نشط" : tenant.status === "trial" ? "تجريبي" : tenant.status}
+            </option>
+          ))}
+        </select>
+        <p className="text-[11px] leading-5 text-muted-foreground">
+          تقدر تختار أكثر من تاجر بالضغط على كل اسم. عدم اختيار أي تاجر يعني إيقاف الموقع عن الجميع ما عدا المالك.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+        <p className="text-xs text-muted-foreground">عدد المستثنين: {maintenanceValue.exempt_tenant_ids.length}</p>
+        <Button
+          disabled={!maintenanceValue.available || saveMaintenance.isPending}
+          onClick={() => {
+            if (maintenanceValue.enabled && !window.confirm("تأكيد تشغيل وضع الصيانة؟ سيتم منع كل التجار غير الموجودين في قائمة الاستثناءات من الوصول إلى الموقع وبياناته.")) return;
+            saveMaintenance.mutate(maintenanceValue);
+          }}
+        >
+          {saveMaintenance.isPending ? "جارٍ الحفظ..." : "حفظ وتطبيق إعدادات الصيانة"}
+        </Button>
+      </div>
+    </Card>
 
     <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex items-center gap-2"><FlaskConical className="size-5 text-primary"/><h2 className="font-bold">حساب التاجر المخصص للاختبار</h2></div>
