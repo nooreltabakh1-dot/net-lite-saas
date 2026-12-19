@@ -61,6 +61,7 @@ jobs:
           run_psql() {
             docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1
           }
+          run_psql < original-site-copy/supabase/migrations/20261213003000_link_platform_accounts.sql
           run_psql < original-site-copy/supabase/migrations/20261215210000_unified_support_daily_limit_and_reasons.sql
           run_psql < original-site-copy/supabase/migrations/20261219192943_dual_activity_sections_foundation.sql
           run_psql < original-site-copy/supabase/migrations/20261219192947_account_whatsapp_connections.sql
