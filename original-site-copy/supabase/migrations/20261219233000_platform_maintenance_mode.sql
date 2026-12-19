@@ -323,5 +323,149 @@ $$;
 -- Tenant deletion and scheduled maintenance are not paused: service_role has
 -- no auth.uid() and passes the trigger guard by design.
 
+
+-- The merchant self-deletion Edge Function uses a service-role RPC, which
+-- bypasses RLS and therefore needs an explicit actor/tenant maintenance check.
+-- Existing deletion jobs are intentionally resumable so background cleanup can finish.
+CREATE OR REPLACE FUNCTION public.platform_maintenance_allows_tenant_for_user(
+  p_tenant_id uuid,
+  p_user_id uuid
+)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  v_enabled boolean;
+BEGIN
+  SELECT s.enabled INTO v_enabled
+  FROM public.platform_maintenance_settings s
+  WHERE s.id = true;
+
+  IF NOT COALESCE(v_enabled, false) THEN
+    RETURN true;
+  END IF;
+
+  IF p_tenant_id IS NULL OR p_user_id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.user_roles ur
+    WHERE ur.user_id = p_user_id AND ur.role = 'owner'
+  ) THEN
+    RETURN true;
+  END IF;
+
+  RETURN EXISTS (
+    SELECT 1
+    FROM public.platform_maintenance_exemptions e
+    JOIN public.tenant_memberships m
+      ON m.tenant_id = e.tenant_id
+     AND m.user_id = p_user_id
+     AND m.status = 'active'
+    WHERE e.tenant_id = p_tenant_id
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.platform_maintenance_allows_tenant_for_user(uuid, uuid)
+FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.begin_tenant_account_deletion(p_user_id uuid)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  v_tenant_id uuid;
+  v_job_id uuid;
+  v_membership_count integer;
+  v_active_owner_count integer;
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.user_roles
+    WHERE user_id = p_user_id AND role = 'owner'
+  ) THEN
+    RAISE EXCEPTION 'Platform owner accounts cannot be deleted from merchant settings';
+  END IF;
+
+  IF p_user_id IS NULL THEN
+    RAISE EXCEPTION 'A merchant account is required';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_user_id::text, 0));
+
+  SELECT id INTO v_job_id
+  FROM public.tenant_account_deletion_jobs
+  WHERE user_id = p_user_id AND status <> 'completed'
+  ORDER BY created_at DESC
+  LIMIT 1
+  FOR UPDATE;
+  IF v_job_id IS NOT NULL THEN
+    RETURN v_job_id;
+  END IF;
+
+  SELECT
+    count(*),
+    count(*) FILTER (WHERE role = 'owner' AND status = 'active')
+  INTO v_membership_count, v_active_owner_count
+  FROM public.tenant_memberships
+  WHERE user_id = p_user_id;
+
+  IF v_membership_count <> 1 OR v_active_owner_count <> 1 THEN
+    RAISE EXCEPTION 'Account deletion requires exactly one active activity; multi-section account deletion is not yet supported';
+  END IF;
+
+  SELECT tenant_id INTO v_tenant_id
+  FROM public.tenant_memberships
+  WHERE user_id = p_user_id
+    AND role = 'owner'
+    AND status = 'active'
+  LIMIT 1
+  FOR UPDATE;
+
+  IF v_tenant_id IS NULL THEN
+    RAISE EXCEPTION 'Only an active tenant owner can start account deletion';
+  END IF;
+
+  IF NOT public.platform_maintenance_allows_tenant_for_user(v_tenant_id, p_user_id) THEN
+    RAISE EXCEPTION 'الموقع تحت التحديث. لا يمكن بدء حذف الحساب حاليًا.'
+      USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public.tenants
+  SET status = 'suspended', updated_at = now()
+  WHERE id = v_tenant_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Tenant not found'; END IF;
+
+  INSERT INTO public.tenant_account_deletion_jobs(tenant_id, user_id)
+  VALUES (v_tenant_id, p_user_id)
+  RETURNING id INTO v_job_id;
+
+  INSERT INTO public.tenant_account_deletion_storage_items(job_id, bucket_id, object_path)
+  SELECT v_job_id, 'invoice-images', paths.path
+  FROM (
+    SELECT image_path AS path FROM public.invoices
+    WHERE tenant_id = v_tenant_id AND image_path IS NOT NULL AND length(trim(image_path)) > 0
+    UNION
+    SELECT path FROM public.invoice_image_cleanup_queue
+    WHERE tenant_id = v_tenant_id AND length(trim(path)) > 0
+  ) paths
+  ON CONFLICT (job_id, bucket_id, object_path) DO NOTHING;
+
+  INSERT INTO public.tenant_account_deletion_storage_items(job_id, bucket_id, object_path)
+  SELECT v_job_id, 'platform-subscription-proofs', proof_path
+  FROM public.platform_subscription_requests
+  WHERE tenant_id = v_tenant_id AND proof_path IS NOT NULL AND length(trim(proof_path)) > 0
+  ON CONFLICT (job_id, bucket_id, object_path) DO NOTHING;
+
+  RETURN v_job_id;
+END;
+$$;
+
 -- Refresh PostgREST's function/policy schema cache after the migration commits.
 NOTIFY pgrst, 'reload schema';
