@@ -1,4 +1,4 @@
-const STATIC_CACHE = "net-lite-static-v14";
+const STATIC_CACHE = "net-lite-static-v15";
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
@@ -72,7 +72,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(title, {
     body,
     icon: "/icons/net-lite-official-192.png",
-    badge: "/icons/net-lite-badge-v2.svg",
+    badge: "/icons/net-lite-notification-badge.svg",
     tag: typeof payload.tag === "string" ? payload.tag : undefined,
     data: { url: safeUrl },
     dir: "rtl",
