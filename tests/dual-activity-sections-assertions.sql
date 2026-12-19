@@ -115,6 +115,18 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.customers WHERE tenant_id=v_we) THEN
     RAISE EXCEPTION 'WE section unexpectedly copied customer records';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.platform_subscriptions
+    WHERE tenant_id=v_we AND status='free' AND customer_limit=100
+      AND trial_started_at IS NOT NULL
+      AND trial_ends_at > now()
+      AND trial_ends_at <= now() + interval '30 days' + interval '1 minute'
+  ) THEN RAISE EXCEPTION 'WE approval did not create its own 30-day / 100-customer trial'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.platform_subscriptions
+    WHERE tenant_id='20000000-0000-0000-0000-000000000002'
+      AND status='free' AND customer_limit=100
+  ) THEN RAISE EXCEPTION 'Existing activity trial was not kept independent'; END IF;
 
   PERFORM set_config('request.jwt.claims','{"aal":"aal1"}',true);
   BEGIN
@@ -179,8 +191,14 @@ BEGIN
     WHERE tenant_id=v_etisalat AND submitted_by=auth.uid()
   ) THEN RAISE EXCEPTION 'Active support report was not attached to selected Etisalat section'; END IF;
 
-  INSERT INTO public.platform_subscriptions(tenant_id,status,ends_at)
-  VALUES(v_we,'active',now()+interval '30 days');
+  UPDATE public.platform_subscriptions
+  SET status='active',ends_at=now()+interval '30 days'
+  WHERE tenant_id=v_we;
+  IF NOT FOUND THEN RAISE EXCEPTION 'WE subscription row was not independently created'; END IF;
+  IF (SELECT status FROM public.platform_subscriptions
+      WHERE tenant_id='20000000-0000-0000-0000-000000000002') <> 'free' THEN
+    RAISE EXCEPTION 'Changing WE subscription changed the other activity subscription';
+  END IF;
   IF NOT public.user_can_use_linked_accounts(auth.uid()) THEN
     RAISE EXCEPTION 'Account-wide linked-account entitlement ignored the paid WE section';
   END IF;
