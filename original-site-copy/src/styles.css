@@ -1271,3 +1271,35 @@ body:has(.nl-customer-dialog) [data-radix-dialog-overlay] {
     scroll-behavior: auto;
   }
 }
+
+
+/* Shared desktop Liquid Glass sidebar for merchant and platform workspaces. */
+.nl-desktop-glass-sidebar {
+  background-color: oklch(1 0 0 / 72%);
+  background-image:
+    radial-gradient(ellipse 82% 34% at 50% 0%, oklch(1 0 0 / 82%), transparent 78%),
+    linear-gradient(160deg, oklch(1 0 0 / 44%), oklch(0.96 0.025 20 / 36%));
+  border-color: oklch(1 0 0 / 66%);
+  box-shadow:
+    inset -1px 0 0 oklch(1 0 0 / 54%),
+    8px 0 28px oklch(0.24 0.02 260 / 6%);
+  backdrop-filter: blur(18px) saturate(1.18);
+  -webkit-backdrop-filter: blur(18px) saturate(1.18);
+}
+
+.dark .nl-desktop-glass-sidebar {
+  background-color: oklch(0.17 0.005 260 / 84%);
+  background-image:
+    radial-gradient(ellipse 82% 34% at 50% 0%, oklch(1 0 0 / 10%), transparent 78%),
+    linear-gradient(160deg, oklch(0.3 0.012 260 / 62%), oklch(0.15 0.005 260 / 76%));
+  border-color: oklch(1 0 0 / 14%);
+  box-shadow:
+    inset -1px 0 0 oklch(1 0 0 / 12%),
+    8px 0 28px oklch(0 0 0 / 18%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-desktop-glass-sidebar {
+    scroll-behavior: auto;
+  }
+}
