@@ -362,7 +362,6 @@ function TenantAppShell() {
   const isAssistantScreen = isActive(path, "/assistant");
   const tenantBottomActiveIndex = BOTTOM.findIndex((item) => isActive(path, item.to));
   const tenantMobileActiveIndex = tenantBottomActiveIndex >= 0 ? tenantBottomActiveIndex : 4;
-  const isSubscriptionScreen = isActive(path, "/subscription");
   const [more, setMore] = useState(false);
   // Keep the banner dismissal only in component state: it survives route navigation
   // but resets naturally on a full page reload or a fresh login session.
