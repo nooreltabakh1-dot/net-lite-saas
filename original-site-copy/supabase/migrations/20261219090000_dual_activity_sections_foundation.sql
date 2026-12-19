@@ -47,6 +47,10 @@ AS $$
         AND m.status = 'active'
       WHERE c.user_id = auth.uid()
         AND NOT public.is_owner()
+        AND NOT EXISTS (
+          SELECT 1 FROM public.tenant_account_deletion_jobs j
+          WHERE j.user_id = auth.uid() AND j.status <> 'completed'
+        )
       LIMIT 1),
     (SELECT m.tenant_id
        FROM public.tenant_memberships m
@@ -55,6 +59,10 @@ AS $$
         AND m.status = 'active'
         AND t.status IN ('active', 'trial')
         AND NOT public.is_owner()
+        AND NOT EXISTS (
+          SELECT 1 FROM public.tenant_account_deletion_jobs j
+          WHERE j.user_id = auth.uid() AND j.status <> 'completed'
+        )
       ORDER BY m.created_at, m.tenant_id
       LIMIT 1)
   )
