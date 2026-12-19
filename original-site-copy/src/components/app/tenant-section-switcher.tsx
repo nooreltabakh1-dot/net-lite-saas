@@ -118,9 +118,17 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
         aria-label="تبديل القسم والحسابات المرتبطة"
         aria-expanded={open}
         title="تبديل القسم والحسابات المرتبطة"
-        className={buttonClassName ?? "inline-flex size-10 items-center justify-center rounded-full border border-input bg-background text-foreground shadow-sm transition-colors hover:bg-accent"}
+        className={`${buttonClassName ?? "inline-flex size-10 items-center justify-center rounded-full border border-input bg-background text-foreground shadow-sm transition-colors hover:bg-accent"} relative`}
       >
         {trigger}
+        {data && !hasWe && !pending && (
+          <span
+            aria-hidden="true"
+            className="absolute -end-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground shadow-sm"
+          >
+            <Plus className="size-2.5" />
+          </span>
+        )}
       </button>
       {open && (
         <div className="absolute start-0 top-full mt-2 min-w-48 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-xl">
