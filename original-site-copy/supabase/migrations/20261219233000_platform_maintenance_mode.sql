@@ -245,6 +245,31 @@ FOR ALL TO authenticated
 USING (public.platform_maintenance_allows_tenant(id))
 WITH CHECK (public.platform_maintenance_allows_tenant(id));
 
+-- Also gate account-level records that do not carry tenant_id but are
+-- still exposed through authenticated policies.
+DO $
+DECLARE
+  v_table text;
+BEGIN
+  FOREACH v_table IN ARRAY ARRAY[
+    'platform_account_links',
+    'platform_billing_settings',
+    'platform_payment_methods',
+    'tenant_section_requests',
+    'user_roles'
+  ]
+  LOOP
+    IF to_regclass(format('public.%I', v_table)) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS net_lite_maintenance_gate ON public.%I', v_table);
+      EXECUTE format(
+        'CREATE POLICY net_lite_maintenance_gate ON public.%I AS RESTRICTIVE FOR ALL TO authenticated USING (public.is_platform_maintenance_allowed()) WITH CHECK (public.is_platform_maintenance_allowed())',
+        v_table
+      );
+    END IF;
+  END LOOP;
+END;
+$;
+
 -- RLS is also required for private invoice/proof objects. Public service jobs
 -- continue using service_role and are not paused by this policy.
 DROP POLICY IF EXISTS net_lite_maintenance_gate ON storage.objects;
