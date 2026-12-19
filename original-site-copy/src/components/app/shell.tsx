@@ -104,15 +104,15 @@ export function PlatformShell() {
       </div>
     ))}
   </nav>;
-  const platformMoreNav = <div className="grid grid-cols-3 gap-2 px-4">
+  const platformMoreNav = <div className="nl-more-glass-grid grid grid-cols-3 gap-2 px-4">
     {PLATFORM_MORE.map((item) => (
       <Link
         key={item.to}
         to={item.to as "/platform"}
         onClick={() => setMobileMenu(false)}
         className={cn(
-          "flex flex-col items-center gap-2 rounded-2xl border p-3 text-center text-xs font-medium",
-          (path === item.to || path.startsWith(item.to + "/")) ? "border-primary bg-primary text-primary-foreground" : "bg-card",
+          "nl-more-glass-item flex flex-col items-center gap-2 rounded-2xl border p-3 text-center text-xs font-medium",
+          (path === item.to || path.startsWith(item.to + "/")) ? "nl-more-glass-item-active" : "",
         )}
       >
         <item.icon className="size-5" />
@@ -149,7 +149,7 @@ export function PlatformShell() {
         </div>
       </header>
       <Sheet open={mobileMenu} onOpenChange={setMobileMenu}>
-        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+        <SheetContent side="bottom" className="nl-more-glass-sheet max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1rem)]">
           <SheetHeader>
             <SheetTitle className="text-start">كل الأقسام</SheetTitle>
           </SheetHeader>
@@ -884,19 +884,19 @@ function TenantAppShell() {
       </nav>}
 
       <Sheet open={more} onOpenChange={setMore}>
-        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+        <SheetContent side="bottom" className="nl-more-glass-sheet max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1rem)]">
           <SheetHeader>
             <SheetTitle className="text-start">كل الأقسام</SheetTitle>
           </SheetHeader>
-          <div className="grid grid-cols-3 gap-2 px-4">
+          <div className="nl-more-glass-grid grid grid-cols-3 gap-2 px-4">
             {[...MORE_NAV, MORE_EXTRA].map((n) => (
               <Link
                 key={n.to}
                 to={n.to}
                 onClick={() => setMore(false)}
                 className={cn(
-                  "flex flex-col items-center gap-2 rounded-2xl border p-3 text-center text-xs font-medium",
-                  isActive(path, n.to) ? "border-primary bg-primary text-primary-foreground" : "bg-card",
+                  "nl-more-glass-item flex flex-col items-center gap-2 rounded-2xl border p-3 text-center text-xs font-medium",
+                  isActive(path, n.to) ? "nl-more-glass-item-active" : "",
                 )}
               >
                 <n.icon className="size-5" />
