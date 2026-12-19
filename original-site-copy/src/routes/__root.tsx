@@ -45,38 +45,6 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
 
-  // Keep Android's status/navigation bar surfaces aligned with the active app theme.
-  // Android derives the installed PWA system-bar tint from theme-color; the app theme
-  // itself can change at runtime, so mirror the rendered app background into that meta tag.
-  useEffect(() => {
-    const syncSystemBarTheme = () => {
-      const appSurface = document.querySelector<HTMLElement>(".nl-app-background");
-      if (!appSurface) return;
-
-      const color = window.getComputedStyle(appSurface).backgroundColor;
-      if (!color || color === "rgba(0, 0, 0, 0)") return;
-
-      let themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-      if (!themeColor) {
-        themeColor = document.createElement("meta");
-        themeColor.name = "theme-color";
-        document.head.appendChild(themeColor);
-      }
-      themeColor.content = color;
-      document.documentElement.style.backgroundColor = color;
-      document.body.style.backgroundColor = color;
-    };
-
-    syncSystemBarTheme();
-    const observer = new MutationObserver(syncSystemBarTheme);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-      childList: true,
-      subtree: true,
-    });
-    return () => observer.disconnect();
-  }, []);
   useEffect(() => {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
@@ -176,6 +144,61 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+
+  // Keep Android's installed-app system bars aligned with the visible Net Lite
+  // surface, including the animated startup screen and runtime theme changes.
+  useEffect(() => {
+    let animationFrame = 0;
+    let disposed = false;
+
+    const syncSystemBarTheme = () => {
+      if (disposed) return;
+
+      const startupSurface = document.querySelector<HTMLElement>(".nl-startup-overlay");
+      const appSurface = document.querySelector<HTMLElement>(".nl-app-background");
+      const visibleSurface = startupSurface ?? appSurface;
+      if (visibleSurface) {
+        const color = window.getComputedStyle(visibleSurface).backgroundColor;
+        if (color && color !== "rgba(0, 0, 0, 0)") {
+          let themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+          if (!themeColor) {
+            themeColor = document.createElement("meta");
+            themeColor.name = "theme-color";
+            document.head.appendChild(themeColor);
+          }
+          if (themeColor.content !== color) themeColor.content = color;
+          document.documentElement.style.backgroundColor = color;
+          document.body.style.backgroundColor = color;
+        }
+      }
+
+      // The intro background is animated, so sample it while it is visible.
+      if (startupSurface) {
+        animationFrame = window.requestAnimationFrame(syncSystemBarTheme);
+      } else {
+        animationFrame = 0;
+      }
+    };
+
+    const observer = new MutationObserver(() => {
+      if (animationFrame) window.cancelAnimationFrame(animationFrame);
+      animationFrame = 0;
+      syncSystemBarTheme();
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+      childList: true,
+      subtree: true,
+    });
+
+    syncSystemBarTheme();
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      if (animationFrame) window.cancelAnimationFrame(animationFrame);
+    };
+  }, []);
   // TanStack Router restores scroll for in-app history navigation. This small
   // supplement restores the last position after a browser refresh as well.
   useEffect(() => {
