@@ -55,5 +55,7 @@ jobs:
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219140000_allow_readonly_switch_to_suspended_activity.sql
       - name: Apply suspended-tenant write protection migration
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219150000_enforce_suspended_tenant_readonly.sql
+      - name: Require verified TOTP for section request reviews
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219160000_require_totp_for_section_reviews.sql
       - name: Verify multi-membership, tenant selection, MFA approval, key and WhatsApp preservation
         run: psql --set ON_ERROR_STOP=1 --file tests/dual-activity-sections-assertions.sql
