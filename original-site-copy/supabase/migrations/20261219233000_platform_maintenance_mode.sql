@@ -154,9 +154,9 @@ BEGIN
   END IF;
 
   v_ids := ARRAY(
-    SELECT DISTINCT x
-    FROM unnest(COALESCE(p_exempt_tenant_ids, ARRAY[]::uuid[])) AS x
-    WHERE x IS NOT NULL
+    SELECT DISTINCT requested.id
+    FROM unnest(COALESCE(p_exempt_tenant_ids, ARRAY[]::uuid[])) AS requested(id)
+    WHERE requested.id IS NOT NULL
   );
 
   IF cardinality(v_ids) > 500 THEN
