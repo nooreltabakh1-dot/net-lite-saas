@@ -1,4 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { getPlatformMaintenanceStatus } from "@/lib/platform-maintenance";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -11,7 +12,14 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  beforeLoad: () => {
-    throw redirect({ to: "/dashboard" });
+  beforeLoad: async () => {
+    try {
+      const maintenance = await getPlatformMaintenanceStatus();
+      throw redirect({ to: maintenance.enabled ? "/maintenance" : "/dashboard" });
+    } catch (error) {
+      if (error && typeof error === "object" && "to" in error) throw error;
+      // If the platform status cannot be verified, never render merchant data.
+      throw redirect({ to: "/maintenance" });
+    }
   },
 });
