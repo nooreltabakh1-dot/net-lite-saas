@@ -757,7 +757,6 @@ function TenantAppShell() {
       <header className="sticky top-2 z-20 mx-3 mt-2 grid h-[4.35rem] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 rounded-[1.75rem] border border-white/35 bg-background/52 px-2 shadow-[0_8px_26px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.4)] backdrop-blur-2xl lg:hidden no-print nl-mobile-top-header dark:border-white/10 dark:bg-background/42">
         <div className="relative z-10 flex min-w-0 items-center gap-1">
           <LinkedAccountSwitcher />
-          <TenantSectionSwitcher />
           <Link to="/dashboard" className="shrink-0 text-base font-bold tracking-tight" dir="ltr">Net Lite</Link>
           
         </div>
