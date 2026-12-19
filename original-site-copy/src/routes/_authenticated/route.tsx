@@ -1,4 +1,4 @@
-import { createFileRoute, redirect, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { savePushSubscription } from "@/lib/push.functions";
@@ -56,6 +56,43 @@ function PushAccountSync() {
 
   return null;
 }
+function MaintenanceSessionGuard() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    let checking = false;
+    const verifyAccess = async () => {
+      if (!active || checking) return;
+      checking = true;
+      try {
+        const status = await getPlatformMaintenanceStatus();
+        if (status.enabled && !(await isPlatformMaintenanceAccessAllowed())) {
+          await navigate({ to: "/maintenance", replace: true });
+        }
+      } catch {
+        // Fail closed if the platform cannot verify whether maintenance is active.
+        await navigate({ to: "/maintenance", replace: true });
+      } finally {
+        checking = false;
+      }
+    };
+
+    void verifyAccess();
+    const interval = window.setInterval(() => void verifyAccess(), 3_000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void verifyAccess();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [navigate]);
+
+  return null;
+}
 function AuthenticatedApp() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { user, isPlatformOwner } = Route.useRouteContext();
@@ -71,7 +108,7 @@ function AuthenticatedApp() {
     }
   }, [pathname]);
 
-  return <><PushAccountSync /><AppShell initialOwner={{ userId: user.id, isOwner: isPlatformOwner }} /></>;
+  return <><MaintenanceSessionGuard /><PushAccountSync /><AppShell initialOwner={{ userId: user.id, isOwner: isPlatformOwner }} /></>;
 }
 
 export const Route = createFileRoute("/_authenticated")({
