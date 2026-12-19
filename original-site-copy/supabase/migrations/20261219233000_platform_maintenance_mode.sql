@@ -75,6 +75,10 @@ BEGIN
   RETURN EXISTS (
     SELECT 1
     FROM public.platform_maintenance_exemptions e
+    JOIN public.tenant_memberships m
+      ON m.tenant_id = e.tenant_id
+     AND m.user_id = auth.uid()
+     AND m.status = 'active'
     WHERE e.tenant_id = p_tenant_id
   );
 END;
