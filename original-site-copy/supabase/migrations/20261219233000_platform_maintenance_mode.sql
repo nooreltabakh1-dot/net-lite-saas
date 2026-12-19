@@ -33,7 +33,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public, auth
-AS $
+AS $$
   SELECT public.is_owner()
     AND COALESCE(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
     AND EXISTS (
@@ -48,7 +48,7 @@ AS $
         AND factor.factor_type = 'totp'
         AND factor.status = 'verified'
     );
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.is_platform_owner_verified() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.is_platform_owner_verified() TO authenticated, service_role;
