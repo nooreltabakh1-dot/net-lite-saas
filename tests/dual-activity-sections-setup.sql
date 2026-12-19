@@ -76,9 +76,37 @@ CREATE TABLE public.platform_release_settings(id boolean PRIMARY KEY DEFAULT tru
 CREATE TABLE public.platform_subscriptions(
   tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id),
   status text NOT NULL,
+  customer_limit integer NOT NULL DEFAULT 10,
+  starts_at timestamptz,
   ends_at timestamptz,
-  trial_ends_at timestamptz
+  trial_started_at timestamptz,
+  trial_ends_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- Match the production tenant-membership trigger from the current 30-day / 100-customer trial migration.
+CREATE OR REPLACE FUNCTION public.start_new_merchant_premium_trial()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $fn$
+BEGIN
+  IF NEW.role <> 'owner' OR NEW.status <> 'active' THEN RETURN NEW; END IF;
+  IF EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id=NEW.user_id AND ur.role='owner') THEN
+    RETURN NEW;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.tenants t WHERE t.id=NEW.tenant_id AND t.status='active') THEN
+    RETURN NEW;
+  END IF;
+  INSERT INTO public.platform_subscriptions(
+    tenant_id,customer_limit,status,trial_started_at,trial_ends_at,updated_at
+  ) VALUES (
+    NEW.tenant_id,100,'free',now(),now()+interval '30 days',now()
+  ) ON CONFLICT (tenant_id) DO NOTHING;
+  RETURN NEW;
+END;
+$fn$;
+CREATE TRIGGER trg_start_new_merchant_premium_trial
+AFTER INSERT ON public.tenant_memberships
+FOR EACH ROW EXECUTE FUNCTION public.start_new_merchant_premium_trial();
 CREATE OR REPLACE FUNCTION public.platform_free_mode_enabled() RETURNS boolean LANGUAGE sql STABLE AS $fn$ SELECT false $fn$;
 CREATE TABLE public.tenant_account_deletion_jobs(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL, user_id uuid, status text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE public.merchant_issue_reports(
