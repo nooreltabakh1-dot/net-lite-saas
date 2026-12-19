@@ -1414,17 +1414,23 @@ function InstallSection() {
   const [installed, setInstalled] = useState(false);
   const [ios, setIos] = useState(false);
   useEffect(() => {
-    setInstalled(window.matchMedia("(display-mode: standalone)").matches);
+    type InstallWindow = Window & { __netLiteInstallPrompt?: InstallPrompt };
+    const installWindow = window as InstallWindow;
+    setInstalled(
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true,
+    );
     setIos(/iphone|ipad|ipod/i.test(navigator.userAgent));
-    const onPrompt = (e: Event) => {
-      e.preventDefault();
-      setPrompt(e as InstallPrompt);
+    const syncPrompt = () => setPrompt(installWindow.__netLiteInstallPrompt ?? null);
+    const onInstalled = () => {
+      setInstalled(true);
+      delete installWindow.__netLiteInstallPrompt;
     };
-    const onInstalled = () => setInstalled(true);
-    window.addEventListener("beforeinstallprompt", onPrompt);
+    syncPrompt();
+    window.addEventListener("netlite:installprompt", syncPrompt);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("netlite:installprompt", syncPrompt);
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
@@ -1436,10 +1442,16 @@ function InstallSection() {
         <Button
           className="w-full"
           onClick={async () => {
-            await prompt.prompt();
-            const r = await prompt.userChoice;
-            if (r.outcome === "accepted") setInstalled(true);
-            setPrompt(null);
+            const installWindow = window as Window & { __netLiteInstallPrompt?: InstallPrompt };
+            const currentPrompt = prompt;
+            try {
+              await currentPrompt.prompt();
+              const choice = await currentPrompt.userChoice;
+              if (choice.outcome === "accepted") setInstalled(true);
+            } finally {
+              delete installWindow.__netLiteInstallPrompt;
+              setPrompt(null);
+            }
           }}
         >
           <Smartphone /> تثبيت Net Lite على الشاشة الرئيسية

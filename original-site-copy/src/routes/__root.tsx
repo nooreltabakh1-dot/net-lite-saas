@@ -232,6 +232,18 @@ function RootComponent() {
   }, [router, queryClient]);
 
   useEffect(() => {
+    type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+    type InstallWindow = Window & { __netLiteInstallPrompt?: InstallPrompt };
+    const onBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      (window as InstallWindow).__netLiteInstallPrompt = event as InstallPrompt;
+      window.dispatchEvent(new Event("netlite:installprompt"));
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+    return () => window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+  }, []);
+
+  useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
 
     let disposed = false;
