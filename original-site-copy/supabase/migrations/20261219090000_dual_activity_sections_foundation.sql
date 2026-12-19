@@ -6,6 +6,21 @@
 ALTER TABLE public.tenant_memberships
   DROP CONSTRAINT IF EXISTS tenant_memberships_user_id_key;
 
+-- Members may list only the activity tenants they are explicitly assigned to,
+-- so the client-side section switcher can discover the alternate section.
+DROP POLICY IF EXISTS "members can view their tenant" ON public.tenants;
+CREATE POLICY "members can view their tenant"
+  ON public.tenants FOR SELECT TO authenticated
+  USING (
+    public.is_owner()
+    OR EXISTS (
+      SELECT 1 FROM public.tenant_memberships m
+      WHERE m.tenant_id = tenants.id
+        AND m.user_id = auth.uid()
+        AND m.status = 'active'
+    )
+  );
+
 -- Remember the currently selected activity per signed-in user. Access is RPC-only.
 CREATE TABLE IF NOT EXISTS public.tenant_user_context (
   user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
