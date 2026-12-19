@@ -81,6 +81,7 @@ jobs:
         run: |
           pg_container="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
           docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1 < original-site-copy/supabase/migrations/20261219233000_platform_maintenance_mode.sql
+          docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1 < original-site-copy/supabase/migrations/20261220010000_fix_platform_maintenance_owner_tenant.sql
       - name: Verify maintenance defaults, restrictive policies, triggers and service-job bypass
         shell: bash
         run: |
