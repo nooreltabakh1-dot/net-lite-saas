@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -18,7 +18,30 @@ type Props = {
 export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAccounts, children, enabled = true }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const qc = useQueryClient();
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handleOutsidePointerDown(event: PointerEvent) {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
+        setOpen(false);
+      }
+    }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+
+    document.addEventListener("pointerdown", handleOutsidePointerDown);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [open]);
+
   const sections = useQuery({
     queryKey: ["tenant-activity-sections"],
     queryFn: async () => {
@@ -112,12 +135,13 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
   }
 
   return (
-    <div className="relative z-40">
+    <div ref={rootRef} className="relative z-40 inline-flex w-fit">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-label="تبديل القسم والحسابات المرتبطة"
         aria-expanded={open}
+        aria-controls="tenant-section-switcher-menu"
         title="تبديل القسم والحسابات المرتبطة"
         className={`${buttonClassName ?? "inline-flex size-10 items-center justify-center rounded-full border border-input bg-background text-foreground shadow-sm transition-colors hover:bg-accent"} relative z-10`}
       >
@@ -131,45 +155,50 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
           </span>
         )}
       </button>
-      {open && (
-        <div
-          className="absolute left-1/2 top-[calc(100%-0.35rem)] z-0 flex w-[3.7rem] -translate-x-1/2 flex-col items-center gap-1.5 rounded-b-full rounded-t-[1.7rem] border border-t-0 border-white/60 bg-background/90 px-1.5 pb-2 pt-3 text-popover-foreground shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-background/85"
-          aria-label="خيارات التبديل"
+
+      <div
+        id="tenant-section-switcher-menu"
+        data-state={open ? "open" : "closed"}
+        aria-label="خيارات التبديل"
+        aria-hidden={!open}
+        role="group"
+        className="nl-tenant-section-menu absolute left-1/2 top-[calc(100%-0.35rem)] z-0 flex w-[3.7rem] -translate-x-1/2 flex-col items-center gap-1.5 rounded-b-full rounded-t-[1.7rem] border border-t-0 border-white/60 bg-background/90 px-1.5 pb-2 pt-3 text-popover-foreground shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-background/85"
+      >
+        <button
+          type="button"
+          tabIndex={open ? 0 : -1}
+          disabled={busy || sections.isLoading || sections.isError || (!other && (hasWe || pending))}
+          onClick={() => {
+            if (other) void switchSection(other);
+            else if (!hasWe && !pending) void requestWe();
+          }}
+          aria-label={other ? `التبديل إلى ${targetLabel}` : pending ? "طلب إضافة WE قيد المراجعة" : "طلب إضافة WE"}
+          title={other ? `التبديل إلى ${targetLabel}` : pending ? "طلب إضافة WE قيد المراجعة" : "طلب إضافة WE"}
+          className="nl-tenant-section-menu-item relative flex size-10 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background shadow-sm transition-all hover:scale-105 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-55"
         >
-          <button
-            type="button"
-            disabled={busy || sections.isLoading || sections.isError || (!other && (hasWe || pending))}
-            onClick={() => {
-              if (other) void switchSection(other);
-              else if (!hasWe && !pending) void requestWe();
-            }}
-            aria-label={other ? `التبديل إلى ${targetLabel}` : pending ? "طلب إضافة WE قيد المراجعة" : "طلب إضافة WE"}
-            title={other ? `التبديل إلى ${targetLabel}` : pending ? "طلب إضافة WE قيد المراجعة" : "طلب إضافة WE"}
-            className="relative flex size-10 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background shadow-sm transition-all hover:scale-105 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-55"
-          >
-            <img
-              src={targetIsWe
-                ? "https://www.coreations.com/media/js0jww1m/we.png"
-                : "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Etisalat_AR_Logo.svg/960px-Etisalat_AR_Logo.svg.png"}
-              alt={targetIsWe ? "شعار WE" : "شعار اتصالات"}
-              className={targetIsWe ? "h-6 w-7 object-contain" : "h-7 w-7 object-contain"}
-              loading="eager"
-              decoding="async"
-            />
-            {busy && <span className="absolute inset-0 flex items-center justify-center rounded-full bg-background/75"><Loader2 className="size-4 animate-spin" /></span>}
-          </button>
-          <button
-            type="button"
-            disabled={!onOpenLinkedAccounts}
-            onClick={() => { setOpen(false); onOpenLinkedAccounts?.(); }}
-            aria-label="الحسابات المرتبطة"
-            title="الحسابات المرتبطة"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background text-primary shadow-sm transition-all hover:scale-105 hover:bg-accent disabled:opacity-50"
-          >
-            <RefreshCw className="size-[18px] stroke-[2.2]" />
-          </button>
-        </div>
-      )}
+          <img
+            src={targetIsWe
+              ? "https://www.coreations.com/media/js0jww1m/we.png"
+              : "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Etisalat_AR_Logo.svg/960px-Etisalat_AR_Logo.svg.png"}
+            alt={targetIsWe ? "شعار WE" : "شعار اتصالات"}
+            className={targetIsWe ? "h-6 w-7 object-contain" : "h-7 w-7 object-contain"}
+            loading="eager"
+            decoding="async"
+          />
+          {busy && <span className="absolute inset-0 flex items-center justify-center rounded-full bg-background/75"><Loader2 className="size-4 animate-spin" /></span>}
+        </button>
+        <button
+          type="button"
+          tabIndex={open ? 0 : -1}
+          disabled={!onOpenLinkedAccounts}
+          onClick={() => { setOpen(false); onOpenLinkedAccounts?.(); }}
+          aria-label="الحسابات المرتبطة"
+          title="الحسابات المرتبطة"
+          className="nl-tenant-section-menu-item flex size-10 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background text-primary shadow-sm transition-all hover:scale-105 hover:bg-accent disabled:opacity-50"
+        >
+          <RefreshCw className="size-[18px] stroke-[2.2]" />
+        </button>
+      </div>
       {children}
     </div>
   );
