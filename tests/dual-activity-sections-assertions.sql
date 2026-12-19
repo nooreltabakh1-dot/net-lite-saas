@@ -1,0 +1,91 @@
+DO $$
+DECLARE
+  v uuid;
+  v_connection uuid;
+  v_request uuid;
+  v_we uuid;
+  v_count integer;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.account_assistant_settings
+    WHERE owner_id='10000000-0000-0000-0000-000000000001'
+      AND encrypted_api_key='ciphertext:keep-exactly'
+  ) THEN RAISE EXCEPTION 'Encrypted assistant key was not preserved byte-for-byte'; END IF;
+
+  SELECT id INTO v_connection FROM public.account_whatsapp_connections
+  WHERE owner_id='10000000-0000-0000-0000-000000000001'
+    AND omdaa_session_id='omdaa-existing-session'
+    AND connection_status='connected';
+  IF v_connection IS NULL THEN RAISE EXCEPTION 'Existing connected WhatsApp session was not preserved'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.tenant_whatsapp_connection_assignments
+    WHERE tenant_id='20000000-0000-0000-0000-000000000001'
+      AND connection_id=v_connection
+  ) THEN RAISE EXCEPTION 'Existing WhatsApp assignment was not backfilled'; END IF;
+
+  -- A second activity can be attached to the same login and selected explicitly.
+  INSERT INTO public.tenants(name,slug,status) VALUES('WE','we-test-1','active') RETURNING id INTO v_we;
+  INSERT INTO public.tenant_memberships(tenant_id,user_id,role,status)
+    VALUES(v_we,'10000000-0000-0000-0000-000000000001','owner','active');
+  PERFORM set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',true);
+  v := public.set_current_tenant(v_we);
+  IF v <> v_we OR public.current_tenant_id() <> v_we THEN
+    RAISE EXCEPTION 'Active tenant switch did not persist for the signed-in user';
+  END IF;
+
+  -- A merchant cannot select another user's tenant.
+  BEGIN
+    PERFORM public.set_current_tenant('20000000-0000-0000-0000-000000000002');
+    RAISE EXCEPTION 'Cross-account tenant switch unexpectedly succeeded';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = 'Cross-account tenant switch unexpectedly succeeded' THEN RAISE; END IF;
+  END;
+
+  -- A single account connection may be assigned to both sections.
+  INSERT INTO public.tenant_whatsapp_connection_assignments(tenant_id,account_owner_id,connection_id)
+  VALUES(v_we,'10000000-0000-0000-0000-000000000001',v_connection);
+  SELECT count(*) INTO v_count FROM public.tenant_whatsapp_connection_assignments
+   WHERE connection_id=v_connection;
+  IF v_count <> 2 THEN RAISE EXCEPTION 'Shared WhatsApp assignment did not cover both sections'; END IF;
+
+  -- Owner review requires AAL2 and creates a fresh, empty WE tenant for the requester.
+  INSERT INTO public.tenant_section_requests(user_id,source_tenant_id,requested_section)
+  VALUES('10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000002','we')
+  RETURNING id INTO v_request;
+  PERFORM set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',true);
+  PERFORM set_config('request.jwt.claims','{"aal":"aal2"}',true);
+  PERFORM set_config('test.is_owner','true',true);
+  v_we := public.review_tenant_section_request(v_request,true,'approved');
+  IF v_we IS NULL OR NOT EXISTS (
+    SELECT 1 FROM public.tenant_memberships WHERE tenant_id=v_we
+      AND user_id='10000000-0000-0000-0000-000000000002' AND role='owner'
+  ) THEN RAISE EXCEPTION 'WE approval did not create a same-login membership'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.tenant_settings WHERE tenant_id=v_we AND business_name='WE') THEN
+    RAISE EXCEPTION 'WE approval did not create isolated empty-section settings';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.customers WHERE tenant_id=v_we) THEN
+    RAISE EXCEPTION 'WE section unexpectedly copied customer records';
+  END IF;
+
+  PERFORM set_config('request.jwt.claims','{"aal":"aal1"}',true);
+  BEGIN
+    PERFORM public.review_tenant_section_request(v_request,false,'');
+    RAISE EXCEPTION 'Owner review unexpectedly succeeded without MFA';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = 'Owner review unexpectedly succeeded without MFA' THEN RAISE; END IF;
+  END;
+END $$;
+
+DO $$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM pg_constraint
+   WHERE conrelid='public.tenant_memberships'::regclass AND contype='u'
+     AND pg_get_constraintdef(oid) LIKE '%(tenant_id, user_id)%';
+  IF v_count = 0 THEN RAISE EXCEPTION 'Tenant/user composite uniqueness was not preserved'; END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid='public.tenant_memberships'::regclass AND contype='u'
+      AND pg_get_constraintdef(oid) = 'UNIQUE (user_id)'
+  ) THEN RAISE EXCEPTION 'Single-membership user constraint still exists'; END IF;
+END $$;
