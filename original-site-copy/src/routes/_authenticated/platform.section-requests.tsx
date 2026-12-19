@@ -58,7 +58,7 @@ function PlatformSectionRequests() {
         <div><h1 className="text-xl font-bold">طلبات إضافة الأقسام</h1><p className="mt-1 text-sm text-muted-foreground">طلبات WE منفصلة عن طلبات انضمام التجار الجدد.</p></div>
         <Button variant="outline" size="icon" onClick={() => void requests.refetch()} disabled={requests.isFetching} aria-label="تحديث الطلبات"><RefreshCw className={requests.isFetching ? "size-4 animate-spin" : "size-4"} /></Button>
       </div>
-      {(requests.data ?? []).length === 0 ? <EmptyState title="لا توجد طلبات" description="طلبات إضافة الأقسام الجديدة هتظهر هنا." /> : (
+      {(requests.data ?? []).length === 0 ? <EmptyState title="لا توجد طلبات" hint="طلبات إضافة الأقسام الجديدة هتظهر هنا." /> : (
         <div className="space-y-3">
           {(requests.data ?? []).map((item: any) => (
             <Card key={item.id} className="space-y-3 p-4">
