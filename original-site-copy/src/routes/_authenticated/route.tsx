@@ -1,5 +1,5 @@
 import { createFileRoute, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { savePushSubscription } from "@/lib/push.functions";
@@ -102,6 +102,31 @@ function MaintenanceSessionGuard() {
 function AuthenticatedApp() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { user, isPlatformOwner } = Route.useRouteContext();
+  const [maintenanceAccessVerified, setMaintenanceAccessVerified] = useState(false);
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+
+  // Never render the merchant shell until the current maintenance state and
+  // this account's exemption have been verified. This prevents a brief flash
+  // of cached merchant data when maintenance is enabled during an open session.
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const status = await getPlatformMaintenanceStatus();
+        if (!status.enabled || await isPlatformMaintenanceAccessAllowed()) {
+          if (active) setMaintenanceAccessVerified(true);
+          return;
+        }
+      } catch {
+        // A failed verification must never reveal the authenticated workspace.
+      }
+      if (!active) return;
+      queryClient.clear();
+      await navigate({ to: "/maintenance", replace: true });
+    })();
+    return () => { active = false; };
+  }, [navigate, queryClient, user.id]);
 
   // Keep the last authenticated section outside the assistant. The assistant's
   // own routes (including its key/settings page) must never replace this value.
@@ -113,6 +138,14 @@ function AuthenticatedApp() {
       // Navigation history is an enhancement; the role-aware fallback still works.
     }
   }, [pathname]);
+
+  if (!maintenanceAccessVerified) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-background px-5 text-foreground" dir="rtl">
+        <p className="text-sm text-muted-foreground">جارٍ التحقق من صلاحية الدخول...</p>
+      </main>
+    );
+  }
 
   return <><MaintenanceSessionGuard /><PushAccountSync /><AppShell initialOwner={{ userId: user.id, isOwner: isPlatformOwner }} /></>;
 }
