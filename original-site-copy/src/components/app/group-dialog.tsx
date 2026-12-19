@@ -22,7 +22,7 @@ export function GroupDialog({ open, onOpenChange, group, onSaved }: { open: bool
   }, [open, group]);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="nl-fast-entry-dialog">
         <DialogHeader>
           <DialogTitle>{group ? "تعديل خط العائله" : "خط عائله جديد"}</DialogTitle>
         </DialogHeader>
