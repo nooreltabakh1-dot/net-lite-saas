@@ -1,0 +1,47 @@
+name: Test dual activity sections migration
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  dual-sections:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: netlite_dual_sections_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d netlite_dual_sections_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: netlite_dual_sections_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Prepare isolated Supabase-like schema and existing merchant data
+        run: psql --set ON_ERROR_STOP=1 --file tests/dual-activity-sections-setup.sql
+      - name: Apply dual activity sections migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219090000_dual_activity_sections_foundation.sql
+      - name: Apply account WhatsApp connections migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261219093000_account_whatsapp_connections.sql
+      - name: Verify multi-membership, tenant selection, MFA approval, key and WhatsApp preservation
+        run: psql --set ON_ERROR_STOP=1 --file tests/dual-activity-sections-assertions.sql
