@@ -70,7 +70,7 @@ CREATE TABLE public.platform_subscriptions(
   ends_at timestamptz,
   trial_ends_at timestamptz
 );
-CREATE OR REPLACE FUNCTION public.platform_free_mode_enabled() RETURNS boolean LANGUAGE sql STABLE AS $ SELECT false $;
+CREATE OR REPLACE FUNCTION public.platform_free_mode_enabled() RETURNS boolean LANGUAGE sql STABLE AS $fn$ SELECT false $fn$;
 CREATE TABLE public.tenant_account_deletion_jobs(user_id uuid NOT NULL, status text NOT NULL);
 CREATE TABLE public.merchant_issue_reports(
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
