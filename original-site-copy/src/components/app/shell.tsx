@@ -122,7 +122,7 @@ export function PlatformShell() {
   </div>;
   return (
     <div className="nl-app-background min-h-dvh bg-background">
-      <aside className="fixed inset-y-0 start-0 z-30 hidden w-72 flex-col border-e bg-sidebar lg:flex">
+      <aside className="nl-desktop-glass-sidebar fixed inset-y-0 start-0 z-30 hidden w-72 flex-col border-e bg-sidebar lg:flex">
         <div className="flex h-16 items-center justify-between gap-2 border-b px-4"><LinkedAccountSwitcher /><Logo /></div>
         <div className="border-b px-5 py-4">
           <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="size-4 text-primary" /> لوحة الإدارة المركزية</div>
@@ -706,7 +706,7 @@ function TenantAppShell() {
     <div className="nl-app-background min-h-dvh bg-background">
       <TenantPresenceHeartbeat />
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex no-print">
+      <aside className="nl-desktop-glass-sidebar fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex no-print">
         <div className="flex h-16 items-center justify-between gap-2 border-b px-4">
           <LinkedAccountSwitcher />
           <Logo />
