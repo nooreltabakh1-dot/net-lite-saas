@@ -1493,3 +1493,37 @@ body:has(.nl-customer-dialog) [data-radix-dialog-overlay] {
     animation-duration: 1ms !important;
   }
 }
+
+
+/* One consistent card surface across merchant and platform areas. */
+.nl-unified-card {
+  border: 1.5px solid oklch(0.43 0.035 20 / 78%);
+  border-radius: 1rem;
+  background: oklch(1 0 0);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 96%),
+    inset 1px 0 0 oklch(1 0 0 / 48%),
+    inset -1px 0 0 oklch(1 0 0 / 20%),
+    inset 0 -1px 0 oklch(1 0 0 / 14%),
+    0 0 8px oklch(0 0 0 / 8%),
+    0 6px 14px oklch(0 0 0 / 12%);
+  transition: border-color 240ms ease, box-shadow 240ms ease, transform 240ms ease;
+}
+.nl-unified-card:focus-within {
+  border-color: oklch(0.34 0.045 20 / 86%);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 98%), 0 0 9px oklch(0 0 0 / 10%), 0 8px 18px oklch(0 0 0 / 15%);
+}
+.dark .nl-unified-card {
+  border-color: oklch(0.62 0 0 / 78%);
+  background: linear-gradient(135deg, oklch(0.34 0.075 20 / 94%), oklch(0.29 0.065 18 / 92%) 52%, oklch(0.23 0.035 260 / 90%));
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 52%),
+    inset 1px 0 0 oklch(1 0 0 / 34%),
+    inset -1px 0 0 oklch(1 0 0 / 16%),
+    inset 0 -1px 0 oklch(1 0 0 / 12%),
+    0 0 14px oklch(1 0 0 / 16%),
+    0 10px 28px oklch(1 0 0 / 24%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nl-unified-card { transition: none; }
+}
