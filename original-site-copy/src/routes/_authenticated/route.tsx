@@ -95,7 +95,7 @@ function MaintenanceSessionGuard() {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [navigate]);
+  }, [navigate, queryClient]);
 
   return null;
 }
