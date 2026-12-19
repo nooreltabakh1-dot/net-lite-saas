@@ -53,12 +53,6 @@ CREATE TABLE public.customers(
   tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   name text NOT NULL
 );
-ALTER TABLE public.customers ENABLE ROW LEVEL SECURITY;
-CREATE POLICY customers_selected_tenant_scope ON public.customers
-  FOR ALL TO authenticated
-  USING (tenant_id = public.current_tenant_id())
-  WITH CHECK (tenant_id = public.current_tenant_id());
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.customers TO authenticated;
 CREATE TABLE public.tenant_whatsapp_sessions(
   tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
   omdaa_session_id text NOT NULL UNIQUE,
@@ -114,6 +108,12 @@ $fn$;
 CREATE OR REPLACE FUNCTION public.current_tenant_id() RETURNS uuid LANGUAGE sql STABLE AS $fn$
   SELECT NULL::uuid
 $fn$;
+ALTER TABLE public.customers ENABLE ROW LEVEL SECURITY;
+CREATE POLICY customers_selected_tenant_scope ON public.customers
+  FOR ALL TO authenticated
+  USING (tenant_id = public.current_tenant_id())
+  WITH CHECK (tenant_id = public.current_tenant_id());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.customers TO authenticated;
 ALTER TABLE public.tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tenant_memberships ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "members can view their tenant" ON public.tenants FOR SELECT TO authenticated
