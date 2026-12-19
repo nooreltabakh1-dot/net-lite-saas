@@ -149,10 +149,7 @@ export function PlatformShell() {
         </div>
       </header>
       <Sheet open={mobileMenu} onOpenChange={setMobileMenu}>
-        <SheetContent side="bottom" className="nl-more-glass-sheet max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-          <SheetHeader>
-            <SheetTitle className="text-start">كل الأقسام</SheetTitle>
-          </SheetHeader>
+        <SheetContent side="bottom" className="nl-more-glass-sheet max-h-[70dvh] overflow-y-auto rounded-t-[2rem] pb-[calc(env(safe-area-inset-bottom)+0.9rem)]">
           {platformMoreNav}
         </SheetContent>
       </Sheet>
@@ -884,10 +881,7 @@ function TenantAppShell() {
       </nav>}
 
       <Sheet open={more} onOpenChange={setMore}>
-        <SheetContent side="bottom" className="nl-more-glass-sheet max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-          <SheetHeader>
-            <SheetTitle className="text-start">كل الأقسام</SheetTitle>
-          </SheetHeader>
+        <SheetContent side="bottom" className="nl-more-glass-sheet max-h-[70dvh] overflow-y-auto rounded-t-[2rem] pb-[calc(env(safe-area-inset-bottom)+0.9rem)]">
           <div className="nl-more-glass-grid grid grid-cols-3 gap-2 px-4">
             {[...MORE_NAV, MORE_EXTRA].map((n) => (
               <Link
