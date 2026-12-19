@@ -54,6 +54,14 @@ BEGIN
     RAISE EXCEPTION 'Storage maintenance policy is missing or duplicated';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE NOT tgisinternal
+      AND tgname = 'net_lite_maintenance_account_link_guard'
+  ) THEN
+    RAISE EXCEPTION 'Account-link maintenance trigger is missing';
+  END IF;
+
   SELECT enabled
   INTO maintenance_enabled
   FROM public.platform_maintenance_settings
