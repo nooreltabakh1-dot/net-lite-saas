@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Copy, Plus, Send, UserCheck } from "lucide-react";
@@ -12,9 +12,8 @@ import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { customerMatches } from "@/lib/search";
 import { bookingMessage } from "@/lib/messages";
 import { whatsappLink } from "@/lib/rules";
-
-const CustomerDialog = lazy(() => import("@/components/app/customer-dialog").then((module) => ({ default: module.CustomerDialog })));
-const ActivateDialog = lazy(() => import("@/components/app/activate-dialog").then((module) => ({ default: module.ActivateDialog })));
+import { CustomerDialog } from "@/components/app/customer-dialog";
+import { ActivateDialog } from "@/components/app/activate-dialog";
 
 export const Route = createFileRoute("/_authenticated/bookings")({
   head: () => ({ meta: [{ title: "الحجوزات والتفعيل | Net Lite" }, { name: "description", content: "الحجوزات والتفعيل وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "الحجوزات والتفعيل | Net Lite" }, { property: "og:description", content: "الحجوزات والتفعيل وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -110,14 +109,8 @@ function Bookings() {
         )}
         {more}
       </div>
-      {(add || act) && (
-        <Suspense fallback={null}>
-          <>
-            {add && <CustomerDialog open={add} onOpenChange={setAdd} defaultStatus="reserved" showStatusSelector={false} />}
-            {act && <ActivateDialog open={!!act} onOpenChange={(v) => !v && setAct(null)} customer={act} />}
-          </>
-        </Suspense>
-      )}
+      <CustomerDialog open={add} onOpenChange={setAdd} defaultStatus="reserved" showStatusSelector={false} />
+      <ActivateDialog open={!!act} onOpenChange={(v) => !v && setAct(null)} customer={act} />
     </div>
   );
 }
