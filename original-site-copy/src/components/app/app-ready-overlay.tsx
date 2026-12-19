@@ -370,6 +370,16 @@ function WePurpleIntro() {
         }
 
         .nl-we-startup-overlay {
+          position: fixed;
+          inset: 0;
+          z-index: 99999;
+          display: grid;
+          place-items: center;
+          width: 100%;
+          min-height: 100vh;
+          min-height: 100dvh;
+          overflow: hidden;
+          isolation: isolate;
           background-color: #5B2C91;
           background-image: radial-gradient(ellipse 78% 58% at 50% 12%, #7043a5 0%, #5B2C91 58%, #35145f 100%);
           background-size: 100% 150%;
