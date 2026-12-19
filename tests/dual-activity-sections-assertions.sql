@@ -12,6 +12,13 @@ BEGIN
       AND encrypted_api_key='ciphertext:keep-exactly'
   ) THEN RAISE EXCEPTION 'Encrypted assistant key was not preserved byte-for-byte'; END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM public.tenant_assistant_preferences
+    WHERE tenant_id='20000000-0000-0000-0000-000000000001'
+      AND owner_id='10000000-0000-0000-0000-000000000001'
+      AND model='gemini-3.1-flash-lite'
+  ) THEN RAISE EXCEPTION 'Existing activity model preference was not preserved'; END IF;
+
   SELECT id INTO v_connection FROM public.account_whatsapp_connections
   WHERE owner_id='10000000-0000-0000-0000-000000000001'
     AND omdaa_session_id='omdaa-existing-session'
