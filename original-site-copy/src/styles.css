@@ -806,7 +806,7 @@ body:has(.nl-more-glass-sheet[data-state="closed"]) [data-radix-dialog-overlay] 
 }
 
 
-/* Restore the original customer-card surface; add only a short glossy accent on its curve. */
+/* Small glossy white arcs follow all four rounded corners of customer cards in both themes. */
 .nl-customer-glass-card {
   position: relative;
   isolation: isolate;
@@ -814,15 +814,15 @@ body:has(.nl-more-glass-sheet[data-state="closed"]) [data-radix-dialog-overlay] 
 .nl-customer-glass-card::after {
   content: "";
   position: absolute;
-  top: 7px;
-  right: 18px;
-  width: 38px;
-  height: 10px;
-  border-top: 1.5px solid oklch(1 0 0 / 96%);
-  border-radius: 50%;
-  transform: rotate(-7deg);
-  box-shadow: 0 -1px 2px oklch(1 0 0 / 38%);
-  opacity: 0.9;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle at 18px 18px, transparent 72%, oklch(1 0 0 / 98%) 78% 87%, transparent 94%) top left / 36px 36px no-repeat,
+    radial-gradient(circle at 18px 18px, transparent 72%, oklch(1 0 0 / 98%) 78% 87%, transparent 94%) top right / 36px 36px no-repeat,
+    radial-gradient(circle at 18px 18px, transparent 72%, oklch(1 0 0 / 98%) 78% 87%, transparent 94%) bottom left / 36px 36px no-repeat,
+    radial-gradient(circle at 18px 18px, transparent 72%, oklch(1 0 0 / 98%) 78% 87%, transparent 94%) bottom right / 36px 36px no-repeat;
+  filter: drop-shadow(0 0 2px oklch(1 0 0 / 68%));
+  opacity: 0.96;
   pointer-events: none;
 }
 
