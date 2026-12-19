@@ -94,9 +94,12 @@ CREATE TABLE public.tenant_section_requests(
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE OR REPLACE FUNCTION public.is_owner() RETURNS boolean LANGUAGE sql STABLE AS $$
+CREATE OR REPLACE FUNCTION public.is_owner() RETURNS boolean LANGUAGE sql STABLE AS $
   SELECT coalesce(current_setting('test.is_owner', true), 'false') = 'true'
-$$;
+$;
+CREATE OR REPLACE FUNCTION public.current_tenant_id() RETURNS uuid LANGUAGE sql STABLE AS $fn$
+  SELECT NULL::uuid
+$fn$;
 ALTER TABLE public.tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tenant_memberships ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "members can view their tenant" ON public.tenants FOR SELECT TO authenticated
