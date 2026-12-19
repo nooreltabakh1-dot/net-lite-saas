@@ -33,6 +33,7 @@ BEGIN
     'platform_account_links',
     'platform_billing_settings',
     'platform_payment_methods',
+    'tenant_section_requests',
     'user_roles'
   ]) AS account_table(name)
   WHERE to_regclass(format('public.%I', account_table.name)) IS NOT NULL;
