@@ -23,7 +23,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres -d netlite_maintenance_test"
           --health-interval 5s
-          --timeout 5s
+          --health-timeout 5s
           --health-retries 20
     env:
       PGDATABASE: netlite_maintenance_test
