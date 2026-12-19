@@ -103,15 +103,24 @@ SET enabled = true
 WHERE id = true;
 INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
   ('22222222-2222-4222-8222-222222222222', 'exempt-merchant@test.invalid', '{}'::jsonb),
-  ('33333333-3333-4333-8333-333333333333', 'blocked-merchant@test.invalid', '{}'::jsonb);
+  ('33333333-3333-4333-8333-333333333333', 'blocked-merchant@test.invalid', '{}'::jsonb),
+  ('99999999-9999-4999-8999-999999999999', 'platform-owner@test.invalid', '{}'::jsonb);
 
 INSERT INTO public.tenants (id, name, slug, status, created_at, updated_at) VALUES
   ('11111111-1111-4111-8111-111111111111', 'Exempt merchant', 'maintenance-exempt-test', 'active', now(), now()),
-  ('44444444-4444-4444-8444-444444444444', 'Blocked merchant', 'maintenance-blocked-test', 'active', now(), now());
+  ('44444444-4444-4444-8444-444444444444', 'Blocked merchant', 'maintenance-blocked-test', 'active', now(), now()),
+  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Platform owner', 'maintenance-platform-owner-test', 'active', now(), now());
 
 INSERT INTO public.tenant_memberships (id, tenant_id, user_id, role, status, created_at) VALUES
   ('55555555-5555-4555-8555-555555555555', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', 'owner', 'active', now()),
-  ('66666666-6666-4666-8666-666666666666', '44444444-4444-4444-8444-444444444444', '33333333-3333-4333-8333-333333333333', 'owner', 'active', now());
+  ('66666666-6666-4666-8666-666666666666', '44444444-4444-4444-8444-444444444444', '33333333-3333-4333-8333-333333333333', 'owner', 'active', now()),
+  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '99999999-9999-4999-8999-999999999999', 'owner', 'active', now());
+
+INSERT INTO public.user_roles (id, user_id, role) VALUES
+  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', '99999999-9999-4999-8999-999999999999', 'owner');
+
+INSERT INTO auth.mfa_factors (user_id, factor_type, status) VALUES
+  ('99999999-9999-4999-8999-999999999999', 'totp', 'verified');
 
 INSERT INTO public.platform_maintenance_exemptions (tenant_id) VALUES
   ('11111111-1111-4111-8111-111111111111');
@@ -183,6 +192,75 @@ BEGIN
 END;
 $$;
 RESET ROLE;
+
+-- An owner at AAL1 must not bypass maintenance or manage its settings.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '99999999-9999-4999-8999-999999999999', false);
+SELECT set_config('request.jwt.claims', '{"aal":"aal1","amr":[{"method":"password"}]}', false);
+DO $
+DECLARE
+  visible_tenants integer;
+  visible_customers integer;
+BEGIN
+  IF public.is_platform_owner_verified() IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'An owner without verified TOTP must not pass the maintenance owner check';
+  END IF;
+  IF public.is_platform_maintenance_allowed() IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'An owner at AAL1 must remain blocked during maintenance';
+  END IF;
+  SELECT count(*) INTO visible_tenants FROM public.tenants;
+  SELECT count(*) INTO visible_customers FROM public.customers;
+  IF visible_tenants <> 0 OR visible_customers <> 0 THEN
+    RAISE EXCEPTION 'An owner at AAL1 must not see tenant data during maintenance';
+  END IF;
+  BEGIN
+    PERFORM * FROM public.get_platform_maintenance_settings();
+    RAISE EXCEPTION 'An owner at AAL1 must not read maintenance settings';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
+    PERFORM public.set_platform_maintenance(true, 'اختبار صلاحية المالك', ARRAY[]::uuid[]);
+    RAISE EXCEPTION 'An owner at AAL1 must not change maintenance settings';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END;
+$;
+RESET ROLE;
+
+-- A verified TOTP owner retains full platform access and can manage maintenance.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '99999999-9999-4999-8999-999999999999', false);
+SELECT set_config('request.jwt.claims', '{"aal":"aal2","amr":[{"method":"totp"}]}', false);
+DO $
+DECLARE
+  visible_tenants integer;
+  visible_customers integer;
+  setting_enabled boolean;
+  exemption_count integer;
+BEGIN
+  IF public.is_platform_owner_verified() IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'A verified TOTP owner must pass the maintenance owner check';
+  END IF;
+  IF public.is_platform_maintenance_allowed() IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'A verified TOTP owner must bypass maintenance';
+  END IF;
+  SELECT count(*) INTO visible_tenants FROM public.tenants;
+  SELECT count(*) INTO visible_customers FROM public.customers;
+  IF visible_tenants <> 3 OR visible_customers <> 2 THEN
+    RAISE EXCEPTION 'A verified owner must see all platform tenant data (tenants %, customers %)', visible_tenants, visible_customers;
+  END IF;
+  SELECT enabled, cardinality(exempt_tenant_ids)
+  INTO setting_enabled, exemption_count
+  FROM public.get_platform_maintenance_settings();
+  IF setting_enabled IS DISTINCT FROM true OR exemption_count <> 1 THEN
+    RAISE EXCEPTION 'A verified owner must read current maintenance settings and exemptions';
+  END IF;
+END;
+$;
+RESET ROLE;
+
 -- Restore the isolated test database to its default state.
 UPDATE public.platform_maintenance_settings
 SET enabled = false
