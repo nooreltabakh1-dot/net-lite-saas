@@ -90,6 +90,27 @@ RESET ROLE;
 UPDATE public.platform_maintenance_settings
 SET enabled = true
 WHERE id = true;
+INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+  ('22222222-2222-4222-8222-222222222222', 'exempt-merchant@test.invalid', '{}'::jsonb),
+  ('33333333-3333-4333-8333-333333333333', 'blocked-merchant@test.invalid', '{}'::jsonb);
+
+INSERT INTO public.tenants (id, name, slug, status, created_at, updated_at) VALUES
+  ('11111111-1111-4111-8111-111111111111', 'Exempt merchant', 'maintenance-exempt-test', 'active', now(), now()),
+  ('44444444-4444-4444-8444-444444444444', 'Blocked merchant', 'maintenance-blocked-test', 'active', now(), now());
+
+INSERT INTO public.tenant_memberships (id, tenant_id, user_id, role, status, created_at) VALUES
+  ('55555555-5555-4555-8555-555555555555', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', 'owner', 'active', now()),
+  ('66666666-6666-4666-8666-666666666666', '44444444-4444-4444-8444-444444444444', '33333333-3333-4333-8333-333333333333', 'owner', 'active', now());
+
+INSERT INTO public.platform_maintenance_exemptions (tenant_id) VALUES
+  ('11111111-1111-4111-8111-111111111111');
+
+INSERT INTO public.customers (
+  id, name, whatsapp_number, renewal_number, notes, status, is_vip, auto_invoice,
+  created_at, updated_at, tenant_id
+) VALUES
+  ('77777777-7777-4777-8777-777777777777', 'Exempt customer', '', '', '', 'active', false, true, now(), now(), '11111111-1111-4111-8111-111111111111'),
+  ('88888888-8888-4888-8888-888888888888', 'Blocked customer', '', '', '', 'active', false, true, now(), now(), '44444444-4444-4444-8444-444444444444');
 
 DO $
 BEGIN
