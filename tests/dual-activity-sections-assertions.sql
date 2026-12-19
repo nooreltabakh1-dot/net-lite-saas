@@ -160,3 +160,39 @@ BEGIN
     RAISE EXCEPTION 'Platform owner was incorrectly treated as a merchant tenant admin';
   END IF;
 END $$;
+
+-- The legacy account-wide deletion endpoint must refuse a multi-section login
+-- before suspending either activity or creating a deletion job.
+SET test.is_owner = 'false';
+DO $$
+DECLARE v_rejected boolean := false;
+BEGIN
+  BEGIN
+    PERFORM public.begin_tenant_account_deletion('10000000-0000-0000-0000-000000000001');
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '%exactly one active activity%' THEN
+      v_rejected := true;
+    ELSE
+      RAISE;
+    END IF;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'Multi-section account deletion was not rejected';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.tenant_account_deletion_jobs
+    WHERE user_id='10000000-0000-0000-0000-000000000001'
+      AND status <> 'completed'
+  ) THEN
+    RAISE EXCEPTION 'A deletion job was created for a multi-section account';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.tenants
+    WHERE id IN (
+      SELECT tenant_id FROM public.tenant_memberships
+      WHERE user_id='10000000-0000-0000-0000-000000000001'
+    ) AND status='suspended'
+  ) THEN
+    RAISE EXCEPTION 'A tenant was suspended by the rejected deletion request';
+  END IF;
+END $$;
