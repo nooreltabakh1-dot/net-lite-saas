@@ -32,7 +32,7 @@ declare global {
   }
 }
 
-const search = z.object({ redirect: z.string().optional() });
+const search = z.object({ redirect: z.string().optional(), maintenance_owner: z.enum(["1"]).optional() });
 
 export const Route = createFileRoute("/auth")({
   validateSearch: search,
