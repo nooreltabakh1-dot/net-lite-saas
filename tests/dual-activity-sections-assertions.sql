@@ -299,7 +299,10 @@ RESET ROLE;
 
 -- Suspended sections remain readable but direct tenant data mutations fail at
 -- the database trigger, even if a client bypasses the disabled UI controls.
-DO $$
+SET request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
+SET request.jwt.claims = '{"aal":"aal1"}';
+SET test.is_owner = 'false';
+DO $
 DECLARE v_we uuid;
 BEGIN
   SELECT id INTO v_we FROM public.tenants WHERE slug='we-test-1';
