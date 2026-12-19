@@ -82,7 +82,7 @@ describe("TenantSectionSwitcher", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "تبديل القسم والحسابات المرتبطة" }));
-    const menu = screen.getByRole("group", { name: "خيارات التبديل" });
+    const menu = await screen.findByRole("group", { name: "خيارات التبديل" });
     fireEvent.pointerDown(menu);
     expect(menu).toHaveAttribute("data-state", "open");
   });
