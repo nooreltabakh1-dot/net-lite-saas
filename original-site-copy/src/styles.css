@@ -806,25 +806,7 @@ body:has(.nl-more-glass-sheet[data-state="closed"]) [data-radix-dialog-overlay] 
 }
 
 
-/* Small glossy white arcs follow all four rounded corners of customer cards in both themes. */
-.nl-customer-glass-card {
-  position: relative;
-  isolation: isolate;
-}
-.nl-customer-glass-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background:
-    radial-gradient(circle at 18px 18px, transparent 72%, oklch(1 0 0 / 98%) 78% 87%, transparent 94%) top left / 36px 36px no-repeat,
-    radial-gradient(circle at 18px 18px, transparent 72%, oklch(1 0 0 / 98%) 78% 87%, transparent 94%) top right / 36px 36px no-repeat,
-    radial-gradient(circle at 18px 18px, transparent 72%, oklch(1 0 0 / 98%) 78% 87%, transparent 94%) bottom left / 36px 36px no-repeat,
-    radial-gradient(circle at 18px 18px, transparent 72%, oklch(1 0 0 / 98%) 78% 87%, transparent 94%) bottom right / 36px 36px no-repeat;
-  filter: drop-shadow(0 0 2px oklch(1 0 0 / 68%));
-  opacity: 0.96;
-  pointer-events: none;
-}
+/* Customer-card corner highlight removed completely. */
 
 
 /* Refined adaptive liquid glass for the More sheet: translucent in both themes. */
