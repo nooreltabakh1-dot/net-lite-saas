@@ -77,9 +77,11 @@ jobs:
           git add original-site-copy/package.json
           git commit -m "chore(release): bump app version to $version [skip ci]"
           git push origin "$branch"
-          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+          if ! gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
             --title "chore(release): bump app version to $version" \
-            --body "Automated semantic app-version bump. This change is proposed as a pull request and does not push directly to main."
+            --body "Automated semantic app-version bump. This change is proposed as a pull request and does not push directly to main."; then
+            echo "::warning::Could not open the app-version PR automatically. Build and deployment will continue; the version branch is preserved."
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
