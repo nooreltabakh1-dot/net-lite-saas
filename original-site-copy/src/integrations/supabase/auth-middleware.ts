@@ -100,6 +100,22 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
       throw new Error('Unauthorized: No user ID found in token');
     }
 
+    // Protect every authenticated server function, including direct RPC-like
+    // calls that use privileged server-side clients after authentication.
+    const { data: maintenanceAllowed, error: maintenanceError } =
+      await (supabase as any).rpc('is_platform_maintenance_allowed');
+    if (maintenanceError) {
+      const missingMaintenanceRpc = maintenanceError.code === 'PGRST202'
+        || maintenanceError.code === '42883'
+        || /is_platform_maintenance_allowed.*does not exist|could not find the function.*is_platform_maintenance_allowed/i
+          .test(String(maintenanceError.message ?? maintenanceError.details ?? ''));
+      if (!missingMaintenanceRpc) {
+        throw new Error('تعذر التحقق من حالة صيانة المنصة. حاول مرة أخرى.');
+      }
+    } else if (maintenanceAllowed !== true) {
+      throw new Error('الموقع تحت التحديث. حاول مرة أخرى لاحقًا.');
+    }
+
     return next({
       context: {
         supabase,
