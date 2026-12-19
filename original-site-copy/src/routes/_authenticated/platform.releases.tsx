@@ -116,6 +116,10 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
     staleTime: 30_000,
   });
 
+  const testTenantOptions = tenants.data ?? [];
+  const maintenanceTenantOptions = maintenanceTenants.data ?? [];
+  const featureRollouts = rollouts.data ?? [];
+
   const selectedTenant = useMemo(
     () => tenants.data?.find((tenant) => tenant.id === settings.data?.test_tenant_id) ?? null,
     [tenants.data, settings.data?.test_tenant_id],
@@ -273,7 +277,7 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
           disabled={!maintenanceValue.available || saveMaintenance.isPending}
           className="min-h-44 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
         >
-          {maintenanceTenants.data.map((tenant) => (
+          {maintenanceTenantOptions.map((tenant) => (
             <option key={tenant.id} value={tenant.id}>
               {tenant.name} — {tenant.status === "active" ? "نشط" : tenant.status === "trial" ? "تجريبي" : tenant.status}
             </option>
@@ -303,9 +307,9 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
       <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
         <div className="space-y-2">
           <Label htmlFor="release-test-tenant">حساب الاختبار</Label>
-          <select id="release-test-tenant" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={settings.data?.test_tenant_id ?? ""} onChange={(event) => saveTestTenant.mutate(event.target.value)} disabled={saveTestTenant.isPending || tenants.data.length === 0}>
+          <select id="release-test-tenant" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={settings.data?.test_tenant_id ?? ""} onChange={(event) => saveTestTenant.mutate(event.target.value)} disabled={saveTestTenant.isPending || testTenantOptions.length === 0}>
             <option value="">اختر حساب تاجر</option>
-            {tenants.data.map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.name} — {tenant.status === "active" ? "نشط" : "تجريبي"}</option>)}
+            {testTenantOptions.map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.name} — {tenant.status === "active" ? "نشط" : "تجريبي"}</option>)}
           </select>
         </div>
         <div className="rounded-lg bg-muted px-3 py-2 text-sm">
@@ -329,7 +333,7 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
 
     <section className="space-y-3">
       <div className="flex items-center gap-2"><Flag className="size-5 text-primary"/><h2 className="font-bold">خطة إطلاق الميزات</h2></div>
-      {rollouts.data.length === 0 ? <EmptyState title="لا توجد ميزات مسجلة بعد" hint="أضف أول ميزة تريد اختبارها تدريجيًا."/> : rollouts.data.map((feature) => (
+      {featureRollouts.length === 0 ? <EmptyState title="لا توجد ميزات مسجلة بعد" hint="أضف أول ميزة تريد اختبارها تدريجيًا."/> : featureRollouts.map((feature) => (
         <Card key={feature.id} className="space-y-3 p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0"><h3 className="font-bold">{feature.title}</h3><p className="mt-1 text-xs text-muted-foreground" dir="ltr">{feature.feature_key}</p>{feature.description && <p className="mt-2 text-sm text-muted-foreground">{feature.description}</p>}</div>
