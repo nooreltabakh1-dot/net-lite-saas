@@ -53,8 +53,18 @@ BEGIN
   VALUES('10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000002','we')
   RETURNING id INTO v_request;
   PERFORM set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',true);
-  PERFORM set_config('request.jwt.claims','{"aal":"aal2"}',true);
+  PERFORM set_config('request.jwt.claims','{"aal":"aal2","amr":[{"method":"sms"}]}',true);
   PERFORM set_config('test.is_owner','true',true);
+  INSERT INTO auth.mfa_factors(user_id,factor_type,status)
+  VALUES('10000000-0000-0000-0000-000000000001','totp','verified');
+  BEGIN
+    PERFORM public.review_tenant_section_request(v_request,true,'must require TOTP');
+    RAISE EXCEPTION 'Owner review unexpectedly succeeded with non-TOTP MFA';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = 'Owner review unexpectedly succeeded with non-TOTP MFA' THEN RAISE; END IF;
+    IF SQLERRM NOT LIKE '%Verified TOTP MFA is required%' THEN RAISE; END IF;
+  END;
+  PERFORM set_config('request.jwt.claims','{"aal":"aal2","amr":[{"method":"totp"}]}',true);
   v_we := public.review_tenant_section_request(v_request,true,'approved');
   IF v_we IS NULL OR NOT EXISTS (
     SELECT 1 FROM public.tenant_memberships WHERE tenant_id=v_we
@@ -91,7 +101,7 @@ BEGIN
 END $$;
 
 SET request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
-SET request.jwt.claims = '{"aal":"aal2"}';
+SET request.jwt.claims = '{"aal":"aal2","amr":[{"method":"totp"}]}';
 SET test.is_owner = 'false';
 DO $$
 DECLARE
@@ -254,7 +264,7 @@ BEGIN
   WHERE id=v_request;
 
   PERFORM set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',true);
-  PERFORM set_config('request.jwt.claims','{"aal":"aal2"}',true);
+  PERFORM set_config('request.jwt.claims','{"aal":"aal2","amr":[{"method":"totp"}]}',true);
   PERFORM set_config('test.is_owner','true',true);
 
   BEGIN
