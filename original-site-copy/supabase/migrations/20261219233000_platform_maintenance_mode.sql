@@ -448,6 +448,11 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, auth
 AS $
 BEGIN
+  IF auth.uid() IS NOT NULL AND public.is_owner() THEN
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+  END IF;
+
   IF TG_OP IN ('UPDATE', 'DELETE') THEN
     IF NOT public.platform_maintenance_allows_user(OLD.user_a_id)
        OR NOT public.platform_maintenance_allows_user(OLD.user_b_id) THEN
