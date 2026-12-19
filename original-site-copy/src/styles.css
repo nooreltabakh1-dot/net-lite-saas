@@ -804,3 +804,43 @@ body:has(.nl-more-glass-sheet[data-state="closed"]) [data-radix-dialog-overlay] 
   border-color: oklch(1 0 0 / 86%);
   color: oklch(0.1 0 0);
 }
+
+
+/* Subtle curved white reflection tracing every edge of customer glass cards. */
+.nl-customer-glass-card {
+  position: relative;
+  isolation: isolate;
+}
+.nl-customer-glass-card::after {
+  content: "";
+  position: absolute;
+  inset: 1.5px;
+  z-index: 2;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  background:
+    linear-gradient( transparent, transparent ) padding-box,
+    linear-gradient(
+      145deg,
+      oklch(1 0 0 / 92%) 0%,
+      oklch(1 0 0 / 48%) 24%,
+      oklch(1 0 0 / 12%) 48%,
+      oklch(1 0 0 / 58%) 76%,
+      oklch(1 0 0 / 86%) 100%
+    ) border-box;
+  opacity: 0.72;
+  pointer-events: none;
+}
+.dark .nl-customer-glass-card::after {
+  background:
+    linear-gradient( transparent, transparent ) padding-box,
+    linear-gradient(
+      145deg,
+      oklch(1 0 0 / 78%) 0%,
+      oklch(1 0 0 / 38%) 26%,
+      oklch(1 0 0 / 10%) 52%,
+      oklch(1 0 0 / 44%) 78%,
+      oklch(1 0 0 / 72%) 100%
+    ) border-box;
+  opacity: 0.66;
+}
