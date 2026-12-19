@@ -1,5 +1,6 @@
 import { createFileRoute, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { savePushSubscription } from "@/lib/push.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -58,6 +59,7 @@ function PushAccountSync() {
 }
 function MaintenanceSessionGuard() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     let active = true;
@@ -68,10 +70,14 @@ function MaintenanceSessionGuard() {
       try {
         const status = await getPlatformMaintenanceStatus();
         if (status.enabled && !(await isPlatformMaintenanceAccessAllowed())) {
+          // Remove in-memory merchant data before leaving the authenticated shell.
+          // Keep the encrypted offline database intact so pending offline work is not lost.
+          queryClient.clear();
           await navigate({ to: "/maintenance", replace: true });
         }
       } catch {
         // Fail closed if the platform cannot verify whether maintenance is active.
+        queryClient.clear();
         await navigate({ to: "/maintenance", replace: true });
       } finally {
         checking = false;
