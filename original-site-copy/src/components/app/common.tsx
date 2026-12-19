@@ -22,13 +22,13 @@ export function PageHeader({ title, subtitle, action, icon }: { title: string; s
 
 export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
   return (
-    <div className="relative">
+    <div className="nl-search-box relative">
       <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder ?? "ابحث بالاسم أو أي رقم..."}
-        className="ps-10"
+        className="nl-search-input ps-10"
         inputMode="search"
       />
     </div>
