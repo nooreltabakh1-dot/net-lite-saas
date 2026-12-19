@@ -27,7 +27,7 @@ function MaintenancePage() {
   useEffect(() => {
     let active = true;
     void getPlatformMaintenanceStatus()
-      .then((status) => {
+      .then(async (status) => {
         if (!active) return;
         if (!status.enabled) {
           navigate({ to: "/", replace: true });
