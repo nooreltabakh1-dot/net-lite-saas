@@ -941,3 +941,110 @@ body:has(.nl-subscription-banner) .nl-dashboard-stat {
     transition: none;
   }
 }
+
+
+/* Liquid-glass styling scoped only to the customer create/edit dialog. */
+.nl-customer-dialog {
+  border: 1.5px solid oklch(0.38 0 0 / 68%);
+  border-radius: 1.65rem;
+  background:
+    radial-gradient(ellipse 82% 42% at 50% 0%, oklch(1 0 0 / 78%), transparent 76%),
+    linear-gradient(145deg, oklch(1 0 0 / 94%), oklch(0.965 0.006 20 / 91%) 58%, oklch(0.985 0.003 95 / 94%));
+  color: var(--color-foreground);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 96%),
+    0 12px 34px oklch(0 0 0 / 17%),
+    0 2px 8px oklch(0 0 0 / 8%);
+  backdrop-filter: blur(20px) saturate(1.25);
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
+}
+.nl-customer-dialog-header {
+  padding-inline-end: 1.5rem;
+}
+.nl-customer-dialog-form {
+  min-width: 0;
+}
+.nl-customer-dialog-form input,
+.nl-customer-dialog-form textarea {
+  border-color: oklch(0.35 0 0 / 24%);
+  background: oklch(1 0 0 / 58%);
+  box-shadow: inset 0 1px 2px oklch(0 0 0 / 4%);
+}
+.nl-customer-dialog-form input:focus-visible,
+.nl-customer-dialog-form textarea:focus-visible {
+  border-color: oklch(0.3 0 0 / 58%);
+}
+.nl-customer-dialog-vip,
+.nl-customer-dialog-line {
+  border-color: oklch(0.35 0 0 / 24%);
+  background: oklch(1 0 0 / 38%);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 72%);
+}
+.nl-customer-dialog-line {
+  border-radius: 1.25rem;
+}
+.nl-customer-dialog-footer {
+  padding-top: 0.25rem;
+}
+.nl-customer-dialog-footer button[type="submit"] {
+  border-radius: 999px;
+  background: oklch(0.18 0 0);
+  color: oklch(0.99 0 0);
+  box-shadow: 0 4px 12px oklch(0 0 0 / 16%);
+}
+.nl-customer-dialog-footer button[type="button"] {
+  border-radius: 999px;
+  border-color: oklch(0.35 0 0 / 24%);
+  background: oklch(1 0 0 / 48%);
+}
+.dark .nl-customer-dialog {
+  border-color: oklch(1 0 0 / 28%);
+  background:
+    radial-gradient(ellipse 82% 42% at 50% 0%, oklch(1 0 0 / 12%), transparent 76%),
+    linear-gradient(145deg, oklch(0.27 0.008 260 / 97%), oklch(0.19 0.006 260 / 96%) 58%, oklch(0.22 0.008 260 / 97%));
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 16%),
+    0 12px 34px oklch(0 0 0 / 38%),
+    0 2px 8px oklch(0 0 0 / 22%);
+}
+.dark .nl-customer-dialog-form input,
+.dark .nl-customer-dialog-form textarea {
+  border-color: oklch(1 0 0 / 18%);
+  background: oklch(1 0 0 / 6%);
+  box-shadow: inset 0 1px 2px oklch(0 0 0 / 12%);
+}
+.dark .nl-customer-dialog-form input:focus-visible,
+.dark .nl-customer-dialog-form textarea:focus-visible {
+  border-color: oklch(1 0 0 / 42%);
+}
+.dark .nl-customer-dialog-vip,
+.dark .nl-customer-dialog-line {
+  border-color: oklch(1 0 0 / 17%);
+  background: oklch(1 0 0 / 5%);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 8%);
+}
+.dark .nl-customer-dialog-footer button[type="submit"] {
+  background: oklch(0.96 0 0);
+  color: oklch(0.16 0 0);
+}
+.dark .nl-customer-dialog-footer button[type="button"] {
+  border-color: oklch(1 0 0 / 20%);
+  background: oklch(1 0 0 / 7%);
+}
+@media (max-width: 640px) {
+  .nl-customer-dialog {
+    padding: 1.1rem;
+    border-radius: 1.35rem;
+    max-height: 88dvh;
+  }
+  .nl-customer-dialog-header {
+    padding-inline-end: 1.4rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nl-customer-dialog,
+  .nl-customer-dialog * {
+    scroll-behavior: auto;
+    transition-duration: 0.01ms !important;
+  }
+}

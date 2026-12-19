@@ -95,11 +95,11 @@ export function CustomerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
+      <DialogContent className="nl-customer-dialog max-w-2xl">
+        <DialogHeader className="nl-customer-dialog-header">
           <DialogTitle>{editing ? "تعديل بيانات العميل" : form.status === "reserved" ? "حجز عميل جديد" : "إضافة عميل جديد"}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="nl-customer-dialog-form space-y-4">
           {!editing && showStatusSelector && (
             <Segmented
               value={form.status}
@@ -131,20 +131,20 @@ export function CustomerDialog({
                 </Field>
               </div>
             )}
-            <label className="flex items-center justify-between gap-3 rounded-xl border p-3">
+            <label className="nl-customer-dialog-vip flex items-center justify-between gap-3 rounded-xl border p-3">
               <span className="text-sm">عميل VIP (عدة خطوط)</span>
               <Switch checked={form.is_vip} onCheckedChange={(v) => set({ is_vip: v })} />
             </label>
           </div>
 
           {!editing && (
-            <div className="space-y-3 rounded-2xl border bg-muted/40 p-3">
+            <div className="nl-customer-dialog-line space-y-3 rounded-2xl border p-3">
               <p className="font-semibold">بيانات الخط والباقة — جميع الحقول التالية مطلوبة</p>
               <LineFields value={line} onChange={setLine} showLabel={form.is_vip} showRenewalDay />
             </div>
           )}
 
-          <DialogFooter>
+          <DialogFooter className="nl-customer-dialog-footer">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               إلغاء
             </Button>
