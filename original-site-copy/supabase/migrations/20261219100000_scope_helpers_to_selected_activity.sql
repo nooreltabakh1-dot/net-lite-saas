@@ -8,7 +8,7 @@ STABLE
 SECURITY INVOKER
 SET search_path = pg_catalog, public, auth
 AS $function$
-  SELECT NOT public.is_owner()
+  SELECT NOT public.has_role(auth.uid(), 'owner')
     AND EXISTS (
       SELECT 1
       FROM public.tenant_memberships tm
@@ -57,7 +57,7 @@ AS $function$
    AND tm.status = 'active'
   WHERE t.id = public.current_tenant_id()
     AND t.status = 'suspended'
-    AND NOT public.is_owner()
+    AND NOT public.has_role(v_user_id, 'owner')
   LIMIT 1
 $function$;
 REVOKE ALL ON FUNCTION public.current_user_tenant_suspension_reason() FROM PUBLIC, anon;
@@ -185,7 +185,7 @@ DECLARE
   v_location text := btrim(coalesce(p_location, ''));
   v_report_id uuid;
 BEGIN
-  IF v_user_id IS NULL OR public.is_owner() THEN
+  IF v_user_id IS NULL OR public.has_role(v_user_id, 'owner') THEN
     RAISE EXCEPTION 'يجب تسجيل الدخول بحساب تاجر لإرسال البلاغ.';
   END IF;
   IF char_length(v_description) < 5 OR char_length(v_description) > 5000 THEN
