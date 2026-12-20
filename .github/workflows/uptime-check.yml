@@ -1,0 +1,87 @@
+# Uptime check for the Net Lite app (net.lite1.workers.dev).
+#
+# What it does: every 15 minutes GitHub asks the site for its home page. If the
+# site is down, this job fails and GitHub emails the repository owner about the
+# failed run. When the site is healthy the job passes and nobody is notified.
+#
+# What counts as down:
+#   1. no answer within 30 seconds,
+#   2. the final HTTP status is not 2xx (redirects are followed first, so the
+#      normal jump from / to /auth is not treated as a failure),
+#   3. the page that comes back is not the Net Lite app: an empty page, an error
+#      page, or the maintenance screen.
+#
+# How to change it:
+#   - Interval: edit the cron line below. GitHub's minimum is every 5 minutes
+#     ("*/5 * * * *"); every 15 minutes is the recommended balance.
+#   - Address: edit the `url=` line inside the check step.
+#   - GitHub can delay a scheduled run by a few minutes at busy times, and it
+#     pauses schedules automatically after 60 days with no commit to the repo.
+#     Push any commit, or run the workflow by hand from the Actions tab, to
+#     restart it.
+#
+# This workflow uses no secrets.
+
+name: Uptime check
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Request the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check https://net.lite1.workers.dev
+        shell: bash
+        run: |
+          set -uo pipefail
+          url="https://net.lite1.workers.dev"
+          body="$(mktemp)"
+
+          status="$(curl -sSL --max-time 30 --retry 2 --retry-delay 5 \
+            -o "$body" -w '%{http_code}' "$url" || true)"
+          size="$(wc -c < "$body" | tr -d ' ')"
+
+          echo "Final status: ${status}"
+          echo "Page size: ${size} bytes"
+
+          if [ "$status" = "000" ] || [ -z "$status" ]; then
+            echo "::error::No answer from $url within 30 seconds."
+            exit 1
+          fi
+
+          case "$status" in
+            2*) ;;
+            *)
+              echo "::error::$url answered HTTP ${status} instead of 2xx."
+              exit 1
+              ;;
+          esac
+
+          if [ "$size" -lt 500 ]; then
+            echo "::error::$url answered HTTP ${status} but the page was almost empty (${size} bytes)."
+            exit 1
+          fi
+
+          if ! grep -q 'Net Lite' "$body"; then
+            echo "::error::$url answered HTTP ${status} but the page is not the Net Lite app."
+            exit 1
+          fi
+
+          if grep -q -e 'الموقع تحت التحديث' -e 'تعذر تحميل الصفحة' "$body"; then
+            echo "::error::$url is showing the maintenance screen instead of the app."
+            exit 1
+          fi
+
+          echo "OK: the app answered normally."
