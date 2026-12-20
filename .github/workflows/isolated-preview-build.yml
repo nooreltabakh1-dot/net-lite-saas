@@ -14,12 +14,12 @@ permissions:
 
 jobs:
   isolated-preview-build:
-    if: startsWith(github.head_ref, 'test/')
+    if: startsWith(github.ref_name, 'test/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
