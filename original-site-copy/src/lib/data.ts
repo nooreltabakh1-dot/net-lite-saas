@@ -480,6 +480,49 @@ export const bookingCustomersQuery = () =>
     staleTime: 5 * 60_000,
   });
 
+/** Fetch one real server-side page of archived customers. */
+export const ARCHIVED_CUSTOMER_PAGE_SIZE = 30;
+
+export async function fetchArchivedCustomerPage(page: number): Promise<ArchivedCustomerListItem[]> {
+  const scope = await resolveOfflineCustomerScope();
+  try {
+    return check(
+      await supabase
+        .from("customers")
+        .select("id,name,notes,whatsapp_number,renewal_number,status,is_vip,archived_at,previous_status,subscriptions!subscriptions_tenant_customer_fkey(status,price,renewal_day,package_name,package_type,size_gb,label,activation_number,line_number,family_number,imei)")
+        .eq("status", "archived")
+        .order("created_at", { ascending: false })
+        .range(page * ARCHIVED_CUSTOMER_PAGE_SIZE, (page + 1) * ARCHIVED_CUSTOMER_PAGE_SIZE - 1),
+    ) as ArchivedCustomerListItem[];
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const offline = typeof navigator !== "undefined" && !navigator.onLine;
+    const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+    if (!scope || (!offline && !networkFailure)) throw error;
+    const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+    if (cached) {
+      return cached
+        .filter((customer) => customer.status === "archived")
+        .slice(page * ARCHIVED_CUSTOMER_PAGE_SIZE, (page + 1) * ARCHIVED_CUSTOMER_PAGE_SIZE)
+        .map((customer) => ({
+          id: customer.id,
+          name: customer.name,
+          notes: customer.notes,
+          whatsapp_number: customer.whatsapp_number,
+          renewal_number: customer.renewal_number,
+          status: customer.status,
+          is_vip: customer.is_vip,
+          archived_at: customer.archived_at,
+          previous_status: customer.previous_status,
+          subscriptions: customer.subscriptions.map(({ status, price, renewal_day, package_name, package_type, size_gb, label, activation_number, line_number, family_number, imei }) => ({
+            status, price, renewal_day, package_name, package_type, size_gb, label, activation_number, line_number, family_number, imei,
+          })),
+        }));
+    }
+    throw error;
+  }
+}
+
 /** Download only the fields needed to render, search, restore, and retain archived customers. */
 export const archivedCustomerListQuery = () =>
   queryOptions({
