@@ -229,8 +229,9 @@ function RootComponent() {
     };
   }, [router]);
 
-  // Keep Android/Chrome's installed-app system bars aligned with the surface
-  // actually visible in the current section and color mode.
+  // Keep both Android/Chrome system bars on the app's shared surface. Sampling
+  // page content can pick up a card or header tint and color the system bars
+  // differently from the page background.
   useEffect(() => {
     let animationFrame = 0;
     let disposed = false;
@@ -252,18 +253,7 @@ function RootComponent() {
 
       const startupSurface = document.querySelector<HTMLElement>(".nl-startup-overlay");
       const appSurface = document.querySelector<HTMLElement>(".nl-app-background");
-      let color: string | null = null;
-
-      if (startupSurface) {
-        color = getOpaqueBackground(startupSurface);
-      } else {
-        // Sample the upper visible content area so section-specific surfaces
-        // take precedence over the app-wide background.
-        const x = Math.max(0, Math.min(window.innerWidth - 1, Math.floor(window.innerWidth / 2)));
-        const y = Math.max(0, Math.min(window.innerHeight - 1, Math.floor(window.innerHeight * 0.18)));
-        color = getOpaqueBackground(document.elementFromPoint(x, y));
-        if (!color && appSurface) color = getOpaqueBackground(appSurface);
-      }
+      const color = getOpaqueBackground(startupSurface ?? appSurface);
 
       if (color) {
         let themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
