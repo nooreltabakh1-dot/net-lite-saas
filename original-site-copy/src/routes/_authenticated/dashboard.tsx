@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Users, CalendarPlus, AlertCircle, Wallet, CheckCircle2, BookmarkPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, ErrorBox, Loading, Num } from "@/components/app/common";
+import { Card, ErrorBox, Num } from "@/components/app/common";
 import { dashboardRenewalCountsQuery, statsQuery } from "@/lib/data";
 import { cycleLabel, currentCycle, money, nextCycle, todayCairo, parseISO, nextInvoiceIssue } from "@/lib/rules";
 import { cn } from "@/lib/utils";
@@ -48,9 +48,7 @@ function Dashboard() {
   const cur = currentCycle(today);
   const nextInv = nextInvoiceIssue(today);
 
-  if (stats.isLoading) return <Loading />;
-  if (stats.error) return <ErrorBox error={stats.error} onRetry={() => stats.refetch()} />;
-  const s = stats.data!;
+  const s = stats.data;
 
   const activeLines = (renewalCounts.data ?? []).flatMap((customer) =>
     customer.subscriptions.filter((line) => line.status === "active"),
@@ -70,6 +68,8 @@ function Dashboard() {
         </div>
       </section>
 
+      {stats.error && <ErrorBox error={stats.error} onRetry={() => stats.refetch()} />}
+
       {renewalOverviewFlag.isError && (
         <Card role="status" className="border-destructive/30 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -82,15 +82,26 @@ function Dashboard() {
         </Card>
       )}
 
-      <div className="nl-dashboard-layout">
-        <Stat icon={Users} label="العملاء النشطون" value={<Num>{s.active_customers}</Num>} to="/customers" />
-        <Stat icon={CalendarPlus} label={`الدورة القادمة (${next.day})`} value={<Num>{nextCount}</Num>} to="/renewals" />
-        <Stat icon={BookmarkPlus} label="محجوزون" value={<Num>{s.reserved_customers}</Num>} tone="text-info" to="/bookings" />
-        <Stat icon={AlertCircle} label="عملاء غير مسددين" value={<Num>{s.debtors}</Num>} tone="text-warning" to="/debts" />
-        <Stat icon={CheckCircle2} label="فواتير مدفوعة هذا الشهر" value={<Num>{s.paid_count_month}</Num>} tone="text-success" to="/invoices" />
-        <Stat icon={Users} label="الخطوط النشطة" value={<Num>{s.active_lines}</Num>} to="/subscriptions" />
-        <Stat icon={Wallet} label="المحصّل هذا الشهر" value={money(s.paid_amount_month)} tone="text-success" />
-        <Stat icon={Wallet} label="إجمالي المبالغ المنتظرة" value={money(s.pending_amount)} tone="text-warning" />
+      <div className="nl-dashboard-layout" aria-busy={stats.isLoading}>
+        {s ? (
+          <>
+            <Stat icon={Users} label="العملاء النشطون" value={<Num>{s.active_customers}</Num>} to="/customers" />
+            <Stat icon={CalendarPlus} label={`الدورة القادمة (${next.day})`} value={<Num>{nextCount}</Num>} to="/renewals" />
+            <Stat icon={BookmarkPlus} label="محجوزون" value={<Num>{s.reserved_customers}</Num>} tone="text-info" to="/bookings" />
+            <Stat icon={AlertCircle} label="عملاء غير مسددين" value={<Num>{s.debtors}</Num>} tone="text-warning" to="/debts" />
+            <Stat icon={CheckCircle2} label="فواتير مدفوعة هذا الشهر" value={<Num>{s.paid_count_month}</Num>} tone="text-success" to="/invoices" />
+            <Stat icon={Users} label="الخطوط النشطة" value={<Num>{s.active_lines}</Num>} to="/subscriptions" />
+            <Stat icon={Wallet} label="المحصّل هذا الشهر" value={money(s.paid_amount_month)} tone="text-success" />
+            <Stat icon={Wallet} label="إجمالي المبالغ المنتظرة" value={money(s.pending_amount)} tone="text-warning" />
+          </>
+        ) : stats.isLoading ? (
+          Array.from({ length: 8 }, (_, index) => (
+            <Card key={index} className="nl-dashboard-stat h-full min-h-[5.5rem] animate-pulse p-3">
+              <div className="h-3 w-24 rounded bg-muted" />
+              <div className="mt-3 h-7 w-16 rounded bg-muted" />
+            </Card>
+          ))
+        ) : null}
       </div>
 
       {renewalOverviewFlag.data === true && !renewalCounts.isLoading && (
