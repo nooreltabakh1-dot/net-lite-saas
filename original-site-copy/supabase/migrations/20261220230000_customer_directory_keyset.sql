@@ -61,28 +61,28 @@ BEGIN
       AND (p_family_group IS NULL OR EXISTS (
         SELECT 1 FROM public.subscriptions s
         WHERE s.tenant_id = p_tenant_id AND s.customer_id = c.id
-          AND regexp_replace(coalesce(s.family_number, ''), '[^0-9]', '', 'g')
-              LIKE '%' || regexp_replace(p_family_group, '[^0-9]', '', 'g') || '%'
+          AND regexp_replace(translate(coalesce(s.family_number, ''), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '[^0-9]', '', 'g')
+              LIKE '%' || regexp_replace(translate(p_family_group, '٠١٢٣٤٥٦٧٨٩', '0123456789'), '[^0-9]', '', 'g') || '%'
       ))
       AND (
         v_q = '' OR
         CASE p_search_scope
           WHEN 'name' THEN translate(lower(coalesce(c.name,'')), '٠١٢٣٤٥٦٧٨٩أإآةى', '0123456789اااهى') LIKE '%' || v_q || '%'
-          WHEN 'whatsapp' THEN v_digits <> '' AND regexp_replace(coalesce(c.whatsapp_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%'
-          WHEN 'renewal' THEN v_digits <> '' AND regexp_replace(coalesce(c.renewal_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%'
-          WHEN 'activation' THEN EXISTS (SELECT 1 FROM public.subscriptions s WHERE s.tenant_id=p_tenant_id AND s.customer_id=c.id AND v_digits <> '' AND regexp_replace(coalesce(s.activation_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%')
-          WHEN 'family' THEN EXISTS (SELECT 1 FROM public.subscriptions s WHERE s.tenant_id=p_tenant_id AND s.customer_id=c.id AND v_digits <> '' AND regexp_replace(coalesce(s.family_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%')
+          WHEN 'whatsapp' THEN v_digits <> '' AND regexp_replace(translate(coalesce(c.whatsapp_number,''), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%'
+          WHEN 'renewal' THEN v_digits <> '' AND regexp_replace(translate(coalesce(c.renewal_number,''), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%'
+          WHEN 'activation' THEN EXISTS (SELECT 1 FROM public.subscriptions s WHERE s.tenant_id=p_tenant_id AND s.customer_id=c.id AND v_digits <> '' AND regexp_replace(translate(coalesce(s.activation_number,''), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%')
+          WHEN 'family' THEN EXISTS (SELECT 1 FROM public.subscriptions s WHERE s.tenant_id=p_tenant_id AND s.customer_id=c.id AND v_digits <> '' AND regexp_replace(translate(coalesce(s.family_number,''), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%')
           ELSE (
             translate(lower(coalesce(c.name,'')), 'أإآةى', 'اااهى') LIKE '%' || v_q || '%' OR
             translate(lower(coalesce(c.notes,'')), '٠١٢٣٤٥٦٧٨٩أإآةى', '0123456789اااهى') LIKE '%' || v_q || '%' OR
             (v_digits <> '' AND length(v_digits) >= 3 AND (
-              regexp_replace(coalesce(c.whatsapp_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%' OR
-              regexp_replace(coalesce(c.renewal_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%' OR
+              regexp_replace(translate(coalesce(c.whatsapp_number,''), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%' OR
+              regexp_replace(translate(coalesce(c.renewal_number,''), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%' OR
               EXISTS (SELECT 1 FROM public.subscriptions s WHERE s.tenant_id=p_tenant_id AND s.customer_id=c.id AND (
-                regexp_replace(coalesce(s.activation_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%' OR
-                regexp_replace(coalesce(s.line_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%' OR
-                regexp_replace(coalesce(s.family_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%' OR
-                regexp_replace(coalesce(s.imei,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%'
+                regexp_replace(translate(coalesce(s.activation_number,''), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%' OR
+                regexp_replace(translate(coalesce(s.line_number,''), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%' OR
+                regexp_replace(translate(coalesce(s.family_number,''), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%' OR
+                regexp_replace(translate(coalesce(s.imei,''), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%'
               ))
             )) OR EXISTS (
               SELECT 1 FROM public.subscriptions s
