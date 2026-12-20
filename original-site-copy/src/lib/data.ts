@@ -572,8 +572,8 @@ export const invoicesQuery = (f: InvoiceFilters) =>
           q = q.gte("due_date", `${f.month}-01`).lt("due_date", end);
         }
         if (f.status && f.status !== "all") q = q.eq("status", f.status);
-        return q.order("due_date", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: false })
-            .order("id", { ascending: false }).range(from, to) as unknown as PromiseLike<{
+        return q.order("due_date", { ascending: false }).order("created_at", { ascending: false })
+          .order("id", { ascending: false }).range(from, to) as unknown as PromiseLike<{
           data: InvoiceWithRefs[] | null;
           error: unknown;
         }>;
