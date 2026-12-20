@@ -2,7 +2,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { loadOfflineCustomers, resolveOfflineCustomerScope, saveOfflineCustomers } from "./offline-customer-cache";
-import type { DeadlineInvoice } from "./rules";
+import { nextCycle, parseISO, todayCairo, type DeadlineInvoice } from "./rules";
 
 export type Customer = Tables<"customers">;
 export type Subscription = Tables<"subscriptions">;
@@ -169,43 +169,57 @@ export const customersQuery = () =>
     staleTime: 5 * 60_000,
   });
 
-/** Minimal active-line renewal data used by the dashboard counters. */
-export type DashboardRenewalLine = Pick<Subscription, "status" | "renewal_day">;
-export type DashboardRenewalCustomer = { subscriptions: DashboardRenewalLine[] };
+/** Aggregate dashboard renewal counters without downloading customer or subscription rows. */
+export type DashboardRenewalCounts = { todayCount: number; nextCount: number };
 
-/** Keep dashboard renewal counters accurate without downloading full customer records. */
-export const dashboardRenewalCountsQuery = () =>
-  queryOptions({
-    queryKey: ["customers", "dashboard-renewal-counts"],
+export const dashboardRenewalCountsQuery = () => {
+  const today = todayCairo();
+  const todayDay = parseISO(today).d;
+  const nextDay = nextCycle(today).day;
+  const hasRenewalToday = todayDay === 1 || todayDay === 15;
+
+  return queryOptions({
+    queryKey: ["customers", "dashboard-renewal-counts", today],
     networkMode: "always" as const,
-    queryFn: async () => {
+    queryFn: async (): Promise<DashboardRenewalCounts> => {
       const scope = await resolveOfflineCustomerScope();
       try {
-        return await fetchAll<DashboardRenewalCustomer>((from, to) =>
-          supabase
-            .from("customers")
-            .select("subscriptions!subscriptions_tenant_customer_fkey(status,renewal_day)")
-            .neq("status", "archived")
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to) as unknown as PromiseLike<{ data: DashboardRenewalCustomer[] | null; error: unknown }>,
-        );
+        const countForDay = async (day: number) => {
+          const { count, error } = await supabase
+            .from("subscriptions")
+            .select("id,customer:customers!subscriptions_tenant_customer_fkey!inner(status)", { count: "exact", head: true })
+            .eq("status", "active")
+            .eq("renewal_day", day)
+            .neq("customer.status", "archived");
+          if (error) throw new Error(arabicError(error));
+          return count ?? 0;
+        };
+
+        const [nextCount, todayCount] = await Promise.all([
+          countForDay(nextDay),
+          hasRenewalToday ? countForDay(todayDay) : Promise.resolve(0),
+        ]);
+        return { todayCount, nextCount };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const offline = typeof navigator !== "undefined" && !navigator.onLine;
         const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
         if (!scope || (!offline && !networkFailure)) throw error;
+
         const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
-        if (cached) return cached
+        if (!cached) throw error;
+        const activeLines = cached
           .filter((customer) => customer.status !== "archived")
-          .map((customer) => ({
-            subscriptions: customer.subscriptions.map(({ status, renewal_day }) => ({ status, renewal_day })),
-          }));
-        throw error;
+          .flatMap((customer) => customer.subscriptions.filter((line) => line.status === "active"));
+        return {
+          todayCount: hasRenewalToday ? activeLines.filter((line) => line.renewal_day === todayDay).length : 0,
+          nextCount: activeLines.filter((line) => line.renewal_day === nextDay).length,
+        };
       }
     },
     staleTime: 5 * 60_000,
   });
+};
 
 /** Minimal customer and line data for the renewals calendar/list. */
 export type RenewalListLine = Pick<
