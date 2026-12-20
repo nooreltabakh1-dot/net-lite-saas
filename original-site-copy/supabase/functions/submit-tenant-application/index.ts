@@ -1,8 +1,21 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+const configuredOrigins = (Deno.env.get("TENANT_APPLICATION_ALLOWED_ORIGINS") ?? "")
+  .split(",")
+  .map((value) => value.trim())
+  .filter(Boolean);
 const allowedOrigins = new Set([
   "https://net.lite1.workers.dev",
   "http://localhost:3000",
+  ...configuredOrigins,
+]);
+const configuredTurnstileHostnames = (Deno.env.get("TURNSTILE_ALLOWED_HOSTNAMES") ?? "")
+  .split(",")
+  .map((value) => value.trim().toLowerCase())
+  .filter(Boolean);
+const allowedTurnstileHostnames = new Set([
+  "net.lite1.workers.dev",
+  ...configuredTurnstileHostnames,
 ]);
 
 function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string | null {
@@ -208,7 +221,7 @@ Deno.serve(async (req: Request) => {
   }
 
   if (turnstileResult.success !== true
-    || turnstileResult.hostname !== "net.lite1.workers.dev"
+    || !allowedTurnstileHostnames.has((turnstileResult.hostname ?? "").toLowerCase())
     || turnstileResult.action !== "tenant_application") {
     return json({ error: "فشل التحقق من اختبار الحماية. أعد المحاولة." }, 403, corsOrigin);
   }
