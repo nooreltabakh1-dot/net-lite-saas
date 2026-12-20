@@ -170,16 +170,16 @@ function PlatformTenants() {
         merchant.account_name, merchant.account_email, merchant.business_name,
         ...merchant.activities.flatMap((activity: any) => [activity.business_name, activity.name, activity.slug]),
       ].some((value) => String(value ?? "").toLocaleLowerCase("ar").includes(term));
-      return matchesSearch && (tab === "all" || merchant.subscription_state === tab);
+      return matchesSearch && (tab === "all" || merchant.activities.some((activity: any) => activity.subscription_state === tab));
     });
   }, [merchants.data, search, tab]);
   const counts = useMemo(() => {
     const all = merchants.data ?? [];
     return {
       all: all.length,
-      subscribed: all.filter((item: any) => item.subscription_state === "subscribed").length,
-      unsubscribed: all.filter((item: any) => item.subscription_state === "unsubscribed").length,
-      expired: all.filter((item: any) => item.subscription_state === "expired").length,
+      subscribed: all.filter((item: any) => item.activities.some((activity: any) => activity.subscription_state === "subscribed")).length,
+      unsubscribed: all.filter((item: any) => item.activities.some((activity: any) => activity.subscription_state === "unsubscribed")).length,
+      expired: all.filter((item: any) => item.activities.some((activity: any) => activity.subscription_state === "expired")).length,
     };
   }, [merchants.data]);
   const { visible, more } = useShowMore(rows, `${tab}|${search}`);
@@ -194,7 +194,7 @@ function PlatformTenants() {
   return <div className="space-y-4" dir="rtl">
     <Link to="/platform" className="inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرئيسية</Link>
     <PageHeader title="إدارة التجار" subtitle="إدارة حسابات الأنشطة التجارية واشتراكاتها" action={<Button variant="outline" size="icon" onClick={() => void merchants.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button>} />
-    <SearchBox value={search} onChange={setSearch} placeholder="ابحث باسم النشاط أو رابطه"/>
+    <SearchBox value={search} onChange={setSearch} placeholder="ابحث باسم التاجر أو البريد أو النشاط"/>
     <p className="text-xs text-muted-foreground">إجمالي عدد التجار: <strong className="font-semibold text-foreground tabular-nums">{counts.all.toLocaleString("ar-EG-u-nu-latn")}</strong></p>
     <Segmented
       value={tab}
