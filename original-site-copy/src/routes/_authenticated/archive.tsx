@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArchiveRestore, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { EmptyState, ErrorBox, Loading, PageHeader, SearchBox } from "@/components/app/common";
+import { EmptyState, ErrorBox, PageHeader, SectionLoadingSkeleton, SearchBox } from "@/components/app/common";
 import { CustomerCard } from "@/components/app/customer-card";
 import { ConfirmDialog } from "@/components/app/confirm";
 import { useRun } from "@/components/app/use-run";
@@ -43,7 +43,7 @@ function ArchivePage() {
       <SearchBox value={search} onChange={setSearch} />
       <div className="mt-3">
         {q.isLoading ? (
-          <Loading />
+          <SectionLoadingSkeleton rows={4} />
         ) : q.error ? (
           <ErrorBox error={q.error} onRetry={() => q.refetch()} />
         ) : list.length === 0 ? (
