@@ -81,7 +81,7 @@ function PlatformTenants() {
       for (const customer of customers ?? []) customerCounts.set(customer.tenant_id, (customerCounts.get(customer.tenant_id) ?? 0) + 1);
       const lastSeen = new Map((presence ?? []).map((row: any) => [row.tenant_id, row.last_seen_at]));
       const now = Date.now();
-      return (tenants ?? []).map((tenant: any) => {
+      const activities = (tenants ?? []).map((tenant: any) => {
         const subscription: any = subscriptionByTenant.get(tenant.id);
         const paidActive = subscription?.status === "active"
           && !!subscription.ends_at
@@ -99,9 +99,13 @@ function PlatformTenants() {
           || (discountAudience === "existing" && !merchantIsNewForDiscount)
         );
         const last_seen_at = lastSeen.get(tenant.id) ?? null;
+        const account = (businessNames ?? []).find((row: any) => row.tenant_id === tenant.id);
         return {
           ...tenant,
           business_name: businessNameByTenant.get(tenant.id) || tenant.name,
+          owner_user_id: account?.owner_user_id ?? null,
+          account_name: account?.account_name ?? null,
+          account_email: account?.account_email ?? null,
           subscription: subscription ?? null,
           subscription_state: paidActive ? "subscribed" : expired ? "expired" : "unsubscribed",
           platform_free_mode: billingSettings?.free_mode === true,
@@ -112,6 +116,48 @@ function PlatformTenants() {
           customer_count: customerCounts.get(tenant.id) ?? 0,
         };
       });
+
+      // A merchant is one authenticated owner account. Its activities stay as
+      // separate records so subscriptions, capacity, and customer data never merge.
+      const accounts = new Map<string, any>();
+      for (const activity of activities) {
+        const key = activity.owner_user_id ?? `tenant:${activity.id}`;
+        const account = accounts.get(key) ?? {
+          id: activity.id,
+          owner_user_id: activity.owner_user_id,
+          account_name: activity.account_name,
+          account_email: activity.account_email,
+          activities: [],
+        };
+        account.activities.push(activity);
+        accounts.set(key, account);
+      }
+      return [...accounts.values()].map((account: any) => {
+        const accountActivities = account.activities as any[];
+        const first = accountActivities[0];
+        const subscriptionStates = accountActivities.map((item) => item.subscription_state);
+        const subscription_state = subscriptionStates.includes("subscribed")
+          ? "subscribed"
+          : subscriptionStates.includes("expired") ? "expired" : "unsubscribed";
+        const latestSeen = accountActivities
+          .map((item) => item.last_seen_at)
+          .filter(Boolean)
+          .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] ?? null;
+        return {
+          ...first,
+          id: first.id,
+          business_name: account.account_name || first.business_name,
+          account_name: account.account_name || first.business_name,
+          account_email: account.account_email,
+          activities: accountActivities,
+          subscription_state,
+          customer_count: accountActivities.reduce((total, item) => total + item.customer_count, 0),
+          online: accountActivities.some((item) => item.online),
+          last_seen_at: latestSeen,
+          has_logged_in: accountActivities.some((item) => item.has_logged_in),
+          merchant_discount_percent: Math.max(...accountActivities.map((item) => item.merchant_discount_percent)),
+        };
+      });
     },
   });
 
@@ -119,7 +165,10 @@ function PlatformTenants() {
     const all = merchants.data ?? [];
     const term = search.trim().toLocaleLowerCase("ar");
     return all.filter((merchant: any) => {
-      const matchesSearch = !term || [merchant.business_name, merchant.name, merchant.slug].some((value) => String(value ?? "").toLocaleLowerCase("ar").includes(term));
+      const matchesSearch = !term || [
+        merchant.account_name, merchant.account_email, merchant.business_name,
+        ...merchant.activities.flatMap((activity: any) => [activity.business_name, activity.name, activity.slug]),
+      ].some((value) => String(value ?? "").toLocaleLowerCase("ar").includes(term));
       return matchesSearch && (tab === "all" || merchant.subscription_state === tab);
     });
   }, [merchants.data, search, tab]);
@@ -163,25 +212,25 @@ function PlatformTenants() {
         const effectiveCustomerLimit = merchant.platform_free_mode ? null : trialExpired ? 10 : subscription?.customer_limit;
         const online = merchant.online;
         return <Card key={merchant.id} className="h-full p-0">
-          <a href={`/platform/tenants/${merchant.id}`} className="block space-y-2 rounded-xl p-3 text-start">
+          <a href={`/platform/tenants/${merchant.id}`} className="block space-y-3 rounded-xl p-3 text-start">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-2"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Store className="size-4"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.business_name}</h2></div></div>
+              <div className="flex min-w-0 items-center gap-2"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Store className="size-4"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.account_name || merchant.business_name}</h2><p className="truncate text-[11px] text-muted-foreground">{merchant.account_email || "حساب التاجر"}</p></div></div>
               <Pill tone={online ? "success" : "muted"}>{online ? "متصل" : "غير متصل"}</Pill>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {merchant.platform_free_mode
-                ? <Pill tone="success">الموقع مجاني حاليًا</Pill>
-                : <Pill tone={merchant.subscription_state === "subscribed" ? "success" : merchant.subscription_state === "expired" ? "destructive" : "muted"}>{merchant.subscription_state === "subscribed" ? "مشترك" : merchant.subscription_state === "expired" ? "منتهي" : "غير مشترك"}</Pill>}
-              {merchant.merchant_discount_percent > 0 && !merchant.platform_free_mode && <Pill tone="warning">خصم {merchant.merchant_discount_percent}%</Pill>}
-              {merchant.status === "suspended" ? <Pill tone="destructive">موقوف</Pill> : !merchant.has_logged_in ? <Pill tone="warning">لم يسجل الدخول بعد</Pill> : null}
+              <Pill tone="info">{merchant.activities.length.toLocaleString("ar-EG-u-nu-latn")} نشاط</Pill>
+              {merchant.activities.map((activity: any) => (
+                <Pill key={activity.id} tone={activity.subscription_state === "subscribed" ? "success" : activity.subscription_state === "expired" ? "destructive" : "muted"}>
+                  {activity.business_name}: {activity.subscription_state === "subscribed" ? "مشترك" : activity.subscription_state === "expired" ? "منتهي" : "غير مشترك"}
+                </Pill>
+              ))}
+              {merchant.status === "suspended" ? <Pill tone="destructive">يوجد نشاط موقوف</Pill> : !merchant.has_logged_in ? <Pill tone="warning">لم يسجل الدخول بعد</Pill> : null}
             </div>
             <div className="grid grid-cols-1 gap-x-3 gap-y-1.5 text-[11px] sm:grid-cols-2">
-              <div className="flex items-center gap-2 text-muted-foreground"><CalendarDays className="size-3.5 shrink-0"/> التسجيل: {date(merchant.created_at)}</div>
-              <div className="flex items-center gap-2 text-muted-foreground"><Users className="size-4 shrink-0"/> العملاء: <strong className="text-foreground">{merchant.customer_count}</strong></div>
+              <div className="flex items-center gap-2 text-muted-foreground"><CalendarDays className="size-3.5 shrink-0"/> أول تسجيل نشاط: {date(merchant.created_at)}</div>
+              <div className="flex items-center gap-2 text-muted-foreground"><Users className="size-4 shrink-0"/> إجمالي العملاء عبر الأنشطة: <strong className="text-foreground">{merchant.customer_count}</strong></div>
               <div className="flex items-center gap-2 text-muted-foreground"><Clock3 className="size-4 shrink-0"/>{online ? "آخر ظهور: الآن" : "آخر ظهور: " + dateTime(merchant.last_seen_at)}</div>
-              <div className="text-muted-foreground">مدة الاشتراك: <strong className="text-foreground">{duration(subscription?.starts_at ?? subscription?.trial_started_at, subscription?.ends_at ?? subscription?.trial_ends_at)}</strong></div>
-              <div className="text-muted-foreground">انتهاء الاشتراك: <strong className="text-foreground">{date(subscription?.ends_at ?? subscription?.trial_ends_at)}</strong></div>
-              <div className="text-muted-foreground">سعة الاشتراك: <strong className="text-foreground">{merchant.platform_free_mode ? "مفتوح بدون حد أقصى" : effectiveCustomerLimit ? effectiveCustomerLimit + " عميل" : "—"}</strong></div>
+              <div className="text-muted-foreground">حالة الاشتراكات: <strong className="text-foreground">{merchant.subscription_state === "subscribed" ? "يوجد نشاط مشترك" : merchant.subscription_state === "expired" ? "يوجد اشتراك منتهي" : "لا يوجد اشتراك مدفوع نشط"}</strong></div>
             </div>
           </a>
         </Card>;
