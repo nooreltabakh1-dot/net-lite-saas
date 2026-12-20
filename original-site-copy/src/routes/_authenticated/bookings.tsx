@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Copy, Plus, Send, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBox, Num, PageHeader, SectionLoadingSkeleton, SearchBox, Segmented, copyText } from "@/components/app/common";
 import { CustomerCard, lineSummary } from "@/components/app/customer-card";
-import { bookingCustomersQuery, fetchMerchantCustomerCounts, fetchMerchantCustomerPage, MERCHANT_LIST_PAGE_SIZE, type BookingCustomerListItem } from "@/lib/data";
+import { useShowMore } from "@/components/app/show-more";
+import { bookingCustomersQuery, type BookingCustomerListItem } from "@/lib/data";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { customerMatches } from "@/lib/search";
 import { bookingMessage } from "@/lib/messages";
@@ -20,27 +21,19 @@ export const Route = createFileRoute("/_authenticated/bookings")({
 });
 
 function Bookings() {
+  const q = useQuery(bookingCustomersQuery());
+  const wa = useWhatsApp();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"d1" | "d15">("d1");
   const [add, setAdd] = useState(false);
   const [act, setAct] = useState<BookingCustomerListItem | null>(null);
-  const q = useInfiniteQuery({
-    queryKey: ["customers", "booking-pages", tab],
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) => fetchMerchantCustomerPage<BookingCustomerListItem>("reserved", pageParam, tab === "d1" ? 1 : 15),
-    getNextPageParam: (lastPage, allPages) => allPages.reduce((count, page) => count + page.rows.length, 0) < lastPage.total_count ? allPages.length : undefined,
-    enabled: search.trim().length === 0,
-    staleTime: 5 * 60_000,
-  });
-  const searchQuery = useQuery({ ...bookingCustomersQuery(), enabled: search.trim().length > 0 });
-  const countsQuery = useQuery({ queryKey: ["customers", "booking-page-counts"], queryFn: () => fetchMerchantCustomerCounts("reserved"), staleTime: 5 * 60_000 });
-  const wa = useWhatsApp();
-  const reserved = useMemo(() => search.trim() ? searchQuery.data ?? [] : q.data?.pages.flatMap((page) => page.rows) ?? [], [q.data, search, searchQuery.data]);
-  const list = useMemo(() => reserved.filter((c) =>
-    customerMatches(c, search)
-    && c.subscriptions.some((line) => line.status === "active" && line.renewal_day === (tab === "d1" ? 1 : 15))
-  ), [reserved, search, tab]);
-  const total = search.trim() ? searchQuery.data?.length ?? 0 : countsQuery.data?.total ?? 0;
+  const reserved = useMemo(() => (q.data ?? []).filter((c) => c.status === "reserved"), [q.data]);
+  const countFor = (day: 1 | 15) => reserved.filter((c) => c.subscriptions.some((s) => s.status === "active" && s.renewal_day === day)).length;
+  const list = useMemo(() => reserved.filter((c) => {
+    const matchesDay = c.subscriptions.some((s) => s.status === "active" && s.renewal_day === (tab === "d1" ? 1 : 15));
+    return matchesDay && customerMatches(c, search);
+  }), [reserved, search, tab]);
+  const { visible, more } = useShowMore(list, `${tab}|${search}`);
 
   const msgFor = (c: BookingCustomerListItem) => bookingMessage(c, c.subscriptions.filter((s) => s.status === "active"), wa.settings);
 
@@ -60,26 +53,26 @@ function Bookings() {
         <SearchBox value={search} onChange={setSearch} />
       </div>
       <p className="mb-3 text-xs text-muted-foreground">
-        عدد العملاء الحاجزين: <Num className="font-semibold">{total}</Num>
+        عدد العملاء الحاجزين: <Num className="font-semibold">{reserved.length}</Num>
       </p>
       <Segmented
         value={tab}
         onChange={setTab}
         options={[
-          { value: "d1", label: "حجز تفعيل يوم 1", count: countsQuery.data?.day_1 ?? 0 },
-          { value: "d15", label: "حجز تفعيل يوم 15", count: countsQuery.data?.day_15 ?? 0 },
+          { value: "d1", label: "حجز تفعيل يوم 1", count: countFor(1) },
+          { value: "d15", label: "حجز تفعيل يوم 15", count: countFor(15) },
         ]}
       />
       <div className="mt-3">
-        {(search.trim() ? searchQuery.isLoading : q.isLoading) ? (
+        {q.isLoading ? (
           <SectionLoadingSkeleton rows={4} />
-        ) : (search.trim() ? searchQuery.error : q.error) ? (
-          <ErrorBox error={(search.trim() ? searchQuery.error : q.error)!} onRetry={() => { if (search.trim()) void searchQuery.refetch(); else void q.refetch(); }} />
+        ) : q.error ? (
+          <ErrorBox error={q.error} onRetry={() => q.refetch()} />
         ) : list.length === 0 ? (
           <EmptyState title={tab === "d1" ? "لا توجد حجوزات تفعيل يوم 1" : "لا توجد حجوزات تفعيل يوم 15"} hint="سجّل حجزًا جديدًا أو اختر قسمًا آخر." />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
-            {list.map((c) => (
+            {visible.map((c) => (
               <CustomerCard
                 key={c.id}
                 c={c}
@@ -114,7 +107,7 @@ function Bookings() {
             ))}
           </div>
         )}
-        {!search.trim() && q.hasNextPage && <div className="flex justify-center pt-2"><Button variant="outline" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{q.isFetchingNextPage ? "جارٍ تحميل المزيد..." : "المزيد"}</Button></div>}
+        {more}
       </div>
       <CustomerDialog open={add} onOpenChange={setAdd} defaultStatus="reserved" showStatusSelector={false} fastOpen />
       <ActivateDialog open={!!act} onOpenChange={(v) => !v && setAct(null)} customer={act} />

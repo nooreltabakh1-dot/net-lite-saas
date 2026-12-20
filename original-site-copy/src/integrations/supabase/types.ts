@@ -1151,11 +1151,6 @@ export type Database = {
         Args: { p_body_hash: string; p_customer_id: string }
         Returns: boolean
       }
-      merchant_customer_page: {
-        Args: { p_status: string; p_page?: number; p_page_size?: number; p_renewal_day?: number | null; p_vip?: boolean | null }
-        Returns: Json
-      }
-      merchant_customer_list_counts: { Args: { p_status: string }; Returns: Json }
       current_tenant_id: { Args: Record<PropertyKey, never>; Returns: string }
       current_user_tenant_status: { Args: Record<PropertyKey, never>; Returns: string | null }
       current_user_tenant_suspension_reason: { Args: Record<PropertyKey, never>; Returns: string | null }

@@ -6,12 +6,9 @@ import { paymentStateFor, type DeadlineInvoice, type PaymentState } from "@/lib/
 import { useClock } from "./use-clock";
 
 /** Map of customer id -> payment state, distinguishing no invoice history from fully paid history. */
-export function usePaymentMap(enabled = true, customerIds?: string[]) {
+export function usePaymentMap(enabled = true) {
   const now = useClock();
-  const invoicesQuery = useQuery({
-    ...paymentMapInvoicesQuery(customerIds),
-    enabled: enabled && (customerIds === undefined || customerIds.length > 0),
-  });
+  const invoicesQuery = useQuery({ ...paymentMapInvoicesQuery(), enabled });
   // Index invoices only when query data changes, not on every clock tick.
   const byCustomer = useMemo(() => {
     const by = new Map<string, DeadlineInvoice[]>();
