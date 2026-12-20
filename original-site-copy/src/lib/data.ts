@@ -61,6 +61,7 @@ export const activeCustomerListQuery = () =>
             .select("id,name,whatsapp_number,renewal_number,notes,status,is_vip,subscriptions!subscriptions_tenant_customer_fkey(id,status,renewal_day,package_name,package_type,size_gb,price,activation_number,line_number,family_number,imei,label)")
             .eq("status", "active")
             .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
             .range(from, to) as unknown as PromiseLike<{ data: ActiveCustomerListItem[] | null; error: unknown }>,
         );
       } catch (error) {
@@ -150,6 +151,7 @@ export const customersQuery = () =>
             .from("customers")
             .select("*, subscriptions!subscriptions_tenant_customer_fkey(*)")
             .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
             .range(from, to) as unknown as PromiseLike<{ data: CustomerWithLines[] | null; error: unknown }>,
         );
         if (scope) await saveOfflineCustomers(scope, rows);
@@ -185,6 +187,7 @@ export const dashboardRenewalCountsQuery = () =>
             .select("subscriptions!subscriptions_tenant_customer_fkey(status,renewal_day)")
             .neq("status", "archived")
             .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
             .range(from, to) as unknown as PromiseLike<{ data: DashboardRenewalCustomer[] | null; error: unknown }>,
         );
       } catch (error) {
@@ -239,6 +242,7 @@ export const subscriptionListQuery = () =>
             .select("id,name,is_vip,status,subscriptions!subscriptions_tenant_customer_fkey(id,status,package_id,package_name,package_type,size_gb,price,renewal_day,activation_number,family_number,line_number,imei,label,activation_date,notes)")
             .in("status", ["active", "reserved"])
             .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
             .range(from, to) as unknown as PromiseLike<{ data: SubscriptionListCustomer[] | null; error: unknown }>,
         );
       } catch (error) {
@@ -268,6 +272,7 @@ export const renewalCustomersQuery = () =>
             .select("id,name,is_vip,status,whatsapp_number,renewal_number,subscriptions!subscriptions_tenant_customer_fkey(id,status,renewal_day,price,package_name,package_type,size_gb,activation_number,family_number,label)")
             .in("status", ["active", "reserved"])
             .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
             .range(from, to) as unknown as PromiseLike<{ data: RenewalListCustomer[] | null; error: unknown }>,
         );
       } catch (error) {
@@ -306,6 +311,7 @@ export const advancedSearchCustomersQuery = () =>
             .from("customers")
             .select("id,name,whatsapp_number,renewal_number,notes,status,is_vip,subscriptions!subscriptions_tenant_customer_fkey(id,status,renewal_day,package_id,package_name,package_type,size_gb,price,activation_number,line_number,family_number,imei,label)")
             .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
             .range(from, to) as unknown as PromiseLike<{ data: SearchCustomerListItem[] | null; error: unknown }>,
         );
       } catch (error) {
@@ -338,6 +344,7 @@ export const packageSubscriberCountsQuery = () =>
             .select("subscriptions!subscriptions_tenant_customer_fkey(package_id,status)")
             .in("status", ["active", "reserved"])
             .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
             .range(from, to) as unknown as PromiseLike<{ data: PackageSubscriberCustomer[] | null; error: unknown }>,
         );
       } catch (error) {
@@ -404,6 +411,7 @@ export const groupMembersQuery = () =>
             .from("customers")
             .select("id,name,status,whatsapp_number,subscriptions!subscriptions_tenant_customer_fkey(id,family_number,status,renewal_day,activation_number,package_type,label,package_name,size_gb,price)")
             .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
             .range(from, to) as unknown as PromiseLike<{ data: GroupCustomerWithLines[] | null; error: unknown }>,
         );
       } catch (error) {
@@ -435,6 +443,7 @@ export const customersByStatusQuery = (statuses: Array<Customer["status"]>) => {
             .select("*, subscriptions!subscriptions_tenant_customer_fkey(*)")
             .in("status", normalizedStatuses)
             .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
             .range(from, to) as unknown as PromiseLike<{ data: CustomerWithLines[] | null; error: unknown }>,
         );
       } catch (error) {
@@ -465,6 +474,7 @@ export const bookingCustomersQuery = () =>
             .select("id,name,notes,whatsapp_number,renewal_number,status,is_vip,subscriptions!subscriptions_tenant_customer_fkey(id,status,renewal_day,package_name,package_type,size_gb,price,activation_number,line_number,family_number,label,imei)")
             .eq("status", "reserved")
             .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
             .range(from, to) as unknown as PromiseLike<{ data: BookingCustomerListItem[] | null; error: unknown }>,
         );
       } catch (error) {
@@ -494,6 +504,7 @@ export const archivedCustomerListQuery = () =>
             .select("id,name,notes,whatsapp_number,renewal_number,status,is_vip,archived_at,previous_status,subscriptions!subscriptions_tenant_customer_fkey(status,price,renewal_day,package_name,package_type,size_gb,label,activation_number,line_number,family_number,imei)")
             .eq("status", "archived")
             .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
             .range(from, to) as unknown as PromiseLike<{ data: ArchivedCustomerListItem[] | null; error: unknown }>,
         );
       } catch (error) {
@@ -521,6 +532,7 @@ export const paymentMapInvoicesQuery = () =>
           .from("invoices")
           .select("customer_id,status,due_date,payment_deadline_at,billing_period,subscription:subscriptions!invoices_tenant_subscription_fkey(renewal_day)")
           .order("due_date", { ascending: true })
+          .order("id", { ascending: true })
           .range(from, to) as unknown as PromiseLike<{ data: DeadlinePaymentMapInvoice[] | null; error: unknown }>,
       ),
     staleTime: 30_000,
@@ -536,6 +548,7 @@ export const openInvoicesQuery = () =>
           .select("id,customer_id,subscription_id,invoice_number,status,amount,due_date,payment_deadline_at,billing_period,payment_request_sent_at,payment_notes,transfer_from,paid_at,customer:customers!invoices_tenant_customer_fkey(id,name,whatsapp_number,renewal_number,status,is_vip),subscription:subscriptions!invoices_tenant_subscription_fkey(id,package_name,package_type,size_gb,renewal_day,activation_number,line_number,label,family_number)")
           .eq("status", "pending")
           .order("due_date", { ascending: true })
+          .order("id", { ascending: true })
           .range(from, to) as unknown as PromiseLike<{ data: InvoiceWithRefs[] | null; error: unknown }>,
       );
     },
@@ -559,7 +572,8 @@ export const invoicesQuery = (f: InvoiceFilters) =>
           q = q.gte("due_date", `${f.month}-01`).lt("due_date", end);
         }
         if (f.status && f.status !== "all") q = q.eq("status", f.status);
-        return q.order("due_date", { ascending: false }).order("created_at", { ascending: false }).range(from, to) as unknown as PromiseLike<{
+        return q.order("due_date", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: false })
+            .order("id", { ascending: false }).range(from, to) as unknown as PromiseLike<{
           data: InvoiceWithRefs[] | null;
           error: unknown;
         }>;
@@ -578,7 +592,8 @@ export const customerInvoicesQuery = (customerId: string) =>
           .select(INVOICE_SELECT)
           .eq("customer_id", customerId)
           .order("invoice_date", { ascending: false })
-          .order("created_at", { ascending: false }),
+          .order("created_at", { ascending: false })
+            .order("id", { ascending: false }),
       ) as unknown as InvoiceWithRefs[];
     },
     staleTime: 30_000,
@@ -603,6 +618,7 @@ export const historyQuery = (customerId: string) =>
           .select("*")
           .eq("customer_id", customerId)
           .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
           .limit(1),
       ) ?? [],
     staleTime: 30_000,
