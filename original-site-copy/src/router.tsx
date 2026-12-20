@@ -45,9 +45,9 @@ export const getRouter = () => {
     // Warm the next section on deliberate hover/touch intent and reuse its loader briefly.
     defaultPreload: "intent",
     defaultPreloadStaleTime: 30_000,
-    // Keep the current section on screen during brief route transitions; use a
-    // familiar content skeleton only when a code-split route takes longer.
-    defaultPendingMs: 700,
+    // Commit navigation immediately and show pending content for the destination
+    // while any route-level work finishes; section data fills in place afterward.
+    defaultPendingMs: 0,
     defaultPendingComponent: RoutePendingState,
   });
 
