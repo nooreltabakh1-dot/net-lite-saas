@@ -67,14 +67,14 @@ BEGIN
       AND (
         v_q = '' OR
         CASE p_search_scope
-          WHEN 'name' THEN translate(lower(coalesce(c.name,'')), 'أإآةى', 'اااهى') LIKE '%' || v_q || '%'
+          WHEN 'name' THEN translate(lower(coalesce(c.name,'')), '٠١٢٣٤٥٦٧٨٩أإآةى', '0123456789اااهى') LIKE '%' || v_q || '%'
           WHEN 'whatsapp' THEN v_digits <> '' AND regexp_replace(coalesce(c.whatsapp_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%'
           WHEN 'renewal' THEN v_digits <> '' AND regexp_replace(coalesce(c.renewal_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%'
           WHEN 'activation' THEN EXISTS (SELECT 1 FROM public.subscriptions s WHERE s.tenant_id=p_tenant_id AND s.customer_id=c.id AND v_digits <> '' AND regexp_replace(coalesce(s.activation_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%')
           WHEN 'family' THEN EXISTS (SELECT 1 FROM public.subscriptions s WHERE s.tenant_id=p_tenant_id AND s.customer_id=c.id AND v_digits <> '' AND regexp_replace(coalesce(s.family_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%')
           ELSE (
             translate(lower(coalesce(c.name,'')), 'أإآةى', 'اااهى') LIKE '%' || v_q || '%' OR
-            translate(lower(coalesce(c.notes,'')), 'أإآةى', 'اااهى') LIKE '%' || v_q || '%' OR
+            translate(lower(coalesce(c.notes,'')), '٠١٢٣٤٥٦٧٨٩أإآةى', '0123456789اااهى') LIKE '%' || v_q || '%' OR
             (v_digits <> '' AND length(v_digits) >= 3 AND (
               regexp_replace(coalesce(c.whatsapp_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%' OR
               regexp_replace(coalesce(c.renewal_number,''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%' OR
@@ -87,8 +87,8 @@ BEGIN
             )) OR EXISTS (
               SELECT 1 FROM public.subscriptions s
               WHERE s.tenant_id=p_tenant_id AND s.customer_id=c.id
-                AND (translate(lower(coalesce(s.label,'')), 'أإآةى', 'اااهى') LIKE '%' || v_q || '%'
-                  OR translate(lower(coalesce(s.package_name,'')), 'أإآةى', 'اااهى') LIKE '%' || v_q || '%')
+                AND (translate(lower(coalesce(s.label,'')), '٠١٢٣٤٥٦٧٨٩أإآةى', '0123456789اااهى') LIKE '%' || v_q || '%'
+                  OR translate(lower(coalesce(s.package_name,'')), '٠١٢٣٤٥٦٧٨٩أإآةى', '0123456789اااهى') LIKE '%' || v_q || '%')
             )
           )
         END
@@ -152,5 +152,8 @@ $$;
 REVOKE ALL ON FUNCTION public.customer_directory_counts(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.customer_directory_counts(uuid) TO authenticated;
 
--- No new index: existing (tenant_id, created_at DESC) index supports tenant filtering/order;
--- id is the deterministic tie-breaker in the keyset predicate and is checked after created_at.
+-- The id tie-breaker is part of both ORDER BY and the tuple cursor predicate,
+-- so include it in the existing tenant/created_at index for the full keyset order.
+DROP INDEX IF EXISTS public.customers_tenant_created_idx;
+CREATE INDEX customers_tenant_created_idx
+  ON public.customers (tenant_id, created_at DESC, id DESC);
