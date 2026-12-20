@@ -1,5 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "");
+const isProductionProject = supabaseUrl === "https://jinagoojhznhrnsxexvb.supabase.co";
+
 const configuredOrigins = (Deno.env.get("TENANT_APPLICATION_ALLOWED_ORIGINS") ?? "")
   .split(",")
   .map((value) => value.trim())
@@ -7,7 +10,7 @@ const configuredOrigins = (Deno.env.get("TENANT_APPLICATION_ALLOWED_ORIGINS") ??
 const allowedOrigins = new Set(
   configuredOrigins.length > 0
     ? configuredOrigins
-    : ["https://net.lite1.workers.dev", "http://localhost:3000"],
+    : isProductionProject ? ["https://net.lite1.workers.dev", "http://localhost:3000"] : [],
 );
 const configuredTurnstileHostnames = (Deno.env.get("TURNSTILE_ALLOWED_HOSTNAMES") ?? "")
   .split(",")
@@ -16,7 +19,7 @@ const configuredTurnstileHostnames = (Deno.env.get("TURNSTILE_ALLOWED_HOSTNAMES"
 const allowedTurnstileHostnames = new Set(
   configuredTurnstileHostnames.length > 0
     ? configuredTurnstileHostnames
-    : ["net.lite1.workers.dev"],
+    : isProductionProject ? ["net.lite1.workers.dev"] : [],
 );
 
 function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string | null {
@@ -151,7 +154,6 @@ Deno.serve(async (req: Request) => {
     return json({ error: "راجع البيانات المدخلة وحاول مرة أخرى." }, 400, corsOrigin);
   }
 
-  const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const secretKey = readConfiguredKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !secretKey) {
     return json({ error: "إعدادات الخادم غير مكتملة." }, 500, corsOrigin);
