@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   getPlatformMerchantDetails,
   getPlatformMerchantOperationalDetails,
+  getPlatformMerchantAccountActivities,
   sendPlatformMerchantMessage,
   setPlatformMerchantStatus,
 } from "@/lib/platform-merchant.functions";
@@ -84,6 +85,7 @@ function PlatformMerchantProfile() {
   const queryClient = useQueryClient();
   const detailsFn = useServerFn(getPlatformMerchantDetails);
   const operationalFn = useServerFn(getPlatformMerchantOperationalDetails);
+  const accountActivitiesFn = useServerFn(getPlatformMerchantAccountActivities);
   const messageFn = useServerFn(sendPlatformMerchantMessage);
   const statusFn = useServerFn(setPlatformMerchantStatus);
   const [message, setMessage] = useState("");
@@ -102,6 +104,11 @@ function PlatformMerchantProfile() {
     queryFn: () => operationalFn({ data: { tenantId } }),
     refetchInterval: 15_000,
     refetchOnWindowFocus: true,
+  });
+  const accountActivities = useQuery({
+    queryKey: ["platform-merchant-account-activities", tenantId],
+    queryFn: () => accountActivitiesFn({ data: { tenantId } }),
+    staleTime: 30_000,
   });
   const billingSettings = useQuery({
     queryKey: ["platform-billing-settings-owner-profile"],
@@ -181,7 +188,8 @@ function PlatformMerchantProfile() {
   if (profile.isLoading || operational.isLoading) return <Loading label="جارٍ تحميل ملف التاجر وبيانات الاشتراك..." />;
   if (profile.error) return <ErrorBox error={profile.error} onRetry={() => void profile.refetch()} />;
   if (operational.error) return <ErrorBox error={operational.error} onRetry={() => void operational.refetch()} />;
-  if (!profile.data || !operational.data) return <ErrorBox error={new Error("لم يتم العثور على بيانات التاجر.")} onRetry={() => { void profile.refetch(); void operational.refetch(); }} />;
+  if (accountActivities.error) return <ErrorBox error={accountActivities.error} onRetry={() => void accountActivities.refetch()} />;
+  if (!profile.data || !operational.data || !accountActivities.data) return <Loading label="جارٍ تحميل أنشطة حساب التاجر..." />;
 
   const tenant = profile.data.tenant;
   const account = profile.data.accountInfo;
@@ -222,6 +230,61 @@ function PlatformMerchantProfile() {
       <Link to="/platform/tenants" className="inline-flex items-center gap-1 text-xs text-muted-foreground">
         <ArrowRight className="size-3" /> العودة لإدارة التجار
       </Link>
+      <Card className="space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-bold">حساب التاجر: {accountActivities.data.accountName}</h2>
+            <p className="text-xs text-muted-foreground">{accountActivities.data.email ?? "لا يوجد بريد مسجل"} · {accountActivities.data.activities.length.toLocaleString("ar-EG-u-nu-latn")} نشاط تابع لنفس الحساب</p>
+          </div>
+          <Pill tone="info">حساب واحد</Pill>
+        </div>
+        <p className="text-xs text-muted-foreground">كل بطاقة تمثل نشاطًا مستقلًا؛ الاشتراك والعملاء والسعة والحالة لا يتم دمجها بين الأنشطة.</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {accountActivities.data.activities.map((activity: any) => {
+            const activitySubscription = activity.subscription;
+            const activityTrialExpired = activitySubscription?.status === "free"
+              && !!activitySubscription?.trial_ends_at
+              && new Date(activitySubscription.trial_ends_at).getTime() <= Date.now();
+            const activityCapacity = activity.platformFreeMode
+              ? "مفتوح بدون حد أقصى"
+              : activityTrialExpired ? "10 عملاء"
+                : activitySubscription?.customer_limit ? activitySubscription.customer_limit + " عميل" : "—";
+            const activityPaidExpired = activitySubscription?.status === "expired"
+              || (!!activitySubscription?.ends_at
+                && activitySubscription.status !== "free"
+                && new Date(activitySubscription.ends_at).getTime() <= Date.now());
+            const activityPaidActive = activitySubscription?.status === "active"
+              && !!activitySubscription?.ends_at
+              && new Date(activitySubscription.ends_at).getTime() > Date.now();
+            const activitySubscriptionStatus = activity.platformFreeMode
+              ? "الموقع مجاني حاليًا"
+              : activityTrialExpired || activityPaidExpired ? "منتهي"
+                : activityPaidActive ? "مشترك"
+                  : activitySubscription?.status === "free" ? "مجاني"
+                    : activitySubscription ? statusLabel(activitySubscription.status) : "غير مشترك";
+            return (
+              <Link key={activity.tenantId} to="/platform/tenants/$tenantId" params={{ tenantId: activity.tenantId }}>
+                <div className={activity.tenantId === tenantId ? "h-full rounded-xl border border-primary bg-primary/5 p-3" : "h-full rounded-xl border p-3 transition-colors hover:bg-muted/50"}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <b>{activity.businessName}</b>
+                    <Pill tone={activity.status === "active" ? "success" : "destructive"}>{activity.status === "active" ? "نشط" : activity.status === "suspended" ? "موقوف" : activity.status}</Pill>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <Pill tone={activityPaidActive || activity.platformFreeMode ? "success" : activityTrialExpired || activityPaidExpired ? "destructive" : "muted"}>{activitySubscriptionStatus}</Pill>
+                    <Pill tone="info">العملاء: {activity.customerCount.toLocaleString("ar-EG-u-nu-latn")}</Pill>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+                    <p>السعة: <b className="text-foreground">{activityCapacity}</b></p>
+                    <p>انتهاء الاشتراك: <b className="text-foreground">{date(activitySubscription?.ends_at ?? activitySubscription?.trial_ends_at)}</b></p>
+                    <p>تاريخ الإنشاء: <b className="text-foreground">{date(activity.createdAt)}</b></p>
+                  </div>
+                  <p className="mt-2 text-[11px] text-primary">{activity.tenantId === tenantId ? "النشاط المعروض حاليًا" : "اضغط لفتح بيانات هذا النشاط"}</p>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </Card>
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center justify-center gap-3 text-center">

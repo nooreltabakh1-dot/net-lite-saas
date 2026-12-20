@@ -17,6 +17,13 @@ async function requirePlatformOwner(context: unknown) {
   return ctx.userId;
 }
 
+function getAccountDisplayName(user: any): string | null {
+  const metadata = user?.user_metadata ?? {};
+  const value = [metadata.contact_name, metadata.full_name, metadata.name, user?.email?.split("@")[0]]
+    .find((item) => typeof item === "string" && item.trim().length > 0);
+  return typeof value === "string" ? value.trim() : null;
+}
+
 async function getEligibleMerchant(tenantId: string) {
   const db = supabaseAdmin as any;
   const [{ data: tenant, error: tenantError }, { data: membership, error: membershipError }] = await Promise.all([
@@ -105,10 +112,132 @@ export const getPlatformMerchantDirectoryNames = createServerFn({ method: "POST"
   .handler(async ({ data, context }) => {
     await requirePlatformOwner(context);
     if (!data.tenantIds.length) return [];
-    const { data: rows, error } = await (supabaseAdmin as any).from("tenant_settings")
-      .select("tenant_id,business_name").in("tenant_id", data.tenantIds);
-    if (error) throw new Error("تعذر تحميل أسماء الأنشطة التجارية.");
-    return rows ?? [];
+    const db = supabaseAdmin as any;
+    const [{ data: settings, error: settingsError }, { data: memberships, error: membershipError }] = await Promise.all([
+      db.from("tenant_settings").select("tenant_id,business_name").in("tenant_id", data.tenantIds),
+      db.from("tenant_memberships").select("tenant_id,user_id").in("tenant_id", data.tenantIds).eq("role", "owner"),
+    ]);
+    if (settingsError || membershipError) {
+      throw new Error("تعذر تحميل أسماء الأنشطة وحسابات التجار.");
+    }
+
+    const ownerByTenant = new Map<string, string>();
+    for (const membership of memberships ?? []) {
+      if (!ownerByTenant.has(membership.tenant_id)) ownerByTenant.set(membership.tenant_id, membership.user_id);
+    }
+    const ownerIds = [...new Set(ownerByTenant.values())];
+    const users: Array<readonly [string, any]> = [];
+    for (let offset = 0; offset < ownerIds.length; offset += 10) {
+      const batch = await Promise.all(ownerIds.slice(offset, offset + 10).map(async (userId) => {
+        const { data, error } = await db.auth.admin.getUserById(userId);
+        if (error) throw new Error("تعذر تحميل اسم أحد حسابات التجار.");
+        return [userId, data?.user ?? null] as const;
+      }));
+      users.push(...batch);
+    }
+    const userById = new Map(users);
+    const settingsByTenant = new Map((settings ?? []).map((row: any) => [row.tenant_id, row]));
+    return data.tenantIds.map((tenantId) => {
+      const setting: any = settingsByTenant.get(tenantId);
+      const ownerUserId = ownerByTenant.get(tenantId) ?? null;
+      const user = ownerUserId ? userById.get(ownerUserId) : null;
+      return {
+        tenant_id: tenantId,
+        business_name: setting?.business_name ?? null,
+        owner_user_id: ownerUserId,
+        account_name: getAccountDisplayName(user),
+        account_email: user?.email ?? null,
+      };
+    });
+  });
+
+export const getPlatformMerchantAccountActivities = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { tenantId: string }) => z.object({ tenantId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requirePlatformOwner(context);
+    const db = supabaseAdmin as any;
+    const [{ data: selectedTenant, error: tenantError }, { data: selectedMembership, error: membershipError }] = await Promise.all([
+      db.from("tenants").select("id,name,slug,status,created_at").eq("id", data.tenantId).maybeSingle(),
+      db.from("tenant_memberships").select("user_id").eq("tenant_id", data.tenantId).eq("role", "owner").limit(1).maybeSingle(),
+    ]);
+    if (tenantError || membershipError) throw new Error("تعذر تحديد حساب التاجر والأنشطة التابعة له.");
+    if (!selectedTenant) throw new Error("النشاط المطلوب غير موجود.");
+
+    const { data: ownerTenantId, error: ownerTenantError } = await db.rpc("platform_owner_tenant_id");
+    const { data: releaseSettings, error: releaseError } = await db.from("platform_release_settings")
+      .select("test_tenant_id").eq("id", true).maybeSingle();
+    if (ownerTenantError || releaseError) throw new Error("تعذر التحقق من الحسابات المستثناة.");
+
+    const ownerUserId = selectedMembership?.user_id ?? null;
+    let tenantIds = [selectedTenant.id];
+    let accountName: string | null = selectedTenant.name;
+    let email: string | null = null;
+
+    if (ownerUserId) {
+      const [{ data: memberships, error: membershipsError }, { data: authResult, error: authError }] = await Promise.all([
+        db.from("tenant_memberships").select("tenant_id").eq("user_id", ownerUserId).eq("role", "owner"),
+        db.auth.admin.getUserById(ownerUserId),
+      ]);
+      if (membershipsError || authError) throw new Error("تعذر تحميل أنشطة حساب التاجر.");
+      tenantIds = [...new Set([selectedTenant.id, ...(memberships ?? []).map((row: any) => row.tenant_id)])];
+      email = authResult?.user?.email ?? null;
+      accountName = getAccountDisplayName(authResult?.user) ?? accountName;
+    }
+
+    tenantIds = tenantIds.filter((id) => id !== ownerTenantId && id !== releaseSettings?.test_tenant_id);
+    const [
+      { data: tenants, error: tenantsError },
+      { data: settings, error: settingsError },
+      { data: subscriptions, error: subscriptionsError },
+      { data: billingSettings, error: billingSettingsError },
+    ] = await Promise.all([
+      db.from("tenants").select("id,name,slug,status,created_at").in("id", tenantIds).order("created_at", { ascending: true }),
+      db.from("tenant_settings").select("tenant_id,business_name").in("tenant_id", tenantIds),
+      db.from("platform_subscriptions")
+        .select("tenant_id,status,starts_at,ends_at,trial_started_at,trial_ends_at,customer_limit,created_at")
+        .in("tenant_id", tenantIds).order("created_at", { ascending: false }),
+      db.from("platform_billing_settings").select("free_mode").eq("id", true).maybeSingle(),
+    ]);
+    if (tenantsError || settingsError || subscriptionsError || billingSettingsError) {
+      throw new Error("تعذر تحميل بطاقات أنشطة التاجر وبيانات اشتراكاتها.");
+    }
+    const businessNameByTenant = new Map((settings ?? []).map((row: any) => [row.tenant_id, row.business_name]));
+    const subscriptionByTenant = new Map<string, any>();
+    for (const subscription of subscriptions ?? []) {
+      if (!subscriptionByTenant.has(subscription.tenant_id)) subscriptionByTenant.set(subscription.tenant_id, subscription);
+    }
+    const customerCounts = await Promise.all(tenantIds.map(async (tenantId) => {
+      const { count, error } = await db.from("customers")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", tenantId).neq("status", "archived");
+      if (error) throw new Error("تعذر تحميل عدد عملاء أحد الأنشطة.");
+      return [tenantId, count ?? 0] as const;
+    }));
+    const customerCountByTenant = new Map(customerCounts);
+    const activities = (tenants ?? []).map((tenant: any) => ({
+      tenantId: tenant.id,
+      businessName: businessNameByTenant.get(tenant.id) || tenant.name,
+      status: tenant.status,
+      createdAt: tenant.created_at,
+      subscription: subscriptionByTenant.get(tenant.id) ?? null,
+      customerCount: customerCountByTenant.get(tenant.id) ?? 0,
+      platformFreeMode: billingSettings?.free_mode === true,
+    }));
+    return {
+      ownerUserId,
+      accountName,
+      email,
+      activities: activities.length ? activities : [{
+        tenantId: selectedTenant.id,
+        businessName: selectedTenant.name,
+        status: selectedTenant.status,
+        createdAt: selectedTenant.created_at,
+        subscription: null,
+        customerCount: 0,
+        platformFreeMode: billingSettings?.free_mode === true,
+      }],
+    };
   });
 
 export const getPlatformMerchantDetails = createServerFn({ method: "POST" })
