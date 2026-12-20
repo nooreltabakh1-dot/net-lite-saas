@@ -9,8 +9,7 @@ import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, Pill, SearchBox, 
 import { ConfirmDialog } from "@/components/app/confirm";
 import { useRun } from "@/components/app/use-run";
 import { useShowMore } from "@/components/app/show-more";
-import { supabase } from "@/integrations/supabase/client";
-import { renewalCustomersQuery, arabicError } from "@/lib/data";
+import { renewalCustomersQuery, renewalPeriodInvoicesQuery } from "@/lib/data";
 import { generateInvoices } from "@/lib/actions";
 import { cairoDeadline, paymentDeadlineDate, deadlineLabel, isOverdue, currentCycle, cycleForMonth, cycleLabel, invoiceIssueDate, money, nextCycle, packageLabel, todayCairo, type CycleDay } from "@/lib/rules";
 import { useClock } from "@/components/app/use-clock";
@@ -35,15 +34,7 @@ function Renewals() {
   const { run, busy } = useRun();
 
   const cq = useQuery(renewalCustomersQuery());
-  const iq = useQuery({
-    queryKey: ["invoices", "period", period],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("invoices").select("id,subscription_id,status,amount,due_date,payment_deadline_at,billing_period").eq("billing_period", period);
-      if (error) throw new Error(arabicError(error));
-      return data;
-    },
-    staleTime: 30_000,
-  });
+  const iq = useQuery(renewalPeriodInvoicesQuery(period));
 
   const rows = useMemo(() => {
     const inv = new Map((iq.data ?? []).map((i) => [i.subscription_id, i]));

@@ -129,6 +129,16 @@ describe("payment state", () => {
     expect(isOverdue({ ...invoice, status: "paid" }, "2026-11-15T14:00:00Z")).toBe(false);
     expect(paymentStateFor([{ ...invoice, status: "paid" }], "2026-11-15T14:00:00Z")).toBe("paid");
   });
+  it("distinguishes customers with no invoice history from customers with paid history", () => {
+    expect(paymentStateFor([], "2026-11-15T14:00:00Z", false)).toBe("none");
+    expect(paymentStateFor([{ ...invoice, status: "paid" }], "2026-11-15T14:00:00Z", true)).toBe("paid");
+  });
+  it("keeps an unpaid invoice visible when a customer also has paid invoices", () => {
+    expect(paymentStateFor([
+      { ...invoice, status: "paid" },
+      { ...invoice, status: "pending" },
+    ], "2026-11-12T14:00:00Z", true)).toBe("pending");
+  });
   it("infers distinct renewal periods for the two issue groups", () => {
     expect(renewalPeriodForIssue("2026-11-12", 15)).toBe("2026-11-15");
     expect(renewalPeriodForIssue("2026-11-28", 1)).toBe("2026-12-01");

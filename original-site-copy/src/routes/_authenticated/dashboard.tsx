@@ -4,7 +4,7 @@ import { Users, CalendarPlus, AlertCircle, Wallet, CheckCircle2, BookmarkPlus } 
 import { Button } from "@/components/ui/button";
 import { Card, ErrorBox, Num } from "@/components/app/common";
 import { dashboardRenewalCountsQuery, statsQuery } from "@/lib/data";
-import { cycleLabel, currentCycle, money, nextCycle, todayCairo, parseISO, nextInvoiceIssue } from "@/lib/rules";
+import { cycleLabel, currentCycle, money, nextCycle, todayCairo, nextInvoiceIssue } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import { isPlatformFeatureEnabled } from "@/lib/platform-feature-flags";
 
@@ -43,18 +43,14 @@ function Dashboard() {
   // This dataset also powers the always-visible next-cycle dashboard counter.
   const renewalCounts = useQuery(dashboardRenewalCountsQuery());
   const today = todayCairo();
-  const todayDay = parseISO(today).d;
   const next = nextCycle(today);
   const cur = currentCycle(today);
   const nextInv = nextInvoiceIssue(today);
 
   const s = stats.data;
 
-  const activeLines = (renewalCounts.data ?? []).flatMap((customer) =>
-    customer.subscriptions.filter((line) => line.status === "active"),
-  );
-  const dueToday = todayDay === 1 || todayDay === 15 ? activeLines.filter((l) => l.renewal_day === todayDay).length : 0;
-  const nextCount = activeLines.filter((l) => l.renewal_day === next.day).length;
+  const dueToday = renewalCounts.data?.todayCount ?? 0;
+  const nextCount = renewalCounts.data?.nextCount ?? 0;
 
   return (
     <div className="space-y-3">
