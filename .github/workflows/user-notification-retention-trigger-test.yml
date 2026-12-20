@@ -1,0 +1,43 @@
+name: Test user notification retention trigger
+
+on:
+  pull_request:
+    paths:
+      - "original-site-copy/supabase/migrations/20261221180000_remove_duplicate_notification_cleanup_trigger.sql"
+      - "tests/user-notification-retention-trigger-*.sql"
+      - ".github/workflows/user-notification-retention-trigger-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: netlite_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d netlite_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create notification trigger fixture
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d netlite_test -v ON_ERROR_STOP=1 -f tests/user-notification-retention-trigger-setup.sql
+      - name: Apply migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d netlite_test -v ON_ERROR_STOP=1 -f original-site-copy/supabase/migrations/20261221180000_remove_duplicate_notification_cleanup_trigger.sql
+      - name: Assert retention and idempotency triggers
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d netlite_test -v ON_ERROR_STOP=1 -f tests/user-notification-retention-trigger-assertions.sql
