@@ -492,6 +492,7 @@ export async function fetchArchivedCustomerPage(page: number): Promise<ArchivedC
         .select("id,name,notes,whatsapp_number,renewal_number,status,is_vip,archived_at,previous_status,subscriptions!subscriptions_tenant_customer_fkey(status,price,renewal_day,package_name,package_type,size_gb,label,activation_number,line_number,family_number,imei)")
         .eq("status", "archived")
         .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
         .range(page * ARCHIVED_CUSTOMER_PAGE_SIZE, (page + 1) * ARCHIVED_CUSTOMER_PAGE_SIZE - 1),
     ) as ArchivedCustomerListItem[];
   } catch (error) {
