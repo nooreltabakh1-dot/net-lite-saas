@@ -4,7 +4,7 @@ import { Users, CalendarPlus, AlertCircle, Wallet, CheckCircle2, BookmarkPlus } 
 import { Button } from "@/components/ui/button";
 import { Card, ErrorBox, Num } from "@/components/app/common";
 import { dashboardRenewalCountsQuery, statsQuery } from "@/lib/data";
-import { cycleLabel, currentCycle, money, nextCycle, todayCairo, parseISO, nextInvoiceIssue } from "@/lib/rules";
+import { cycleLabel, currentCycle, money, nextCycle, todayCairo, nextInvoiceIssue } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import { isPlatformFeatureEnabled } from "@/lib/platform-feature-flags";
 
