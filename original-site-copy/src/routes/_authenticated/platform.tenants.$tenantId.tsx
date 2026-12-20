@@ -249,9 +249,10 @@ function PlatformMerchantProfile() {
               ? "مفتوح بدون حد أقصى"
               : activityTrialExpired ? "10 عملاء"
                 : activitySubscription?.customer_limit ? activitySubscription.customer_limit + " عميل" : "—";
-            const activityPaidExpired = !!activitySubscription?.ends_at
-              && activitySubscription.status !== "free"
-              && new Date(activitySubscription.ends_at).getTime() <= Date.now();
+            const activityPaidExpired = activitySubscription?.status === "expired"
+              || (!!activitySubscription?.ends_at
+                && activitySubscription.status !== "free"
+                && new Date(activitySubscription.ends_at).getTime() <= Date.now());
             const activityPaidActive = activitySubscription?.status === "active"
               && !!activitySubscription?.ends_at
               && new Date(activitySubscription.ends_at).getTime() > Date.now();
@@ -259,7 +260,8 @@ function PlatformMerchantProfile() {
               ? "الموقع مجاني حاليًا"
               : activityTrialExpired || activityPaidExpired ? "منتهي"
                 : activityPaidActive ? "مشترك"
-                  : statusLabel(activitySubscription?.status);
+                  : activitySubscription?.status === "free" ? "مجاني"
+                    : activitySubscription ? statusLabel(activitySubscription.status) : "غير مشترك";
             return (
               <Link key={activity.tenantId} to="/platform/tenants/$tenantId" params={{ tenantId: activity.tenantId }}>
                 <div className={activity.tenantId === tenantId ? "h-full rounded-xl border border-primary bg-primary/5 p-3" : "h-full rounded-xl border p-3 transition-colors hover:bg-muted/50"}>
