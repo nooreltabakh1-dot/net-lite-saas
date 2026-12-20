@@ -1653,6 +1653,13 @@ body:has(.nl-fast-entry-dialog) [data-radix-dialog-overlay] {
 }
 
 
+/* Keep the open trigger and its dropdown on the exact same solid surface. */
+.nl-tenant-section-trigger[aria-expanded="true"],
+.nl-tenant-section-menu {
+  background-color: var(--background) !important;
+  background-image: none !important;
+}
+
 /* Hide the trigger's lower seam while the overlapping section menu is open. */
 .nl-tenant-section-trigger[aria-expanded="true"] {
   border-bottom-color: transparent;
