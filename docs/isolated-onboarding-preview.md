@@ -10,6 +10,8 @@ This environment is intentionally separate from the production Worker and Supaba
 - The test Worker has no Cron triggers and no Queue producer/consumer bindings.
 - The test build uses Cloudflare's documented Turnstile test sitekey. Never use the test key in production.
 - The current GitHub Actions workflow is build/test only; it does not deploy a Worker or modify Supabase.
+- The isolated database revokes direct `anon`/`authenticated` INSERT access to `tenant_applications`; submissions must pass through the rate-limited Edge Function.
+- In non-production Supabase projects, the submission function fails closed when preview origins/hostnames are not explicitly configured.
 
 ## Current build workflow
 
