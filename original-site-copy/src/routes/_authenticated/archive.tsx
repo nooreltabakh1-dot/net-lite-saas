@@ -43,14 +43,14 @@ function ArchivePage() {
     ...archivedCustomerListQuery(),
     enabled: search.trim().length > 0,
   });
-  const customerIds = useMemo(() => archived.map((customer) => customer.id), [archived]);
-  const pay = usePaymentMap(true, customerIds);
   const [del, setDel] = useState<Pick<ArchivedCustomerListItem, "id" | "name"> | null>(null);
   const { run, busy } = useRun();
   const archived = useMemo(
     () => (search.trim() ? searchQuery.data ?? [] : q.data?.pages.flat() ?? []),
     [search, searchQuery.data, q.data],
   );
+  const customerIds = useMemo(() => archived.map((customer) => customer.id), [archived]);
+  const pay = usePaymentMap(true, customerIds);
   const list = useMemo(() => archived.filter((c) => customerMatches(c, search)), [archived, search]);
 
   return (
