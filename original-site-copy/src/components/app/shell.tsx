@@ -810,7 +810,13 @@ function TenantAppShell() {
               to={n.to}
               onPointerEnter={() => prefetchSection(n.to)}
               onFocus={() => prefetchSection(n.to)}
-              onPointerDown={() => prefetchSection(n.to)}
+              onPointerDown={(event) => {
+                prefetchSection(n.to);
+                if (event.isPrimary && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                  event.preventDefault();
+                  void navigate({ to: n.to as never });
+                }
+              }}
               className={cn(
                 "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
                 isActive(path, n.to) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -970,7 +976,13 @@ function TenantAppShell() {
             to={n.to}
             onPointerEnter={() => prefetchSection(n.to)}
             onFocus={() => prefetchSection(n.to)}
-            onPointerDown={() => prefetchSection(n.to)}
+            onPointerDown={(event) => {
+              prefetchSection(n.to);
+              if (event.isPrimary && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                event.preventDefault();
+                void navigate({ to: n.to as never });
+              }
+            }}
             className={cn(
               "relative z-10 flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition-colors duration-300 motion-reduce:transition-none",
               isActive(path, n.to) ? "text-foreground" : "text-muted-foreground",
@@ -1001,7 +1013,14 @@ function TenantAppShell() {
                 to={n.to}
                 onPointerEnter={() => prefetchSection(n.to)}
                 onFocus={() => prefetchSection(n.to)}
-                onPointerDown={() => prefetchSection(n.to)}
+                onPointerDown={(event) => {
+                  prefetchSection(n.to);
+                  if (event.isPrimary && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                    event.preventDefault();
+                    setMore(false);
+                    void navigate({ to: n.to as never });
+                  }
+                }}
                 onClick={() => setMore(false)}
                 className={cn(
                   "nl-more-glass-item flex flex-col items-center gap-2 rounded-2xl border p-3 text-center text-xs font-medium",
