@@ -240,18 +240,40 @@ function PlatformMerchantProfile() {
         </div>
         <p className="text-xs text-muted-foreground">كل بطاقة تمثل نشاطًا مستقلًا؛ الاشتراك والعملاء والسعة والحالة لا يتم دمجها بين الأنشطة.</p>
         <div className="grid gap-2 sm:grid-cols-2">
-          {accountActivities.data.activities.map((activity: any) => (
-            <Link key={activity.tenantId} to="/platform/tenants/$tenantId" params={{ tenantId: activity.tenantId }}>
-              <div className={activity.tenantId === tenantId ? "h-full rounded-xl border border-primary bg-primary/5 p-3" : "h-full rounded-xl border p-3 transition-colors hover:bg-muted/50"}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <b>{activity.businessName}</b>
-                  <Pill tone={activity.status === "active" ? "success" : "destructive"}>{activity.status === "active" ? "نشط" : activity.status === "suspended" ? "موقوف" : activity.status}</Pill>
+          {accountActivities.data.activities.map((activity: any) => {
+            const activitySubscription = activity.subscription;
+            const activityTrialExpired = activitySubscription?.status === "free"
+              && !!activitySubscription?.trial_ends_at
+              && new Date(activitySubscription.trial_ends_at).getTime() <= Date.now();
+            const activityCapacity = activity.platformFreeMode
+              ? "مفتوح بدون حد أقصى"
+              : activityTrialExpired ? "10 عملاء"
+                : activitySubscription?.customer_limit ? activitySubscription.customer_limit + " عميل" : "—";
+            const activitySubscriptionStatus = activity.platformFreeMode
+              ? "الموقع مجاني حاليًا"
+              : activityTrialExpired ? "انتهت التجربة"
+                : statusLabel(activitySubscription?.status);
+            return (
+              <Link key={activity.tenantId} to="/platform/tenants/$tenantId" params={{ tenantId: activity.tenantId }}>
+                <div className={activity.tenantId === tenantId ? "h-full rounded-xl border border-primary bg-primary/5 p-3" : "h-full rounded-xl border p-3 transition-colors hover:bg-muted/50"}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <b>{activity.businessName}</b>
+                    <Pill tone={activity.status === "active" ? "success" : "destructive"}>{activity.status === "active" ? "نشط" : activity.status === "suspended" ? "موقوف" : activity.status}</Pill>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <Pill tone={activitySubscription?.status === "active" && !activityTrialExpired || activity.platformFreeMode ? "success" : activityTrialExpired ? "destructive" : "muted"}>{activitySubscriptionStatus}</Pill>
+                    <Pill tone="info">العملاء: {activity.customerCount.toLocaleString("ar-EG-u-nu-latn")}</Pill>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+                    <p>السعة: <b className="text-foreground">{activityCapacity}</b></p>
+                    <p>انتهاء الاشتراك: <b className="text-foreground">{date(activitySubscription?.ends_at ?? activitySubscription?.trial_ends_at)}</b></p>
+                    <p>تاريخ الإنشاء: <b className="text-foreground">{date(activity.createdAt)}</b></p>
+                  </div>
+                  <p className="mt-2 text-[11px] text-primary">{activity.tenantId === tenantId ? "النشاط المعروض حاليًا" : "اضغط لفتح بيانات هذا النشاط"}</p>
                 </div>
-                <p className="mt-2 text-xs text-muted-foreground">تاريخ إنشاء النشاط: {date(activity.createdAt)}</p>
-                <p className="mt-1 text-[11px] text-primary">{activity.tenantId === tenantId ? "النشاط المعروض حاليًا" : "اضغط لفتح بيانات هذا النشاط"}</p>
-              </div>
-            </Link>
-          ))}
+              </Link>
+            );
+          })}
         </div>
       </Card>
       <Card className="space-y-3 p-4">
