@@ -27,7 +27,7 @@ function CustomersPage() {
     queryFn: ({ pageParam }) => fetchMerchantCustomerPage<import("@/lib/data").ActiveCustomerListItem>(
       "active", pageParam, tab === "d1" ? 1 : tab === "d15" ? 15 : null, tab === "vip" ? true : null,
     ),
-    getNextPageParam: (lastPage, allPages) => lastPage.rows.length === MERCHANT_LIST_PAGE_SIZE ? allPages.length : undefined,
+    getNextPageParam: (lastPage, allPages) => allPages.reduce((count, page) => count + page.rows.length, 0) < lastPage.total_count ? allPages.length : undefined,
     enabled: search.trim().length === 0,
     staleTime: 5 * 60_000,
   });

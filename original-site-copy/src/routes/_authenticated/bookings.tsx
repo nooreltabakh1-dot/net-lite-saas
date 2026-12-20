@@ -28,7 +28,7 @@ function Bookings() {
     queryKey: ["customers", "booking-pages", tab],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => fetchMerchantCustomerPage<BookingCustomerListItem>("reserved", pageParam, tab === "d1" ? 1 : 15),
-    getNextPageParam: (lastPage, allPages) => lastPage.rows.length === MERCHANT_LIST_PAGE_SIZE ? allPages.length : undefined,
+    getNextPageParam: (lastPage, allPages) => allPages.reduce((count, page) => count + page.rows.length, 0) < lastPage.total_count ? allPages.length : undefined,
     enabled: search.trim().length === 0,
     staleTime: 5 * 60_000,
   });
