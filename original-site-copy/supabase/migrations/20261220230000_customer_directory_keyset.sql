@@ -11,7 +11,8 @@ CREATE OR REPLACE FUNCTION public.customer_directory_page(
   p_renewal_day integer DEFAULT NULL,
   p_package_type text DEFAULT NULL,
   p_search_scope text DEFAULT 'any',
-  p_is_vip boolean DEFAULT NULL
+  p_is_vip boolean DEFAULT NULL,
+  p_renewal_active_only boolean DEFAULT true
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -51,7 +52,7 @@ BEGIN
       AND (p_renewal_day IS NULL OR EXISTS (
         SELECT 1 FROM public.subscriptions s
         WHERE s.tenant_id = p_tenant_id AND s.customer_id = c.id
-          AND s.status = 'active' AND s.renewal_day = p_renewal_day
+          AND (NOT p_renewal_active_only OR s.status = 'active') AND s.renewal_day = p_renewal_day
       ))
       AND (p_package_type IS NULL OR EXISTS (
         SELECT 1 FROM public.subscriptions s
@@ -119,7 +120,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.customer_directory_page(uuid, integer, timestamptz, uuid, text, text, uuid, text, integer, text, text, boolean) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.customer_directory_page(uuid, integer, timestamptz, uuid, text, text, uuid, text, integer, text, text, boolean, boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.customer_directory_page(uuid, integer, timestamptz, uuid, text, text, uuid, text, integer, text, text, boolean) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.customer_directory_counts(p_tenant_id uuid)
