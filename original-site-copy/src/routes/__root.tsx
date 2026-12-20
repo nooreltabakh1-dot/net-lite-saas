@@ -297,10 +297,12 @@ function RootComponent() {
         ) return false;
         return mutation.type === "attributes";
       });
-      if (!relevantChange) return;
-      if (animationFrame) window.cancelAnimationFrame(animationFrame);
-      animationFrame = 0;
-      syncSystemBarTheme();
+      if (!relevantChange || animationFrame) return;
+      // Coalesce bursts of route/content mutations into one style/layout sample per frame.
+      animationFrame = window.requestAnimationFrame(() => {
+        animationFrame = 0;
+        syncSystemBarTheme();
+      });
     });
     observer.observe(document.documentElement, {
       attributes: true,
