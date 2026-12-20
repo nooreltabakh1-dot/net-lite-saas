@@ -80,13 +80,13 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
         .from("tenants").select("id,name,slug").in("id", ids);
       if (tenantsError) throw tenantsError;
       const { data: requests, error: requestsError } = await (supabase as any).from("tenant_section_requests")
-        .select("id,status,created_at").eq("user_id", userResult.user.id)
+        .select("id,status,created_at,created_tenant_id").eq("user_id", userResult.user.id)
         .eq("requested_section", "we").order("created_at", { ascending: false }).limit(1);
       if (requestsError) throw requestsError;
       return {
         activeId: activeId as string,
         sections: (tenants ?? []) as Section[],
-        latestRequest: requests?.[0] as { id: string; status: string } | undefined,
+        latestRequest: requests?.[0] as { id: string; status: string; created_tenant_id: string | null } | undefined,
       };
     },
     staleTime: 15_000,
@@ -114,6 +114,8 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
   const other = data?.sections.find((item) => item.id !== data.activeId);
   const hasWe = data?.sections.some((item) => item.slug.startsWith("we-")) ?? false;
   const pending = data?.latestRequest?.status === "pending";
+  const approved = data?.latestRequest?.status === "approved";
+  const approvedButUnavailable = approved && !other;
   const targetIsWe = other ? other.slug.startsWith("we-") : !hasWe;
   const targetLabel = targetIsWe ? "WE" : "اتصالات";
 
@@ -169,7 +171,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
         className={`${buttonClassName ?? "inline-flex size-10 items-center justify-center rounded-full border border-input bg-background text-foreground shadow-sm transition-colors hover:bg-accent"} relative z-10 nl-tenant-section-trigger`}
       >
         {trigger}
-        {data && !hasWe && !pending && (
+        {data && !hasWe && !pending && !approved && (
           <span
             aria-hidden="true"
             className="absolute -end-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground shadow-sm"
@@ -193,13 +195,13 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
         <button
           type="button"
           tabIndex={open ? 0 : -1}
-          disabled={busy || sections.isLoading || sections.isError || (!other && (hasWe || pending))}
+          disabled={busy || sections.isLoading || sections.isError || (!other && (hasWe || pending || approved))}
           onClick={() => {
             if (other) void switchSection(other);
-            else if (!hasWe && !pending) void requestWe();
+            else if (!hasWe && !pending && !approved) void requestWe();
           }}
-          aria-label={other ? `التبديل إلى ${targetLabel}` : pending ? "طلب إضافة WE قيد المراجعة" : "طلب إضافة WE"}
-          title={other ? `التبديل إلى ${targetLabel}` : pending ? "طلب إضافة WE قيد المراجعة" : "طلب إضافة WE"}
+          aria-label={other ? `التبديل إلى ${targetLabel}` : pending ? "طلب إضافة WE قيد المراجعة" : approvedButUnavailable ? "تمت الموافقة على WE لكن القسم غير متاح حاليًا" : "طلب إضافة WE"}
+          title={other ? `التبديل إلى ${targetLabel}` : pending ? "طلب إضافة WE قيد المراجعة" : approvedButUnavailable ? "تمت الموافقة على WE، لكن عضوية القسم غير ظاهرة. تواصل مع الإدارة لإكمال التفعيل." : "طلب إضافة WE"}
           className="nl-tenant-section-menu-item relative flex size-10 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background shadow-sm transition-all hover:scale-105 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-55"
         >
           <img
