@@ -92,6 +92,7 @@ export const activeCustomerListQuery = (filters: ActiveCustomerDirectoryFilters 
           p_package_type: null,
           p_search_scope: "any",
           p_is_vip: filters.tab === "vip" ? true : null,
+          p_renewal_active_only: true,
         }));
         return {
           rows: (result?.rows ?? []) as ActiveCustomerPage["rows"],
@@ -426,6 +427,7 @@ export const advancedSearchCustomersPageQuery = (filters: AdvancedSearchPageFilt
         p_package_type: filters.packageType && filters.packageType !== "all" ? filters.packageType : null,
         p_search_scope: filters.scope ?? "any",
         p_is_vip: filters.isVip === "true" ? true : filters.isVip === "false" ? false : null,
+        p_renewal_active_only: false,
       }));
       return {
         rows: (result?.rows ?? []) as AdvancedSearchPage["rows"],
