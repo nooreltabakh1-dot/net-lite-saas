@@ -15,6 +15,21 @@ import { Logo } from "@/components/app/logo";
 import { Loading } from "@/components/app/common";
 import { generateDueInvoices } from "@/lib/actions";
 import { refreshData } from "@/lib/data";
+import {
+  activeCustomerListQuery,
+  archivedCustomerListQuery,
+  bookingCustomersQuery,
+  dashboardRenewalCountsQuery,
+  groupsQuery,
+  groupMembersQuery,
+  openInvoicesQuery,
+  packagesQuery,
+  packageSubscriberCountsQuery,
+  renewalCustomersQuery,
+  settingsQuery,
+  statsQuery,
+  advancedSearchCustomersQuery,
+} from "@/lib/data";
 import { lockOfflineProtection, resolveOfflineCustomerScope } from "@/lib/offline-customer-cache";
 import { syncOfflineCustomerMutations } from "@/lib/offline-customer-sync";
 import { todayCairo } from "@/lib/rules";
@@ -30,6 +45,45 @@ const AccountAccessSupportForm = lazy(() =>
 // Warm the assistant chat chunk when the user shows navigation intent.
 function preloadAssistantChat() {
   void import("@/components/assistant/chat");
+}
+
+// Start the destination's existing React Query requests as soon as navigation
+// intent is clear. The destination page uses the same query keys, so it reuses
+// this work instead of starting a second request after the route mounts.
+function prefetchMerchantSection(to: string, queryClient: ReturnType<typeof useQueryClient>) {
+  const queries = (() => {
+    switch (to) {
+      case "/dashboard":
+        return [statsQuery(), dashboardRenewalCountsQuery()];
+      case "/customers":
+        return [activeCustomerListQuery()];
+      case "/bookings":
+        return [bookingCustomersQuery()];
+      case "/renewals":
+        return [renewalCustomersQuery()];
+      case "/debts":
+        return [openInvoicesQuery()];
+      case "/groups":
+        return [groupsQuery(), groupMembersQuery()];
+      case "/archive":
+        return [archivedCustomerListQuery()];
+      case "/packages":
+        return [packagesQuery(), packageSubscriberCountsQuery()];
+      case "/search":
+        return [advancedSearchCustomersQuery(), packagesQuery()];
+      case "/settings":
+        return [settingsQuery()];
+      default:
+        return [];
+    }
+  })();
+
+  for (const query of queries) {
+    void queryClient.prefetchQuery(query).catch(() => {
+      // Prefetch is an optimization only; the destination retains its normal
+      // loading and error handling if the background request cannot complete.
+    });
+  }
 }
 
 const items = [
@@ -400,6 +454,10 @@ function TenantAppShell() {
   const [subscriptionBannerVisible, setSubscriptionBannerVisible] = useState(true);
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const prefetchSection = (to: string) => {
+    if (to === "/assistant") preloadAssistantChat();
+    prefetchMerchantSection(to, qc);
+  };
   const owner = useOwnerCheck();
   const platformSubscription = useQuery({
     queryKey: ["merchant-platform-subscription-shell"],
@@ -750,8 +808,9 @@ function TenantAppShell() {
             <Link
               key={n.to}
               to={n.to}
-              onPointerEnter={() => { if (n.to === "/assistant") preloadAssistantChat(); }}
-              onFocus={() => { if (n.to === "/assistant") preloadAssistantChat(); }}
+              onPointerEnter={() => prefetchSection(n.to)}
+              onFocus={() => prefetchSection(n.to)}
+              onPointerDown={() => prefetchSection(n.to)}
               className={cn(
                 "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
                 isActive(path, n.to) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -909,8 +968,9 @@ function TenantAppShell() {
           <Link
             key={n.to}
             to={n.to}
-            onPointerEnter={() => { if (n.to === "/assistant") preloadAssistantChat(); }}
-            onFocus={() => { if (n.to === "/assistant") preloadAssistantChat(); }}
+            onPointerEnter={() => prefetchSection(n.to)}
+            onFocus={() => prefetchSection(n.to)}
+            onPointerDown={() => prefetchSection(n.to)}
             className={cn(
               "relative z-10 flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition-colors duration-300 motion-reduce:transition-none",
               isActive(path, n.to) ? "text-foreground" : "text-muted-foreground",
