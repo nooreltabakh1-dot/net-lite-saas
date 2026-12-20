@@ -445,6 +445,7 @@ function useOwnerCheck() {
 
 function TenantAppShell() {
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const navigationPending = useRouterState({ select: (s) => s.status === "pending" });
   const isAssistantScreen = isActive(path, "/assistant");
   const tenantBottomActiveIndex = BOTTOM.findIndex((item) => isActive(path, item.to));
   const tenantMobileActiveIndex = tenantBottomActiveIndex >= 0 ? tenantBottomActiveIndex : 4;
@@ -963,6 +964,11 @@ function TenantAppShell() {
                       </p>
                     )}
                   </Link>
+                </div>
+              )}
+              {navigationPending && (
+                <div className="pointer-events-none sticky top-0 z-40 h-0" role="status" aria-label="جارٍ فتح القسم">
+                  <span className="block h-0.5 w-full animate-pulse rounded-full bg-primary/60" />
                 </div>
               )}
               <OfflineNotice />
