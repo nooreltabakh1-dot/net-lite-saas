@@ -21,9 +21,6 @@ export const Route = createFileRoute("/_authenticated/platform/tenants")({
 type MerchantTab = "all" | "subscribed" | "unsubscribed" | "expired";
 const date = (value?: string | null) => value ? formatDate(value) : "—";
 const dateTime = (value?: string | null) => value ? formatDateTime(value) : "—";
-const duration = (start?: string | null, end?: string | null) => start && end
-  ? Math.max(0, Math.ceil((new Date(end).getTime() - new Date(start).getTime()) / 86_400_000)) + " يوم"
-  : "—";
 
 function PlatformTenants() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -207,9 +204,6 @@ function PlatformTenants() {
     />
     {!visible.length ? <EmptyState title="لا يوجد تجار في هذا القسم" hint={search ? "جرّب كلمة بحث مختلفة." : "سيظهر التجار هنا حسب حالة اشتراكهم."}/> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {visible.map((merchant: any) => {
-        const subscription = merchant.subscription;
-        const trialExpired = subscription?.status === "free" && !!subscription?.trial_ends_at && new Date(subscription.trial_ends_at).getTime() <= Date.now();
-        const effectiveCustomerLimit = merchant.platform_free_mode ? null : trialExpired ? 10 : subscription?.customer_limit;
         const online = merchant.online;
         return <Card key={merchant.id} className="h-full p-0">
           <a href={`/platform/tenants/${merchant.id}`} className="block space-y-3 rounded-xl p-3 text-start">
