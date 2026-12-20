@@ -27,9 +27,12 @@ If a test-only deployment workflow is added later, configure these as GitHub Act
 
 The deployed test Worker needs `SUPABASE_SERVICE_ROLE_KEY` as a runtime secret because existing server functions use the server-side admin client. A deployment workflow must transfer it to the test Worker using Wrangler secrets; storing it only as a GitHub Actions secret does not configure the Worker runtime. Never use the production service-role key.
 
-## Required secrets in the isolated Supabase project's Edge Function settings
+## Required settings in the isolated Supabase project's Edge Function environment
 
 Configure these only in project `guqlbwldhxqgaduispav`, after the test Worker hostname is known:
+
+- `TENANT_APPLICATION_INVITE_REDIRECT_URL`: `https://<exact-test-worker-host>.workers.dev/reset-password?flow=invite`. The approval function validates HTTPS, the reset-password path, the invite flow, and a `*.workers.dev` hostname for non-production projects. It fails closed if this value is missing or invalid. Production retains its existing `https://net.lite1.workers.dev/reset-password?flow=invite` default.
+
 
 - `TURNSTILE_SECRET_KEY`: Cloudflare's published test secret key `1x0000000000000000000000000000000AA`.
 - `TENANT_APPLICATION_ALLOWED_ORIGINS`: the exact HTTPS origin of the deployed test Worker, with no trailing slash.
