@@ -1,6 +1,6 @@
 # Uptime check for the Net Lite app (net.lite1.workers.dev).
 #
-# What it does: every 15 minutes GitHub asks the site for its home page. If the
+# What it does: once an hour GitHub asks the site for its home page. If the
 # site is down, this job fails and GitHub emails the repository owner about the
 # failed run. When the site is healthy the job passes and nobody is notified.
 #
@@ -12,8 +12,9 @@
 #      page, or the maintenance screen.
 #
 # How to change it:
-#   - Interval: edit the cron line below (currently every 15 minutes, at :04,
-#     :19, :34 and :49). GitHub's minimum is every 5 minutes ("*/5 * * * *").
+#   - Interval: edit the cron line below (currently once an hour, at :17).
+#     GitHub's minimum is every 5 minutes ("*/5 * * * *"). The 15-minute
+#     schedule never fired on this repo, so it was set to hourly.
 #   - Address: edit the `url=` line inside the check step.
 #   - GitHub can delay a scheduled run by a few minutes at busy times, and it
 #     pauses schedules automatically after 60 days with no commit to the repo.
@@ -26,7 +27,7 @@ name: Uptime check
 
 on:
   schedule:
-    - cron: "4,19,34,49 * * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
