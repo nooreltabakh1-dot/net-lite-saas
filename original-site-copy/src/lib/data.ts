@@ -47,35 +47,93 @@ export type ActiveCustomerListItem = Pick<
   "id" | "name" | "whatsapp_number" | "renewal_number" | "notes" | "status" | "is_vip"
 > & { subscriptions: ActiveCustomerListLine[] };
 
-/** Lightweight payload for the active-customer directory; details load on demand. */
-export const activeCustomerListQuery = () =>
+/** One server-paged customer directory response. */
+export type ActiveCustomerPage = {
+  rows: (ActiveCustomerListItem & { created_at: string })[];
+  has_more: boolean;
+};
+function customerMatchesForDirectory(customer: CustomerWithLines, raw: string): boolean {
+  const q = raw.trim().toLowerCase().replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
+  if (!q) return true;
+  const digits = q.replace(/\D/g, "");
+  const fields = [customer.name, customer.notes, ...customer.subscriptions.flatMap(s => [s.label, s.package_name])];
+  const numbers = [customer.whatsapp_number, customer.renewal_number, ...customer.subscriptions.flatMap(s => [s.activation_number, s.line_number, s.family_number, s.imei])];
+  return fields.some(v => (v ?? "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").includes(q)) ||
+    (digits.length >= 3 && numbers.some(v => (v ?? "").replace(/\D/g, "").includes(digits)));
+}
+
+export type ActiveCustomerDirectoryFilters = {
+  pageSize?: number;
+  cursor?: { created_at: string; id: string } | null;
+  search?: string;
+  tab?: "active" | "d1" | "d15" | "vip";
+};
+
+/** Default customer directory path: server-side filters and keyset pagination. */
+export const activeCustomerListQuery = (filters: ActiveCustomerDirectoryFilters = {}) =>
   queryOptions({
-    queryKey: ["customers", "active-list"],
+    queryKey: ["customers", "active-list", filters],
     networkMode: "always" as const,
-    queryFn: async () => {
+    queryFn: async (): Promise<ActiveCustomerPage> => {
       const scope = await resolveOfflineCustomerScope();
       try {
-        return await fetchAll<ActiveCustomerListItem>((from, to) =>
-          supabase
-            .from("customers")
-            .select("id,name,whatsapp_number,renewal_number,notes,status,is_vip,subscriptions!subscriptions_tenant_customer_fkey(id,status,renewal_day,package_name,package_type,size_gb,price,activation_number,line_number,family_number,imei,label)")
-            .eq("status", "active")
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to) as unknown as PromiseLike<{ data: ActiveCustomerListItem[] | null; error: unknown }>,
-        );
+        const client = supabase as any;
+        const tenant = check(await client.rpc("current_tenant_id"));
+        const result = check(await client.rpc("customer_directory_page", {
+          p_tenant_id: tenant,
+          p_page_size: filters.pageSize ?? 30,
+          p_cursor_created_at: filters.cursor?.created_at ?? null,
+          p_cursor_id: filters.cursor?.id ?? null,
+          p_search_text: filters.search?.trim() || null,
+          p_status: "active",
+          p_package_id: null,
+          p_family_group: null,
+          p_renewal_day: filters.tab === "d1" ? 1 : filters.tab === "d15" ? 15 : null,
+          p_package_type: null,
+          p_search_scope: "any",
+          p_is_vip: filters.tab === "vip" ? true : null,
+          p_renewal_active_only: true,
+        }));
+        return {
+          rows: (result?.rows ?? []) as ActiveCustomerPage["rows"],
+          has_more: Boolean(result?.has_more),
+        };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const offline = typeof navigator !== "undefined" && !navigator.onLine;
         const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
         if (!scope || (!offline && !networkFailure)) throw error;
         const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
-        if (cached) return cached.filter((customer) => customer.status === "active");
+        if (cached) {
+          const rows = cached.filter((customer) => customer.status === "active" &&
+            (filters.tab === "vip" ? customer.is_vip : filters.tab === "d1" ? customer.subscriptions.some(s => s.status === "active" && s.renewal_day === 1) :
+              filters.tab === "d15" ? customer.subscriptions.some(s => s.status === "active" && s.renewal_day === 15) : true) &&
+            customerMatchesForDirectory(customer, filters.search ?? ""));
+          const offset = filters.cursor ? rows.findIndex(r => r.id === filters.cursor?.id) + 1 : 0;
+          const page = rows.slice(Math.max(0, offset), Math.max(0, offset) + (filters.pageSize ?? 30) + 1);
+          return { rows: page.slice(0, filters.pageSize ?? 30) as ActiveCustomerPage["rows"], has_more: page.length > (filters.pageSize ?? 30) };
+        }
         throw error;
       }
     },
-    staleTime: 5 * 60_000,
+    staleTime: 60_000,
   });
+
+/** Count-only badges: no customer rows are downloaded for tab totals. */
+export const activeCustomerDirectoryCountsQuery = () =>
+  queryOptions({
+    queryKey: ["customers", "active-directory-counts"],
+    networkMode: "always" as const,
+    queryFn: async () => {
+      const client = supabase as any;
+      const tenant = check(await client.rpc("current_tenant_id"));
+      return check(await client.rpc("customer_directory_counts", { p_tenant_id: tenant })) as {
+        active: number; renewal_1: number; renewal_15: number; vip: number;
+      };
+    },
+    staleTime: 60_000,
+  });
+
 export type InvoiceWithRefs = Invoice & {
   customer: Pick<Customer, "id" | "name" | "whatsapp_number" | "renewal_number" | "status" | "is_vip"> | null;
   subscription: Pick<
@@ -331,6 +389,53 @@ export type SearchCustomerListItem = Pick<
   Customer,
   "id" | "name" | "whatsapp_number" | "renewal_number" | "notes" | "status" | "is_vip"
 > & { subscriptions: SearchCustomerListLine[] };
+
+export type AdvancedSearchPage = {
+  rows: (SearchCustomerListItem & { created_at: string })[];
+  has_more: boolean;
+};
+export type AdvancedSearchPageFilters = {
+  pageSize?: number;
+  cursor?: { created_at: string; id: string } | null;
+  search?: string;
+  scope?: "any" | "activation" | "family" | "whatsapp" | "renewal" | "name";
+  status?: string;
+  packageId?: string;
+  renewalDay?: string;
+  packageType?: string;
+  isVip?: string;
+};
+
+/** Server-filtered Advanced Search page. Payment state intentionally remains on the legacy full-result path. */
+export const advancedSearchCustomersPageQuery = (filters: AdvancedSearchPageFilters) =>
+  queryOptions({
+    queryKey: ["customers", "advanced-search-page", filters],
+    networkMode: "always" as const,
+    queryFn: async (): Promise<AdvancedSearchPage> => {
+      const client = supabase as any;
+      const tenant = check(await client.rpc("current_tenant_id"));
+      const result = check(await client.rpc("customer_directory_page", {
+        p_tenant_id: tenant,
+        p_page_size: filters.pageSize ?? 30,
+        p_cursor_created_at: filters.cursor?.created_at ?? null,
+        p_cursor_id: filters.cursor?.id ?? null,
+        p_search_text: filters.search?.trim() || null,
+        p_status: filters.status && filters.status !== "all" ? filters.status : "all",
+        p_package_id: filters.packageId && filters.packageId !== "all" ? filters.packageId : null,
+        p_family_group: filters.scope === "family" && filters.search?.trim() ? filters.search.trim() : null,
+        p_renewal_day: filters.renewalDay && filters.renewalDay !== "all" ? Number(filters.renewalDay) : null,
+        p_package_type: filters.packageType && filters.packageType !== "all" ? filters.packageType : null,
+        p_search_scope: filters.scope ?? "any",
+        p_is_vip: filters.isVip === "true" ? true : filters.isVip === "false" ? false : null,
+        p_renewal_active_only: false,
+      }));
+      return {
+        rows: (result?.rows ?? []) as AdvancedSearchPage["rows"],
+        has_more: Boolean(result?.has_more),
+      };
+    },
+    staleTime: 30_000,
+  });
 
 export const advancedSearchCustomersQuery = () =>
   queryOptions({
