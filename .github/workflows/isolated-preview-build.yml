@@ -6,6 +6,7 @@ on:
       - "test/**"
     paths:
       - "original-site-copy/**"
+      - "docs/isolated-onboarding-preview.md"
       - "wrangler.test.toml"
       - ".github/workflows/isolated-preview-build.yml"
 
