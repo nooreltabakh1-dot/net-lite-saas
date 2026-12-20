@@ -480,6 +480,31 @@ export const bookingCustomersQuery = () =>
     staleTime: 5 * 60_000,
   });
 
+/** Read one tenant-scoped server page and its exact filtered count. */
+export const MERCHANT_LIST_PAGE_SIZE = 30;
+export type MerchantCustomerPage<T> = { rows: T[]; total_count: number };
+export type MerchantCustomerCounts = { total: number; day_1: number; day_15: number; vip: number };
+
+export async function fetchMerchantCustomerPage<T>(
+  status: "active" | "reserved",
+  page: number,
+  renewalDay: 1 | 15 | null = null,
+  vip: boolean | null = null,
+): Promise<MerchantCustomerPage<T>> {
+  const result = check(await supabase.rpc("merchant_customer_page", {
+    p_status: status,
+    p_page: page,
+    p_page_size: MERCHANT_LIST_PAGE_SIZE,
+    p_renewal_day: renewalDay,
+    p_vip: vip,
+  }));
+  return result as unknown as MerchantCustomerPage<T>;
+}
+
+export async function fetchMerchantCustomerCounts(status: "active" | "reserved"): Promise<MerchantCustomerCounts> {
+  return check(await supabase.rpc("merchant_customer_list_counts", { p_status: status })) as unknown as MerchantCustomerCounts;
+}
+
 /** Fetch one real server-side page of archived customers. */
 export const ARCHIVED_CUSTOMER_PAGE_SIZE = 30;
 
