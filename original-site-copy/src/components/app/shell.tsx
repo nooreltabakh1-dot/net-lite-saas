@@ -623,6 +623,7 @@ function TenantAppShell() {
         if (result.synced > 0) {
           await Promise.all([
             qc.invalidateQueries({ queryKey: ["customers"] }),
+            qc.invalidateQueries({ queryKey: ["invoices"] }),
             qc.invalidateQueries({ queryKey: ["stats"] }),
           ]);
           toast.success(`تمت مزامنة ${result.synced} عملية محفوظة على الجهاز`);
