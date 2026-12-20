@@ -8,7 +8,7 @@ import { CustomerCard } from "@/components/app/customer-card";
 import { CustomerDialog } from "@/components/app/customer-dialog";
 import { usePaymentMap } from "@/components/app/use-payment-map";
 
-import { activeCustomerListQuery, activeCustomerDirectoryCountsQuery } from "@/lib/data";
+import { activeCustomerListQuery, activeCustomerDirectoryCountsQuery, type ActiveCustomerPage } from "@/lib/data";
 
 export const Route = createFileRoute("/_authenticated/customers/")({
   head: () => ({ meta: [{ title: "العملاء | Net Lite" }, { name: "description", content: "العملاء وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "العملاء | Net Lite" }, { property: "og:description", content: "العملاء وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -22,7 +22,7 @@ function CustomersPage() {
   const [search, setSearch] = useState("");
   const [add, setAdd] = useState(false);
   const [cursor, setCursor] = useState<{ created_at: string; id: string } | null>(null);
-  const [loadedRows, setLoadedRows] = useState<Array<Awaited<ReturnType<typeof activeCustomerListQuery>> extends never ? never : any>>([]);
+  const [loadedRows, setLoadedRows] = useState<ActiveCustomerPage["rows"]>([]);
   const [hasMore, setHasMore] = useState(false);
   useEffect(() => {
     setCursor(null);
