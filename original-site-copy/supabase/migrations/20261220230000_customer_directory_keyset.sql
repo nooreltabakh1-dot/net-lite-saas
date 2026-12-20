@@ -153,8 +153,5 @@ $$;
 REVOKE ALL ON FUNCTION public.customer_directory_counts(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.customer_directory_counts(uuid) TO authenticated;
 
--- The id tie-breaker is part of both ORDER BY and the tuple cursor predicate,
--- so include it in the existing tenant/created_at index for the full keyset order.
-DROP INDEX IF EXISTS public.customers_tenant_created_idx;
-CREATE INDEX customers_tenant_created_idx
-  ON public.customers (tenant_id, created_at DESC, id DESC);
+-- Index creation is isolated in a separate non-transactional migration and
+-- keeps the existing index until the concurrent build has completed.
