@@ -43,7 +43,6 @@ function Dashboard() {
   // This dataset also powers the always-visible next-cycle dashboard counter.
   const renewalCounts = useQuery(dashboardRenewalCountsQuery());
   const today = todayCairo();
-  const todayDay = parseISO(today).d;
   const next = nextCycle(today);
   const cur = currentCycle(today);
   const nextInv = nextInvoiceIssue(today);
