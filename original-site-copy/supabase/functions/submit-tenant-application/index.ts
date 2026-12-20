@@ -4,19 +4,20 @@ const configuredOrigins = (Deno.env.get("TENANT_APPLICATION_ALLOWED_ORIGINS") ??
   .split(",")
   .map((value) => value.trim())
   .filter(Boolean);
-const allowedOrigins = new Set([
-  "https://net.lite1.workers.dev",
-  "http://localhost:3000",
-  ...configuredOrigins,
-]);
+const allowedOrigins = new Set(
+  configuredOrigins.length > 0
+    ? configuredOrigins
+    : ["https://net.lite1.workers.dev", "http://localhost:3000"],
+);
 const configuredTurnstileHostnames = (Deno.env.get("TURNSTILE_ALLOWED_HOSTNAMES") ?? "")
   .split(",")
   .map((value) => value.trim().toLowerCase())
   .filter(Boolean);
-const allowedTurnstileHostnames = new Set([
-  "net.lite1.workers.dev",
-  ...configuredTurnstileHostnames,
-]);
+const allowedTurnstileHostnames = new Set(
+  configuredTurnstileHostnames.length > 0
+    ? configuredTurnstileHostnames
+    : ["net.lite1.workers.dev"],
+);
 
 function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string | null {
   const jsonValue = Deno.env.get(jsonEnvName);
