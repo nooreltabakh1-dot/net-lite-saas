@@ -3,7 +3,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "./common";
 import { NativeSelect } from "./native-select";
-import { groupsQuery, packagesQuery, type Subscription } from "@/lib/data";
+import { packagesQuery, type Subscription } from "@/lib/data";
+import { FamilyLinePicker } from "./family-line-picker";
 import type { LineInput } from "@/lib/actions";
 import { packageLabel } from "@/lib/rules";
 
@@ -45,7 +46,6 @@ export function lineFromSub(s: Pick<Subscription, "package_id" | "package_type" 
 
 export function LineFields({ value, onChange, showLabel, showRenewalDay = true, familyRequired = true }: { value: LineInput; onChange: (v: LineInput) => void; showLabel?: boolean; showRenewalDay?: boolean; familyRequired?: boolean }) {
   const { data: packages = [] } = useQuery(packagesQuery());
-  const { data: groups = [] } = useQuery(groupsQuery());
   const set = (patch: Partial<LineInput>) => onChange({ ...value, ...patch });
   const isAir = value.package_type === "air";
 
@@ -94,29 +94,9 @@ export function LineFields({ value, onChange, showLabel, showRenewalDay = true, 
       </Field>
       <Field
         label={`خط العيلة / Emerald ${familyRequired ? "*" : "(اختياري)"}`}
-        hint={!familyRequired && !value.family_number.trim()
-          ? "يمكن إضافة خط العيلة عند تفعيل الحجز."
-          : value.family_number.trim() && !groups.some((g) => g.group_number === value.family_number.trim())
-            ? "اختار رقم موجود بالفعل في قسم خطوط العيلة."
-            : "اضغط على الحقل لاختيار خط مسجل، أو اكتب الرقم للبحث عنه."}
+        hint="اختر من خطوط العيلة المسجلة، أو اكتب رقمًا جديدًا لإضافته."
       >
-        <Input
-          required={familyRequired}
-          inputMode="tel"
-          dir="ltr"
-          className="text-start"
-          list="nl-groups"
-          autoComplete="off"
-          value={value.family_number}
-          onChange={(e) => set({ family_number: e.target.value })}
-        />
-        <datalist id="nl-groups">
-          {groups.map((g) => (
-            <option key={g.id} value={g.group_number}>
-              {g.name}
-            </option>
-          ))}
-        </datalist>
+        <FamilyLinePicker value={value.family_number} onChange={(v) => set({ family_number: v })} />
       </Field>
       {isAir && (
         <Field label="IMEI">

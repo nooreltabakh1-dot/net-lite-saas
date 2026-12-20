@@ -25,3 +25,15 @@ export function customerMatches(c: CustomerWithLines | ActiveCustomerListItem | 
   if (digits.length >= 3 && numbers.some((n) => (n ?? "").replace(/\D/g, "").includes(digits))) return true;
   return false;
 }
+
+/** Filter family lines by their number or owner name. */
+export function filterFamilyLines<T extends { group_number: string; name: string }>(lines: T[], rawQuery: string): T[] {
+  const q = normalizeQuery(rawQuery);
+  if (!q) return lines;
+  const digits = q.replace(/\D/g, "");
+  return lines.filter((line) =>
+    normalizeQuery(line.group_number).includes(q) ||
+    normalizeQuery(line.name).includes(q) ||
+    (digits.length >= 2 && line.group_number.replace(/\D/g, "").includes(digits)),
+  );
+}
