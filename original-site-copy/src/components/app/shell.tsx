@@ -999,6 +999,9 @@ function TenantAppShell() {
               <Link
                 key={n.to}
                 to={n.to}
+                onPointerEnter={() => prefetchSection(n.to)}
+                onFocus={() => prefetchSection(n.to)}
+                onPointerDown={() => prefetchSection(n.to)}
                 onClick={() => setMore(false)}
                 className={cn(
                   "nl-more-glass-item flex flex-col items-center gap-2 rounded-2xl border p-3 text-center text-xs font-medium",
