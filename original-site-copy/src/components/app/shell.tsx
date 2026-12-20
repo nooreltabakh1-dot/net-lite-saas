@@ -28,7 +28,6 @@ import {
   renewalCustomersQuery,
   settingsQuery,
   statsQuery,
-  advancedSearchCustomersQuery,
 } from "@/lib/data";
 import { lockOfflineProtection, resolveOfflineCustomerScope } from "@/lib/offline-customer-cache";
 import { syncOfflineCustomerMutations } from "@/lib/offline-customer-sync";
@@ -70,7 +69,9 @@ function prefetchMerchantSection(to: string, queryClient: ReturnType<typeof useQ
       case "/packages":
         return [packagesQuery(), packageSubscriberCountsQuery()];
       case "/search":
-        return [advancedSearchCustomersQuery(), packagesQuery()];
+        // Advanced customer search is intentionally demand-driven by its filters.
+        // Prefetch only the small package list; never download every customer on hover.
+        return [packagesQuery()];
       case "/settings":
         return [settingsQuery()];
       default:
