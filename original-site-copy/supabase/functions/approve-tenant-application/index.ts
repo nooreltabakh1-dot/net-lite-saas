@@ -47,16 +47,29 @@ Deno.serve(async (req: Request) => {
   const inviteRedirectUrl = configuredInviteRedirect || (
     isProductionProject ? "https://net.lite1.workers.dev/reset-password?flow=invite" : ""
   );
+  const configuredAllowedOrigins = (Deno.env.get("TENANT_APPLICATION_ALLOWED_ORIGINS") ?? "")
+    .split(",").map((value) => value.trim()).filter(Boolean);
+  const allowedOrigins = new Set(
+    configuredAllowedOrigins.length > 0
+      ? configuredAllowedOrigins
+      : isProductionProject ? ["https://net.lite1.workers.dev"] : [],
+  );
+  const configuredAllowedHostnames = (Deno.env.get("TURNSTILE_ALLOWED_HOSTNAMES") ?? "")
+    .split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
+  const allowedHostnames = new Set(
+    configuredAllowedHostnames.length > 0
+      ? configuredAllowedHostnames
+      : isProductionProject ? ["net.lite1.workers.dev"] : [],
+  );
   let validInviteRedirect = false;
   try {
     const inviteUrl = new URL(inviteRedirectUrl);
-    const allowedHostname = isProductionProject
-      ? inviteUrl.hostname === "net.lite1.workers.dev"
-      : inviteUrl.hostname.endsWith(".workers.dev") && inviteUrl.hostname !== "workers.dev";
     validInviteRedirect = inviteUrl.protocol === "https:"
-      && allowedHostname
+      && allowedOrigins.has(inviteUrl.origin)
+      && allowedHostnames.has(inviteUrl.hostname.toLowerCase())
       && inviteUrl.pathname === "/reset-password"
       && inviteUrl.searchParams.get("flow") === "invite"
+      && [...inviteUrl.searchParams.keys()].every((key) => key === "flow")
       && !inviteUrl.username
       && !inviteUrl.password
       && !inviteUrl.hash;
