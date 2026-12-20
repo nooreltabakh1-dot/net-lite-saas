@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArchiveRestore, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBox, PageHeader, SectionLoadingSkeleton, SearchBox } from "@/components/app/common";
@@ -8,8 +8,7 @@ import { CustomerCard } from "@/components/app/customer-card";
 import { ConfirmDialog } from "@/components/app/confirm";
 import { useRun } from "@/components/app/use-run";
 import { usePaymentMap } from "@/components/app/use-payment-map";
-import { useShowMore } from "@/components/app/show-more";
-import { archivedCustomerListQuery, type ArchivedCustomerListItem } from "@/lib/data";
+import { ARCHIVED_CUSTOMER_PAGE_SIZE, archivedCustomerListQuery, fetchArchivedCustomerPage, type ArchivedCustomerListItem } from "@/lib/data";
 import { deleteCustomer, restoreCustomer } from "@/lib/actions";
 import { customerMatches } from "@/lib/search";
 
@@ -28,29 +27,45 @@ function archiveRetentionLabel(archivedAt: string | null) {
 }
 
 function ArchivePage() {
-  const q = useQuery(archivedCustomerListQuery());
-  const pay = usePaymentMap();
   const [search, setSearch] = useState("");
+  const q = useInfiniteQuery({
+    queryKey: ["customers", "archived-pages"],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => fetchArchivedCustomerPage(pageParam),
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length === ARCHIVED_CUSTOMER_PAGE_SIZE ? allPages.length : undefined,
+    enabled: search.trim().length === 0,
+    staleTime: 5 * 60_000,
+  });
+  // Preserve full-list search semantics: searching switches to the existing
+  // complete query rather than silently searching only the loaded pages.
+  const searchQuery = useQuery({
+    ...archivedCustomerListQuery(),
+    enabled: search.trim().length > 0,
+  });
+  const pay = usePaymentMap();
   const [del, setDel] = useState<Pick<ArchivedCustomerListItem, "id" | "name"> | null>(null);
   const { run, busy } = useRun();
-  const archived = useMemo(() => (q.data ?? []).filter((c) => c.status === "archived"), [q.data]);
+  const archived = useMemo(
+    () => (search.trim() ? searchQuery.data ?? [] : q.data?.pages.flat() ?? []),
+    [search, searchQuery.data, q.data],
+  );
   const list = useMemo(() => archived.filter((c) => customerMatches(c, search)), [archived, search]);
-  const { visible, more } = useShowMore(list, search);
 
   return (
     <div>
-      <PageHeader title="الأرشيف" subtitle={`${archived.length} عميل مؤرشف · لا تصدر لهم فواتير جديدة`} />
+      <PageHeader title="الأرشيف" subtitle={`${archived.length} عميل ظاهر · لا تصدر لهم فواتير جديدة`} />
       <SearchBox value={search} onChange={setSearch} />
       <div className="mt-3">
-        {q.isLoading ? (
+        {(search.trim() ? searchQuery.isLoading : q.isLoading) ? (
           <SectionLoadingSkeleton rows={4} />
-        ) : q.error ? (
-          <ErrorBox error={q.error} onRetry={() => q.refetch()} />
+        ) : (search.trim() ? searchQuery.error : q.error) ? (
+          <ErrorBox error={(search.trim() ? searchQuery.error : q.error)!} onRetry={() => { if (search.trim()) void searchQuery.refetch(); else void q.refetch(); }} />
         ) : list.length === 0 ? (
           <EmptyState title="الأرشيف فارغ" />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
-            {visible.map((c) => (
+            {list.map((c) => (
               <div key={c.id} className="space-y-2">
                 <p className="text-xs text-muted-foreground">{archiveRetentionLabel(c.archived_at)}</p>
                 <CustomerCard
@@ -71,7 +86,13 @@ function ArchivePage() {
             ))}
           </div>
         )}
-        {more}
+        {!search.trim() && q.hasNextPage && (
+          <div className="flex justify-center pt-2">
+            <Button variant="outline" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+              {q.isFetchingNextPage ? "جارٍ تحميل المزيد..." : "المزيد"}
+            </Button>
+          </div>
+        )}
       </div>
       <ConfirmDialog
         open={!!del}
