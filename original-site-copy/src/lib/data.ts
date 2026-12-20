@@ -12,6 +12,13 @@ export type FamilyGroup = Tables<"family_groups">;
 export type AppSettings = Tables<"tenant_settings">;
 export type PackageHistory = Tables<"package_history">;
 
+/** Compact per-customer payment state data returned by the tenant-scoped RPC. */
+export type CustomerPaymentSummaryRow = {
+  customer_id: string;
+  has_any_invoice: boolean;
+  pending_deadlines: string[];
+};
+
 export type CustomerWithLines = Customer & { subscriptions: Subscription[] };
 
 /** Minimal archived-customer rows for the archive cards and restore action. */
@@ -553,21 +560,15 @@ export const archivedCustomerListQuery = () =>
     staleTime: 5 * 60_000,
   });
 
-type DeadlinePaymentMapInvoice = DeadlineInvoice & { customer_id: string };
-
-/** Invoice history needed to distinguish customers with no invoices from customers who have paid. */
-export const paymentMapInvoicesQuery = () =>
+/** Compact payment summary returned by the tenant-scoped database function. */
+export const customerPaymentSummaryQuery = () =>
   queryOptions({
-    queryKey: ["invoices", "payment-map"],
-    queryFn: async () =>
-      fetchAll<DeadlinePaymentMapInvoice>((from, to) =>
-        supabase
-          .from("invoices")
-          .select("customer_id,status,due_date,payment_deadline_at,billing_period,subscription:subscriptions!invoices_tenant_subscription_fkey(renewal_day)")
-          .order("due_date", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, to) as unknown as PromiseLike<{ data: DeadlinePaymentMapInvoice[] | null; error: unknown }>,
-      ),
+    queryKey: ["invoices", "payment-map-summary"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("customer_payment_summary");
+      if (error) throw new Error(arabicError(error));
+      return (data ?? []) as CustomerPaymentSummaryRow[];
+    },
     staleTime: 30_000,
   });
 
