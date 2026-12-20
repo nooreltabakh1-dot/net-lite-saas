@@ -41,6 +41,7 @@ Deno.serve(async (req: Request) => {
   if (!token) return respond({ error: "يجب تسجيل الدخول أولاً." }, 401);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  if (!supabaseUrl) return respond({ error: "إعدادات الخادم غير مكتملة." }, 500);
   const isProductionProject = supabaseUrl === "https://jinagoojhznhrnsxexvb.supabase.co";
   const configuredInviteRedirect = Deno.env.get("TENANT_APPLICATION_INVITE_REDIRECT_URL")?.trim() ?? "";
   const inviteRedirectUrl = configuredInviteRedirect || (
@@ -68,7 +69,7 @@ Deno.serve(async (req: Request) => {
 
   const publishableKey = readConfiguredKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY");
   const secretKey = readConfiguredKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
-  if (!supabaseUrl || !publishableKey || !secretKey) {
+  if (!publishableKey || !secretKey) {
     return respond({ error: "إعدادات الخادم غير مكتملة." }, 500);
   }
 
