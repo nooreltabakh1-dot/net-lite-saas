@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, Pill, SearchBox, VipCrown } from "@/components/app/common";
+import { Card, EmptyState, ErrorBox, Num, PageHeader, SectionLoadingSkeleton, Pill, SearchBox, VipCrown } from "@/components/app/common";
 import { NativeSelect } from "@/components/app/native-select";
 const LineDialog = lazy(() => import("@/components/app/line-dialog").then((module) => ({ default: module.LineDialog })));
 import { useShowMore } from "@/components/app/show-more";
@@ -80,7 +80,7 @@ function Subscriptions() {
         </div>
         <SearchBox value={search} onChange={setSearch} placeholder="ابحث باسم العميل أو رقم التفعيل أو العيلة..." />
         {cq.isLoading ? (
-          <Loading />
+          <SectionLoadingSkeleton rows={4} />
         ) : cq.error ? (
           <ErrorBox error={cq.error} onRetry={() => cq.refetch()} />
         ) : filtered.length === 0 ? (

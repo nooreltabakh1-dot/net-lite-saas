@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { EmptyState, ErrorBox, Loading, PageHeader, SearchBox, Segmented } from "@/components/app/common";
+import { EmptyState, ErrorBox, PageHeader, SectionLoadingSkeleton, SearchBox, Segmented } from "@/components/app/common";
 import { CustomerCard } from "@/components/app/customer-card";
 import { CustomerDialog } from "@/components/app/customer-dialog";
 import { usePaymentMap } from "@/components/app/use-payment-map";
@@ -69,7 +69,7 @@ function CustomersPage() {
           <SearchBox value={search} onChange={setSearch} placeholder="ابحث بالاسم أو رقم التفعيل أو العيلة أو واتساب..." />
         </div>
         {q.isLoading ? (
-          <Loading />
+          <SectionLoadingSkeleton rows={4} />
         ) : q.error ? (
           <ErrorBox error={q.error} onRetry={() => q.refetch()} />
         ) : list.length === 0 ? (

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Copy, Plus, Send, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { EmptyState, ErrorBox, Loading, Num, PageHeader, SearchBox, Segmented, copyText } from "@/components/app/common";
+import { EmptyState, ErrorBox, Num, PageHeader, SectionLoadingSkeleton, SearchBox, Segmented, copyText } from "@/components/app/common";
 import { CustomerCard, lineSummary } from "@/components/app/customer-card";
 import { useShowMore } from "@/components/app/show-more";
 import { bookingCustomersQuery, type BookingCustomerListItem } from "@/lib/data";
@@ -65,7 +65,7 @@ function Bookings() {
       />
       <div className="mt-3">
         {q.isLoading ? (
-          <Loading />
+          <SectionLoadingSkeleton rows={4} />
         ) : q.error ? (
           <ErrorBox error={q.error} onRetry={() => q.refetch()} />
         ) : list.length === 0 ? (

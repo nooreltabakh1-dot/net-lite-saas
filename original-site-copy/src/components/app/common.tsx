@@ -44,6 +44,33 @@ export function Loading({ label = "جارٍ التحميل..." }: { label?: stri
   );
 }
 
+export function SectionLoadingSkeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <div
+      aria-label="جارٍ تحميل بيانات القسم"
+      aria-busy="true"
+      className="grid grid-cols-1 gap-3 md:grid-cols-2"
+    >
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} className="rounded-2xl border bg-card p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+          <div className="flex items-center justify-between gap-3">
+            <span className="h-4 w-2/5 animate-pulse rounded-full bg-muted" />
+            <span className="h-6 w-16 animate-pulse rounded-full bg-muted" />
+          </div>
+          <div className="mt-4 space-y-2">
+            <span className="block h-3 w-3/4 animate-pulse rounded-full bg-muted" />
+            <span className="block h-3 w-1/2 animate-pulse rounded-full bg-muted" />
+          </div>
+          <div className="mt-4 flex gap-2">
+            <span className="h-8 w-20 animate-pulse rounded-lg bg-muted" />
+            <span className="h-8 w-24 animate-pulse rounded-lg bg-muted" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
   return (
     <div className="nl-liquid-card flex flex-col items-center justify-center rounded-2xl border border-dashed bg-card px-6 py-12 text-center">
