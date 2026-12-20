@@ -21,12 +21,36 @@ export function PageHeader({ title, subtitle, action, icon }: { title: string; s
 }
 
 export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+  const [inputValue, setInputValue] = useState(value);
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setInputValue(value);
+    if (debounceTimer.current) {
+      clearTimeout(debounceTimer.current);
+      debounceTimer.current = null;
+    }
+  }, [value]);
+
+  useEffect(() => () => {
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+  }, []);
+
+  const handleChange = (nextValue: string) => {
+    setInputValue(nextValue);
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    debounceTimer.current = setTimeout(() => {
+      debounceTimer.current = null;
+      onChange(nextValue.trim().length <= 1 ? "" : nextValue);
+    }, 300);
+  };
+
   return (
     <div className="nl-search-box relative">
       <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
+        value={inputValue}
+        onChange={(e) => handleChange(e.target.value)}
         placeholder={placeholder ?? "ابحث بالاسم أو أي رقم..."}
         className="nl-search-input ps-10"
         inputMode="search"
