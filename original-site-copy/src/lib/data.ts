@@ -55,11 +55,11 @@ export type ActiveCustomerPage = {
 function customerMatchesForDirectory(customer: CustomerWithLines, raw: string): boolean {
   const q = raw.trim().toLowerCase().replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
   if (!q) return true;
-  const digits = q.replace(/\\D/g, "");
+  const digits = q.replace(/\D/g, "");
   const fields = [customer.name, customer.notes, ...customer.subscriptions.flatMap(s => [s.label, s.package_name])];
   const numbers = [customer.whatsapp_number, customer.renewal_number, ...customer.subscriptions.flatMap(s => [s.activation_number, s.line_number, s.family_number, s.imei])];
   return fields.some(v => (v ?? "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").includes(q)) ||
-    (digits.length >= 3 && numbers.some(v => (v ?? "").replace(/\\D/g, "").includes(digits)));
+    (digits.length >= 3 && numbers.some(v => (v ?? "").replace(/\D/g, "").includes(digits)));
 }
 
 export type ActiveCustomerDirectoryFilters = {
