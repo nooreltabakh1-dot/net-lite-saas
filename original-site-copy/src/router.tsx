@@ -28,10 +28,10 @@ export const getRouter = () => {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
-        staleTime: 10_000,
-        // Retain inactive section results (including successful empty lists) for 15 minutes.
+        staleTime: 5 * 60_000,
+        // Retain inactive section results (including successful empty lists) for 30 minutes.
         // Stale data can still refresh in the background; auth and tenant switches clear the client.
-        gcTime: 15 * 60_000,
+        gcTime: 30 * 60_000,
         refetchOnWindowFocus: false,
         retry: 1,
       },
