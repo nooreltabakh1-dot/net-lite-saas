@@ -121,7 +121,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.customer_directory_page(uuid, integer, timestamptz, uuid, text, text, uuid, text, integer, text, text, boolean, boolean) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.customer_directory_page(uuid, integer, timestamptz, uuid, text, text, uuid, text, integer, text, text, boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.customer_directory_page(uuid, integer, timestamptz, uuid, text, text, uuid, text, integer, text, text, boolean, boolean) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.customer_directory_counts(p_tenant_id uuid)
 RETURNS jsonb
