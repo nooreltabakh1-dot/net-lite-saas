@@ -769,6 +769,34 @@ export const packagesQuery = () =>
     staleTime: 60_000,
   });
 
+export type FamilyLineDirectoryEntry = {
+  group_number: string;
+  name: string;
+  kind: string;
+  active_lines: number;
+  /** null only when the aggregate RPC is not deployed yet (fallback path). */
+  allocated_gb: number | null;
+};
+
+/** One small object per family line for the pickers; no customer rows are downloaded. */
+export const familyLineDirectoryQuery = () =>
+  queryOptions({
+    queryKey: ["family-lines", "directory"],
+    networkMode: "always" as const,
+    queryFn: async (): Promise<FamilyLineDirectoryEntry[]> => {
+      const client = supabase as any;
+      try {
+        const tenant = check(await client.rpc("current_tenant_id"));
+        return (check(await client.rpc("family_group_directory", { p_tenant_id: tenant })) ?? []) as FamilyLineDirectoryEntry[];
+      } catch {
+        // Older deployments without the migration: still list the lines, without the remaining figure.
+        const groups = check(await supabase.from("family_groups").select("group_number,name,kind").order("group_number")) ?? [];
+        return groups.map((g) => ({ group_number: g.group_number, name: g.name, kind: g.kind, active_lines: 0, allocated_gb: null }));
+      }
+    },
+    staleTime: 60_000,
+  });
+
 export const groupsQuery = () =>
   queryOptions({
     queryKey: ["groups"],
