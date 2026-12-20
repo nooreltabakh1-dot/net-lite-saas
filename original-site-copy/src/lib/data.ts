@@ -242,22 +242,19 @@ export const dashboardRenewalCountsQuery = () => {
     queryFn: async (): Promise<DashboardRenewalCounts> => {
       const scope = await resolveOfflineCustomerScope();
       try {
-        const countForDay = async (day: number) => {
-          const { count, error } = await supabase
-            .from("subscriptions")
-            .select("id,customer:customers!subscriptions_tenant_customer_fkey!inner(status)", { count: "exact", head: true })
-            .eq("status", "active")
-            .eq("renewal_day", day)
-            .neq("customer.status", "archived");
-          if (error) throw new Error(arabicError(error));
-          return count ?? 0;
+        const client = supabase as any;
+        const tenant = check(await client.rpc("current_tenant_id"));
+        const counts = check(await client.rpc("customer_directory_counts", { p_tenant_id: tenant })) as {
+          renewal_subscriptions_1: number;
+          renewal_subscriptions_15: number;
         };
-
-        const [nextCount, todayCount] = await Promise.all([
-          countForDay(nextDay),
-          hasRenewalToday ? countForDay(todayDay) : Promise.resolve(0),
-        ]);
-        return { todayCount, nextCount };
+        const countForDay = (day: number) => day === 1
+          ? counts.renewal_subscriptions_1
+          : counts.renewal_subscriptions_15;
+        return {
+          todayCount: hasRenewalToday ? countForDay(todayDay) : 0,
+          nextCount: countForDay(nextDay),
+        };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const offline = typeof navigator !== "undefined" && !navigator.onLine;
@@ -465,39 +462,19 @@ export const advancedSearchCustomersQuery = () =>
     staleTime: 5 * 60_000,
   });
 
-/** Minimal subscription fields for package subscriber counts. */
-export type PackageSubscriberLine = Pick<Subscription, "package_id" | "status">;
-export type PackageSubscriberCustomer = { subscriptions: PackageSubscriberLine[] };
+/** Per-package active subscriber totals returned by the tenant-scoped database aggregate. */
+export type PackageSubscriberCounts = Record<string, number>;
 
 export const packageSubscriberCountsQuery = () =>
   queryOptions({
     queryKey: ["customers", "package-subscriber-counts"],
     networkMode: "always" as const,
-    queryFn: async () => {
-      const scope = await resolveOfflineCustomerScope();
-      try {
-        return await fetchAll<PackageSubscriberCustomer>((from, to) =>
-          supabase
-            .from("customers")
-            .select("subscriptions!subscriptions_tenant_customer_fkey(package_id,status)")
-            .in("status", ["active", "reserved"])
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to) as unknown as PromiseLike<{ data: PackageSubscriberCustomer[] | null; error: unknown }>,
-        );
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        const offline = typeof navigator !== "undefined" && !navigator.onLine;
-        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
-        if (!scope || (!offline && !networkFailure)) throw error;
-        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
-        if (cached) return cached
-          .filter((customer) => customer.status === "active" || customer.status === "reserved")
-          .map((customer) => ({
-            subscriptions: customer.subscriptions.map(({ package_id, status }) => ({ package_id, status })),
-          }));
-        throw error;
-      }
+    queryFn: async (): Promise<PackageSubscriberCounts> => {
+      const client = supabase as any;
+      const tenant = check(await client.rpc("current_tenant_id"));
+      return (check(await client.rpc("customer_directory_counts", { p_tenant_id: tenant })) as {
+        package_subscribers: PackageSubscriberCounts;
+      }).package_subscribers ?? {};
     },
     staleTime: 5 * 60_000,
   });
@@ -544,14 +521,13 @@ export const groupMembersQuery = () =>
     queryFn: async () => {
       const scope = await resolveOfflineCustomerScope();
       try {
-        return await fetchAll<GroupCustomerWithLines>((from, to) =>
-          supabase
-            .from("customers")
-            .select("id,name,status,whatsapp_number,subscriptions!subscriptions_tenant_customer_fkey(id,family_number,status,renewal_day,activation_number,package_type,label,package_name,size_gb,price)")
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to) as unknown as PromiseLike<{ data: GroupCustomerWithLines[] | null; error: unknown }>,
-        );
+        return check(await supabase
+          .from("customers")
+          .select("id,name,status,whatsapp_number,subscriptions!inner(id,family_number,status,renewal_day,activation_number,package_type,label,package_name,size_gb,price)")
+          .not("subscriptions.family_number", "is", null)
+          .neq("subscriptions.family_number", "")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })) as GroupCustomerWithLines[];
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const offline = typeof navigator !== "undefined" && !navigator.onLine;
