@@ -1152,6 +1152,14 @@ export type Database = {
         Returns: boolean
       }
       current_tenant_id: { Args: Record<PropertyKey, never>; Returns: string }
+      customer_payment_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          customer_id: string
+          has_any_invoice: boolean
+          pending_deadlines: string[]
+        }[]
+      }
       current_user_tenant_status: { Args: Record<PropertyKey, never>; Returns: string | null }
       current_user_tenant_suspension_reason: { Args: Record<PropertyKey, never>; Returns: string | null }
       current_user_tenant_deletion_status: { Args: Record<PropertyKey, never>; Returns: string | null }
