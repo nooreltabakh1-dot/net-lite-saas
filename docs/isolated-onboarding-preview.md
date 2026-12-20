@@ -31,7 +31,7 @@ The deployed test Worker needs `SUPABASE_SERVICE_ROLE_KEY` as a runtime secret b
 
 Configure these only in project `guqlbwldhxqgaduispav`, after the test Worker hostname is known:
 
-- `TENANT_APPLICATION_INVITE_REDIRECT_URL`: `https://<exact-test-worker-host>.workers.dev/reset-password?flow=invite`. The approval function validates HTTPS, the reset-password path, the invite flow, and a `*.workers.dev` hostname for non-production projects. It fails closed if this value is missing or invalid. Production retains its existing `https://net.lite1.workers.dev/reset-password?flow=invite` default.
+- `TENANT_APPLICATION_INVITE_REDIRECT_URL`: `https://<exact-test-worker-host>.workers.dev/reset-password?flow=invite`. The approval function requires its origin and hostname to match the exact entries in `TENANT_APPLICATION_ALLOWED_ORIGINS` and `TURNSTILE_ALLOWED_HOSTNAMES`, respectively; it also validates HTTPS, the reset-password path, and the invite flow. It fails closed if any setting is missing or mismatched. Production retains its existing `https://net.lite1.workers.dev/reset-password?flow=invite` default.
 
 
 - `TURNSTILE_SECRET_KEY`: Cloudflare's published test secret key `1x0000000000000000000000000000000AA`.
