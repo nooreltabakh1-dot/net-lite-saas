@@ -852,9 +852,9 @@ function TenantAppShell() {
         </div>
         <EtisalatHeaderBrand />
         <div className="relative z-10 flex shrink-0 items-center justify-self-end gap-0">
-          <Button variant="ghost" size="icon" asChild aria-label="البحث"><Link to="/search"><Search /></Link></Button>
+          <Button variant="ghost" size="icon" asChild aria-label="البحث"><Link to="/search" onPointerDown={() => prefetchSection("/search")}><Search /></Link></Button>
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="الوضع الليلي">{dark ? <Sun /> : <Moon />}</Button>
-          <Button variant="ghost" size="icon" asChild aria-label="الإعدادات"><Link to="/settings"><Settings /></Link></Button>
+          <Button variant="ghost" size="icon" asChild aria-label="الإعدادات"><Link to="/settings" onPointerDown={() => prefetchSection("/settings")}><Settings /></Link></Button>
         </div>
       </header>
 
@@ -967,7 +967,7 @@ function TenantAppShell() {
                 </div>
               )}
               {navigationPending && (
-                <div className="pointer-events-none sticky top-0 z-40 h-0" role="status" aria-label="جارٍ فتح القسم">
+                <div className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-0.5" role="status" aria-label="جارٍ فتح القسم">
                   <span className="block h-0.5 w-full animate-pulse rounded-full bg-primary/60" />
                 </div>
               )}
