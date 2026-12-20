@@ -1,0 +1,108 @@
+# Daily database backup for Net Lite (Supabase project net-lite-main).
+#
+# What it does: once a day GitHub connects to the database with a read-only
+# login (net_lite_backup), takes a full dump with pg_dump, gzips it, and keeps
+# it as a workflow artifact for 30 days. It cannot change the database: the
+# login only has read rights and its sessions run in a read-only transaction.
+#
+# Where the connection lives: the repository secret SUPABASE_DB_URL holds the
+# Session pooler connection string for net_lite_backup. It is never written in
+# this file.
+#
+# How to change it:
+#   - When it runs: edit the cron line below. GitHub's cron is UTC, and Cairo is
+#     UTC+2, so "17 2 * * *" means 04:17 in Cairo.
+#   - How long backups are kept: change retention-days (1 to 90).
+#   - GitHub can delay a scheduled run by a few minutes, and it pauses schedules
+#     after 60 days with no commit to the repo. Push any commit, or run the
+#     workflow by hand from the Actions tab, to restart it.
+#
+# How to restore:
+#   1. Open the run in the Actions tab, download the artifact, then gunzip it:
+#        gunzip net-lite-backup-YYYY-MM-DD.dump.gz
+#   2. Business data into a project that already has the schema (tables empty):
+#        pg_restore --data-only --schema=public --no-owner --no-privileges \
+#          -d "$TARGET_URL" net-lite-backup-YYYY-MM-DD.dump
+#   3. One table only:
+#        pg_restore --data-only --schema=public --table=invoices \
+#          -d "$TARGET_URL" net-lite-backup-YYYY-MM-DD.dump
+#   4. Look inside without restoring anything:
+#        pg_restore --list net-lite-backup-YYYY-MM-DD.dump
+#   The dump also contains the auth schema (the login accounts). Restoring that
+#   into a live project is delicate: restore public first and check before
+#   touching auth.
+#
+# If this job fails, GitHub emails the repository owner.
+
+name: Daily database backup
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Dump the database
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install the PostgreSQL 17 client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          pg_dump --version
+          pg_restore --version
+
+      - name: Dump the database and check the file
+        id: dump
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_DB_URL:-}" ]; then
+            echo "::error::The SUPABASE_DB_URL secret is missing from this repository."
+            exit 1
+          fi
+
+          day="$(date -u +%Y-%m-%d)"
+          echo "day=${day}" >> "$GITHUB_OUTPUT"
+          file="net-lite-backup-${day}.dump"
+
+          pg_dump "$SUPABASE_DB_URL" --format=custom --no-owner --no-privileges --file="$file"
+
+          size="$(wc -c < "$file")"
+          tables="$(pg_restore --list "$file" | grep -c 'TABLE DATA' || true)"
+          echo "Dump size: ${size} bytes"
+          echo "Tables with data in the dump: ${tables}"
+
+          if [ "$tables" -lt 10 ]; then
+            echo "::error::The dump contains only ${tables} tables with data, which is not a real backup."
+            exit 1
+          fi
+          if [ "$size" -lt 100000 ]; then
+            echo "::error::The dump is only ${size} bytes, which is too small to be a real backup."
+            exit 1
+          fi
+
+          gzip -9 "$file"
+          echo "Compressed size: $(wc -c < "${file}.gz") bytes"
+
+      - name: Keep the backup for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: net-lite-backup-${{ steps.dump.outputs.day }}
+          path: net-lite-backup-*.dump.gz
+          retention-days: 30
+          if-no-files-found: error
