@@ -74,6 +74,7 @@ function PlatformTenants() {
       if (presenceError) throw presenceError;
       const subscriptionByTenant = new Map((subscriptions ?? []).map((row: any) => [row.tenant_id, row]));
       const businessNameByTenant = new Map((businessNames ?? []).map((row: any) => [row.tenant_id, row.business_name]));
+      const accountByTenant = new Map((businessNames ?? []).map((row: any) => [row.tenant_id, row]));
       const customerCounts = new Map<string, number>();
       for (const customer of customers ?? []) customerCounts.set(customer.tenant_id, (customerCounts.get(customer.tenant_id) ?? 0) + 1);
       const lastSeen = new Map((presence ?? []).map((row: any) => [row.tenant_id, row.last_seen_at]));
@@ -96,7 +97,7 @@ function PlatformTenants() {
           || (discountAudience === "existing" && !merchantIsNewForDiscount)
         );
         const last_seen_at = lastSeen.get(tenant.id) ?? null;
-        const account = (businessNames ?? []).find((row: any) => row.tenant_id === tenant.id);
+        const account: any = accountByTenant.get(tenant.id);
         return {
           ...tenant,
           business_name: businessNameByTenant.get(tenant.id) || tenant.name,
