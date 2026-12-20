@@ -2,7 +2,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { loadOfflineCustomers, resolveOfflineCustomerScope, saveOfflineCustomers } from "./offline-customer-cache";
-import { nextCycle, parseISO, todayCairo, type DeadlineInvoice } from "./rules";
+import { nextCycle, parseISO, todayCairo } from "./rules";
 
 export type Customer = Tables<"customers">;
 export type Subscription = Tables<"subscriptions">;
