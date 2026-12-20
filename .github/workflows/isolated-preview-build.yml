@@ -3,7 +3,7 @@ name: Isolated onboarding preview build
 on:
   pull_request:
     branches:
-      - main
+      - scalability/phase-1-customer-data-audit
     paths:
       - "original-site-copy/**"
       - "wrangler.test.toml"
