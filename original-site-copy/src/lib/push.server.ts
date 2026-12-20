@@ -632,7 +632,7 @@ export async function issueScheduledRenewalInvoices() {
   if (todayError) throw new Error("تعذر تحديد تاريخ القاهرة لإصدار فواتير التجديد: " + todayError.message);
 
   const today = typeof todayValue === "string" ? todayValue.slice(0, 10) : "";
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(today)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) {
     throw new Error("أرجعت عملية تحديد تاريخ القاهرة تاريخًا غير صالح.");
   }
   const [year, month, day] = today.split("-").map(Number);
