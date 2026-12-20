@@ -623,13 +623,67 @@ export async function cleanupExpiredPendingApplicationPushSubscriptions(now = ne
   });
 }
 
-/** Issues the scheduled renewal invoices on the 12th and 28th Cairo calendar days. */
+/** Issues scheduled renewal invoices independently per tenant on the 12th and 28th Cairo calendar days. */
 export async function issueScheduledRenewalInvoices() {
-  const { data, error } = await supabaseAdmin.rpc("issue_scheduled_renewal_invoices");
-  if (error) throw new Error("تعذر إصدار فواتير التجديد المجدولة: " + error.message);
-  const created = typeof data === "number" ? data : Number(data ?? 0);
-  if (!Number.isInteger(created) || created < 0) {
-    throw new Error("أرجعت عملية إصدار الفواتير نتيجة غير صالحة.");
+  const db = supabaseAdmin as unknown as {
+    rpc: (name: string, args?: Record<string, unknown>) => Promise<any>;
+  };
+  const { data: todayValue, error: todayError } = await db.rpc("cairo_today");
+  if (todayError) throw new Error("تعذر تحديد تاريخ القاهرة لإصدار فواتير التجديد: " + todayError.message);
+
+  const today = typeof todayValue === "string" ? todayValue.slice(0, 10) : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) {
+    throw new Error("أرجعت عملية تحديد تاريخ القاهرة تاريخًا غير صالح.");
+  }
+  const [year, month, day] = today.split("-").map(Number);
+  if (day !== 12 && day !== 28) return { created: 0 };
+
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const period = day === 12
+    ? `${year}-${pad(month)}-15`
+    : new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+
+  const { data: tenantIdsValue, error: tenantsError } = await db.rpc(
+    "tenants_due_scheduled_invoices",
+    { p_period: period },
+  );
+  if (tenantsError) throw new Error("تعذر تحميل الأنشطة المستحقة لفواتير التجديد: " + tenantsError.message);
+  if (!Array.isArray(tenantIdsValue)) {
+    throw new Error("أرجعت قائمة الأنشطة المستحقة لفواتير التجديد نتيجة غير صالحة.");
+  }
+
+  if (!tenantIdsValue.every((tenantId) => typeof tenantId === "string")) {
+    throw new Error("أرجعت قائمة الأنشطة المستحقة معرفات غير صالحة.");
+  }
+  const tenantIds = tenantIdsValue as string[];
+  let created = 0;
+  const batchSize = 25;
+  for (let offset = 0; offset < tenantIds.length; offset += batchSize) {
+    if (offset > 0) await new Promise((resolve) => setTimeout(resolve, 200));
+    const batch = tenantIds.slice(offset, offset + batchSize);
+    for (const tenantId of batch) {
+      try {
+        const { data, error } = await db.rpc("issue_scheduled_renewal_invoices_for_tenant", {
+          p_tenant_id: tenantId,
+          p_period: period,
+        });
+        if (error) {
+          console.error("[Scheduled renewal invoices] tenant failed", { tenantId, error: error.message });
+          continue;
+        }
+        const count = typeof data === "number" ? data : Number(data ?? 0);
+        if (!Number.isInteger(count) || count < 0) {
+          console.error("[Scheduled renewal invoices] tenant returned an invalid count", { tenantId });
+          continue;
+        }
+        created += count;
+      } catch (error) {
+        console.error("[Scheduled renewal invoices] tenant failed", {
+          tenantId,
+          error: error instanceof Error ? error.message : "Unknown error",
+        });
+      }
+    }
   }
   return { created };
 }

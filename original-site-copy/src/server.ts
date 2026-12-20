@@ -109,10 +109,10 @@ export default {
       const jobs: Array<{ name: string; run: () => Promise<unknown> }> = [
         { name: "Push delivery retries", run: retryPendingPushNotifications },
         { name: "merchant family discount reminders", run: processFamilyDiscountPushReminders },
+        { name: "scheduled renewal invoices", run: issueScheduledRenewalInvoicesAndDispatchPush },
       ];
       if (isDailyMaintenance) {
         jobs.push(
-          { name: "scheduled renewal invoices", run: issueScheduledRenewalInvoicesAndDispatchPush },
           { name: "subscription reminders", run: sendDailySubscriptionReminders },
           { name: "expired Push cleanup", run: cleanupExpiredPendingApplicationPushSubscriptions },
           { name: "invoice image cleanup", run: cleanupInvoiceImageQueue },
