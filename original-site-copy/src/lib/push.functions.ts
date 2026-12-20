@@ -86,31 +86,46 @@ export const savePushSubscription = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as unknown as { from: (table: string) => any };
     const { data: existingDevice, error: existingDeviceError } = await db.from("push_subscriptions")
-      .select("user_id,tenant_id,account_linked_at")
+      .select("user_id,tenant_id,account_linked_at,p256dh,auth_secret,expiration_time,user_agent,enabled")
       .eq("endpoint", data.endpoint)
       .maybeSingle();
     if (existingDeviceError) throw new Error(existingDeviceError.message);
     const sameAccountScope = existingDevice
       && existingDevice.user_id === context.userId
       && (existingDevice.tenant_id ?? null) === tenantId;
-    const linkedAt = sameAccountScope && typeof existingDevice.account_linked_at === "string"
-      ? existingDevice.account_linked_at
-      : new Date().toISOString();
-    const { error } = await db.from("push_subscriptions").upsert({
-      user_id: context.userId,
-      tenant_id: tenantId,
-      endpoint: data.endpoint,
-      p256dh: data.keys.p256dh,
-      auth_secret: data.keys.auth,
-      expiration_time: data.expirationTime ?? null,
-      user_agent: data.userAgent ?? null,
-      enabled: true,
-      account_linked_at: linkedAt,
-      updated_at: linkedAt,
-    }, { onConflict: "endpoint" });
-    if (error) throw new Error(error.message);
+    const sameSubscription = sameAccountScope
+      && existingDevice.enabled === true
+      && existingDevice.p256dh === data.keys.p256dh
+      && existingDevice.auth_secret === data.keys.auth
+      && existingDevice.expiration_time === (data.expirationTime ?? null)
+      && existingDevice.user_agent === (data.userAgent ?? null);
 
-    // Re-queue recent notifications for this exact account scope. This recovers
+    // The authenticated app syncs this endpoint on entry. Avoid a database
+    // UPDATE (and retry-queue reset) when the device is already linked and
+    // every persisted subscription field is unchanged.
+    if (!sameSubscription) {
+      const linkedAt = sameAccountScope && typeof existingDevice.account_linked_at === "string"
+        ? existingDevice.account_linked_at
+        : new Date().toISOString();
+      const { error } = await db.from("push_subscriptions").upsert({
+        user_id: context.userId,
+        tenant_id: tenantId,
+        endpoint: data.endpoint,
+        p256dh: data.keys.p256dh,
+        auth_secret: data.keys.auth,
+        expiration_time: data.expirationTime ?? null,
+        user_agent: data.userAgent ?? null,
+        enabled: true,
+        account_linked_at: linkedAt,
+        updated_at: linkedAt,
+      }, { onConflict: "endpoint" });
+      if (error) throw new Error(error.message);
+    } else {
+      return { saved: true, unchanged: true };
+    }
+
+    // Re-queue recent notifications only when this endpoint was newly linked,
+    // re-enabled, or its cryptographic subscription details changed. This recovers
     // announcements that were written to the in-app history while the device
     // had no usable Push subscription. Existing delivered endpoint IDs remain
     // in each payload, so other devices that already received the alert are

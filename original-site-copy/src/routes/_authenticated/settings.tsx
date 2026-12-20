@@ -1239,24 +1239,9 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
       .then(async (subscription) => {
         if (!active) return;
         setEndpoint(subscription?.endpoint ?? "");
-        // If the browser already granted permission, attach its existing
-        // subscription to the account currently open without asking again.
-        if (subscription && Notification.permission === "granted") {
-          const json = subscription.toJSON();
-          if (json.endpoint && json.keys?.p256dh && json.keys?.auth) {
-            await saveSubscription({
-              data: {
-                endpoint: json.endpoint,
-                expirationTime: subscription.expirationTime,
-                keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-                userAgent: navigator.userAgent,
-              },
-            });
-            if (active) {
-              await qc.invalidateQueries({ queryKey: ["push-device-state", userId, isPlatformOwner ? "owner" : "merchant", json.endpoint] });
-            }
-          }
-        }
+        // The authenticated route owns account/device synchronization.
+        // Here we only discover the browser endpoint; the device-state query
+        // below loads its status for the currently active account.
       })
       .catch(() => {
         if (active) setSupported(false);
