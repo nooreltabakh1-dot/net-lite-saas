@@ -491,18 +491,56 @@ export async function fetchMerchantCustomerPage<T>(
   renewalDay: 1 | 15 | null = null,
   vip: boolean | null = null,
 ): Promise<MerchantCustomerPage<T>> {
-  const result = check(await supabase.rpc("merchant_customer_page", {
-    p_status: status,
-    p_page: page,
-    p_page_size: MERCHANT_LIST_PAGE_SIZE,
-    p_renewal_day: renewalDay,
-    p_vip: vip,
-  }));
-  return result as unknown as MerchantCustomerPage<T>;
+  const scope = await resolveOfflineCustomerScope();
+  try {
+    const result = check(await supabase.rpc("merchant_customer_page", {
+      p_status: status,
+      p_page: page,
+      p_page_size: MERCHANT_LIST_PAGE_SIZE,
+      p_renewal_day: renewalDay,
+      p_vip: vip,
+    }));
+    return result as unknown as MerchantCustomerPage<T>;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const offline = typeof navigator !== "undefined" && !navigator.onLine;
+    const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+    if (!scope || (!offline && !networkFailure)) throw error;
+    const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+    if (!cached) throw error;
+    const filtered = cached.filter((customer) =>
+      customer.status === status
+      && (vip === null || customer.is_vip === vip)
+      && (renewalDay === null || customer.subscriptions.some((line) =>
+        line.status === "active" && line.renewal_day === renewalDay
+      ))
+    );
+    return {
+      rows: filtered.slice(page * MERCHANT_LIST_PAGE_SIZE, (page + 1) * MERCHANT_LIST_PAGE_SIZE) as unknown as T[],
+      total_count: filtered.length,
+    };
+  }
 }
 
 export async function fetchMerchantCustomerCounts(status: "active" | "reserved"): Promise<MerchantCustomerCounts> {
-  return check(await supabase.rpc("merchant_customer_list_counts", { p_status: status })) as unknown as MerchantCustomerCounts;
+  const scope = await resolveOfflineCustomerScope();
+  try {
+    return check(await supabase.rpc("merchant_customer_list_counts", { p_status: status })) as unknown as MerchantCustomerCounts;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const offline = typeof navigator !== "undefined" && !navigator.onLine;
+    const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+    if (!scope || (!offline && !networkFailure)) throw error;
+    const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+    if (!cached) throw error;
+    const rows = cached.filter((customer) => customer.status === status);
+    return {
+      total: rows.length,
+      day_1: rows.filter((customer) => customer.subscriptions.some((line) => line.status === "active" && line.renewal_day === 1)).length,
+      day_15: rows.filter((customer) => customer.subscriptions.some((line) => line.status === "active" && line.renewal_day === 15)).length,
+      vip: rows.filter((customer) => customer.is_vip).length,
+    };
+  }
 }
 
 /** Fetch one real server-side page of archived customers. */

@@ -18,6 +18,9 @@ export const Route = createFileRoute("/_authenticated/customers/")({
 type Tab = "active" | "d1" | "d15" | "vip";
 
 function CustomersPage() {
+  const [tab, setTab] = useState<Tab>("active");
+  const [search, setSearch] = useState("");
+  const [add, setAdd] = useState(false);
   const q = useInfiniteQuery({
     queryKey: ["customers", "active-pages", tab],
     initialPageParam: 0,
@@ -30,16 +33,12 @@ function CustomersPage() {
   });
   const searchQuery = useQuery({ ...activeCustomerListQuery(), enabled: search.trim().length > 0 });
   const countsQuery = useQuery({ queryKey: ["customers", "active-page-counts"], queryFn: () => fetchMerchantCustomerCounts("active"), staleTime: 5 * 60_000 });
-  // Prioritize the customer directory; load invoice-derived badges after the list is ready.
-  const pay = usePaymentMap(q.data !== undefined);
-  const [tab, setTab] = useState<Tab>("active");
-  const [search, setSearch] = useState("");
-  const [add, setAdd] = useState(false);
-
   const active = useMemo(() => search.trim() ? (searchQuery.data ?? []).filter((c) => c.status === "active") : q.data?.pages.flatMap((page) => page.rows) ?? [], [q.data, search, searchQuery.data]);
   const list = useMemo(() => active.filter((c) => customerMatches(c, search)), [active, search]);
   const total = search.trim() ? list.length : q.data?.pages[0]?.total_count ?? 0;
   const counts = countsQuery.data;
+  const customerIds = useMemo(() => active.map((customer) => customer.id), [active]);
+  const pay = usePaymentMap(customerIds.length > 0, customerIds);
 
   return (
     <div>

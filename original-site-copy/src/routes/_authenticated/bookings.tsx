@@ -20,6 +20,10 @@ export const Route = createFileRoute("/_authenticated/bookings")({
 });
 
 function Bookings() {
+  const [search, setSearch] = useState("");
+  const [tab, setTab] = useState<"d1" | "d15">("d1");
+  const [add, setAdd] = useState(false);
+  const [act, setAct] = useState<BookingCustomerListItem | null>(null);
   const q = useInfiniteQuery({
     queryKey: ["customers", "booking-pages", tab],
     initialPageParam: 0,
@@ -31,10 +35,6 @@ function Bookings() {
   const searchQuery = useQuery({ ...bookingCustomersQuery(), enabled: search.trim().length > 0 });
   const countsQuery = useQuery({ queryKey: ["customers", "booking-page-counts"], queryFn: () => fetchMerchantCustomerCounts("reserved"), staleTime: 5 * 60_000 });
   const wa = useWhatsApp();
-  const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<"d1" | "d15">("d1");
-  const [add, setAdd] = useState(false);
-  const [act, setAct] = useState<BookingCustomerListItem | null>(null);
   const reserved = useMemo(() => search.trim() ? searchQuery.data ?? [] : q.data?.pages.flatMap((page) => page.rows) ?? [], [q.data, search, searchQuery.data]);
   const list = useMemo(() => reserved.filter((c) => customerMatches(c, search)), [reserved, search]);
   const total = search.trim() ? list.length : q.data?.pages[0]?.total_count ?? 0;
