@@ -82,6 +82,14 @@ jobs:
           pg_container="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
           docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1 < original-site-copy/supabase/migrations/20261219233000_platform_maintenance_mode.sql
           docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1 < original-site-copy/supabase/migrations/20261220010000_fix_platform_maintenance_owner_tenant.sql
+      - name: Restore and verify maintenance RPC execute boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          pg_container="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1 < original-site-copy/supabase/migrations/20261221120000_restore_maintenance_rpc_execute_boundaries.sql
+          docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1 < tests/platform-maintenance-function-acl-assertions.sql
+
       - name: Verify maintenance defaults, restrictive policies, triggers and service-job bypass
         shell: bash
         run: |
