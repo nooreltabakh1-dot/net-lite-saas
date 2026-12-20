@@ -9,20 +9,25 @@ This environment is intentionally separate from the production Worker and Supaba
 - Wrangler config: `wrangler.test.toml`.
 - The test Worker has no Cron triggers and no Queue producer/consumer bindings.
 - The test build uses Cloudflare's documented Turnstile test sitekey. Never use the test key in production.
+- The current GitHub Actions workflow is build/test only; it does not deploy a Worker or modify Supabase.
 
-## Required secrets before deploying the test Worker
+## Current build workflow
 
-Set these as **GitHub Actions secrets** (never commit their values):
+The isolated build uses public test configuration values directly in the workflow. It does not require Cloudflare credentials or a Supabase service-role key because it does not deploy or run the Worker.
+
+## Prerequisites for a separately approved test deployment
+
+If a test-only deployment workflow is added later, configure these as GitHub Actions secrets (never commit their values):
 
 - `TEST_CLOUDFLARE_API_TOKEN`: token scoped only to Workers Scripts edit and Workers Secrets edit for the intended Cloudflare account.
 - `TEST_CLOUDFLARE_ACCOUNT_ID`: the Cloudflare account ID.
 - `TEST_SUPABASE_SERVICE_ROLE_KEY`: service-role key copied from the isolated Supabase project only.
 
-The test Worker requires `SUPABASE_SERVICE_ROLE_KEY` at runtime because existing server functions use the server-side admin client. Do not use the production service-role key.
+The deployed test Worker needs `SUPABASE_SERVICE_ROLE_KEY` as a runtime secret because existing server functions use the server-side admin client. A deployment workflow must transfer it to the test Worker using Wrangler secrets; storing it only as a GitHub Actions secret does not configure the Worker runtime. Never use the production service-role key.
 
 ## Required secrets in the isolated Supabase project's Edge Function settings
 
-Configure these only in project `guqlbwldhxqgaduispav`:
+Configure these only in project `guqlbwldhxqgaduispav`, after the test Worker hostname is known:
 
 - `TURNSTILE_SECRET_KEY`: Cloudflare's published test secret key `1x0000000000000000000000000000000AA`.
 - `TENANT_APPLICATION_ALLOWED_ORIGINS`: the exact HTTPS origin of the deployed test Worker, with no trailing slash.
@@ -30,14 +35,13 @@ Configure these only in project `guqlbwldhxqgaduispav`:
 
 The public test sitekey is paired with the test secret above. Do not set these test credentials in the production Supabase project.
 
-## Deployment order
+## Test deployment sequence (not performed)
 
-1. Build and unit-test this branch.
-2. Add the test-only GitHub secrets above.
-3. Deploy `wrangler.test.toml` as Worker `net-lite-test`, then set its `SUPABASE_SERVICE_ROLE_KEY` secret from the isolated project.
-4. Record the exact generated `*.workers.dev` hostname.
-5. Set the two hostname/origin values in the isolated Supabase Edge Function secrets.
-6. Redeploy only `submit-tenant-application` to the isolated Supabase project.
-7. Run onboarding checks against the isolated project and a verified owner MFA session.
+1. Approve and configure a separate deployment workflow restricted to `test/isolated-onboarding-preview` and `wrangler.test.toml`.
+2. Deploy only Worker `net-lite-test`, then set its runtime `SUPABASE_SERVICE_ROLE_KEY` from the isolated project.
+3. Record the exact generated `*.workers.dev` hostname.
+4. Set the two hostname/origin values in the isolated Supabase Edge Function secrets.
+5. Redeploy only `submit-tenant-application` to the isolated Supabase project.
+6. Run onboarding checks against the isolated project and a verified owner MFA session.
 
 No production resources should be changed as part of these steps.
