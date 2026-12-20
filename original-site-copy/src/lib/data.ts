@@ -541,13 +541,16 @@ export const groupMembersQuery = () =>
     queryFn: async () => {
       const scope = await resolveOfflineCustomerScope();
       try {
-        return check(await supabase
-          .from("customers")
-          .select("id,name,status,whatsapp_number,subscriptions!inner(id,family_number,status,renewal_day,activation_number,package_type,label,package_name,size_gb,price)")
-          .not("subscriptions.family_number", "is", null)
-          .neq("subscriptions.family_number", "")
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: false })) as GroupCustomerWithLines[];
+        return await fetchAll<GroupCustomerWithLines>((from, to) =>
+          supabase
+            .from("customers")
+            .select("id,name,status,whatsapp_number,subscriptions!inner(id,family_number,status,renewal_day,activation_number,package_type,label,package_name,size_gb,price)")
+            .not("subscriptions.family_number", "is", null)
+            .neq("subscriptions.family_number", "")
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, to) as unknown as PromiseLike<{ data: GroupCustomerWithLines[] | null; error: unknown }>,
+        );
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const offline = typeof navigator !== "undefined" && !navigator.onLine;
