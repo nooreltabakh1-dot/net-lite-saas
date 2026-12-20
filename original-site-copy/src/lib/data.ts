@@ -480,6 +480,113 @@ export const bookingCustomersQuery = () =>
     staleTime: 5 * 60_000,
   });
 
+/** Read one tenant-scoped server page and its exact filtered count. */
+export const MERCHANT_LIST_PAGE_SIZE = 30;
+export type MerchantCustomerPage<T> = { rows: T[]; total_count: number };
+export type MerchantCustomerCounts = { total: number; day_1: number; day_15: number; vip: number };
+
+export async function fetchMerchantCustomerPage<T>(
+  status: "active" | "reserved",
+  page: number,
+  renewalDay: 1 | 15 | null = null,
+  vip: boolean | null = null,
+): Promise<MerchantCustomerPage<T>> {
+  const scope = await resolveOfflineCustomerScope();
+  try {
+    const result = check(await supabase.rpc("merchant_customer_page", {
+      p_status: status,
+      p_page: page,
+      p_page_size: MERCHANT_LIST_PAGE_SIZE,
+      p_renewal_day: renewalDay,
+      p_vip: vip,
+    }));
+    return result as unknown as MerchantCustomerPage<T>;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const offline = typeof navigator !== "undefined" && !navigator.onLine;
+    const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+    if (!scope || (!offline && !networkFailure)) throw error;
+    const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+    if (!cached) throw error;
+    const filtered = cached.filter((customer) =>
+      customer.status === status
+      && (vip === null || customer.is_vip === vip)
+      && (renewalDay === null || customer.subscriptions.some((line) =>
+        line.status === "active" && line.renewal_day === renewalDay
+      ))
+    );
+    return {
+      rows: filtered.slice(page * MERCHANT_LIST_PAGE_SIZE, (page + 1) * MERCHANT_LIST_PAGE_SIZE) as unknown as T[],
+      total_count: filtered.length,
+    };
+  }
+}
+
+export async function fetchMerchantCustomerCounts(status: "active" | "reserved"): Promise<MerchantCustomerCounts> {
+  const scope = await resolveOfflineCustomerScope();
+  try {
+    return check(await supabase.rpc("merchant_customer_list_counts", { p_status: status })) as unknown as MerchantCustomerCounts;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const offline = typeof navigator !== "undefined" && !navigator.onLine;
+    const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+    if (!scope || (!offline && !networkFailure)) throw error;
+    const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+    if (!cached) throw error;
+    const rows = cached.filter((customer) => customer.status === status);
+    return {
+      total: rows.length,
+      day_1: rows.filter((customer) => customer.subscriptions.some((line) => line.status === "active" && line.renewal_day === 1)).length,
+      day_15: rows.filter((customer) => customer.subscriptions.some((line) => line.status === "active" && line.renewal_day === 15)).length,
+      vip: rows.filter((customer) => customer.is_vip).length,
+    };
+  }
+}
+
+/** Fetch one real server-side page of archived customers. */
+export const ARCHIVED_CUSTOMER_PAGE_SIZE = 30;
+
+export async function fetchArchivedCustomerPage(page: number): Promise<ArchivedCustomerListItem[]> {
+  const scope = await resolveOfflineCustomerScope();
+  try {
+    return check(
+      await supabase
+        .from("customers")
+        .select("id,name,notes,whatsapp_number,renewal_number,status,is_vip,archived_at,previous_status,subscriptions!subscriptions_tenant_customer_fkey(status,price,renewal_day,package_name,package_type,size_gb,label,activation_number,line_number,family_number,imei)")
+        .eq("status", "archived")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(page * ARCHIVED_CUSTOMER_PAGE_SIZE, (page + 1) * ARCHIVED_CUSTOMER_PAGE_SIZE - 1),
+    ) as ArchivedCustomerListItem[];
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const offline = typeof navigator !== "undefined" && !navigator.onLine;
+    const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+    if (!scope || (!offline && !networkFailure)) throw error;
+    const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+    if (cached) {
+      return cached
+        .filter((customer) => customer.status === "archived")
+        .slice(page * ARCHIVED_CUSTOMER_PAGE_SIZE, (page + 1) * ARCHIVED_CUSTOMER_PAGE_SIZE)
+        .map((customer) => ({
+          id: customer.id,
+          name: customer.name,
+          notes: customer.notes,
+          whatsapp_number: customer.whatsapp_number,
+          renewal_number: customer.renewal_number,
+          status: customer.status,
+          is_vip: customer.is_vip,
+          archived_at: customer.archived_at,
+          previous_status: customer.previous_status,
+          subscriptions: customer.subscriptions.map(({ status, price, renewal_day, package_name, package_type, size_gb, label, activation_number, line_number, family_number, imei }) => ({
+            status, price, renewal_day, package_name, package_type, size_gb, label, activation_number, line_number, family_number, imei,
+          })),
+        }));
+    }
+    throw error;
+  }
+}
+
 /** Download only the fields needed to render, search, restore, and retain archived customers. */
 export const archivedCustomerListQuery = () =>
   queryOptions({
@@ -512,17 +619,21 @@ export const archivedCustomerListQuery = () =>
 type DeadlinePaymentMapInvoice = DeadlineInvoice & { customer_id: string };
 
 /** Invoice history needed to distinguish customers with no invoices from customers who have paid. */
-export const paymentMapInvoicesQuery = () =>
+export const paymentMapInvoicesQuery = (customerIds?: string[]) =>
   queryOptions({
-    queryKey: ["invoices", "payment-map"],
-    queryFn: async () =>
-      fetchAll<DeadlinePaymentMapInvoice>((from, to) =>
-        supabase
+    queryKey: customerIds ? ["invoices", "payment-map", customerIds] : ["invoices", "payment-map"],
+    queryFn: async () => {
+      if (customerIds && customerIds.length === 0) return [];
+      return fetchAll<DeadlinePaymentMapInvoice>((from, to) => {
+        let query = supabase
           .from("invoices")
-          .select("customer_id,status,due_date,payment_deadline_at,billing_period,subscription:subscriptions!invoices_tenant_subscription_fkey(renewal_day)")
+          .select("customer_id,status,due_date,payment_deadline_at,billing_period,subscription:subscriptions!invoices_tenant_subscription_fkey(renewal_day)");
+        if (customerIds) query = query.in("customer_id", customerIds);
+        return query
           .order("due_date", { ascending: true })
-          .range(from, to) as unknown as PromiseLike<{ data: DeadlinePaymentMapInvoice[] | null; error: unknown }>,
-      ),
+          .range(from, to) as unknown as PromiseLike<{ data: DeadlinePaymentMapInvoice[] | null; error: unknown }>;
+      });
+    },
     staleTime: 30_000,
   });
 

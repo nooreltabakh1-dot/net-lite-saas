@@ -1,14 +1,13 @@
 import { useState, useMemo } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBox, PageHeader, SectionLoadingSkeleton, SearchBox, Segmented } from "@/components/app/common";
 import { CustomerCard } from "@/components/app/customer-card";
 import { CustomerDialog } from "@/components/app/customer-dialog";
 import { usePaymentMap } from "@/components/app/use-payment-map";
-import { useShowMore } from "@/components/app/show-more";
-import { activeCustomerListQuery } from "@/lib/data";
+import { activeCustomerListQuery, fetchMerchantCustomerCounts, fetchMerchantCustomerPage, MERCHANT_LIST_PAGE_SIZE } from "@/lib/data";
 import { customerMatches } from "@/lib/search";
 
 export const Route = createFileRoute("/_authenticated/customers/")({
@@ -19,30 +18,39 @@ export const Route = createFileRoute("/_authenticated/customers/")({
 type Tab = "active" | "d1" | "d15" | "vip";
 
 function CustomersPage() {
-  const q = useQuery(activeCustomerListQuery());
-  // Prioritize the customer directory; load invoice-derived badges after the list is ready.
-  const pay = usePaymentMap(q.data !== undefined);
   const [tab, setTab] = useState<Tab>("active");
   const [search, setSearch] = useState("");
   const [add, setAdd] = useState(false);
-
-  const active = useMemo(() => (q.data ?? []).filter((c) => c.status === "active"), [q.data]);
-  const list = useMemo(() => {
-    let l = active;
-    if (tab === "d1") l = l.filter((c) => c.subscriptions.some((s) => s.status === "active" && s.renewal_day === 1));
-    if (tab === "d15") l = l.filter((c) => c.subscriptions.some((s) => s.status === "active" && s.renewal_day === 15));
-    if (tab === "vip") l = l.filter((c) => c.is_vip);
-    return l.filter((c) => customerMatches(c, search));
-  }, [active, tab, search]);
-  const { visible, more } = useShowMore(list, `${tab}|${search}`);
-
-  const count = (f: (c: (typeof active)[number]) => boolean) => active.filter(f).length;
+  const q = useInfiniteQuery({
+    queryKey: ["customers", "active-pages", tab],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => fetchMerchantCustomerPage<import("@/lib/data").ActiveCustomerListItem>(
+      "active", pageParam, tab === "d1" ? 1 : tab === "d15" ? 15 : null, tab === "vip" ? true : null,
+    ),
+    getNextPageParam: (lastPage, allPages) => allPages.reduce((count, page) => count + page.rows.length, 0) < lastPage.total_count ? allPages.length : undefined,
+    enabled: search.trim().length === 0,
+    staleTime: 5 * 60_000,
+  });
+  const searchQuery = useQuery({ ...activeCustomerListQuery(), enabled: search.trim().length > 0 });
+  const countsQuery = useQuery({ queryKey: ["customers", "active-page-counts"], queryFn: () => fetchMerchantCustomerCounts("active"), staleTime: 5 * 60_000 });
+  const active = useMemo(() => search.trim() ? (searchQuery.data ?? []).filter((c) => c.status === "active") : q.data?.pages.flatMap((page) => page.rows) ?? [], [q.data, search, searchQuery.data]);
+  const list = useMemo(() => active.filter((c) => {
+    if (!customerMatches(c, search)) return false;
+    if (tab === "d1" && !c.subscriptions.some((line) => line.status === "active" && line.renewal_day === 1)) return false;
+    if (tab === "d15" && !c.subscriptions.some((line) => line.status === "active" && line.renewal_day === 15)) return false;
+    if (tab === "vip" && !c.is_vip) return false;
+    return true;
+  }), [active, search, tab]);
+  const total = countsQuery.data?.total ?? 0;
+  const counts = countsQuery.data;
+  const customerIds = useMemo(() => active.map((customer) => customer.id), [active]);
+  const pay = usePaymentMap(customerIds.length > 0, customerIds);
 
   return (
     <div>
       <PageHeader
         title="العملاء"
-        subtitle={`${active.length} عميل نشط`}
+        subtitle={`${total} عميل نشط`}
         action={
           <Button
             className="nl-new-customer-button h-11 rounded-full px-5 text-white"
@@ -60,18 +68,18 @@ function CustomersPage() {
           onChange={setTab}
           options={[
             { value: "active", label: "النشطون" },
-            { value: "d1", label: "تجديد 1", count: count((c) => c.subscriptions.some((s) => s.status === "active" && s.renewal_day === 1)) },
-            { value: "d15", label: "تجديد 15", count: count((c) => c.subscriptions.some((s) => s.status === "active" && s.renewal_day === 15)) },
-            { value: "vip", label: "VIP" },
+            { value: "d1", label: "تجديد 1", count: counts?.day_1 ?? 0 },
+            { value: "d15", label: "تجديد 15", count: counts?.day_15 ?? 0 },
+            { value: "vip", label: "VIP", count: counts?.vip ?? 0 },
           ]}
         />
         <div className="nl-customer-search">
           <SearchBox value={search} onChange={setSearch} placeholder="ابحث بالاسم أو رقم التفعيل أو العيلة أو واتساب..." />
         </div>
-        {q.isLoading ? (
+        {(search.trim() ? searchQuery.isLoading : q.isLoading) ? (
           <SectionLoadingSkeleton rows={4} />
-        ) : q.error ? (
-          <ErrorBox error={q.error} onRetry={() => q.refetch()} />
+        ) : (search.trim() ? searchQuery.error : q.error) ? (
+          <ErrorBox error={(search.trim() ? searchQuery.error : q.error)!} onRetry={() => { if (search.trim()) void searchQuery.refetch(); else void q.refetch(); }} />
         ) : list.length === 0 ? (
           <EmptyState
             title={search ? "لا توجد نتائج" : "لا يوجد عملاء هنا بعد"}
@@ -80,12 +88,12 @@ function CustomersPage() {
           />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
-            {visible.map((c) => (
+            {list.map((c) => (
               <CustomerCard key={c.id} c={c} payment={pay(c.id)} glass />
             ))}
           </div>
         )}
-        {more}
+        {!search.trim() && q.hasNextPage && <div className="flex justify-center pt-2"><Button variant="outline" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{q.isFetchingNextPage ? "جارٍ تحميل المزيد..." : "المزيد"}</Button></div>}
       </div>
       <CustomerDialog open={add} onOpenChange={setAdd} showStatusSelector={false} />
     </div>
