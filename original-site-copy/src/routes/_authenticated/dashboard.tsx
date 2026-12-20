@@ -50,11 +50,8 @@ function Dashboard() {
 
   const s = stats.data;
 
-  const activeLines = (renewalCounts.data ?? []).flatMap((customer) =>
-    customer.subscriptions.filter((line) => line.status === "active"),
-  );
-  const dueToday = todayDay === 1 || todayDay === 15 ? activeLines.filter((l) => l.renewal_day === todayDay).length : 0;
-  const nextCount = activeLines.filter((l) => l.renewal_day === next.day).length;
+  const dueToday = renewalCounts.data?.todayCount ?? 0;
+  const nextCount = renewalCounts.data?.nextCount ?? 0;
 
   return (
     <div className="space-y-3">
