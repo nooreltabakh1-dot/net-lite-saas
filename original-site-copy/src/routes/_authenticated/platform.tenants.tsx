@@ -130,7 +130,9 @@ function PlatformTenants() {
         accounts.set(key, account);
       }
       return [...accounts.values()].map((account: any) => {
-        const accountActivities = account.activities as any[];
+        const accountActivities = [...account.activities].sort((a: any, b: any) =>
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        ) as any[];
         const first = accountActivities[0];
         const subscriptionStates = accountActivities.map((item) => item.subscription_state);
         const subscription_state = subscriptionStates.includes("subscribed")
@@ -152,6 +154,7 @@ function PlatformTenants() {
           online: accountActivities.some((item) => item.online),
           last_seen_at: latestSeen,
           has_logged_in: accountActivities.some((item) => item.has_logged_in),
+          has_suspended_activity: accountActivities.some((item) => item.status === "suspended"),
           merchant_discount_percent: Math.max(...accountActivities.map((item) => item.merchant_discount_percent)),
         };
       });
@@ -215,10 +218,10 @@ function PlatformTenants() {
               <Pill tone="info">{merchant.activities.length.toLocaleString("ar-EG-u-nu-latn")} نشاط</Pill>
               {merchant.activities.map((activity: any) => (
                 <Pill key={activity.id} tone={activity.subscription_state === "subscribed" ? "success" : activity.subscription_state === "expired" ? "destructive" : "muted"}>
-                  {activity.business_name}: {activity.subscription_state === "subscribed" ? "مشترك" : activity.subscription_state === "expired" ? "منتهي" : "غير مشترك"}
+                  {activity.business_name}: {activity.subscription_state === "subscribed" ? "مشترك" : activity.subscription_state === "expired" ? "منتهي" : "غير مشترك"}{activity.status === "suspended" ? " · موقوف" : ""}
                 </Pill>
               ))}
-              {merchant.status === "suspended" ? <Pill tone="destructive">يوجد نشاط موقوف</Pill> : !merchant.has_logged_in ? <Pill tone="warning">لم يسجل الدخول بعد</Pill> : null}
+              {merchant.has_suspended_activity ? <Pill tone="destructive">يوجد نشاط موقوف</Pill> : !merchant.has_logged_in ? <Pill tone="warning">لم يسجل الدخول بعد</Pill> : null}
             </div>
             <div className="grid grid-cols-1 gap-x-3 gap-y-1.5 text-[11px] sm:grid-cols-2">
               <div className="flex items-center gap-2 text-muted-foreground"><CalendarDays className="size-3.5 shrink-0"/> أول تسجيل نشاط: {date(merchant.created_at)}</div>
