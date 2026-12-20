@@ -60,8 +60,8 @@ function SearchPage() {
   // This client-side filtering is used only when payment is selected, against the full legacy result set.
   const results = useMemo(() => {
     const nq = normalizeQuery(q);
-    const digits = nq.replace(/\\D/g, "");
-    const has = (v: string) => digits.length > 0 && v.replace(/\\D/g, "").includes(digits);
+    const digits = nq.replace(/\D/g, "");
+    const has = (v: string) => digits.length > 0 && v.replace(/\D/g, "").includes(digits);
     return (legacyQuery.data ?? []).filter((c) => {
       if (status !== "all" && c.status !== status) return false;
       if (paymentFilter && paymentFilter(c.id) !== payment) return false;
