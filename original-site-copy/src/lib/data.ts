@@ -389,6 +389,52 @@ export type SearchCustomerListItem = Pick<
   "id" | "name" | "whatsapp_number" | "renewal_number" | "notes" | "status" | "is_vip"
 > & { subscriptions: SearchCustomerListLine[] };
 
+export type AdvancedSearchPage = {
+  rows: (SearchCustomerListItem & { created_at: string })[];
+  has_more: boolean;
+};
+export type AdvancedSearchPageFilters = {
+  pageSize?: number;
+  cursor?: { created_at: string; id: string } | null;
+  search?: string;
+  scope?: "any" | "activation" | "family" | "whatsapp" | "renewal" | "name";
+  status?: string;
+  packageId?: string;
+  renewalDay?: string;
+  packageType?: string;
+  isVip?: string;
+};
+
+/** Server-filtered Advanced Search page. Payment state intentionally remains on the legacy full-result path. */
+export const advancedSearchCustomersPageQuery = (filters: AdvancedSearchPageFilters) =>
+  queryOptions({
+    queryKey: ["customers", "advanced-search-page", filters],
+    networkMode: "always" as const,
+    queryFn: async (): Promise<AdvancedSearchPage> => {
+      const client = supabase as any;
+      const tenant = check(await client.rpc("current_tenant_id"));
+      const result = check(await client.rpc("customer_directory_page", {
+        p_tenant_id: tenant,
+        p_page_size: filters.pageSize ?? 30,
+        p_cursor_created_at: filters.cursor?.created_at ?? null,
+        p_cursor_id: filters.cursor?.id ?? null,
+        p_search_text: filters.search?.trim() || null,
+        p_status: filters.status && filters.status !== "all" ? filters.status : "all",
+        p_package_id: filters.packageId && filters.packageId !== "all" ? filters.packageId : null,
+        p_family_group: filters.scope === "family" && filters.search?.trim() ? filters.search.trim() : null,
+        p_renewal_day: filters.renewalDay && filters.renewalDay !== "all" ? Number(filters.renewalDay) : null,
+        p_package_type: filters.packageType && filters.packageType !== "all" ? filters.packageType : null,
+        p_search_scope: filters.scope ?? "any",
+        p_is_vip: filters.isVip === "true" ? true : filters.isVip === "false" ? false : null,
+      }));
+      return {
+        rows: (result?.rows ?? []) as AdvancedSearchPage["rows"],
+        has_more: Boolean(result?.has_more),
+      };
+    },
+    staleTime: 30_000,
+  });
+
 export const advancedSearchCustomersQuery = () =>
   queryOptions({
     queryKey: ["customers", "advanced-search-list"],
