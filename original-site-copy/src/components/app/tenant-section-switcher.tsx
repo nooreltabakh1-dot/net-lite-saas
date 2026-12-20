@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { lockOfflineProtection } from "@/lib/offline-customer-cache";
+import { invalidateOfflineCustomerScopeResolution, lockOfflineProtection } from "@/lib/offline-customer-cache";
 
 type Section = { id: string; name: string; slug: string };
 
@@ -123,6 +123,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
     try {
       const { error } = await supabase.rpc("set_current_tenant", { p_tenant_id: section.id });
       if (error) throw error;
+      invalidateOfflineCustomerScopeResolution();
       lockOfflineProtection();
       qc.clear();
       window.location.assign("/dashboard");

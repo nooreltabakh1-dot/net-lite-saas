@@ -141,27 +141,45 @@ async function readActiveScope(userId: string): Promise<OfflineCustomerScope | n
   }
 }
 
-export async function resolveOfflineCustomerScope(): Promise<OfflineCustomerScope | null> {
-  try {
-    const { data, error } = await supabase.auth.getSession();
-    const userId = data.session?.user.id;
-    if (error || !userId) return null;
+// Share only an in-flight lookup between queries mounted together. Do not retain
+// a resolved tenant scope: the active tenant can change during the same login.
+let scopeResolutionInFlight: Promise<OfflineCustomerScope | null> | null = null;
 
-    if (typeof navigator !== "undefined" && navigator.onLine) {
-      try {
-        const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
-        if (!tenantError && typeof tenantId === "string" && tenantId) {
-          await writeRecord(ACTIVE_SCOPES, { userId, tenantId } satisfies ActiveScope);
-          return { userId, tenantId, scopeKey: makeScopeKey(userId, tenantId) };
+export function invalidateOfflineCustomerScopeResolution(): void {
+  scopeResolutionInFlight = null;
+}
+
+export function resolveOfflineCustomerScope(): Promise<OfflineCustomerScope | null> {
+  if (scopeResolutionInFlight) return scopeResolutionInFlight;
+
+  const request = (async (): Promise<OfflineCustomerScope | null> => {
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      const userId = data.session?.user.id;
+      if (error || !userId) return null;
+
+      if (typeof navigator !== "undefined" && navigator.onLine) {
+        try {
+          const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
+          if (!tenantError && typeof tenantId === "string" && tenantId) {
+            await writeRecord(ACTIVE_SCOPES, { userId, tenantId } satisfies ActiveScope);
+            return { userId, tenantId, scopeKey: makeScopeKey(userId, tenantId) };
+          }
+        } catch {
+          // Use only the signed-in user's last known tenant scope during a network interruption.
         }
-      } catch {
-        // Use only the signed-in user's last known tenant scope during a network interruption.
       }
+      return readActiveScope(userId);
+    } catch {
+      return null;
     }
-    return readActiveScope(userId);
-  } catch {
-    return null;
-  }
+  })();
+
+  scopeResolutionInFlight = request;
+  void request.finally(() => {
+    if (scopeResolutionInFlight === request) scopeResolutionInFlight = null;
+  });
+  return request;
 }
 
 export async function hasOfflineProtection(scope: OfflineCustomerScope): Promise<boolean> {
