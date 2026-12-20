@@ -302,6 +302,25 @@ export const renewalCustomersQuery = () =>
     staleTime: 5 * 60_000,
   });
 
+/** All invoices for one renewal cycle, paginated to avoid the PostgREST row cap. */
+export const renewalPeriodInvoicesQuery = (period: string) =>
+  queryOptions({
+    queryKey: ["invoices", "period", period],
+    queryFn: async () =>
+      fetchAll<Pick<Invoice, "id" | "subscription_id" | "status" | "amount" | "due_date" | "payment_deadline_at" | "billing_period">>((from, to) =>
+        supabase
+          .from("invoices")
+          .select("id,subscription_id,status,amount,due_date,payment_deadline_at,billing_period")
+          .eq("billing_period", period)
+          .order("id", { ascending: true })
+          .range(from, to) as unknown as PromiseLike<{
+            data: Pick<Invoice, "id" | "subscription_id" | "status" | "amount" | "due_date" | "payment_deadline_at" | "billing_period">[] | null;
+            error: unknown;
+          }>,
+      ),
+    staleTime: 30_000,
+  });
+
 /** Lightweight rows for the advanced search screen; customer details remain on-demand. */
 export type SearchCustomerListLine = Pick<
   Subscription,
