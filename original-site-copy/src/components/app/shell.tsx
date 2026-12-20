@@ -27,6 +27,11 @@ const AccountAccessSupportForm = lazy(() =>
   import("@/components/app/account-access-support-form").then((module) => ({ default: module.AccountAccessSupportForm })),
 );
 
+// Warm the assistant chat chunk when the user shows navigation intent.
+function preloadAssistantChat() {
+  void import("@/components/assistant/chat");
+}
+
 const items = [
   { to: "/platform", label: "الرئيسية", icon: LayoutDashboard, ready: true },
   { to: "/assistant", label: "المساعد الذكي", icon: Bot, ready: true },
@@ -119,7 +124,7 @@ export function PlatformShell() {
   const ownerMobileActiveIndex = ownerBottomActiveIndex >= 0 ? ownerBottomActiveIndex : ownerMoreActive ? 4 : -1;
   const nav = <nav className="flex-1 space-y-1 overflow-y-auto p-3">
     {items.map((item) => item.ready ? (
-      <Link key={item.to} to={item.to as "/platform"} onClick={() => setMobileMenu(false)} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to + "/"))) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
+      <Link key={item.to} to={item.to as "/platform"} onPointerEnter={() => { if (item.to === "/assistant") preloadAssistantChat(); }} onFocus={() => { if (item.to === "/assistant") preloadAssistantChat(); }} onClick={() => setMobileMenu(false)} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to + "/"))) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
         <item.icon className="size-4" />{item.label}
       </Link>
     ) : (
@@ -133,6 +138,8 @@ export function PlatformShell() {
       <Link
         key={item.to}
         to={item.to as "/platform"}
+        onPointerEnter={() => { if (item.to === "/assistant") preloadAssistantChat(); }}
+        onFocus={() => { if (item.to === "/assistant") preloadAssistantChat(); }}
         onClick={() => setMobileMenu(false)}
         className={cn(
           "nl-more-glass-item flex flex-col items-center gap-2 rounded-2xl border p-3 text-center text-xs font-medium",
@@ -743,6 +750,8 @@ function TenantAppShell() {
             <Link
               key={n.to}
               to={n.to}
+              onPointerEnter={() => { if (n.to === "/assistant") preloadAssistantChat(); }}
+              onFocus={() => { if (n.to === "/assistant") preloadAssistantChat(); }}
               className={cn(
                 "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
                 isActive(path, n.to) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -900,6 +909,8 @@ function TenantAppShell() {
           <Link
             key={n.to}
             to={n.to}
+            onPointerEnter={() => { if (n.to === "/assistant") preloadAssistantChat(); }}
+            onFocus={() => { if (n.to === "/assistant") preloadAssistantChat(); }}
             className={cn(
               "relative z-10 flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition-colors duration-300 motion-reduce:transition-none",
               isActive(path, n.to) ? "text-foreground" : "text-muted-foreground",
