@@ -1,0 +1,42 @@
+name: Isolated onboarding preview build
+
+on:
+  push:
+    branches:
+      - "test/**"
+    paths:
+      - "original-site-copy/**"
+      - "docs/isolated-onboarding-preview.md"
+      - "wrangler.test.toml"
+      - ".github/workflows/isolated-preview-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-preview-build:
+    if: startsWith(github.ref_name, 'test/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Upgrade npm to avoid Node 22 bundled npm resolver bug
+        run: npm install --global npm@11.6.0
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run unit tests
+        run: npm --workspace original-site-copy run test
+      - name: Build against isolated Supabase and test-only Turnstile
+        env:
+          VITE_SUPABASE_URL: https://guqlbwldhxqgaduispav.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_X-_moYQj4MbDCQxdPO0SwA_0Q3TQTM9
+          VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+          WRANGLER_CONFIG_PATH: ../wrangler.test.toml
+        run: npm run build
+      - name: TypeScript typecheck (report existing baseline issues without blocking preview)
+        continue-on-error: true
+        run: npm run typecheck

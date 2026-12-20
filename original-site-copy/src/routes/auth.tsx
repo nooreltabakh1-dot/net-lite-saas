@@ -15,7 +15,7 @@ import { AccountAccessSupportForm } from "@/components/app/account-access-suppor
 import { refreshPlatformOwnerAccess } from "@/lib/platform-access";
 import { getPlatformMaintenanceStatus } from "@/lib/platform-maintenance";
 
-const TURNSTILE_SITE_KEY = "0x4AAAAAAGyByskg8ezU1k2P";
+const TURNSTILE_SITE_KEY = import.meta.env["VITE_TURNSTILE_SITE_KEY"] || "0x4AAAAAAGyByskg8ezU1k2P";
 
 declare global {
   interface Window {
