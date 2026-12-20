@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ArrowRight, Beaker, Check, CirclePause, Flag, FlaskConical, Plus, Rocket, ShieldCheck, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { DEFAULT_PLATFORM_MAINTENANCE_MESSAGE } from "@/lib/platform-maintenance";
+import { getPlatformMerchantDirectoryNames } from "@/lib/platform-merchant.functions";
 
 export const Route = createFileRoute("/_authenticated/platform/releases")({
   beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
@@ -20,6 +22,7 @@ export const Route = createFileRoute("/_authenticated/platform/releases")({
 });
 
 type TenantOption = { id: string; name: string; slug: string; status: string };
+type MaintenanceAccountOption = { id: string; name: string; status: string; tenantIds: string[] };
 type ReleaseSetting = { id: boolean; test_tenant_id: string | null };
 type MaintenanceSetting = { enabled: boolean; message: string; exempt_tenant_ids: string[]; available?: boolean };
 type FeatureRollout = { id: string; feature_key: string; title: string; description: string; status: "testing" | "released" | "disabled"; updated_at: string };
@@ -31,6 +34,7 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [maintenanceDraft, setMaintenanceDraft] = useState<MaintenanceSetting | null>(null);
+  const directoryNamesFn = useServerFn(getPlatformMerchantDirectoryNames);
 
   const tenants = useQuery({
     queryKey: ["platform-release-test-tenants"],
@@ -53,9 +57,35 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
       const { data, error } = await db.from("tenants")
         .select("id,name,slug,status")
         .neq("id", ownerTenantId)
-        .order("name");
+        .order("name")
+        .limit(5000);
       if (error) throw error;
-      return (data ?? []) as TenantOption[];
+      const tenantRows = (data ?? []) as TenantOption[];
+      const tenantIds = tenantRows.map((tenant) => tenant.id);
+      const accountNames = tenantIds.length
+        ? await directoryNamesFn({ data: { tenantIds } })
+        : [];
+      const accountByTenant = new Map((accountNames ?? []).map((row: any) => [row.tenant_id, row]));
+      const grouped = new Map<string, MaintenanceAccountOption>();
+      for (const tenant of tenantRows) {
+        const account: any = accountByTenant.get(tenant.id);
+        // Group only by the immutable authenticated user ID. Never merge
+        // unrelated accounts merely because their email addresses match.
+        const accountId = account?.owner_user_id || `tenant:${tenant.id}`;
+        const existing = grouped.get(accountId);
+        if (existing) {
+          existing.tenantIds.push(tenant.id);
+          if (tenant.status === "active") existing.status = "active";
+          continue;
+        }
+        grouped.set(accountId, {
+          id: accountId,
+          name: account?.account_name || tenant.name,
+          status: tenant.status,
+          tenantIds: [tenant.id],
+        });
+      }
+      return [...grouped.values()].sort((a, b) => a.name.localeCompare(b.name, "ar"));
     },
     staleTime: 60_000,
   });
@@ -118,6 +148,9 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
 
   const testTenantOptions = tenants.data ?? [];
   const maintenanceTenantOptions = maintenanceTenants.data ?? [];
+  const selectedMaintenanceAccountIds = maintenanceTenantOptions
+    .filter((account) => account.tenantIds.some((tenantId) => maintenanceValue.exempt_tenant_ids.includes(tenantId)))
+    .map((account) => account.id);
   const featureRollouts = rollouts.data ?? [];
 
   const selectedTenant = useMemo(
@@ -296,17 +329,21 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
         <select
           id="platform-maintenance-exemptions"
           multiple
-          value={maintenanceValue.exempt_tenant_ids}
-          onChange={(event) => setMaintenanceDraft({
-            ...maintenanceValue,
-            exempt_tenant_ids: Array.from(event.currentTarget.selectedOptions, (option) => option.value),
-          })}
+          value={selectedMaintenanceAccountIds}
+          onChange={(event) => {
+            const selectedAccountIds = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
+            const selectedTenantIds = maintenanceTenantOptions
+              .filter((account) => selectedAccountIds.includes(account.id))
+              .flatMap((account) => account.tenantIds);
+            setMaintenanceDraft({ ...maintenanceValue, exempt_tenant_ids: [...new Set(selectedTenantIds)] });
+          }}
           disabled={!maintenanceValue.available || saveMaintenance.isPending}
           className="min-h-44 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
         >
-          {maintenanceTenantOptions.map((tenant) => (
-            <option key={tenant.id} value={tenant.id}>
-              {tenant.name} — {tenant.status === "active" ? "نشط" : tenant.status === "trial" ? "تجريبي" : tenant.status}
+          {maintenanceTenantOptions.map((account) => (
+            <option key={account.id} value={account.id}>
+              {account.name} — {account.status === "active" ? "نشط" : account.status === "trial" ? "تجريبي" : account.status}
+              {account.tenantIds.length > 1 ? ` (عدد الأنشطة: ${account.tenantIds.length})` : ""}
             </option>
           ))}
         </select>
@@ -315,7 +352,7 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-        <p className="text-xs text-muted-foreground">عدد المستثنين: {maintenanceValue.exempt_tenant_ids.length}</p>
+        <p className="text-xs text-muted-foreground">عدد الحسابات المستثناة: {selectedMaintenanceAccountIds.length}</p>
         <Button
           disabled={!maintenanceValue.available || saveMaintenance.isPending}
           onClick={() => {
