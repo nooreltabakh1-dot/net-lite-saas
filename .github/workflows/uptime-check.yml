@@ -12,8 +12,8 @@
 #      page, or the maintenance screen.
 #
 # How to change it:
-#   - Interval: edit the cron line below. GitHub's minimum is every 5 minutes
-#     ("*/5 * * * *"); every 15 minutes is the recommended balance.
+#   - Interval: edit the cron line below (currently every 15 minutes, at :04,
+#     :19, :34 and :49). GitHub's minimum is every 5 minutes ("*/5 * * * *").
 #   - Address: edit the `url=` line inside the check step.
 #   - GitHub can delay a scheduled run by a few minutes at busy times, and it
 #     pauses schedules automatically after 60 days with no commit to the repo.
@@ -26,7 +26,7 @@ name: Uptime check
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "4,19,34,49 * * * *"
   workflow_dispatch:
 
 permissions:
