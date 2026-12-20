@@ -470,11 +470,31 @@ export const packageSubscriberCountsQuery = () =>
     queryKey: ["customers", "package-subscriber-counts"],
     networkMode: "always" as const,
     queryFn: async (): Promise<PackageSubscriberCounts> => {
-      const client = supabase as any;
-      const tenant = check(await client.rpc("current_tenant_id"));
-      return (check(await client.rpc("customer_directory_counts", { p_tenant_id: tenant })) as {
-        package_subscribers: PackageSubscriberCounts;
-      }).package_subscribers ?? {};
+      const scope = await resolveOfflineCustomerScope();
+      try {
+        const client = supabase as any;
+        const tenant = check(await client.rpc("current_tenant_id"));
+        return (check(await client.rpc("customer_directory_counts", { p_tenant_id: tenant })) as {
+          package_subscribers: PackageSubscriberCounts;
+        }).package_subscribers ?? {};
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const offline = typeof navigator !== "undefined" && !navigator.onLine;
+        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+        if (!scope || (!offline && !networkFailure)) throw error;
+        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+        if (cached) {
+          const counts: PackageSubscriberCounts = {};
+          for (const customer of cached) {
+            if (customer.status !== "active" && customer.status !== "reserved") continue;
+            for (const line of customer.subscriptions) {
+              if (line.package_id && line.status === "active") counts[line.package_id] = (counts[line.package_id] ?? 0) + 1;
+            }
+          }
+          return counts;
+        }
+        throw error;
+      }
     },
     staleTime: 5 * 60_000,
   });
