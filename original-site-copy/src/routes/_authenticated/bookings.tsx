@@ -37,7 +37,7 @@ function Bookings() {
   const wa = useWhatsApp();
   const reserved = useMemo(() => search.trim() ? searchQuery.data ?? [] : q.data?.pages.flatMap((page) => page.rows) ?? [], [q.data, search, searchQuery.data]);
   const list = useMemo(() => reserved.filter((c) => customerMatches(c, search)), [reserved, search]);
-  const total = search.trim() ? list.length : q.data?.pages[0]?.total_count ?? 0;
+  const total = search.trim() ? searchQuery.data?.length ?? 0 : countsQuery.data?.total ?? 0;
 
   const msgFor = (c: BookingCustomerListItem) => bookingMessage(c, c.subscriptions.filter((s) => s.status === "active"), wa.settings);
 

@@ -35,7 +35,7 @@ function CustomersPage() {
   const countsQuery = useQuery({ queryKey: ["customers", "active-page-counts"], queryFn: () => fetchMerchantCustomerCounts("active"), staleTime: 5 * 60_000 });
   const active = useMemo(() => search.trim() ? (searchQuery.data ?? []).filter((c) => c.status === "active") : q.data?.pages.flatMap((page) => page.rows) ?? [], [q.data, search, searchQuery.data]);
   const list = useMemo(() => active.filter((c) => customerMatches(c, search)), [active, search]);
-  const total = search.trim() ? list.length : q.data?.pages[0]?.total_count ?? 0;
+  const total = countsQuery.data?.total ?? 0;
   const counts = countsQuery.data;
   const customerIds = useMemo(() => active.map((customer) => customer.id), [active]);
   const pay = usePaymentMap(customerIds.length > 0, customerIds);
