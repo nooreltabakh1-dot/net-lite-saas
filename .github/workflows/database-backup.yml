@@ -100,7 +100,7 @@ jobs:
           echo "Compressed size: $(wc -c < "${file}.gz") bytes"
 
       - name: Keep the backup for 30 days
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: net-lite-backup-${{ steps.dump.outputs.day }}
           path: net-lite-backup-*.dump.gz
