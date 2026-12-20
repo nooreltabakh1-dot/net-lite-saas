@@ -556,17 +556,21 @@ export const archivedCustomerListQuery = () =>
 type DeadlinePaymentMapInvoice = DeadlineInvoice & { customer_id: string };
 
 /** Invoice history needed to distinguish customers with no invoices from customers who have paid. */
-export const paymentMapInvoicesQuery = () =>
+export const paymentMapInvoicesQuery = (customerIds?: string[]) =>
   queryOptions({
-    queryKey: ["invoices", "payment-map"],
-    queryFn: async () =>
-      fetchAll<DeadlinePaymentMapInvoice>((from, to) =>
-        supabase
+    queryKey: customerIds ? ["invoices", "payment-map", customerIds] : ["invoices", "payment-map"],
+    queryFn: async () => {
+      if (customerIds && customerIds.length === 0) return [];
+      return fetchAll<DeadlinePaymentMapInvoice>((from, to) => {
+        let query = supabase
           .from("invoices")
           .select("customer_id,status,due_date,payment_deadline_at,billing_period,subscription:subscriptions!invoices_tenant_subscription_fkey(renewal_day)")
           .order("due_date", { ascending: true })
-          .range(from, to) as unknown as PromiseLike<{ data: DeadlinePaymentMapInvoice[] | null; error: unknown }>,
-      ),
+          .range(from, to);
+        if (customerIds) query = query.in("customer_id", customerIds);
+        return query as unknown as PromiseLike<{ data: DeadlinePaymentMapInvoice[] | null; error: unknown }>;
+      });
+    },
     staleTime: 30_000,
   });
 
