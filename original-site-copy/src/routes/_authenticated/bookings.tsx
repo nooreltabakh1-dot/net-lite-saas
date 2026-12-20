@@ -36,7 +36,10 @@ function Bookings() {
   const countsQuery = useQuery({ queryKey: ["customers", "booking-page-counts"], queryFn: () => fetchMerchantCustomerCounts("reserved"), staleTime: 5 * 60_000 });
   const wa = useWhatsApp();
   const reserved = useMemo(() => search.trim() ? searchQuery.data ?? [] : q.data?.pages.flatMap((page) => page.rows) ?? [], [q.data, search, searchQuery.data]);
-  const list = useMemo(() => reserved.filter((c) => customerMatches(c, search)), [reserved, search]);
+  const list = useMemo(() => reserved.filter((c) =>
+    customerMatches(c, search)
+    && c.subscriptions.some((line) => line.status === "active" && line.renewal_day === (tab === "d1" ? 1 : 15))
+  ), [reserved, search, tab]);
   const total = search.trim() ? searchQuery.data?.length ?? 0 : countsQuery.data?.total ?? 0;
 
   const msgFor = (c: BookingCustomerListItem) => bookingMessage(c, c.subscriptions.filter((s) => s.status === "active"), wa.settings);

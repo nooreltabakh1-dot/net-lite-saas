@@ -34,7 +34,13 @@ function CustomersPage() {
   const searchQuery = useQuery({ ...activeCustomerListQuery(), enabled: search.trim().length > 0 });
   const countsQuery = useQuery({ queryKey: ["customers", "active-page-counts"], queryFn: () => fetchMerchantCustomerCounts("active"), staleTime: 5 * 60_000 });
   const active = useMemo(() => search.trim() ? (searchQuery.data ?? []).filter((c) => c.status === "active") : q.data?.pages.flatMap((page) => page.rows) ?? [], [q.data, search, searchQuery.data]);
-  const list = useMemo(() => active.filter((c) => customerMatches(c, search)), [active, search]);
+  const list = useMemo(() => active.filter((c) => {
+    if (!customerMatches(c, search)) return false;
+    if (tab === "d1" && !c.subscriptions.some((line) => line.status === "active" && line.renewal_day === 1)) return false;
+    if (tab === "d15" && !c.subscriptions.some((line) => line.status === "active" && line.renewal_day === 15)) return false;
+    if (tab === "vip" && !c.is_vip) return false;
+    return true;
+  }), [active, search, tab]);
   const total = countsQuery.data?.total ?? 0;
   const counts = countsQuery.data;
   const customerIds = useMemo(() => active.map((customer) => customer.id), [active]);
