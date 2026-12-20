@@ -1,0 +1,14 @@
+name = "net-lite-test"
+keep_vars = true
+main = "original-site-copy/src/server.ts"
+compatibility_date = "2026-12-09"
+compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
+
+[vars]
+SUPABASE_URL = "https://guqlbwldhxqgaduispav.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_X-_moYQj4MbDCQxdPO0SwA_0Q3TQTM9"
+
+[observability]
+enabled = true
+
+# Intentionally no production Cron, Queue producer, or Queue consumer bindings.
