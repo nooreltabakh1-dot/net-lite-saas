@@ -621,7 +621,10 @@ function TenantAppShell() {
         const result = await syncOfflineCustomerMutations(scope);
         if (disposed) return;
         if (result.synced > 0) {
-          await qc.invalidateQueries({ queryKey: ["customers"] });
+          await Promise.all([
+            qc.invalidateQueries({ queryKey: ["customers"] }),
+            qc.invalidateQueries({ queryKey: ["stats"] }),
+          ]);
           toast.success(`تمت مزامنة ${result.synced} عملية محفوظة على الجهاز`);
         }
         if (result.conflicts > 0) {
