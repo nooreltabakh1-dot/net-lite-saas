@@ -1653,10 +1653,14 @@ body:has(.nl-fast-entry-dialog) [data-radix-dialog-overlay] {
 }
 
 
-/* Keep the open trigger and its dropdown on the exact same solid surface. */
-.nl-tenant-section-trigger[aria-expanded="true"],
-.nl-tenant-section-menu {
+/* Keep the main trigger solid, but leave the connector area above the menu buttons fully transparent. */
+.nl-tenant-section-trigger[aria-expanded="true"] {
   background-color: var(--background) !important;
+  background-image: none !important;
+}
+
+.nl-tenant-section-menu {
+  background-color: transparent !important;
   background-image: none !important;
 }
 
