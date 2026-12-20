@@ -92,13 +92,7 @@ function PackagesPage() {
   const [del, setDel] = useState<Package | null>(null);
   const { run, busy } = useRun();
 
-  const counts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const c of cq.data ?? []) {
-      for (const s of c.subscriptions) if (s.package_id && s.status === "active") m.set(s.package_id, (m.get(s.package_id) ?? 0) + 1);
-    }
-    return m;
-  }, [cq.data]);
+  const counts = cq.data ?? {};
   const all = pq.data ?? [];
   const list = all.filter((p) => p.type === tab);
 
@@ -142,7 +136,7 @@ function PackagesPage() {
                     </p>
                     {p.code && <Num className="text-xs text-muted-foreground">{p.code}</Num>}
                     <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-                      <Users className="size-4" /> {counts.get(p.id) ?? 0} مشترك
+                      <Users className="size-4" /> {counts[p.id] ?? 0} مشترك
                     </p>
                   </div>
                   <div className="text-end">
