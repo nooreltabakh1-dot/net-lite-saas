@@ -6,10 +6,10 @@ import { defineConfig } from "vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import packageJson from "./package.json";
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || "https://jinagoojhznhrnsxexvb.supabase.co";
-const supabasePublishableKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_DX2Q1mwSfm1V6kVfZl3Lgg_i7GgOlyx";
-const turnstileSiteKey = process.env.VITE_TURNSTILE_SITE_KEY || "0x4AAAAAAGyByskg8ezU1k2P";
-const wranglerConfigPath = process.env.WRANGLER_CONFIG_PATH || "../wrangler.toml";
+const supabaseUrl = process.env["VITE_SUPABASE_URL"] || "https://jinagoojhznhrnsxexvb.supabase.co";
+const supabasePublishableKey = process.env["VITE_SUPABASE_PUBLISHABLE_KEY"] || "sb_publishable_DX2Q1mwSfm1V6kVfZl3Lgg_i7GgOlyx";
+const turnstileSiteKey = process.env["VITE_TURNSTILE_SITE_KEY"] || "0x4AAAAAAGyByskg8ezU1k2P";
+const wranglerConfigPath = process.env["WRANGLER_CONFIG_PATH"] || "../wrangler.toml";
 
 export default defineConfig({
   plugins: [
