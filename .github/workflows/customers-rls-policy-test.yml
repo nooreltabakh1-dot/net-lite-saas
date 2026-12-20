@@ -1,0 +1,55 @@
+name: Test customers RLS policy consolidation
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  customers-rls:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: netlite_customers_rls_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d netlite_customers_rls_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGDATABASE: netlite_customers_rls_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore isolated Net Lite schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          pg_container="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          if [[ -z "$pg_container" ]]; then
+            echo "::error::PostgreSQL test container was not found."
+            exit 1
+          fi
+          run_psql() {
+            docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1 "$@"
+          }
+          run_psql < tests/platform-maintenance-mode-setup.sql
+          run_psql < original-site-copy/supabase/test-baseline/current_schema_snapshot.sql
+          run_psql < original-site-copy/supabase/test-baseline/function_execute_acl.sql
+          run_psql < original-site-copy/supabase/test-baseline/storage_bucket_config_and_rls.sql
+          run_psql < original-site-copy/supabase/test-baseline/table_privileges.sql
+      - name: Apply customers RLS policy migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          pg_container="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1 < original-site-copy/supabase/migrations/20261221140000_optimize_customers_rls_select_policy.sql
+          docker exec -i "$pg_container" psql -U postgres -d "$PGDATABASE" --set ON_ERROR_STOP=1 < tests/customers-rls-policy-assertions.sql
