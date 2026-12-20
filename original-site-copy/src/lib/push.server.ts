@@ -652,7 +652,7 @@ export async function issueScheduledRenewalInvoices() {
     throw new Error("أرجعت قائمة الأنشطة المستحقة لفواتير التجديد نتيجة غير صالحة.");
   }
 
-  const tenantIds = tenantIdsValue.filter((tenantId): tenantId is string => typeof tenantId === "string");
+  if (!tenantIdsValue.every((tenantId) => typeof tenantId === "string")) {\n    throw new Error("أرجعت قائمة الأنشطة المستحقة معرفات غير صالحة.");\n  }\n  const tenantIds = tenantIdsValue as string[];
   let created = 0;
   const batchSize = 25;
   for (let offset = 0; offset < tenantIds.length; offset += batchSize) {
