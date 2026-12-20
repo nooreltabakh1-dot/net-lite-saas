@@ -249,10 +249,17 @@ function PlatformMerchantProfile() {
               ? "مفتوح بدون حد أقصى"
               : activityTrialExpired ? "10 عملاء"
                 : activitySubscription?.customer_limit ? activitySubscription.customer_limit + " عميل" : "—";
+            const activityPaidExpired = !!activitySubscription?.ends_at
+              && activitySubscription.status !== "free"
+              && new Date(activitySubscription.ends_at).getTime() <= Date.now();
+            const activityPaidActive = activitySubscription?.status === "active"
+              && !!activitySubscription?.ends_at
+              && new Date(activitySubscription.ends_at).getTime() > Date.now();
             const activitySubscriptionStatus = activity.platformFreeMode
               ? "الموقع مجاني حاليًا"
-              : activityTrialExpired ? "انتهت التجربة"
-                : statusLabel(activitySubscription?.status);
+              : activityTrialExpired || activityPaidExpired ? "منتهي"
+                : activityPaidActive ? "مشترك"
+                  : statusLabel(activitySubscription?.status);
             return (
               <Link key={activity.tenantId} to="/platform/tenants/$tenantId" params={{ tenantId: activity.tenantId }}>
                 <div className={activity.tenantId === tenantId ? "h-full rounded-xl border border-primary bg-primary/5 p-3" : "h-full rounded-xl border p-3 transition-colors hover:bg-muted/50"}>
@@ -261,7 +268,7 @@ function PlatformMerchantProfile() {
                     <Pill tone={activity.status === "active" ? "success" : "destructive"}>{activity.status === "active" ? "نشط" : activity.status === "suspended" ? "موقوف" : activity.status}</Pill>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    <Pill tone={activitySubscription?.status === "active" && !activityTrialExpired || activity.platformFreeMode ? "success" : activityTrialExpired ? "destructive" : "muted"}>{activitySubscriptionStatus}</Pill>
+                    <Pill tone={activityPaidActive || activity.platformFreeMode ? "success" : activityTrialExpired || activityPaidExpired ? "destructive" : "muted"}>{activitySubscriptionStatus}</Pill>
                     <Pill tone="info">العملاء: {activity.customerCount.toLocaleString("ar-EG-u-nu-latn")}</Pill>
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
