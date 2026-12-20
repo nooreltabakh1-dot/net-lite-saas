@@ -233,6 +233,9 @@ export const getPlatformMerchantAccountActivities = createServerFn({ method: "PO
         businessName: selectedTenant.name,
         status: selectedTenant.status,
         createdAt: selectedTenant.created_at,
+        subscription: null,
+        customerCount: 0,
+        platformFreeMode: billingSettings?.free_mode === true,
       }],
     };
   });
