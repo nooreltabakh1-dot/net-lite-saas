@@ -570,16 +570,16 @@ function AuthPage() {
           className={`pointer-events-none absolute inset-0 transition-colors duration-500 ${joinSection === "we" ? "bg-gradient-to-b from-[#6f2c91]/22 via-[#6f2c91]/10 to-[#6f2c91]/5" : "bg-gradient-to-b from-[#e30613]/22 via-[#e30613]/10 to-[#e30613]/5"}`}
         />
       )}
-      <div className="w-full max-w-sm">
+      <div className="relative z-10 w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <span className="text-4xl font-bold tracking-tight" dir="ltr">Net Lite</span>
+          <span className="text-4xl font-bold tracking-tight text-foreground" dir="ltr">Net Lite</span>
           <div className="flex items-center gap-3" aria-hidden="true">
-            <img src={ETISALAT_LOGO_URL} alt="" className="h-6 object-contain opacity-80" loading="eager" decoding="async" />
-            <span className="h-5 w-px bg-border" />
-            <img src={WE_LOGO_URL} alt="" className="h-6 object-contain opacity-80" loading="eager" decoding="async" />
+            <img src={ETISALAT_LOGO_URL} alt="" className="h-7 object-contain" loading="eager" decoding="async" />
+            <span className="h-6 w-px bg-border" />
+            <img src={WE_LOGO_URL} alt="" className="h-7 object-contain" loading="eager" decoding="async" />
           </div>
         </div>
-        <div className={`rounded-3xl border bg-card p-6 ${isRequest && joinSection ? "shadow-2xl ring-1 ring-black/5 dark:ring-white/10" : "shadow-sm"}`}>
+        <div className="rounded-3xl border bg-card p-6 shadow-sm">
           <h1 className="mb-5 text-xl font-bold">
             {ownerMfa ? "تأكيد هوية مالك المنصة" : mode === "login" ? "تسجيل الدخول" : isRequest ? "طلب الانضمام إلى Net Lite" : "نسيت كلمة المرور"}
           </h1>
@@ -674,7 +674,6 @@ function AuthPage() {
                   <Field label="ملاحظات إضافية (اختياري)">
                     <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="عرفنا باختصار طبيعة نشاطك..." />
                   </Field>
-                  <div ref={turnstileContainerRef} className="flex justify-center" />
                   <p className="text-xs text-muted-foreground">إرسال الطلب لا ينشئ حسابًا تلقائيًا. دخول المنصة متاح بعد مراجعة الطلب والموافقة عليه.</p>
                 </>
               )}
@@ -709,13 +708,12 @@ function AuthPage() {
                 </div>
               )}
               {loginError && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{loginError}</p>}
+              {/* One stable mount point for the challenge, so switching modes never leaves it unmounted. */}
+              <div ref={turnstileContainerRef} className="flex justify-center" />
               <Button type="submit" size="lg" className="w-full bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white" disabled={busy}>
                 {busy && <Loader2 className="animate-spin" />}
                 {mode === "login" ? "دخول" : isRequest ? "إرسال طلب الانضمام" : "إرسال رابط الاستعادة"}
               </Button>
-              {(mode === "forgot" || mode === "login") && (
-                <div ref={turnstileContainerRef} className="flex justify-center" />
-              )}
             </form>
           )}
           {!maintenanceOwnerEntry && !sent && !ownerMfa && (
