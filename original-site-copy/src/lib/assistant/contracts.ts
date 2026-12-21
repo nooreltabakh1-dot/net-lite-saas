@@ -5,11 +5,11 @@ export const operationKinds = ['create_customer','update_customer','archive_cust
 export const operationSchema = z.object({
   kind: z.enum(operationKinds), id: z.string().uuid().optional(), name: z.string().trim().min(1).max(200).optional(),
   whatsapp_number: z.string().max(30).optional(), renewal_number: z.string().max(30).optional(), notes: z.string().max(4000).optional(),
-  status: z.enum(['active','reserved']).optional(), package_id: z.string().uuid().optional(), renewal_day: z.union([z.literal(1),z.literal(15)]).optional(),
+  status: z.enum(['active','reserved']).optional(), package_id: z.string().uuid().optional(), renewal_day: z.union([z.literal(1),z.literal(15),z.literal(16)]).optional(),
   activation_number: z.string().max(30).optional(), family_number: z.string().max(30).optional(), customer_id: z.string().uuid().optional(),
   subscription_id: z.string().uuid().optional(), amount: z.number().nonnegative().optional(), price: z.number().nonnegative().optional(),
   size_gb: z.number().nonnegative().optional(), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  billing_period: z.string().regex(/^\d{4}-\d{2}-(01|15)$/).optional(), payment_notes: z.string().max(4000).optional(), transfer_from: z.string().max(50).optional(),
+  billing_period: z.string().regex(/^\d{4}-\d{2}-(01|15|16)$/).optional(), payment_notes: z.string().max(4000).optional(), transfer_from: z.string().max(50).optional(),
 }).strict();
 export type Operation = z.infer<typeof operationSchema>;
 
@@ -19,7 +19,7 @@ export function missingCustomerCreationFields(value: Operation): string[] {
     ['package_id', !value.package_id],
     ['activation_number', !value.activation_number?.trim()],
     ['family_number', !value.family_number?.trim()],
-    ['renewal_day', value.renewal_day !== 1 && value.renewal_day !== 15],
+    ['renewal_day', value.renewal_day !== 1 && value.renewal_day !== 15 && value.renewal_day !== 16],
   ];
   return required.filter(([, missing]) => missing).map(([key]) => String(key));
 }
