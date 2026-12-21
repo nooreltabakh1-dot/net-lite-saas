@@ -103,11 +103,11 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
     // Protect every authenticated server function, including direct RPC-like
     // calls that use privileged server-side clients after authentication.
     const { data: maintenanceContext, error: maintenanceError } =
-      await (supabase as any).rpc('get_platform_maintenance_context');
+      await supabase.rpc('get_platform_maintenance_context');
     if (maintenanceError) {
       throw new Error('تعذر التحقق من حالة صيانة المنصة. حاول مرة أخرى.');
     } else {
-      const row = Array.isArray(maintenanceContext) ? maintenanceContext[0] : maintenanceContext;
+      const row = maintenanceContext?.[0];
       if (row?.allowed !== true) {
         throw new Error('الموقع تحت التحديث. حاول مرة أخرى لاحقًا.');
       }
