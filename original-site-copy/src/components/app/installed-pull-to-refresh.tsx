@@ -187,14 +187,14 @@ export function InstalledPullToRefresh() {
         className="nl-installed-pull-indicator"
         style={{
           display: "inline-block",
-          color: "var(--color-primary)",
+          color: "var(--color-chart-1)",
           fontSize: 20,
           lineHeight: 1,
           background: "transparent",
           border: 0,
           borderRadius: 0,
           boxShadow: "none",
-          textShadow: "0 1px 4px color-mix(in oklch, var(--color-primary) 24%, transparent)",
+          textShadow: "0 1px 4px color-mix(in oklch, var(--color-chart-1) 24%, transparent)",
           opacity: visible ? 1 : 0,
           transition: "opacity 150ms ease-out",
           animation: visible ? "nl-pull-refresh-letter-pulse 1.1s ease-in-out infinite" : "none",
