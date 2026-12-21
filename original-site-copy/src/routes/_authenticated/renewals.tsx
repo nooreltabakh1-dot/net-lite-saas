@@ -11,7 +11,8 @@ import { useRun } from "@/components/app/use-run";
 import { ScrollSentinel } from "@/components/app/show-more";
 import { renewalLinesPageQuery, type RenewalLinesCursor, type RenewalLinePageRow } from "@/lib/data";
 import { generateInvoices } from "@/lib/actions";
-import { cairoDeadline, paymentDeadlineDate, deadlineLabel, isOverdue, currentCycle, cycleForMonth, cycleLabel, invoiceIssueDate, money, nextCycle, packageLabel, todayCairo, type CycleDay } from "@/lib/rules";
+import { cairoDeadline, paymentDeadlineDate, deadlineLabel, isOverdue, currentCycle, cycleForMonth, cycleLabel, invoiceDayFor, invoiceIssueDate, money, nextCycle, packageLabel, todayCairo, type CycleDay } from "@/lib/rules";
+import { useRenewalDays } from "@/lib/tenant-context";
 import { useClock } from "@/components/app/use-clock";
 
 
@@ -24,8 +25,9 @@ function Renewals() {
   const queryClient = useQueryClient();
   const today = todayCairo();
   const now = useClock();
-  const cur = currentCycle(today);
-  const nxt = nextCycle(today);
+  const { days, secondDay } = useRenewalDays();
+  const cur = currentCycle(today, days);
+  const nxt = nextCycle(today, days);
   const [month, setMonth] = useState(cur.date.slice(0, 7));
   const [day, setDay] = useState<CycleDay>(cur.day);
   const [search, setSearch] = useState("");
@@ -86,7 +88,7 @@ function Renewals() {
 
   return (
     <div>
-      <PageHeader title="التجديدات ومواعيد الاستحقاق" subtitle="التجديد يوم 1 ويوم 15 · الفاتورة تنزل يوم 28 (لتجديد 1) ويوم 12 (لتجديد 15)" />
+      <PageHeader title="التجديدات ومواعيد الاستحقاق" subtitle={`التجديد يوم 1 ويوم ${secondDay} · الفاتورة تنزل يوم 28 (لتجديد 1) ويوم ${invoiceDayFor(secondDay)} (لتجديد ${secondDay})`} />
 
       <Card className="space-y-3">
         <div className="flex flex-wrap gap-2">
@@ -99,12 +101,12 @@ function Renewals() {
         </div>
         <div className="grid grid-cols-2 gap-2">
           <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
-          <Segmented<"1" | "15">
-            value={String(day) as "1" | "15"}
-            onChange={(v) => setDay(v === "15" ? 15 : 1)}
+          <Segmented<string>
+            value={String(day)}
+            onChange={(v) => setDay(Number(v) === secondDay ? secondDay : 1)}
             options={[
               { value: "1", label: "يوم 1" },
-              { value: "15", label: "يوم 15" },
+              { value: String(secondDay), label: `يوم ${secondDay}` },
             ]}
           />
         </div>
