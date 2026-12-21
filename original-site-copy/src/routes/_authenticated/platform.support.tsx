@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -25,6 +25,50 @@ type StatusFilter = "open" | "in_progress" | "resolved";
 type SupportRow = { kind: "report"; id: string; status: StatusFilter; created_at: string; tenant_id: string; issue_description: string; issue_location: string; tenants: { id: string; name: string; slug: string } | null } |
   { kind: "deleted"; id: string; status: StatusFilter; created_at: string; contact_name: string; contact_email: string; message: string };
 const statusLabel: Record<string, string> = { open: "البلاغات الجديدة", in_progress: "قيد المراجعة", resolved: "تم الحل" };
+
+function SupportWhatsappSetting() {
+  const queryClient = useQueryClient();
+  const [value, setValue] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const current = useQuery({
+    queryKey: ["platform-support-whatsapp"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("public_support_whatsapp");
+      if (error) throw error;
+      return typeof data === "string" ? data : "";
+    },
+  });
+  useEffect(() => {
+    if (!loaded && current.data !== undefined) {
+      setValue(current.data);
+      setLoaded(true);
+    }
+  }, [current.data, loaded]);
+  const save = useMutation({
+    mutationFn: async (next: string) => {
+      const { data, error } = await supabase.rpc("set_platform_support_whatsapp", { p_number: next });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: async () => {
+      toast.success("تم حفظ رقم واتساب الدعم");
+      await queryClient.invalidateQueries({ queryKey: ["platform-support-whatsapp"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر حفظ الرقم"),
+  });
+  return (
+    <Card className="space-y-3 p-4">
+      <div>
+        <p className="font-semibold">رقم واتساب الدعم للتجار</p>
+        <p className="mt-1 text-xs text-muted-foreground">يظهر على صفحة تسجيل الدخول في سطر "مش عارف تدخل؟ كلمنا واتساب". لو سيبته فاضي، السطر مش هيظهر خالص.</p>
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input dir="ltr" inputMode="tel" placeholder="+201234567890" value={value} onChange={(event) => setValue(event.target.value)} />
+        <Button onClick={() => save.mutate(value.trim())} disabled={save.isPending}>حفظ الرقم</Button>
+      </div>
+    </Card>
+  );
+}
 
 function PlatformSupport() {
   const [page, setPage] = useState(0);
@@ -142,6 +186,7 @@ function PlatformSupport() {
       <div>
         <Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3" /> الرئيسية</Link>
         <h1 className="text-2xl font-bold">الدعم الفني وبلاغات التجار</h1>
+        <SupportWhatsappSetting />
         <p className="mt-1 text-sm text-muted-foreground">كل رسائل وبلاغات التجار في صندوق واحد حسب حالة المتابعة.</p>
       </div>
       <Button variant="outline" size="icon" onClick={() => { void reports.refetch(); void deletedMessages.refetch(); }} aria-label="تحديث"><RefreshCw className="size-4" /></Button>
