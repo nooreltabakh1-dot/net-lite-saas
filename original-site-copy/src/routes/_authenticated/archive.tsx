@@ -29,13 +29,13 @@ function archiveRetentionLabel(archivedAt: string | null) {
 
 function ArchivePage() {
   const q = useQuery(archivedCustomerListQuery());
-  const pay = usePaymentMap();
   const [search, setSearch] = useState("");
   const [del, setDel] = useState<Pick<ArchivedCustomerListItem, "id" | "name"> | null>(null);
   const { run, busy } = useRun();
   const archived = useMemo(() => (q.data ?? []).filter((c) => c.status === "archived"), [q.data]);
   const list = useMemo(() => archived.filter((c) => customerMatches(c, search)), [archived, search]);
   const { visible, more } = useShowMore(list, search);
+  const pay = usePaymentMap(visible.map(customer => customer.id));
 
   return (
     <div>
