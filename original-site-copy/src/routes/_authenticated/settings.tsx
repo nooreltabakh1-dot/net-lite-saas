@@ -1176,6 +1176,7 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
   const [iosNeedsInstall, setIosNeedsInstall] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
   const [busy, setBusy] = useState(false);
+  const [showDeniedHelp, setShowDeniedHelp] = useState(false);
   const publicKey = useQuery({
     queryKey: ["push-public-key"],
     queryFn: () => getPublicKey(),
@@ -1342,7 +1343,11 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
     try {
       if (!supported) throw new Error("المتصفح الحالي لا يدعم إشعارات الويب");
       if (iosNeedsInstall) throw new Error("على الآيفون ثبّت التطبيق على الشاشة الرئيسية أولًا، ثم افتحه منها");
-      if (Notification.permission === "denied") throw new Error("إذن الإشعارات مرفوض من Chrome لهذا الموقع. افتح الموقع في Chrome، اضغط رمز القفل بجانب العنوان، ثم الصلاحيات ثم الإشعارات، واختر «سماح»، ثم ارجع هنا.");
+      if (Notification.permission === "denied") {
+        setPermission("denied");
+        setShowDeniedHelp(true);
+        return;
+      }
       if (endpoint && registered && enabled) {
         await setSubscriptionEnabled({ data: { endpoint, enabled: false } });
         await qc.invalidateQueries({ queryKey: ["push-device-state", userId, isPlatformOwner ? "owner" : "merchant", endpoint] });
@@ -1407,28 +1412,29 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
         <p className="rounded-lg bg-muted p-3 text-sm">المتصفح الحالي لا يدعم إشعارات الويب. جرّب Chrome على أندرويد أو ثبّت التطبيق على الشاشة الرئيسية في الآيفون.</p>
       ) : iosNeedsInstall ? (
         <p className="rounded-lg bg-muted p-3 text-sm">على الآيفون: افتح الموقع من Safari، اختر «إضافة إلى الشاشة الرئيسية»، ثم افتح التطبيق المثبّت لتفعيل الإشعارات.</p>
-      ) : permission === "denied" ? (
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+          <div>
+            <p className="font-semibold">{enabled ? "الإشعارات مفعّلة على هذا الجهاز" : registered ? "الإشعارات متوقفة على هذا الجهاز" : "الإشعارات غير مفعّلة"}</p>
+            <p className="text-xs text-muted-foreground">
+              {permission === "denied" ? "اضغط الزر لعرض خطوات السماح من Chrome لهذا الموقع." : publicKey.isLoading ? "جارٍ تجهيز إعدادات الإشعارات..." : publicKey.data ? "يمكنك تشغيلها أو إيقافها من هنا." : "الإعدادات العامة للإشعارات لم تكتمل على الخادم بعد."}
+            </p>
+          </div>
+          <Button type="button" onClick={() => void togglePush()} disabled={busy || publicKey.isLoading || (permission !== "denied" && !publicKey.data && !registered)}>
+            {busy ? <Loader2 className="animate-spin" /> : <Bell />}
+            {enabled ? "إيقاف على هذا الجهاز" : registered ? "تشغيل الإشعارات" : "تفعيل الإشعارات"}
+          </Button>
+        </div>
+      )}
+      {permission === "denied" && showDeniedHelp && (
         <div className="rounded-lg bg-muted p-3 text-sm">
           <p>إذن الإشعارات مرفوض من Chrome لهذا الموقع، وليس من إعدادات الموبايل: السماح في إعدادات أندرويد لا يغيّر إذن الموقع نفسه، وChrome لا يسأل مرة ثانية بعد الرفض.</p>
           <ol className="mt-2 list-decimal space-y-1 ps-5">
             <li>افتح الموقع في Chrome.</li>
             <li>اضغط رمز القفل بجانب العنوان.</li>
             <li>اختر «الصلاحيات» ثم «الإشعارات» ثم «سماح».</li>
-            <li>ارجع لهذه الصفحة، وسيظهر الإذن مفعّلًا تلقائيًا.</li>
+            <li>ارجع لهذه الصفحة، وسيتغيّر الزر إلى «تفعيل الإشعارات»، اضغطه لتفعيلها.</li>
           </ol>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
-          <div>
-            <p className="font-semibold">{enabled ? "الإشعارات مفعّلة على هذا الجهاز" : registered ? "الإشعارات متوقفة على هذا الجهاز" : "الإشعارات غير مفعّلة"}</p>
-            <p className="text-xs text-muted-foreground">
-              {publicKey.isLoading ? "جارٍ تجهيز إعدادات الإشعارات..." : publicKey.data ? "يمكنك تشغيلها أو إيقافها من هنا." : "الإعدادات العامة للإشعارات لم تكتمل على الخادم بعد."}
-            </p>
-          </div>
-          <Button type="button" onClick={() => void togglePush()} disabled={busy || publicKey.isLoading || (!publicKey.data && !registered)}>
-            {busy ? <Loader2 className="animate-spin" /> : <Bell />}
-            {enabled ? "إيقاف على هذا الجهاز" : registered ? "تشغيل الإشعارات" : "تفعيل الإشعارات"}
-          </Button>
         </div>
       )}
 
