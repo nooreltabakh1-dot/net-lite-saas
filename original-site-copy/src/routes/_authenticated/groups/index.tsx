@@ -7,6 +7,7 @@ import { Card, EmptyState, ErrorBox, Num, PageHeader, SectionLoadingSkeleton, Se
 import { familyGroupCapacity } from "@/components/app/group-utils";
 import { ScrollSentinel } from "@/components/app/show-more";
 import { appendUniqueGroupRows, groupsPageQuery, type GroupsPageRow } from "@/lib/data";
+import { useRenewalDays } from "@/lib/tenant-context";
 import { formatDate, todayCairo } from "@/lib/rules";
 import { GroupDialog } from "@/components/app/group-dialog";
 
@@ -23,6 +24,7 @@ function Groups() {
   const [loadedRows, setLoadedRows] = useState<GroupsPageRow[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const today = todayCairo();
+  const { secondDay } = useRenewalDays();
 
   useEffect(() => {
     const handle = window.setTimeout(() => setDebouncedSearch(search), 250);
@@ -65,7 +67,7 @@ function Groups() {
           options={[
             { value: "all", label: "الكل" },
             { value: "d1", label: "تجديد 1" },
-            { value: "d15", label: "تجديد 15" },
+            { value: "d15", label: `تجديد ${secondDay}` },
           ]}
         />
         <SearchBox value={search} onChange={setSearch} placeholder="ابحث برقم الخط أو اسم العميل أو أي رقم..." />
