@@ -28,6 +28,9 @@ const TIMEOUT_MS = 20000;
 const STATE_KEY = "current";
 const CHAT_KEY = "chat_id";
 const PROXY = "https://api.allorigins.win/raw?url=";
+const BACKUP_CRON = "17 2 * * *";
+const BACKUP_WORKFLOW = "database-backup.yml";
+const REPO = "nooreltabakh1-dot/net-lite-saas";
 const PROXY_TIMEOUT_MS = 8000;
 
 function nowIso() {
@@ -108,6 +111,26 @@ async function probeBinding(env, target) {
     return Object.assign(verdict(res, body, started), { via: "worker", available: true });
   } catch (err) {
     return { ok: false, available: false, via: "worker", reason: "worker call failed: " + (err && err.message ? err.message : String(err)), checkedAt: nowIso() };
+  }
+}
+
+async function dispatchBackup(env) {
+  if (!env.GITHUB_TOKEN) return { dispatched: false, reason: "GITHUB_TOKEN is not set" };
+  try {
+    const res = await fetch("https://api.github.com/repos/" + REPO + "/actions/workflows/" + BACKUP_WORKFLOW + "/dispatches", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + env.GITHUB_TOKEN,
+        accept: "application/vnd.github+json",
+        "user-agent": "net-lite-uptime/1.2",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ ref: "main" }),
+    });
+    const text = await res.text();
+    return { dispatched: res.status === 204, status: res.status, at: nowIso(), detail: text.slice(0, 200) };
+  } catch (e) {
+    return { dispatched: false, reason: "github request failed: " + (e && e.message ? e.message : String(e)) };
   }
 }
 
@@ -230,6 +253,10 @@ function json(obj, status) {
 
 export default {
   async scheduled(event, env, ctx) {
+    if (event.cron === BACKUP_CRON) {
+      ctx.waitUntil(dispatchBackup(env));
+      return;
+    }
     ctx.waitUntil(runAndStore(env, null));
   },
 
@@ -240,13 +267,19 @@ export default {
 
     if (url.pathname === "/status") {
       const state = await loadState(env);
-      return json(Object.assign({}, state, { now: nowIso(), telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN) }));
+      return json(Object.assign({}, state, { now: nowIso(), telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), backupTriggerConfigured: Boolean(env.GITHUB_TOKEN) }));
     }
 
     if (url.pathname === "/check") {
       if (guarded) return json({ error: "forbidden" }, 403);
       const state = await runAndStore(env, url.searchParams.get("target"));
       return json(state);
+    }
+
+    if (url.pathname === "/backup") {
+      if (guarded) return json({ error: "forbidden" }, 403);
+      const result = await dispatchBackup(env);
+      return json(result);
     }
 
     if (url.pathname === "/test") {
