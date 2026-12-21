@@ -2,7 +2,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { loadOfflineCustomers, resolveOfflineCustomerScope, saveOfflineCustomers } from "./offline-customer-cache";
-import { nextCycle, parseISO, todayCairo, type DeadlineInvoice } from "./rules";
+import { nextCycle, parseISO, todayCairo, type PaymentState } from "./rules";
 
 export type Customer = Tables<"customers">;
 export type Subscription = Tables<"subscriptions">;
@@ -657,23 +657,23 @@ export const archivedCustomerListQuery = () =>
     staleTime: 5 * 60_000,
   });
 
-type DeadlinePaymentMapInvoice = DeadlineInvoice & { customer_id: string };
-
-/** Invoice history needed to distinguish customers with no invoices from customers who have paid. */
-export const paymentMapInvoicesQuery = () =>
-  queryOptions({
-    queryKey: ["invoices", "payment-map"],
-    queryFn: async () =>
-      fetchAll<DeadlinePaymentMapInvoice>((from, to) =>
-        supabase
-          .from("invoices")
-          .select("customer_id,status,due_date,payment_deadline_at,billing_period,subscription:subscriptions!invoices_tenant_subscription_fkey(renewal_day)")
-          .order("due_date", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, to) as unknown as PromiseLike<{ data: DeadlinePaymentMapInvoice[] | null; error: unknown }>,
-      ),
+/** Compact tenant-scoped payment states for only the customer cards on screen. */
+export const paymentStatesQuery = (tenantId: string | null, customerIds: string[]) => {
+  const ids = [...new Set(customerIds)].sort();
+  return queryOptions({
+    queryKey: ["customers", "payment-states", tenantId, ids],
+    queryFn: async (): Promise<Record<string, PaymentState>> => {
+      const client = supabase as any;
+      const tenant = tenantId ?? check(await client.rpc("current_tenant_id"));
+      const rows = check(await client.rpc("customer_payment_states", {
+        p_tenant_id: tenant,
+        p_customer_ids: ids,
+      })) as Array<{ customer_id: string; state: PaymentState }>;
+      return Object.fromEntries((rows ?? []).map(({ customer_id, state }) => [customer_id, state]));
+    },
     staleTime: 30_000,
   });
+};
 
 export const openInvoicesQuery = () =>
   queryOptions({
