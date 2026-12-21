@@ -21,6 +21,7 @@ import { parseCSV } from "@/lib/csv";
 import { DEFAULT_BOOKING_TEMPLATE, DEFAULT_PAID_TEMPLATE, DEFAULT_PAYMENT_TEMPLATE } from "@/lib/messages";
 import { MerchantLegalSection } from "@/components/app/merchant-legal-section";
 import { formatDate, formatDateTime } from "@/lib/rules";
+import { tenantContextQuery } from "@/lib/tenant-context";
 const PlatformAnnouncementsPanel = lazy(() => import("@/components/app/platform-announcements-panel").then((module) => ({ default: module.PlatformAnnouncementsPanel })));
 const PlatformReleases = lazy(() => import("@/routes/_authenticated/platform.releases").then((module) => ({ default: module.PlatformReleases })));
 
@@ -94,7 +95,7 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 function SettingsPage() {
   const navigate = useNavigate();
   const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "notifications" | "announcements" | "releases" | "platformPayments" | "platformBilling" | "legal" | null>(null);
-  const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getUser()).data.user });
+  const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getSession()).data.session?.user ?? null });
   const platformOwner = useQuery({
     queryKey: ["platform-owner"],
     queryFn: async () => {
@@ -148,14 +149,11 @@ function SettingsPage() {
   });
   // Never load merchant workspace settings for the platform owner.
   const sq = useQuery({ ...settingsQuery(), enabled: platformOwner.data === false });
+  const tenantContext = useQuery(tenantContextQuery());
   const invoiceTenant = useQuery({
     queryKey: ["invoice-feature-tenant"],
-    enabled: platformOwner.data === false,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("current_tenant_id");
-      if (error) throw new Error(arabicError(error));
-      return data as string | null;
-    },
+    enabled: platformOwner.data === false && tenantContext.isSuccess,
+    queryFn: async () => tenantContext.data?.current_tenant_id ?? null,
     staleTime: 5 * 60_000,
   });
   const invoiceTestTenant = useQuery({
@@ -201,8 +199,8 @@ function SettingsPage() {
     queryKey: ["account-tenant-membership", user.data?.id],
     enabled: !!user.data?.id && platformOwner.data === false,
     queryFn: async () => {
-      const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
-      if (tenantError || !tenantId) throw new Error("تعذر تحديد النشاط الحالي");
+      const tenantId = tenantContext.data?.current_tenant_id;
+      if (!tenantId) throw new Error("تعذر تحديد النشاط الحالي");
       const { data, error } = await supabase
         .from("tenant_memberships")
         .select("role, status")
