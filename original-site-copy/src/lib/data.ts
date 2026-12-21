@@ -795,6 +795,67 @@ export const archivedCustomerPageQuery = (filters: ArchivedCustomerPageFilters =
     staleTime: 30_000,
   });
 
+/** One customer group returned by the grouped debts RPC. */
+export type DebtsPageInvoice = InvoiceWithRefs & { deadline_at: string };
+export type DebtsPageGroup = {
+  customer_id: string;
+  name: string;
+  phone: string;
+  is_vip: boolean;
+  total: number;
+  overdue: boolean;
+  last_sent: string | null;
+  invoices: DebtsPageInvoice[];
+};
+export type DebtsPageCounts = { all: number; overdue: number; not_sent: number; sent: number };
+export type DebtsPage = { rows: DebtsPageGroup[]; has_more: boolean; counts: DebtsPageCounts; total_debt: number };
+export type DebtsPageFilters = {
+  pageSize?: number;
+  tab?: "all" | "overdue" | "not_sent" | "sent";
+  search?: string;
+  cursor?: { overdue: boolean; total: number; customer_id: string } | null;
+};
+
+/** Fetch a single group-keyset page; the RPC calculates global counts independently of tab/search. */
+export async function fetchDebtsPage(filters: DebtsPageFilters = {}): Promise<DebtsPage> {
+  const scope = await resolveOfflineCustomerScope();
+  if (!scope?.tenantId) throw new Error("تعذر تحديد النشاط الحالي");
+  const result = check(await (supabase as any).rpc("debts_page", {
+    p_tenant_id: scope.tenantId,
+    p_tab: filters.tab ?? "all",
+    p_search_text: filters.search?.trim() || null,
+    p_page_size: filters.pageSize ?? 40,
+    p_cursor_overdue: filters.cursor?.overdue ?? null,
+    p_cursor_total: filters.cursor?.total ?? null,
+    p_cursor_customer_id: filters.cursor?.customer_id ?? null,
+  }));
+  return {
+    rows: (result?.rows ?? []) as DebtsPageGroup[],
+    has_more: Boolean(result?.has_more),
+    counts: {
+      all: Number(result?.counts?.all ?? 0),
+      overdue: Number(result?.counts?.overdue ?? 0),
+      not_sent: Number(result?.counts?.not_sent ?? 0),
+      sent: Number(result?.counts?.sent ?? 0),
+    },
+    total_debt: Number(result?.total_debt ?? 0),
+  };
+}
+
+export const debtsPageQuery = (filters: DebtsPageFilters = {}) =>
+  queryOptions({
+    queryKey: ["invoices", "debts-page", filters],
+    networkMode: "always" as const,
+    queryFn: () => fetchDebtsPage(filters),
+    staleTime: 15_000,
+  });
+
+/** Deduplicate accumulated debts pages by customer id (the cursor is group-level). */
+export function appendUniqueDebtGroups<T extends { customer_id: string }>(current: T[], incoming: T[]): T[] {
+  const known = new Set(current.map(row => row.customer_id));
+  return [...current, ...incoming.filter(row => !known.has(row.customer_id))];
+}
+
 /** Compact payment summary returned by the tenant-scoped database function. */
 export const customerPaymentSummaryQuery = () =>
   queryOptions({

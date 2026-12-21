@@ -138,9 +138,10 @@ export function cairoDeadline(date: string): string {
   return new Date(wall - offset).toISOString();
 }
 
-export type DeadlineInvoice = { status: string; due_date: string; payment_deadline_at?: string | null; billing_period?: string | null; subscription?: { renewal_day: number } | null };
+export type DeadlineInvoice = { status: string; due_date: string; deadline_at?: string | null; payment_deadline_at?: string | null; billing_period?: string | null; subscription?: { renewal_day: number } | null };
 
 export function invoiceDeadline(inv: DeadlineInvoice): string {
+  if (inv.deadline_at) return inv.deadline_at;
   if (inv.payment_deadline_at) return inv.payment_deadline_at;
   if (inv.billing_period) return cairoDeadline(paymentDeadlineDate(invoiceIssueDate(inv.billing_period), parseISO(inv.billing_period).d));
   if (inv.subscription) return cairoDeadline(paymentDeadlineDate(inv.due_date, inv.subscription.renewal_day));
