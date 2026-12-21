@@ -43,7 +43,7 @@ export type BookingCustomerListLine = Pick<
 >;
 export type BookingCustomerListItem = Pick<
   Customer,
-  "id" | "name" | "notes" | "whatsapp_number" | "renewal_number" | "status" | "is_vip"
+  "id" | "name" | "notes" | "whatsapp_number" | "renewal_number" | "status" | "is_vip" | "created_at"
 > & { subscriptions: BookingCustomerListLine[] };
 
 export type ActiveCustomerListLine = Pick<
@@ -686,34 +686,44 @@ export const customersByStatusQuery = (statuses: Array<Customer["status"]>) => {
   });
 };
 
-/** Download only the reserved-customer fields used by booking and activation workflows. */
-export const bookingCustomersQuery = () =>
+export type BookingCustomersPage = { rows: BookingCustomerListItem[]; has_more: boolean; reserved_count: number; day1_count: number; day15_count: number };
+export type BookingCustomersPageFilters = { pageSize?: number; cursor?: { created_at: string; customer_id: string } | null; day?: 1 | 15 | null; search?: string };
+export const bookingCustomersPageQuery = (filters: BookingCustomersPageFilters = {}) =>
   queryOptions({
-    queryKey: ["customers", "booking-list"],
+    queryKey: ["customers", "booking-list", filters],
     networkMode: "always" as const,
-    queryFn: async () => {
+    queryFn: async (): Promise<BookingCustomersPage> => {
       const scope = await resolveOfflineCustomerScope();
       try {
-        return await fetchAll<BookingCustomerListItem>((from, to) =>
-          supabase
-            .from("customers")
-            .select("id,name,notes,whatsapp_number,renewal_number,status,is_vip,subscriptions!subscriptions_tenant_customer_fkey(id,status,renewal_day,package_name,package_type,size_gb,price,activation_number,line_number,family_number,label,imei)")
-            .eq("status", "reserved")
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to) as unknown as PromiseLike<{ data: BookingCustomerListItem[] | null; error: unknown }>,
-        );
+        if (!scope?.tenantId) throw new Error("تعذر تحديد النشاط الحالي");
+        const result = check(await (supabase as any).rpc("booking_customers_page", {
+          p_tenant_id: scope.tenantId, p_renewal_day: filters.day ?? null,
+          p_page_size: filters.pageSize ?? 40,
+          p_cursor_created_at: filters.cursor?.created_at ?? null,
+          p_cursor_customer_id: filters.cursor?.customer_id ?? null,
+          p_search_text: filters.search?.trim() || null,
+        }));
+        return { rows: (result?.rows ?? []) as BookingCustomerListItem[], has_more: Boolean(result?.has_more),
+          reserved_count: Number(result?.reserved_count ?? 0), day1_count: Number(result?.day1_count ?? 0), day15_count: Number(result?.day15_count ?? 0) };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const offline = typeof navigator !== "undefined" && !navigator.onLine;
         const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
         if (!scope || (!offline && !networkFailure)) throw error;
         const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
-        if (cached) return cached.filter((customer) => customer.status === "reserved");
-        throw error;
+        if (!cached) throw error;
+        const all = cached.filter(c => c.status === "reserved")
+          .filter(c => !filters.day || c.subscriptions.some(s => s.status === "active" && s.renewal_day === filters.day))
+          .filter(c => customerMatchesForDirectory(c, filters.search ?? ""))
+          .sort((x,y) => y.created_at.localeCompare(x.created_at) || y.id.localeCompare(x.id));
+        const offset = filters.cursor ? Math.max(0, all.findIndex(c => c.id === filters.cursor?.customer_id) + 1) : 0;
+        const size = filters.pageSize ?? 40;
+        return { rows: all.slice(offset, offset + size), has_more: all.length > offset + size,
+          reserved_count: cached.filter(c => c.status === "reserved").length,
+          day1_count: cached.filter(c => c.status === "reserved" && c.subscriptions.some(s => s.status === "active" && s.renewal_day === 1)).length,
+          day15_count: cached.filter(c => c.status === "reserved" && c.subscriptions.some(s => s.status === "active" && s.renewal_day === 15)).length };
       }
-    },
-    staleTime: 5 * 60_000,
+    }, staleTime: 30_000,
   });
 
 /** Download only the fields needed to render, search, restore, and retain archived customers. */
