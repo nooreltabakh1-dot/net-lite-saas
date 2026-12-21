@@ -532,6 +532,12 @@ function AuthPage() {
     <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background px-4 py-10">
       <div aria-hidden="true" className="pointer-events-none absolute -top-24 -end-24 size-72 rounded-full bg-[#e30613]/12 blur-3xl" />
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 -start-24 size-80 rounded-full bg-[#6f2c91]/14 blur-3xl" />
+      {isRequest && joinSection && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 transition-colors duration-500 ${joinSection === "we" ? "bg-[#6f2c91]/8" : "bg-[#e30613]/8"}`}
+        />
+      )}
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
           <span className="text-4xl font-bold tracking-tight" dir="ltr">Net Lite</span>
@@ -608,9 +614,6 @@ function AuthPage() {
                   <span className="text-base font-bold">وي</span>
                 </button>
               </div>
-              <button type="button" className="mx-auto block text-sm text-muted-foreground hover:text-foreground" onClick={() => setMode("login")}>
-                لديك حساب؟ تسجيل الدخول
-              </button>
             </div>
           ) : (
             <form onSubmit={submit} className="space-y-4">
