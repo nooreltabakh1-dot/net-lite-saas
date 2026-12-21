@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/app/logo";
+import { InstalledPullToRefresh } from "@/components/app/installed-pull-to-refresh";
 import { Loading } from "@/components/app/common";
 import { generateDueInvoices } from "@/lib/actions";
 import { refreshData } from "@/lib/data";
@@ -313,7 +314,7 @@ export function AppShell({ initialOwner }: { initialOwner: { userId: string; isO
 
   if (!authReady || owner.isLoading) return <Loading />;
   if (owner.error) return <div className="p-6 text-center text-sm text-destructive">تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.</div>;
-  return owner.data ? <PlatformShell /> : <TenantAppShell />;
+  return <><InstalledPullToRefresh />{owner.data ? <PlatformShell /> : <TenantAppShell />}</>;
 }
 
 type NavItem = { to: string; label: string; icon: typeof Users };
