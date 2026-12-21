@@ -106,6 +106,8 @@ describe("payment state", () => {
     expect(isOverdue(invoice, "2026-11-14T13:59:59Z")).toBe(false);
     expect(isOverdue(invoice, "2026-11-14T14:00:00Z")).toBe(false);
     expect(isOverdue(invoice, "2026-11-14T14:00:00.001Z")).toBe(true);
+    expect(paymentStateFor([invoice], "2026-11-14T14:00:00.000Z")).toBe("pending");
+    expect(paymentStateFor([invoice], "2026-11-14T14:00:00.001Z")).toBe("overdue");
   });
   it("group 28 has until the last day of the issue month at 16:00 Cairo", () => {
     const end = { status: "pending", due_date: "2026-11-28", billing_period: "2026-12-01" };
