@@ -89,7 +89,7 @@ BEGIN
       max(r.customer_name) AS name,
       coalesce(nullif(max(r.whatsapp_number), ''), max(r.renewal_number), '') AS phone,
       bool_or(coalesce(r.is_vip, false)) AS is_vip,
-      max(r.customer_status) AS customer_status,
+      (array_agg(r.customer_status))[1] AS customer_status,
       sum(r.amount)::numeric AS total,
       bool_or(now() > r.deadline_at) AS overdue,
       max(r.payment_request_sent_at) AS last_sent,
