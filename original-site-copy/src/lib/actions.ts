@@ -63,7 +63,7 @@ export type LineInput = {
   imei: string;
   family_number: string;
   activation_date: string | null;
-  renewal_day: 1 | 15;
+  renewal_day: 1 | 15 | 16;
   notes: string;
 };
 
@@ -89,7 +89,7 @@ function assertRequiredLineDetails(l: LineInput, requireFamily = true) {
   if (!l.package_id) throw new Error("اختر الباقة قبل الحفظ");
   if (!clean(l.activation_number)) throw new Error("رقم التفعيل مطلوب قبل الحفظ");
   if (requireFamily && !clean(l.family_number)) throw new Error("رقم المجموعة العائلية / Emerald مطلوب قبل الحفظ");
-  if (l.renewal_day !== 1 && l.renewal_day !== 15) throw new Error("حدد موعد التجديد يوم 1 أو 15");
+  if (l.renewal_day !== 1 && l.renewal_day !== 15 && l.renewal_day !== 16) throw new Error("حدد موعد التجديد يوم 1 أو 15 أو 16");
 }
 
 async function assertFamilyGroupExists(familyNumber: string, tenantId: string) {
