@@ -12,9 +12,13 @@ const mocks = vi.hoisted(() => ({
   sendTest: vi.fn(),
 }));
 
-vi.mock("@tanstack/react-start", () => ({
-  useServerFn: (fn: unknown) => fn,
-}));
+vi.mock("@tanstack/react-start", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-start")>();
+  return {
+    ...actual,
+    useServerFn: (fn: unknown) => fn,
+  };
+});
 
 vi.mock("@/lib/push.functions", () => ({
   getPushPublicKey: mocks.getPublicKey,
