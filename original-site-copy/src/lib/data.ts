@@ -15,12 +15,6 @@ export type AppSettings = Tables<"tenant_settings">;
 export type PackageHistory = Tables<"package_history">;
 
 /** Compact per-customer payment state data returned by the tenant-scoped RPC. */
-export type CustomerPaymentSummaryRow = {
-  customer_id: string;
-  has_any_invoice: boolean;
-  pending_deadlines: string[];
-};
-
 export type CustomerWithLines = Customer & { subscriptions: Subscription[] };
 
 /** Minimal archived-customer rows for the archive cards and restore action. */
@@ -859,18 +853,6 @@ export function appendUniqueDebtGroups<T extends { customer_id: string }>(curren
   const known = new Set(current.map(row => row.customer_id));
   return [...current, ...incoming.filter(row => !known.has(row.customer_id))];
 }
-
-/** Compact payment summary returned by the tenant-scoped database function. */
-export const customerPaymentSummaryQuery = () =>
-  queryOptions({
-    queryKey: ["invoices", "payment-map-summary"],
-    queryFn: async (): Promise<CustomerPaymentSummaryRow[]> => {
-      const { data, error } = await supabase.rpc("customer_payment_summary");
-      if (error) throw new Error(arabicError(error));
-      return data ?? [];
-    },
-    staleTime: 30_000,
-  });
 
 /** Cache the active tenant id so each rendered customer page needs only one payment-state RPC. */
 export const currentTenantIdQuery = () =>
