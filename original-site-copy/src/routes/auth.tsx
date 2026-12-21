@@ -3,7 +3,7 @@ import { ETISALAT_LOGO_URL, WE_LOGO_URL } from "@/lib/brand-logos";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Loader2, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -535,7 +535,7 @@ function AuthPage() {
       {isRequest && joinSection && (
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 transition-colors duration-500 ${joinSection === "we" ? "bg-[#6f2c91]/8" : "bg-[#e30613]/8"}`}
+          className={`pointer-events-none absolute inset-0 transition-colors duration-500 ${joinSection === "we" ? "bg-gradient-to-b from-[#6f2c91]/22 via-[#6f2c91]/10 to-[#6f2c91]/5" : "bg-gradient-to-b from-[#e30613]/22 via-[#e30613]/10 to-[#e30613]/5"}`}
         />
       )}
       <div className="w-full max-w-sm">
@@ -547,7 +547,7 @@ function AuthPage() {
             <img src={WE_LOGO_URL} alt="" className="h-6 object-contain opacity-80" loading="eager" decoding="async" />
           </div>
         </div>
-        <div className="rounded-3xl border bg-card p-6 shadow-sm">
+        <div className={`rounded-3xl border bg-card p-6 ${isRequest && joinSection ? "shadow-2xl ring-1 ring-black/5 dark:ring-white/10" : "shadow-sm"}`}>
           <h1 className="mb-5 text-xl font-bold">
             {ownerMfa ? "تأكيد هوية مالك المنصة" : mode === "login" ? "تسجيل الدخول" : isRequest ? "طلب الانضمام إلى Net Lite" : "نسيت كلمة المرور"}
           </h1>
@@ -602,16 +602,14 @@ function AuthPage() {
                   onClick={() => setJoinSection("etisalat")}
                   className="flex flex-col items-center gap-2 rounded-2xl border-2 border-transparent bg-[#e30613]/5 p-5 transition hover:border-[#e30613] hover:bg-[#e30613]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e30613]"
                 >
-                  <img src={ETISALAT_LOGO_URL} alt="شعار اتصالات" className="h-10 object-contain" loading="eager" decoding="async" />
-                  <span className="text-base font-bold">اتصالات</span>
+                  <img src={ETISALAT_LOGO_URL} alt="اتصالات" className="h-10 object-contain" loading="eager" decoding="async" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setJoinSection("we")}
                   className="flex flex-col items-center gap-2 rounded-2xl border-2 border-transparent bg-[#6f2c91]/5 p-5 transition hover:border-[#6f2c91] hover:bg-[#6f2c91]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6f2c91]"
                 >
-                  <img src={WE_LOGO_URL} alt="شعار WE" className="h-10 object-contain" loading="eager" decoding="async" />
-                  <span className="text-base font-bold">وي</span>
+                  <img src={WE_LOGO_URL} alt="WE" className="h-10 object-contain" loading="eager" decoding="async" />
                 </button>
               </div>
             </div>
@@ -651,11 +649,11 @@ function AuthPage() {
               {mode !== "forgot" && !isRequest && (
                 <div>
                   <Field label="كلمة المرور">
-                    <div className="relative">
+                    <div className="flex items-center gap-2">
                       <Input
                         type={showPassword ? "text" : "password"}
                         dir="ltr"
-                        className="text-start pe-16"
+                        className="text-start"
                         autoComplete="current-password"
                         value={password}
                         onChange={(e) => { setPassword(e.target.value); setLoginError(""); }}
@@ -663,10 +661,11 @@ function AuthPage() {
                       <button
                         type="button"
                         onClick={() => setShowPassword((value) => !value)}
-                        className="absolute end-2 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                        className="flex size-10 shrink-0 items-center justify-center rounded-md border border-input bg-background text-muted-foreground transition-colors hover:text-foreground"
                         aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+                        title={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
                       >
-                        {showPassword ? "إخفاء" : "إظهار"}
+                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                       </button>
                     </div>
                   </Field>
