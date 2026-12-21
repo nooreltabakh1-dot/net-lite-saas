@@ -21,7 +21,7 @@ export async function matchingCustomers(context:OwnerContext, input:unknown) {
     p_date:f.date||todayCairo(),
   })) as Array<{customer:CustomerWithLines;total_count:number}>;
   const customers=result.map(row=>row.customer) as CustomerWithLines[] & {totalCount:number};
-  customers.totalCount=Number(result[0]?.total_count||0);
+  Object.defineProperty(customers,'totalCount',{value:Number(result[0]?.total_count||0),enumerable:false});
   return customers;
 }
 const labels:Record<string,string>={create_customer:'إضافة عميل',update_customer:'تعديل بيانات عميل',archive_customer:'أرشفة عميل',restore_customer:'استعادة عميل',delete_customer:'حذف عميل نهائيًا وفواتيره واشتراكاته',change_package:'تغيير باقة اشتراك',create_invoice:'إنشاء فاتورة',mark_paid:'تأكيد سداد فاتورة',delete_invoice:'حذف فاتورة نهائيًا',update_package:'تعديل باقة وتحديث الاشتراكات المرتبطة',generate_invoices:'إصدار فواتير دورة',send_whatsapp:'إرسال رسائل واتساب'};
