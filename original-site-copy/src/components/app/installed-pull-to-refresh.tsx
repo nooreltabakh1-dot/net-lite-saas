@@ -181,13 +181,13 @@ export function InstalledPullToRefresh() {
   if (!mounted) return null;
   return (
     <>
-      <style>{`@keyframes nl-pull-refresh-badge-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }`}</style>
+      <style>{`@keyframes nl-pull-refresh-badge-pulse { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }`}</style>
       <svg
         aria-hidden="true"
         className="nl-installed-pull-indicator"
-        width="28"
-        height="28"
-        viewBox="0 0 28 28"
+        width="36"
+        height="36"
+        viewBox="0 0 36 36"
         style={{
           display: "inline-block",
           background: "transparent",
@@ -200,15 +200,38 @@ export function InstalledPullToRefresh() {
       >
         <defs>
           <linearGradient id="nl-pull-refresh-badge-gradient" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="oklch(0.6 0.19 25)" />
-            <stop offset="100%" stopColor="var(--color-chart-1)" />
+            <stop offset="0%" stopColor="#ff1e3c" />
+            <stop offset="40%" stopColor="#c8406f" />
+            <stop offset="65%" stopColor="#995385" />
+            <stop offset="100%" stopColor="#5572aa" />
           </linearGradient>
-          <mask id="nl-pull-refresh-badge-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="28" height="28">
-            <circle cx="14" cy="14" r="14" fill="white" />
-            <path d="M8 20V8h2.4l7.2 8.5V8H20v12h-2.4l-7.2-8.5V20z" fill="black" />
-          </mask>
+          <filter id="nl-pull-refresh-badge-glow" x="-100%" y="-100%" width="300%" height="300%">
+            <feMorphology in="SourceAlpha" operator="dilate" radius="4" result="spread" />
+            <feGaussianBlur in="spread" stdDeviation="6" result="blur" />
+            <feFlood floodColor="#e8a33d" floodOpacity="0.55" result="amber" />
+            <feComposite in="amber" in2="blur" operator="in" result="glow" />
+            <feMerge>
+              <feMergeNode in="glow" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
         </defs>
-        <circle cx="14" cy="14" r="14" fill="url(#nl-pull-refresh-badge-gradient)" mask="url(#nl-pull-refresh-badge-mask)" />
+        <circle
+          cx="18"
+          cy="18"
+          r="18"
+          fill="url(#nl-pull-refresh-badge-gradient)"
+          filter="url(#nl-pull-refresh-badge-glow)"
+        />
+        <text
+          x="18"
+          y="18"
+          fill="#ffffff"
+          fontSize="22"
+          fontWeight="800"
+          textAnchor="middle"
+          dominantBaseline="central"
+        >N</text>
       </svg>
     </>
   );
