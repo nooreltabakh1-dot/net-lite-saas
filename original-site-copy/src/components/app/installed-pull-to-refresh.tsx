@@ -30,7 +30,7 @@ function dialogIsOpen(): boolean {
 export function InstalledPullToRefresh() {
   const queryClient = useQueryClient();
   const [pullSize, setPullSize] = useState(0);
-  const [installed, setInstalled] = useState(false);
+  const [installed] = useState(() => typeof window !== "undefined" && window.matchMedia("(display-mode: standalone)").matches);
   const [refreshing, setRefreshing] = useState(false);
   const [visible, setVisible] = useState(false);
   const startY = useRef<number | null>(null);
@@ -39,8 +39,7 @@ export function InstalledPullToRefresh() {
   const hideTimer = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!window.matchMedia("(display-mode: standalone)").matches) return;
-    setInstalled(true);
+    if (!installed) return;
 
     const atTop = () => window.scrollY <= 0
       && document.documentElement.scrollTop <= 0
@@ -137,7 +136,7 @@ export function InstalledPullToRefresh() {
       document.removeEventListener("touchcancel", onTouchCancel, true);
       if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
     };
-  }, [queryClient]);
+  }, [installed, queryClient]);
 
   const pullSizeRef = useRef(pullSize);
   useEffect(() => { pullSizeRef.current = pullSize; }, [pullSize]);
