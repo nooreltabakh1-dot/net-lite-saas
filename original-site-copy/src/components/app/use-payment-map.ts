@@ -1,41 +1,24 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { customerPaymentSummaryQuery } from "@/lib/data";
-import { paymentStateFor, type DeadlineInvoice, type PaymentState } from "@/lib/rules";
+import { currentTenantIdQuery, paymentStatesQuery } from "@/lib/data";
+import type { PaymentState } from "@/lib/rules";
 
-import { useClock } from "./use-clock";
-
-/** Map of the currently rendered customer ids to payment state, backed by a compact tenant RPC. */
+/**
+ * Map of the currently rendered customer ids to payment state, backed by the
+ * paged tenant RPC so each screen asks only for the customers it shows.
+ */
 export function usePaymentMap(ids: string[]) {
-  const now = useClock();
   const normalizedIds = useMemo(() => [...new Set(ids)].sort(), [ids]);
-  const visibleIds = useMemo(() => new Set(normalizedIds), [normalizedIds]);
-  const summaryQuery = useQuery({
-    ...customerPaymentSummaryQuery(),
-    enabled: normalizedIds.length > 0,
+  const tenantIdQuery = useQuery(currentTenantIdQuery());
+  const tenantId = tenantIdQuery.data ?? null;
+  const statesQuery = useQuery({
+    ...paymentStatesQuery(tenantId ?? "", normalizedIds),
+    enabled: tenantId !== null && normalizedIds.length > 0,
   });
 
-  const byCustomer = useMemo(() => {
-    const by = new Map<string, { pendingInvoices: DeadlineInvoice[]; hasAnyInvoice: boolean }>();
-    for (const row of summaryQuery.data ?? []) {
-      if (!visibleIds.has(row.customer_id)) continue;
-      by.set(row.customer_id, {
-        hasAnyInvoice: row.has_any_invoice,
-        pendingInvoices: row.pending_deadlines.map((deadline) => ({
-          status: "pending",
-          due_date: deadline.slice(0, 10),
-          payment_deadline_at: deadline,
-        })),
-      });
-    }
-    return by;
-  }, [summaryQuery.data, visibleIds]);
+  const states = statesQuery.data;
 
-  return useMemo(
-    () => (id: string): PaymentState => {
-      const summary = byCustomer.get(id);
-      return paymentStateFor(summary?.pendingInvoices ?? [], now, summary?.hasAnyInvoice ?? false);
-    },
-    [byCustomer, now],
-  );
+  return useMemo(() => {
+    return (id: string): PaymentState => states?.[id] ?? "none";
+  }, [states]);
 }
