@@ -962,6 +962,15 @@ export const familyLineDirectoryQuery = () =>
     staleTime: 60_000,
   });
 
+// The family groups screen is deliberately not server-paged, like the debts screen.
+// Each card in groups/index.tsx derives its active count, capacity, and expiry from member lines;
+// renewal-day tabs include groups by inspecting those members' renewal days.
+// Members are subscriptions carrying a family_number, not a separate table to page independently.
+// Paging groups would leave cards with incomplete members, unless an RPC returned each group
+// with its members and applied the tab filter server-side.
+// Revisit if a tenant has hundreds of groups or family lines, or the screen is measurably slow:
+// build that group-with-members RPC then.
+
 export const groupsQuery = () =>
   queryOptions({
     queryKey: ["groups"],
