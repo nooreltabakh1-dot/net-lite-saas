@@ -18,16 +18,11 @@ import { generateDueInvoices } from "@/lib/actions";
 import { refreshData } from "@/lib/data";
 import {
   activeCustomerListQuery,
-  archivedCustomerListQuery,
-  bookingCustomersQuery,
   dashboardRenewalCountsQuery,
-  groupsQuery,
-  groupMembersQuery,
   familyLineDirectoryQuery,
   openInvoicesQuery,
   packagesQuery,
   packageSubscriberCountsQuery,
-  renewalCustomersQuery,
   settingsQuery,
   statsQuery,
 } from "@/lib/data";
@@ -60,15 +55,15 @@ function prefetchMerchantSection(to: string, queryClient: ReturnType<typeof useQ
       case "/customers":
         return [activeCustomerListQuery()];
       case "/bookings":
-        return [bookingCustomersQuery()];
+        return [];
       case "/renewals":
-        return [renewalCustomersQuery()];
+        return [];
       case "/debts":
         return [openInvoicesQuery()];
       case "/groups":
-        return [groupsQuery(), groupMembersQuery()];
+        return [];
       case "/archive":
-        return [archivedCustomerListQuery()];
+        return [];
       case "/packages":
         return [packagesQuery(), packageSubscriberCountsQuery()];
       case "/search":
