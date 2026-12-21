@@ -4,7 +4,8 @@ CREATE OR REPLACE FUNCTION public.assistant_match_customers(
   p_status text,
   p_search text,
   p_audience text,
-  p_date date
+  p_date date,
+  p_customer_ids uuid[] DEFAULT NULL
 )
 RETURNS TABLE(customer jsonb, total_count bigint)
 LANGUAGE sql
@@ -27,6 +28,7 @@ AS $$
     CROSS JOIN params p
     WHERE p_tenant_id = public.current_tenant_id()
       AND c.tenant_id = p_tenant_id
+      AND (p_customer_ids IS NULL OR c.id = ANY(p_customer_ids))
       AND (p_status IS NULL OR p_status = 'all' OR c.status = p_status)
       AND (
         p.q = ''
@@ -107,7 +109,6 @@ AS $$
     SELECT m.*, count(*) OVER () AS full_count
     FROM matched m
     ORDER BY m.id
-    LIMIT 500
   )
   SELECT
     to_jsonb(x) || jsonb_build_object(
@@ -150,7 +151,7 @@ AS $$
   ORDER BY i.id;
 $$;
 
-REVOKE ALL ON FUNCTION public.assistant_match_customers(uuid, text, text, text, date) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.assistant_match_customers(uuid, text, text, text, date, uuid[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.assistant_match_customers(uuid, text, text, text, date) TO authenticated;
 REVOKE ALL ON FUNCTION public.assistant_pending_invoices(uuid, uuid[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.assistant_pending_invoices(uuid, uuid[]) TO authenticated;
