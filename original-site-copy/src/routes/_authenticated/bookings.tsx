@@ -8,6 +8,7 @@ import { EmptyState, ErrorBox, Num, PageHeader, SectionLoadingSkeleton, SearchBo
 import { CustomerCard, lineSummary } from "@/components/app/customer-card";
 import { ScrollSentinel } from "@/components/app/show-more";
 import { appendUniqueBookingRows, bookingCustomersPageQuery, packagesQuery, familyLineDirectoryQuery, type BookingCustomerListItem } from "@/lib/data";
+import { useRenewalDays } from "@/lib/tenant-context";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { bookingMessage } from "@/lib/messages";
 import { whatsappLink } from "@/lib/rules";
@@ -35,7 +36,8 @@ function Bookings() {
   const [hasMore, setHasMore] = useState(false);
   useEffect(() => { const handle = window.setTimeout(() => setDebouncedSearch(search), 250); return () => window.clearTimeout(handle); }, [search]);
   useEffect(() => { setCursor(null); setLoadedRows([]); setHasMore(false); }, [tab, debouncedSearch]);
-  const q = useQuery(bookingCustomersPageQuery({ day: tab === "d1" ? 1 : 15, search: debouncedSearch, cursor, pageSize: 40 }));
+  const { days, secondDay } = useRenewalDays();
+  const q = useQuery(bookingCustomersPageQuery({ day: tab === "d1" ? 1 : secondDay, search: debouncedSearch, cursor, pageSize: 40, renewalDays: days }));
   useEffect(() => {
     if (!q.data) return;
     setLoadedRows(current => {
@@ -75,7 +77,7 @@ function Bookings() {
         onChange={setTab}
         options={[
           { value: "d1", label: "حجز تفعيل يوم 1", count: q.data?.day1_count ?? 0 },
-          { value: "d15", label: "حجز تفعيل يوم 15", count: q.data?.day15_count ?? 0 },
+          { value: "d15", label: `حجز تفعيل يوم ${secondDay}`, count: q.data?.day15_count ?? 0 },
         ]}
       />
       <div className="mt-3">
@@ -84,7 +86,7 @@ function Bookings() {
         ) : q.error ? (
           <ErrorBox error={q.error} onRetry={() => q.refetch()} />
         ) : loadedRows.length === 0 ? (
-          <EmptyState title={tab === "d1" ? "لا توجد حجوزات تفعيل يوم 1" : "لا توجد حجوزات تفعيل يوم 15"} hint="سجّل حجزًا جديدًا أو اختر قسمًا آخر." />
+          <EmptyState title={tab === "d1" ? "لا توجد حجوزات تفعيل يوم 1" : `لا توجد حجوزات تفعيل يوم ${secondDay}`} hint="سجّل حجزًا جديدًا أو اختر قسمًا آخر." />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {loadedRows.map((c) => (
