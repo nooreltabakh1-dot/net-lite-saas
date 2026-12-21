@@ -1023,6 +1023,61 @@ export const familyLineDirectoryQuery = () =>
     staleTime: 60_000,
   });
 
+/** A subscription/customer pair embedded in one server-paged family group. */
+export type GroupsPageMember = {
+  customer_id: string;
+  customer_name: string;
+  customer_status: Customer["status"];
+  whatsapp_number: string | null;
+  status: Subscription["status"];
+  renewal_day: number | null;
+  package_type: Subscription["package_type"];
+  size_gb: number | null;
+  activation_number: string | null;
+  line_number: string | null;
+};
+
+export type GroupsPageRow = {
+  group_id: string;
+  group_number: string;
+  name: string | null;
+  my_etisalat_number: string | null;
+  expiry_date: string | null;
+  active_count: number;
+  member_count: number;
+  members: GroupsPageMember[];
+  has_more: boolean;
+};
+
+export type GroupsPageFilters = {
+  tab?: "all" | "d1" | "d15";
+  search?: string;
+  pageSize?: number;
+  offset?: number;
+};
+
+/** Server-filtered, offset-paged family groups with each card's complete member set. */
+export const groupsPageQuery = (filters: GroupsPageFilters = {}) =>
+  queryOptions({
+    queryKey: ["groups", "page", filters],
+    networkMode: "always" as const,
+    queryFn: async (): Promise<GroupsPageRow[]> => {
+      const result = check(await (supabase as any).rpc("groups_page", {
+        p_tab: filters.tab ?? "all",
+        p_search: filters.search?.trim() || null,
+        p_limit: filters.pageSize ?? 24,
+        p_offset: filters.offset ?? 0,
+      }));
+      return (result ?? []) as GroupsPageRow[];
+    },
+    staleTime: 15_000,
+  });
+
+export function appendUniqueGroupRows<T extends { group_id: string }>(current: T[], incoming: T[]): T[] {
+  const known = new Set(current.map(row => row.group_id));
+  return [...current, ...incoming.filter(row => !known.has(row.group_id))];
+}
+
 export const groupsQuery = () =>
   queryOptions({
     queryKey: ["groups"],
