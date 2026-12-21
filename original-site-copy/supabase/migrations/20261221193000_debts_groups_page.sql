@@ -106,6 +106,14 @@ BEGIN
           'status', r.status,
           'subscription_id', r.subscription_id,
           'customer_id', r.customer_id,
+          'customer', jsonb_build_object(
+            'id', r.customer_id,
+            'name', r.customer_name,
+            'whatsapp_number', r.whatsapp_number,
+            'renewal_number', r.renewal_number,
+            'status', 'active',
+            'is_vip', r.is_vip
+          ),
           'deadline_at', r.deadline_at,
           'subscription', CASE WHEN r.sub_id IS NULL THEN NULL ELSE jsonb_build_object(
             'id', r.sub_id,
