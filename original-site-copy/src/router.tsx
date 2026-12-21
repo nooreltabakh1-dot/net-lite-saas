@@ -47,7 +47,8 @@ export const getRouter = () => {
     defaultPreloadStaleTime: 30_000,
     // Commit navigation immediately and show pending content for the destination
     // while any route-level work finishes; section data fills in place afterward.
-    defaultPendingMs: 0,
+    defaultPendingMs: 100,
+    defaultPendingMinMs: 100,
     defaultPendingComponent: RoutePendingState,
   });
 
