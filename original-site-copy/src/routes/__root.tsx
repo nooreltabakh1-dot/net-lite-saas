@@ -21,6 +21,8 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { clearOfflineCustomerCache } from "../lib/offline-customer-cache";
 import { clearOfflineAppState } from "../lib/offline-app-state";
 
+let hasReloadedForControllerChange = false;
+
 function NotFoundComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -408,8 +410,10 @@ function RootComponent() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
 
+    const hadController = Boolean(navigator.serviceWorker.controller);
     let disposed = false;
     let registration: ServiceWorkerRegistration | null = null;
+    let controllerChangeHandler: (() => void) | null = null;
 
     const checkForUpdate = () => {
       if (document.visibilityState !== "visible" || !registration) return;
@@ -425,6 +429,13 @@ function RootComponent() {
       if (disposed) return;
       registration = nextRegistration;
 
+      controllerChangeHandler = () => {
+        if (!hadController || hasReloadedForControllerChange) return;
+        hasReloadedForControllerChange = true;
+        window.location.reload();
+      };
+      navigator.serviceWorker.addEventListener("controllerchange", controllerChangeHandler);
+
       // Registration alone may not check a long-lived installed PWA for a
       // changed worker script. Check on startup and whenever the app returns
       // to the foreground so critical fixes are picked up promptly.
@@ -439,6 +450,9 @@ function RootComponent() {
     return () => {
       disposed = true;
       document.removeEventListener("visibilitychange", checkForUpdate);
+      if (controllerChangeHandler) {
+        navigator.serviceWorker.removeEventListener("controllerchange", controllerChangeHandler);
+      }
     };
   }, []);
 
