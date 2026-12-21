@@ -6,8 +6,7 @@ import { NativeSelect } from "@/components/app/native-select";
 import { CustomerCard } from "@/components/app/customer-card";
 import { usePaymentMap } from "@/components/app/use-payment-map";
 import { useShowMore } from "@/components/app/show-more";
-import { advancedSearchCustomersPageQuery, advancedSearchCustomersQuery, packagesQuery } from "@/lib/data";
-import { customerMatches, normalizeQuery } from "@/lib/search";
+import { advancedSearchCustomersPageQuery, packagesQuery } from "@/lib/data";
 import { packageLabel } from "@/lib/rules";
 
 export const Route = createFileRoute("/_authenticated/search")({
@@ -30,15 +29,12 @@ function SearchPage() {
   const [previousCursors, setPreviousCursors] = useState<Array<{ created_at: string; id: string } | null>>([]);
 
   const anyFilter = q.trim().length > 0 || status !== "all" || pkg !== "all" || day !== "all" || payment !== "all" || type !== "all" || vip !== "all";
-  const paymentPath = payment !== "all";
   useEffect(() => {
     setCursor(null);
     setPreviousCursors([]);
   }, [q, scope, status, pkg, day, payment, type, vip]);
 
-  // Payment filtering deliberately retains the old complete-result query.
-  // All non-payment filters use the SQL-filtered keyset page (30 matching rows per page).
-  const legacyQuery = useQuery({ ...advancedSearchCustomersQuery(), enabled: anyFilter && paymentPath });
+  // Every filter uses the server-paged directory; payment state is fetched only for this page.
   const pageQuery = useQuery({
     ...advancedSearchCustomersPageQuery({
       pageSize: 30,
@@ -51,44 +47,16 @@ function SearchPage() {
       packageType: type,
       isVip: vip,
     }),
-    enabled: anyFilter && !paymentPath,
+    enabled: anyFilter,
   });
   const pq = useQuery(packagesQuery());
-  const pay = usePaymentMap(anyFilter);
-  const paymentFilter = payment === "all" ? null : pay;
-
-  // This client-side filtering is used only when payment is selected, against the full legacy result set.
-  const results = useMemo(() => {
-    const nq = normalizeQuery(q);
-    const digits = nq.replace(/\D/g, "");
-    const has = (v: string) => digits.length > 0 && v.replace(/\D/g, "").includes(digits);
-    return (legacyQuery.data ?? []).filter((c) => {
-      if (status !== "all" && c.status !== status) return false;
-      if (paymentFilter && paymentFilter(c.id) !== payment) return false;
-      const lines = c.subscriptions;
-      if (pkg !== "all" && !lines.some((s) => s.package_id === pkg)) return false;
-      if (day !== "all" && !lines.some((s) => String(s.renewal_day) === day)) return false;
-      if (type !== "all" && !lines.some((s) => s.package_type === type)) return false;
-      if (vip !== "all" && c.is_vip !== (vip === "true")) return false;
-      if (!nq) return true;
-      switch (scope) {
-        case "activation":
-          return lines.some((s) => has(s.activation_number));
-        case "family":
-          return lines.some((s) => has(s.family_number));
-        case "whatsapp":
-          return has(c.whatsapp_number);
-        case "renewal":
-          return has(c.renewal_number);
-        case "name":
-          return normalizeQuery(c.name).includes(nq);
-        default:
-          return customerMatches(c, q);
-      }
-    });
-  }, [legacyQuery.data, q, scope, status, pkg, day, payment, type, vip, paymentFilter]);
-  const { visible, more } = useShowMore(results, JSON.stringify([q, scope, status, pkg, day, payment, type, vip]));
   const pageRows = pageQuery.data?.rows ?? [];
+  const pay = usePaymentMap(pageRows.map(customer => customer.id));
+  const results = useMemo(
+    () => pageRows.filter(customer => payment === "all" || pay(customer.id) === payment),
+    [pageRows, payment, pay],
+  );
+  const { visible, more } = useShowMore(results, JSON.stringify([q, scope, status, pkg, day, payment, type, vip]));
   const goNext = () => {
     const last = pageRows[pageRows.length - 1];
     if (!last || !pageQuery.data?.has_more) return;
@@ -100,8 +68,8 @@ function SearchPage() {
     setCursor(previousCursors[previousCursors.length - 1] ?? null);
     setPreviousCursors(current => current.slice(0, -1));
   };
-  const loading = paymentPath ? legacyQuery.isLoading : pageQuery.isLoading;
-  const error = paymentPath ? legacyQuery.error : pageQuery.error;
+  const loading = pageQuery.isLoading;
+  const error = pageQuery.error;
 
   return (
     <div>
@@ -172,29 +140,24 @@ function SearchPage() {
         {loading ? (
           <Loading />
         ) : error ? (
-          <ErrorBox error={error} onRetry={() => paymentPath ? legacyQuery.refetch() : pageQuery.refetch()} />
+          <ErrorBox error={error} onRetry={() => pageQuery.refetch()} />
         ) : !anyFilter ? (
           <EmptyState title="ابدأ البحث" hint="اكتب رقمًا أو اسمًا أو اختر فلترًا." />
-        ) : paymentPath ? (
-          results.length === 0 ? (
-            <EmptyState title="لا توجد نتائج" />
-          ) : (
-            <>
-              <p className="mb-2 text-sm text-muted-foreground">{results.length} نتيجة</p>
-              <div className="grid gap-3 md:grid-cols-2">
-                {visible.map((c) => <CustomerCard key={c.id} c={c} payment={pay(c.id)} showStatus />)}
-              </div>
-              {more}
-            </>
-          )
         ) : pageRows.length === 0 ? (
           <EmptyState title="لا توجد نتائج" />
         ) : (
           <>
-            <p className="mb-2 text-sm text-muted-foreground">عرض {pageRows.length} نتيجة في الصفحة</p>
-            <div className="grid gap-3 md:grid-cols-2">
-              {pageRows.map((c) => <CustomerCard key={c.id} c={c} payment={pay(c.id)} showStatus />)}
-            </div>
+            <p className="mb-2 text-sm text-muted-foreground">
+              {payment === "all" ? `عرض ${pageRows.length} نتيجة في الصفحة` : `${results.length} نتيجة مطابقة لحالة الدفع في هذه الصفحة`}
+            </p>
+            {results.length === 0 ? (
+              <EmptyState title="لا توجد نتائج مطابقة في هذه الصفحة" />
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2">
+                {visible.map((c) => <CustomerCard key={c.id} c={c} payment={pay(c.id)} showStatus />)}
+              </div>
+            )}
+            {more}
             <div className="flex items-center justify-between gap-3 py-2">
               <button className="rounded-md border px-4 py-2 text-sm disabled:opacity-40" disabled={previousCursors.length === 0} onClick={goPrevious}>السابق</button>
               <span className="text-xs text-muted-foreground">30 عميلًا كحد أقصى للصفحة</span>
