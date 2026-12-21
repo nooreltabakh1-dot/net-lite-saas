@@ -10,6 +10,7 @@ import { Field, Segmented } from "./common";
 import { LineFields, emptyLine } from "./line-fields";
 import { useRun } from "./use-run";
 import { useWhatsApp } from "./use-whatsapp";
+import { useRenewalDays } from "@/lib/tenant-context";
 import { bookingMessage } from "@/lib/messages";
 import { createCustomer, updateCustomer, type CustomerInput, type LineInput } from "@/lib/actions";
 import type { Customer } from "@/lib/data";
@@ -39,6 +40,7 @@ export function CustomerDialog({
   const { run, busy } = useRun();
   const wa = useWhatsApp();
   const navigate = useNavigate();
+  const { days } = useRenewalDays();
 
   useEffect(() => {
     if (!open) return;
@@ -69,7 +71,7 @@ export function CustomerDialog({
       if (!line.package_id) return void toast.error("اختر الباقة قبل حفظ العميل");
       if (!line.activation_number.trim()) return void toast.error("رقم التفعيل مطلوب قبل حفظ العميل");
       if (form.status !== "reserved" && !line.family_number.trim()) return void toast.error("رقم المجموعة العائلية / Emerald مطلوب قبل حفظ العميل");
-      if (![1, 15].includes(line.renewal_day)) return void toast.error("حدد موعد التجديد يوم 1 أو 15");
+      if (!days.includes(line.renewal_day)) return void toast.error(`حدد موعد التجديد يوم ${days.join(" أو ")}`);
     }
     if (editing && customer) {
       const okRes = await run(() => updateCustomer(customer.id, form), "تم حفظ بيانات العميل", ["customers", "invoices", "stats"]);
