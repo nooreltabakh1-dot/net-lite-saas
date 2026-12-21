@@ -1,5 +1,6 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { resolveCurrentTenantId } from "./tenant-context";
 import type { Tables } from "@/integrations/supabase/types";
 import { loadOfflineCustomers, resolveOfflineCustomerScope, saveOfflineCustomers } from "./offline-customer-cache";
 import { nextCycle, parseISO, todayCairo, type PaymentState } from "./rules";
@@ -244,7 +245,7 @@ export const dashboardRenewalCountsQuery = () => {
       const scope = await resolveOfflineCustomerScope();
       try {
         const client = supabase as any;
-        const tenant = check(await client.rpc("current_tenant_id"));
+        const tenant = await resolveCurrentTenantId();
         const counts = check(await client.rpc("customer_directory_counts", { p_tenant_id: tenant })) as {
           renewal_subscriptions_1: number;
           renewal_subscriptions_15: number;
@@ -662,7 +663,7 @@ export const archivedCustomerListQuery = () =>
 export const currentTenantIdQuery = () =>
   queryOptions({
     queryKey: ["tenant", "current-id"],
-    queryFn: async () => check(await (supabase as any).rpc("current_tenant_id")) as string,
+    queryFn: async () => await resolveCurrentTenantId() as string,
     staleTime: 5 * 60_000,
   });
 
