@@ -186,17 +186,15 @@ export function InstalledPullToRefresh() {
         aria-hidden="true"
         className="nl-installed-pull-indicator"
         style={{
-          width: 44,
-          height: 44,
-          display: "grid",
-          placeItems: "center",
-          color: "inherit",
+          display: "inline-block",
+          color: "var(--color-primary)",
           fontSize: 20,
           lineHeight: 1,
           background: "transparent",
-          border: "2px solid color-mix(in srgb, currentColor 65%, transparent)",
-          borderRadius: "50%",
+          border: 0,
+          borderRadius: 0,
           boxShadow: "none",
+          textShadow: "0 1px 4px color-mix(in oklch, var(--color-primary) 24%, transparent)",
           opacity: visible ? 1 : 0,
           transition: "opacity 150ms ease-out",
           animation: visible ? "nl-pull-refresh-letter-pulse 1.1s ease-in-out infinite" : "none",
