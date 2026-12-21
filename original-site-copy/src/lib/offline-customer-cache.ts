@@ -141,15 +141,25 @@ async function readActiveScope(userId: string): Promise<OfflineCustomerScope | n
   }
 }
 
-// Share only an in-flight lookup between queries mounted together. Do not retain
-// a resolved tenant scope: the active tenant can change during the same login.
+// Cache the resolved scope for the active login session. Section switches and
+// auth identity changes explicitly invalidate it; concurrent callers still share
+// the same in-flight resolution.
+let cached: OfflineCustomerScope | null = null;
 let scopeResolutionInFlight: Promise<OfflineCustomerScope | null> | null = null;
 
 export function invalidateOfflineCustomerScopeResolution(): void {
+  cached = null;
   scopeResolutionInFlight = null;
 }
 
+supabase.auth.onAuthStateChange((event) => {
+  if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
+    invalidateOfflineCustomerScopeResolution();
+  }
+});
+
 export function resolveOfflineCustomerScope(): Promise<OfflineCustomerScope | null> {
+  if (cached) return Promise.resolve(cached);
   if (scopeResolutionInFlight) return scopeResolutionInFlight;
 
   const request = (async (): Promise<OfflineCustomerScope | null> => {
@@ -163,13 +173,17 @@ export function resolveOfflineCustomerScope(): Promise<OfflineCustomerScope | nu
           const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
           if (!tenantError && typeof tenantId === "string" && tenantId) {
             await writeRecord(ACTIVE_SCOPES, { userId, tenantId } satisfies ActiveScope);
-            return { userId, tenantId, scopeKey: makeScopeKey(userId, tenantId) };
+            const resolved = { userId, tenantId, scopeKey: makeScopeKey(userId, tenantId) };
+            cached = resolved;
+            return resolved;
           }
         } catch {
           // Use only the signed-in user's last known tenant scope during a network interruption.
         }
       }
-      return readActiveScope(userId);
+      const activeScope = await readActiveScope(userId);
+      cached = activeScope;
+      return activeScope;
     } catch {
       return null;
     }
