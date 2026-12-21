@@ -412,18 +412,47 @@ function TenantAppShell() {
   const qc = useQueryClient();
 
   useEffect(() => {
-    let idleCallbackId: number | undefined;
-    let fallbackTimerId: number | undefined;
-    if (typeof window.requestIdleCallback === "function") {
-      idleCallbackId = window.requestIdleCallback(() => setShellReady(true), { timeout: 1500 });
-    } else {
-      fallbackTimerId = window.setTimeout(() => setShellReady(true), 300);
+    if (shellReady) return;
+
+    const primaryQueryKey: readonly unknown[] | null = (() => {
+      if (isActive(path, "/customers")) return ["customers", "active-list"];
+      if (isActive(path, "/bookings")) return ["customers", "booking-list"];
+      if (isActive(path, "/packages")) return ["packages"];
+      if (isActive(path, "/dashboard")) return ["stats"];
+      if (isActive(path, "/renewals")) return ["customers", "renewals-list"];
+      if (isActive(path, "/debts")) return ["invoices", "open"];
+      if (isActive(path, "/groups")) return ["groups"];
+      if (isActive(path, "/archive")) return ["customers", "archived-list"];
+      if (isActive(path, "/search")) return ["packages"];
+      if (isActive(path, "/settings")) return ["settings"];
+      return null;
+    })();
+    const queryKey = primaryQueryKey ?? ["tenant-context"];
+
+    const hasSettled = () => qc.getQueryCache().findAll({ queryKey }).some(
+      (query) => query.state.status === "success" || query.state.status === "error",
+    );
+    const release = () => setShellReady(true);
+
+    if (!navigator.onLine || hasSettled()) {
+      release();
+      return;
     }
+
+    const fallbackTimerId = window.setTimeout(release, 4_000);
+    const onOffline = () => release();
+    window.addEventListener("offline", onOffline);
+
+    const unsubscribe = qc.getQueryCache().subscribe(() => {
+      if (hasSettled()) release();
+    });
+
     return () => {
-      if (idleCallbackId !== undefined) window.cancelIdleCallback(idleCallbackId);
-      if (fallbackTimerId !== undefined) window.clearTimeout(fallbackTimerId);
+      window.clearTimeout(fallbackTimerId);
+      window.removeEventListener("offline", onOffline);
+      unsubscribe();
     };
-  }, []);
+  }, [path, qc, shellReady]);
   const prefetchSection = (to: string) => {
     if (to === "/assistant") preloadAssistantChat();
     prefetchMerchantSection(to, qc);
