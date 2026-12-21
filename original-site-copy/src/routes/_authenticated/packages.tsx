@@ -171,13 +171,13 @@ function PackagesPage() {
           </div>
         )}
       </div>
-      <PackageDialog open={dlg.open} onOpenChange={(v) => setDlg((s) => ({ ...s, open: v }))} pkg={dlg.pkg} defaultType={tab} subscribers={dlg.pkg ? counts.get(dlg.pkg.id) ?? 0 : 0} />
+      <PackageDialog open={dlg.open} onOpenChange={(v) => setDlg((s) => ({ ...s, open: v }))} pkg={dlg.pkg} defaultType={tab} subscribers={dlg.pkg ? counts[dlg.pkg.id] ?? 0 : 0} />
       <ConfirmDialog
         open={!!del}
         onOpenChange={(v) => !v && setDel(null)}
         destructive
         title="حذف الباقة؟"
-        description={del && (counts.get(del.id) ?? 0) > 0 ? `عليها ${counts.get(del.id)} مشترك. سيحتفظون بسعرهم الحالي لكن لن تُحدّث أسعارهم تلقائيًا بعد الحذف. الأفضل إيقافها بدل حذفها.` : "سيتم حذف الباقة نهائيًا."}
+        description={del && (counts[del.id] ?? 0) > 0 ? `عليها ${counts[del.id]} مشترك. سيحتفظون بسعرهم الحالي لكن لن تُحدّث أسعارهم تلقائيًا بعد الحذف. الأفضل إيقافها بدل حذفها.` : "سيتم حذف الباقة نهائيًا."}
         confirmLabel="حذف"
         onConfirm={async () => {
           if (del) await run(() => deletePackage(del.id), "تم حذف الباقة", ["packages", "customers"]);
