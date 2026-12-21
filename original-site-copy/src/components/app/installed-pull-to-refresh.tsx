@@ -30,6 +30,7 @@ function dialogIsOpen(): boolean {
 export function InstalledPullToRefresh() {
   const queryClient = useQueryClient();
   const [pullSize, setPullSize] = useState(0);
+  const [installed, setInstalled] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [visible, setVisible] = useState(false);
   const startY = useRef<number | null>(null);
@@ -39,6 +40,7 @@ export function InstalledPullToRefresh() {
 
   useEffect(() => {
     if (!window.matchMedia("(display-mode: standalone)").matches) return;
+    setInstalled(true);
 
     const atTop = () => window.scrollY <= 0
       && document.documentElement.scrollTop <= 0
@@ -137,7 +139,7 @@ export function InstalledPullToRefresh() {
   const pullSizeRef = useRef(pullSize);
   useEffect(() => { pullSizeRef.current = pullSize; }, [pullSize]);
 
-  if (!visible && !refreshing) return null;
+  if (!installed) return null;
   const size = Math.round(MIN_INDICATOR + (Math.min(pullSize, MAX_PULL) / MAX_PULL) * (MAX_INDICATOR - MIN_INDICATOR));
   return (
     <div
