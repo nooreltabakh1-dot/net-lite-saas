@@ -13,10 +13,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { DirectionProvider } from "@radix-ui/react-direction";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  getPlatformMaintenanceStatus,
-  isPlatformMaintenanceAccessAllowed,
-} from "@/lib/platform-maintenance";
+import { getPlatformMaintenanceStatus } from "@/lib/platform-maintenance";
 import { AppReadyOverlay } from "@/components/app/app-ready-overlay";
 
 import appCss from "../styles.css?url";
@@ -87,29 +84,25 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   beforeLoad: async ({ location }) => {
-    // Supabase browser storage is unavailable during SSR. The client gate below
-    // checks the real session before rendering any protected route.
     if (typeof window === "undefined") return;
     if (location.pathname === "/maintenance") return;
-    let enabled = false;
+    let maintenance;
     try {
-      enabled = (await getPlatformMaintenanceStatus()).enabled;
+      maintenance = await getPlatformMaintenanceStatus();
     } catch {
       throw redirect({ to: "/maintenance", replace: true });
     }
-    if (!enabled) return;
+    if (!maintenance.enabled) return;
     if (
       location.pathname === "/auth" &&
       (location.search as { maintenance_owner?: string }).maintenance_owner === "1"
-    ) {
-      return;
-    }
+    ) return;
     try {
       const { data, error } = await supabase.auth.getSession();
       if (error) throw error;
-      if (data.session && (await isPlatformMaintenanceAccessAllowed())) return;
+      if (data.session && maintenance.allowed) return;
     } catch {
-      // Unknown sessions must not bypass maintenance.
+      // Unknown sessions never bypass maintenance.
     }
     throw redirect({ to: "/maintenance", replace: true });
   },
@@ -202,7 +195,7 @@ function RootComponent() {
         }
         const { data, error } = await supabase.auth.getSession();
         if (error) throw error;
-        if (data.session && await isPlatformMaintenanceAccessAllowed()) {
+        if (data.session && status.allowed) {
           setMaintenanceGateReady(true);
           return;
         }

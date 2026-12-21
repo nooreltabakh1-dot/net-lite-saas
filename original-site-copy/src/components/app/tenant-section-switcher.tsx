@@ -127,6 +127,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
       if (error) throw error;
       invalidateOfflineCustomerScopeResolution();
       lockOfflineProtection();
+      await qc.invalidateQueries({ queryKey: ["tenant-context"], refetchType: "none" });
       qc.clear();
       window.location.assign("/dashboard");
     } catch (error) {

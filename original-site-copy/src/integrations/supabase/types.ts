@@ -1152,6 +1152,21 @@ export type Database = {
         Returns: boolean
       }
       current_tenant_id: { Args: Record<PropertyKey, never>; Returns: string }
+      current_user_tenant_context: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          current_tenant_id: string | null
+          current_user_tenant_status: string | null
+          current_user_tenant_suspension_reason: string | null
+          current_user_tenant_deletion_status: string | null
+          is_tenant_admin: boolean
+          tenant_slug: string | null
+        }[]
+      }
+      get_platform_maintenance_context: {
+        Args: Record<PropertyKey, never>
+        Returns: { enabled: boolean; message: string; allowed: boolean }[]
+      }
       current_user_tenant_status: { Args: Record<PropertyKey, never>; Returns: string | null }
       current_user_tenant_suspension_reason: { Args: Record<PropertyKey, never>; Returns: string | null }
       current_user_tenant_deletion_status: { Args: Record<PropertyKey, never>; Returns: string | null }

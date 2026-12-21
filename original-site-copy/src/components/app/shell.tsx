@@ -34,6 +34,7 @@ import { syncOfflineCustomerMutations } from "@/lib/offline-customer-sync";
 import { todayCairo } from "@/lib/rules";
 import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from "@/lib/offline-app-state";
 import { isPlatformOwner } from "@/lib/platform-access";
+import { tenantContextQuery } from "@/lib/tenant-context";
 import { LinkedAccountSwitcher } from "@/components/app/linked-account-switcher";
 import { TenantPresenceHeartbeat } from "@/components/app/tenant-presence-heartbeat";
 import { markAppReady } from "@/lib/app-ready";
@@ -103,39 +104,15 @@ const PLATFORM_BOTTOM = [items[0]!, items[2]!, items[3]!, items[4]!];
 const PLATFORM_MORE = [items[1]!, items[5]!, items[7]!];
 
 
-function EtisalatHeaderBrand({ tenantAware = true }: { tenantAware?: boolean } = {}) {
-  const activeTenant = useQuery({
-    queryKey: ["header-activity-brand"],
-    queryFn: async () => {
-      const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
-      if (tenantError || !tenantId) throw tenantError ?? new Error("تعذر تحديد النشاط");
-      const { data, error } = await (supabase as any).from("tenants").select("slug").eq("id", tenantId).single();
-      if (error) throw error;
-      return String(data.slug).startsWith("we-") ? "we" : "etisalat";
-    },
-    staleTime: 15_000,
-    enabled: tenantAware,
-  });
-  const isWe = tenantAware && activeTenant.data === "we";
+function EtisalatHeaderBrand({ slug, tenantAware = true }: { slug?: string | null; tenantAware?: boolean } = {}) {
+  const isWe = tenantAware && typeof slug === "string" && slug.startsWith("we-");
   return isWe ? (
     <div className="pointer-events-none flex items-center justify-center" aria-label="WE">
-      <img
-        src="https://www.coreations.com/media/js0jww1m/we.png"
-        alt="شعار WE"
-        className="h-10 w-[58px] object-contain"
-        loading="eager"
-        decoding="async"
-      />
+      <img src="https://www.coreations.com/media/js0jww1m/we.png" alt="شعار WE" className="h-10 w-[58px] object-contain" loading="eager" decoding="async" />
     </div>
   ) : (
     <div className="pointer-events-none flex items-center justify-center" aria-label="اتصالات">
-      <img
-        src="https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Etisalat_AR_Logo.svg/960px-Etisalat_AR_Logo.svg.png"
-        alt="شعار اتصالات"
-        className="h-9 w-[64px] object-contain"
-        loading="eager"
-        decoding="async"
-      />
+      <img src="https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Etisalat_AR_Logo.svg/960px-Etisalat_AR_Logo.svg.png" alt="شعار اتصالات" className="h-9 w-[64px] object-contain" loading="eager" decoding="async" />
     </div>
   );
 }
@@ -419,30 +396,6 @@ function OfflineNotice() {
   );
 }
 
-function useOwnerCheck() {
-  return useQuery({
-    queryKey: ["is-tenant-admin"],
-    queryFn: async () => {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const userId = sessionData.session?.user.id;
-      try {
-        const { data, error } = await supabase.rpc("is_tenant_admin");
-        if (error) throw error;
-        const isAdmin = data === true;
-        if (userId) writeOfflineAppState(userId, { isTenantAdmin: isAdmin });
-        return isAdmin;
-      } catch (error) {
-        const cached = userId ? readOfflineAppState(userId) : null;
-        if (cached?.isTenantAdmin !== undefined && ((typeof navigator !== "undefined" && !navigator.onLine) || isNetworkUnavailable(error))) return cached.isTenantAdmin;
-        throw error;
-      }
-    },
-    networkMode: "always",
-    staleTime: 30_000,
-    refetchOnReconnect: true,
-  });
-}
-
 function TenantAppShell() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const isAssistantScreen = isActive(path, "/assistant");
@@ -459,13 +412,46 @@ function TenantAppShell() {
     if (to === "/assistant") preloadAssistantChat();
     prefetchMerchantSection(to, qc);
   };
-  const owner = useOwnerCheck();
+  const tenantContext = useQuery({
+    ...tenantContextQuery(),
+    refetchInterval: (query) => {
+      const context = query.state.data;
+      const deletion = context?.current_user_tenant_deletion_status;
+      if (deletion === "storage_pending" || deletion === "auth_pending") return 3_000;
+      // Preserve the previous 30-second suspension/status recheck for
+      // accounts that are no longer tenant admins.
+      if (context?.is_tenant_admin === false && context.current_tenant_id) return 30_000;
+      return false;
+    },
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: true,
+  });
+  const owner = {
+    data: tenantContext.data?.is_tenant_admin,
+    isLoading: tenantContext.isLoading,
+    isError: tenantContext.isError,
+    error: tenantContext.error,
+  };
+  const tenantStatus = {
+    data: tenantContext.data?.current_user_tenant_status,
+    isLoading: tenantContext.isLoading,
+    isError: tenantContext.isError,
+    refetch: tenantContext.refetch,
+  };
+  const deletionStatus = {
+    data: tenantContext.data?.current_user_tenant_deletion_status,
+    isLoading: tenantContext.isLoading,
+    isError: tenantContext.isError,
+    refetch: tenantContext.refetch,
+  };
+  const suspensionReason = {
+    data: tenantContext.data?.current_user_tenant_suspension_reason,
+  };
   const platformSubscription = useQuery({
     queryKey: ["merchant-platform-subscription-shell"],
-    enabled: true,
+    enabled: !!tenantContext.data?.current_tenant_id,
     queryFn: async () => {
-      const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
-      if (tenantError) throw tenantError;
+      const tenantId = tenantContext.data?.current_tenant_id;
       if (!tenantId) return null;
       const { data, error } = await (supabase as any).from("platform_subscriptions").select("status,customer_limit,starts_at,ends_at,trial_started_at,trial_ends_at").eq("tenant_id", tenantId).maybeSingle();
       if (error) throw error;
@@ -487,11 +473,11 @@ function TenantAppShell() {
   });
   const merchantBillingCreatedAt = useQuery({
     queryKey: ["merchant-billing-created-at-shell"],
-    enabled: owner.data === false && Number(platformBillingSettings.data?.discount_percent ?? 0) > 0
+    enabled: owner.data === false && !!tenantContext.data?.current_tenant_id
+      && Number(platformBillingSettings.data?.discount_percent ?? 0) > 0
       && (platformBillingSettings.data?.discount_audience === "new" || platformBillingSettings.data?.discount_audience === "existing"),
     queryFn: async () => {
-      const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
-      if (tenantError) throw tenantError;
+      const tenantId = tenantContext.data?.current_tenant_id;
       if (!tenantId) return null;
       const { data, error } = await (supabase as any).from("tenants")
         .select("created_at").eq("id", tenantId).single();
@@ -500,52 +486,10 @@ function TenantAppShell() {
     },
     staleTime: 5 * 60_000,
   });
-  const deletionStatus = useQuery({
-    queryKey: ["current-user-tenant-deletion-status"],
-    enabled: owner.data === false,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("current_user_tenant_deletion_status");
-      if (error) throw error;
-      return data as "storage_pending" | "auth_pending" | "completed" | null;
-    },
-    staleTime: 0,
-    // Poll only while an account deletion is actively progressing.
-    refetchInterval: (query) =>
-      query.state.data === "storage_pending" || query.state.data === "auth_pending"
-        ? 3_000
-        : false,
-    refetchOnReconnect: true,
-  });
   const [deletionBusy, setDeletionBusy] = useState(false);
   const [deletionMessage, setDeletionMessage] = useState("");
   const [showAccessSupport, setShowAccessSupport] = useState(false);
 
-  const tenantStatus = useQuery({
-    queryKey: ["current-user-tenant-status"],
-    queryFn: async () => {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const userId = sessionData.session?.user.id;
-      try {
-        const { data, error } = await supabase.rpc("current_user_tenant_status");
-        if (error) throw error;
-        const status = data as string | null;
-        if (userId) writeOfflineAppState(userId, { tenantStatus: status });
-        return status;
-      } catch (error) {
-        const cached = userId ? readOfflineAppState(userId) : null;
-        if (cached && "tenantStatus" in cached && ((typeof navigator !== "undefined" && !navigator.onLine) || isNetworkUnavailable(error))) return cached.tenantStatus ?? null;
-        throw error;
-      }
-    },
-    enabled: owner.data === false,
-    networkMode: "always",
-    // Status changes are still enforced by server-side policies. Avoid polling
-    // every merchant session every 3 seconds; refresh on foreground/reconnect.
-    staleTime: 15_000,
-    refetchInterval: 30_000,
-    refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
-  });
   useEffect(() => {
     // Keep the startup screen visible until merchant access checks settle;
     // errors also settle into an explicit blocked/retry UI below.
@@ -554,17 +498,7 @@ function TenantAppShell() {
     }
   }, [tenantStatus.isLoading, deletionStatus.isLoading]);
 
-  const suspensionReason = useQuery({
-    queryKey: ["current-user-tenant-suspension-reason"],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("current_user_tenant_suspension_reason");
-      if (error) throw error;
-      return typeof data === "string" ? data : null;
-    },
-    enabled: owner.data === false && tenantStatus.data === "suspended",
-    staleTime: 60_000,
-    retry: 1,
-  });
+
 
 
   useEffect(() => {
@@ -806,7 +740,7 @@ function TenantAppShell() {
       <aside className="nl-desktop-glass-sidebar fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex no-print">
         <div className="flex h-16 items-center justify-between gap-2 border-b px-4">
           <LinkedAccountSwitcher />
-          <EtisalatHeaderBrand />
+          <EtisalatHeaderBrand slug={tenantContext.data?.tenant_slug ?? null} />
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
           {DESKTOP_NAV.map((n) => (
@@ -849,7 +783,7 @@ function TenantAppShell() {
           <Link to="/dashboard" className="shrink-0 text-base font-bold tracking-tight" dir="ltr">Net Lite</Link>
           
         </div>
-        <EtisalatHeaderBrand />
+        <EtisalatHeaderBrand slug={tenantContext.data?.tenant_slug ?? null} />
         <div className="relative z-10 flex shrink-0 items-center justify-self-end gap-0">
           <Button variant="ghost" size="icon" asChild aria-label="البحث"><Link to="/search" onPointerDown={() => prefetchSection("/search")}><Search /></Link></Button>
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="الوضع الليلي">{dark ? <Sun /> : <Moon />}</Button>

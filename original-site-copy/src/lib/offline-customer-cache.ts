@@ -141,17 +141,44 @@ async function readActiveScope(userId: string): Promise<OfflineCustomerScope | n
   }
 }
 
-// Share only an in-flight lookup between queries mounted together. Do not retain
-// a resolved tenant scope: the active tenant can change during the same login.
+// Cache the resolved scope for the active login session. Section switches and
+// auth identity changes explicitly invalidate it; concurrent callers still share
+// the same in-flight resolution.
+let cached: OfflineCustomerScope | null = null;
 let scopeResolutionInFlight: Promise<OfflineCustomerScope | null> | null = null;
+let scopeGeneration = 0;
 
 export function invalidateOfflineCustomerScopeResolution(): void {
+  scopeGeneration += 1;
+  cached = null;
   scopeResolutionInFlight = null;
 }
 
+let authListenerRegistered = false;
+
+function ensureOfflineCustomerScopeAuthListener(): void {
+  if (authListenerRegistered) return;
+  try {
+    const auth = supabase.auth;
+    if (typeof auth.onAuthStateChange !== "function") return;
+    auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
+        invalidateOfflineCustomerScopeResolution();
+      }
+    });
+    authListenerRegistered = true;
+  } catch {
+    // Keep module import side-effect free in test/SSR environments where the
+    // Supabase client is not configured yet. The next resolution retries.
+  }
+}
+
 export function resolveOfflineCustomerScope(): Promise<OfflineCustomerScope | null> {
+  ensureOfflineCustomerScopeAuthListener();
+  if (cached) return Promise.resolve(cached);
   if (scopeResolutionInFlight) return scopeResolutionInFlight;
 
+  const requestGeneration = scopeGeneration;
   const request = (async (): Promise<OfflineCustomerScope | null> => {
     try {
       const { data, error } = await supabase.auth.getSession();
@@ -163,13 +190,17 @@ export function resolveOfflineCustomerScope(): Promise<OfflineCustomerScope | nu
           const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
           if (!tenantError && typeof tenantId === "string" && tenantId) {
             await writeRecord(ACTIVE_SCOPES, { userId, tenantId } satisfies ActiveScope);
-            return { userId, tenantId, scopeKey: makeScopeKey(userId, tenantId) };
+            const resolved = { userId, tenantId, scopeKey: makeScopeKey(userId, tenantId) };
+            if (requestGeneration === scopeGeneration) cached = resolved;
+            return resolved;
           }
         } catch {
           // Use only the signed-in user's last known tenant scope during a network interruption.
         }
       }
-      return readActiveScope(userId);
+      const activeScope = await readActiveScope(userId);
+      if (requestGeneration === scopeGeneration) cached = activeScope;
+      return activeScope;
     } catch {
       return null;
     }

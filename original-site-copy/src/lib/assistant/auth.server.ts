@@ -14,13 +14,10 @@ export async function resolveAssistantContext(context:OwnerContext):Promise<Owne
     scope='tenant';
   }
 
-  const maintenance=await (context.supabase as any).rpc('is_platform_maintenance_allowed');
-  if(maintenance.error) {
-    const missingRpc=maintenance.error.code==='PGRST202'||maintenance.error.code==='42883';
-    if(!missingRpc)throw new Error('تعذر التحقق من حالة صيانة المنصة');
-  } else if(maintenance.data!==true) {
-    throw new Error('الموقع تحت التحديث. حاول مرة أخرى لاحقًا');
-  }
+  const maintenance=await context.supabase.rpc('get_platform_maintenance_context');
+  if(maintenance.error) throw new Error('تعذر التحقق من حالة صيانة المنصة');
+  const maintenanceRow=maintenance.data?.[0];
+  if(maintenanceRow?.allowed!==true) throw new Error('الموقع تحت التحديث. حاول مرة أخرى لاحقًا');
   return {...context,scope};
 }
 export async function assertAssistantOwner(context: OwnerContext) {

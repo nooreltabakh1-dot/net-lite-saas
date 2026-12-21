@@ -6,7 +6,8 @@ import { savePushSubscription } from "@/lib/push.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app/shell";
 import { isNetworkUnavailable, readOfflineAppState } from "@/lib/offline-app-state";
-import { getPlatformMaintenanceStatus, isPlatformMaintenanceAccessAllowed } from "@/lib/platform-maintenance";
+import { getPlatformMaintenanceStatus } from "@/lib/platform-maintenance";
+import { tenantContextQuery, type TenantContext } from "@/lib/tenant-context";
 
 const LAST_NON_ASSISTANT_PATH_KEY = "nl-last-non-assistant-path-v1";
 
@@ -69,7 +70,7 @@ function MaintenanceSessionGuard() {
       checking = true;
       try {
         const status = await getPlatformMaintenanceStatus();
-        if (status.enabled && !(await isPlatformMaintenanceAccessAllowed())) {
+        if (status.enabled && !status.allowed) {
           // Remove in-memory merchant data before leaving the authenticated shell.
           // Keep the encrypted offline database intact so pending offline work is not lost.
           queryClient.clear();
@@ -114,7 +115,7 @@ function AuthenticatedApp() {
     void (async () => {
       try {
         const status = await getPlatformMaintenanceStatus();
-        if (!status.enabled || await isPlatformMaintenanceAccessAllowed()) {
+        if (!status.enabled || status.allowed) {
           if (active) setMaintenanceAccessVerified(true);
           return;
         }
@@ -152,108 +153,85 @@ function AuthenticatedApp() {
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
-  beforeLoad: async ({ location }) => {
-    let maintenanceEnabled = true;
+  beforeLoad: async ({ location, context }) => {
+    let maintenance: Awaited<ReturnType<typeof getPlatformMaintenanceStatus>>;
     try {
-      maintenanceEnabled = (await getPlatformMaintenanceStatus()).enabled;
+      maintenance = await getPlatformMaintenanceStatus();
     } catch {
-      // Fail closed when the maintenance state cannot be verified.
       throw redirect({ to: "/maintenance" });
     }
 
     const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
     const sessionUser = sessionData.session?.user;
     if (sessionError || !sessionUser) {
-      if (maintenanceEnabled) throw redirect({ to: "/maintenance" });
+      if (maintenance.enabled) throw redirect({ to: "/maintenance" });
       throw redirect({ to: "/auth", search: { redirect: location.href } });
     }
 
-    if (maintenanceEnabled) {
-      let ownerNeedsMfa = false;
-      let maintenanceAccessAllowed = false;
-      try {
-        const { data: currentUser, error: currentUserError } = await supabase.auth.getUser();
-        if (currentUserError || !currentUser.user) throw new Error("تعذر التحقق من الحساب.");
-
-        const { data: ownerRole, error: ownerRoleError } = await supabase.rpc("has_role", {
-          _user_id: currentUser.user.id,
-          _role: "owner",
-        });
-        if (ownerRoleError) throw ownerRoleError;
-
-        if (ownerRole === true) {
-          const { data: ownerVerified, error: ownerVerifyError } = await (supabase as any)
-            .rpc("is_platform_owner_verified");
-          if (ownerVerifyError) throw ownerVerifyError;
-          ownerNeedsMfa = ownerVerified !== true;
-          maintenanceAccessAllowed = ownerVerified === true;
-        } else {
-          maintenanceAccessAllowed = await isPlatformMaintenanceAccessAllowed();
-        }
-      } catch {
-        throw redirect({ to: "/maintenance" });
-      }
-
-      if (ownerNeedsMfa) throw redirect({ to: "/auth", search: { redirect: location.href } });
-      if (!maintenanceAccessAllowed) throw redirect({ to: "/maintenance" });
+    let tenantContext: TenantContext;
+    try {
+      tenantContext = await context.queryClient.fetchQuery(tenantContextQuery());
+    } catch {
+      throw redirect({ to: maintenance.enabled ? "/maintenance" : "/auth", search: { redirect: location.href } });
     }
 
-    // The owner may use the platform assistant and account/security settings; all merchant workspace routes remain blocked.
-    const isPlatformPath = location.pathname === "/platform" || location.pathname.startsWith("/platform/") || location.pathname === "/assistant" || location.pathname.startsWith("/assistant/") || location.pathname === "/settings";
+    // current_tenant_id() intentionally returns NULL for platform owners.
+    // Only this cached context warrants the self-only has_role() RPC.
+    const mightBePlatformOwner = tenantContext.current_tenant_id === null
+      && tenantContext.current_user_tenant_deletion_status === null;
+    let ownerRole = false;
+    let ownerVerified = false;
+    if (mightBePlatformOwner) {
+      try {
+        const { data, error } = await supabase.rpc("has_role", {
+          _user_id: sessionUser.id,
+          _role: "owner",
+        });
+        if (error) throw error;
+        ownerRole = data === true;
+      } catch {
+        throw redirect({ to: maintenance.enabled ? "/maintenance" : "/auth", search: { redirect: location.href } });
+      }
+    }
 
-    // Keep the owner out of every merchant route, including direct URLs.
-    // Owner access requires an online server-side TOTP check; offline cached
-    // state is never sufficient to open platform data.
+    if (maintenance.enabled) {
+      if (ownerRole) {
+        try {
+          const { data, error } = await (supabase as any).rpc("is_platform_owner_verified");
+          if (error) throw error;
+          ownerVerified = data === true;
+        } catch {
+          throw redirect({ to: "/maintenance" });
+        }
+        if (!ownerVerified) throw redirect({ to: "/auth", search: { redirect: location.href } });
+      } else if (!maintenance.allowed) {
+        throw redirect({ to: "/maintenance" });
+      }
+    }
+
+    const isPlatformPath = location.pathname === "/platform" || location.pathname.startsWith("/platform/")
+      || location.pathname === "/assistant" || location.pathname.startsWith("/assistant/")
+      || location.pathname === "/settings";
+
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      // Offline tokens prove AAL2 but cannot prove which factor produced it.
-      // Fail closed for the platform owner until the server can verify TOTP.
-      if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
+      if (ownerRole || readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
         throw redirect({ to: "/auth", search: { redirect: location.href } });
       }
       return { user: sessionUser, isPlatformOwner: false };
     }
 
-    try {
-      const { data, error } = await supabase.auth.getUser();
-      if (data.user) {
-        // has_role() safely checks only the current user's role and remains
-        // callable while the owner is still at AAL1, before the TOTP challenge.
-        const { data: ownerRole, error: ownerRoleError } = await supabase.rpc("has_role", {
-          _user_id: data.user.id,
-          _role: "owner",
-        });
-        if (ownerRoleError) throw ownerRoleError;
-        if (ownerRole === true) {
-          // Require the same verified TOTP-backed owner check used by database
-          // policies; AAL2 from a different factor must not unlock the platform.
-          const { data: ownerVerified, error: ownerVerifyError } = await supabase.rpc("is_owner");
-          if (ownerVerifyError || ownerVerified !== true) {
-            throw redirect({ to: "/auth", search: { redirect: location.href } });
-          }
-        }
-        // The role lookup above is authoritative for routing. Avoid a
-        // second cached is_owner() read here: it could still hold the AAL1
-        // result from immediately before a successful TOTP challenge.
-        const owner = ownerRole === true;
-        if (owner && !isPlatformPath) throw redirect({ to: "/platform" });
-        return { user: data.user, isPlatformOwner: ownerRole === true };
+    if (ownerRole && !ownerVerified) {
+      try {
+        const { data, error } = await supabase.rpc("is_owner");
+        if (error || data !== true) throw redirect({ to: "/auth", search: { redirect: location.href } });
+      } catch (error) {
+        if (isNetworkUnavailable(error)) throw redirect({ to: "/auth", search: { redirect: location.href } });
+        throw error;
       }
-      if (error && isNetworkUnavailable(error)) {
-        if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
-          throw redirect({ to: "/auth", search: { redirect: location.href } });
-        }
-        return { user: sessionUser, isPlatformOwner: false };
-      }
-    } catch (error) {
-      if (isNetworkUnavailable(error)) {
-        if (readOfflineAppState(sessionUser.id)?.isPlatformOwner) {
-          throw redirect({ to: "/auth", search: { redirect: location.href } });
-        }
-        return { user: sessionUser, isPlatformOwner: false };
-      }
-      throw error;
     }
-    throw redirect({ to: "/auth", search: { redirect: location.href } });
+
+    if (ownerRole && !isPlatformPath) throw redirect({ to: "/platform" });
+    return { user: sessionUser, isPlatformOwner: ownerRole };
   },
   component: AuthenticatedApp,
 });
