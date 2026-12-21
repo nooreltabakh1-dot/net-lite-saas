@@ -23,6 +23,7 @@ import {
 } from "@/lib/actions";
 import type { Invoice, InvoiceWithRefs, Subscription } from "@/lib/data";
 import { cycleLabel, deadlineLabel, formatDateTime, invoiceDayFor, invoiceIssueDate, isOverdue, isValidCycleDate, money, packageLabel, paymentDeadlineDate, renewalPeriodForIssue, todayCairo } from "@/lib/rules";
+import { DateInput } from "./date-input";
 import { useRenewalDays } from "@/lib/tenant-context";
 import { invoiceCreationSignature, normalizeInvoiceCreationPayload } from "@/lib/invoice-idempotency";
 
@@ -179,13 +180,13 @@ export function InvoiceFormDialog({
               <Input type="number" inputMode="decimal" min={0} value={amount || ""} onChange={(e) => setAmount(Number(e.target.value))} />
             </Field>
             <Field label={subId || period ? "تاريخ نزول الفاتورة" : "تاريخ السداد"}>
-              <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} readOnly={!!period} required />
+              <DateInput value={due} onValueChange={setDue} readOnly={!!period} required title="تاريخ السداد" />
             </Field>
           </div>
           {subId && (
             <>
               <Field label="دورة التجديد (اختياري)" hint={`يوم التجديد ${days.join(" أو ")} (فاتورته تنزل يوم ${days.map(invoiceDayFor).join(" أو ")}). تمنع تكرار فاتورة نفس الدورة لنفس الخط.`}>
-                <Input type="date" value={period} onChange={(e) => { setPeriod(e.target.value); if (e.target.value && isValidCycleDate(e.target.value, days)) setDue(invoiceIssueDate(e.target.value)); }} />
+                <DateInput value={period} onValueChange={(iso) => { setPeriod(iso); if (iso && isValidCycleDate(iso, days)) setDue(invoiceIssueDate(iso)); }} title="دورة التجديد" />
               </Field>
               {period && <p className="text-sm font-medium">آخر موعد للسداد: {paymentDeadlineDate(invoiceIssueDate(period), Number(period.slice(8, 10)))} · الساعة 4:00 عصرًا بتوقيت القاهرة</p>}
             </>
