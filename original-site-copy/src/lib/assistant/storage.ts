@@ -100,10 +100,11 @@ export async function loadTenantThreads(ownerId?: string): Promise<Thread[]> {
   const { data, error } = await (supabase as any).from('tenant_assistant_threads')
     .select('thread_id,title,messages,contents,updated_at').gt('updated_at', expiredBefore).order('updated_at', { ascending: false }).limit(2);
   if (error) throw new Error('تعذر تحميل سجل المحادثات من الخادم');
+  const serverHadThreads = (data || []).length > 0;
   const saved = (data || []).map((row: any) => ({
     id: row.thread_id, title: row.title, messages: row.messages || [], contents: row.contents || [], updatedAt: row.updated_at,
-  })) as Thread[];
-  if (saved.length && ownerId) markTenantServerThreadsSeen(ownerId);
+  })).filter((thread: Thread) => !ownerId || !isTenantThreadDeleted(ownerId, thread.id)) as Thread[];
+  if (serverHadThreads && ownerId) markTenantServerThreadsSeen(ownerId);
   if (saved.length || !ownerId) return saved;
 
   // Legacy migration is allowed only before this tenant has returned any server
