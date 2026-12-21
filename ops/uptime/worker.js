@@ -114,8 +114,9 @@ async function probeBinding(env, target) {
   }
 }
 
-async function dispatchBackup(env) {
+async function dispatchBackup(env, source) {
   if (!env.GITHUB_TOKEN) return { dispatched: false, reason: "GITHUB_TOKEN is not set" };
+  const origin = source || "cloudflare-cron";
   try {
     const res = await fetch("https://api.github.com/repos/" + REPO + "/actions/workflows/" + BACKUP_WORKFLOW + "/dispatches", {
       method: "POST",
@@ -125,10 +126,10 @@ async function dispatchBackup(env) {
         "user-agent": "net-lite-uptime/1.2",
         "content-type": "application/json",
       },
-      body: JSON.stringify({ ref: "main" }),
+      body: JSON.stringify({ ref: "main", inputs: { source: origin } }),
     });
     const text = await res.text();
-    return { dispatched: res.status === 204, status: res.status, at: nowIso(), detail: text.slice(0, 200) };
+    return { dispatched: res.status === 204, status: res.status, source: origin, at: nowIso(), detail: text.slice(0, 200) };
   } catch (e) {
     return { dispatched: false, reason: "github request failed: " + (e && e.message ? e.message : String(e)) };
   }
@@ -264,7 +265,7 @@ function json(obj, status) {
 export default {
   async scheduled(event, env, ctx) {
     if (event.cron === BACKUP_CRON) {
-      ctx.waitUntil(dispatchBackup(env));
+      ctx.waitUntil(dispatchBackup(env, "cloudflare-cron"));
       return;
     }
     ctx.waitUntil(runAndStore(env, null));
@@ -288,7 +289,7 @@ export default {
 
     if (url.pathname === "/backup") {
       if (guarded) return json({ error: "forbidden" }, 403);
-      const result = await dispatchBackup(env);
+      const result = await dispatchBackup(env, url.searchParams.get("source") || "cloudflare-cron");
       return json(result);
     }
 
@@ -303,3 +304,4 @@ export default {
     });
   },
 };
+
