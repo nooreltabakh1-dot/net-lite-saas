@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { resolveCurrentTenantId } from "@/lib/tenant-context";
 import { invalidateOfflineCustomerScopeResolution, lockOfflineProtection } from "@/lib/offline-customer-cache";
 
 type Section = { id: string; name: string; slug: string };
@@ -66,12 +67,12 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
   const sections = useQuery({
     queryKey: ["tenant-activity-sections"],
     queryFn: async () => {
-      const [{ data: userResult, error: userError }, { data: activeId, error: activeError }] = await Promise.all([
+      const [{ data: userResult, error: userError }, activeId] = await Promise.all([
         supabase.auth.getUser(),
-        supabase.rpc("current_tenant_id"),
+        resolveCurrentTenantId(),
       ]);
       if (userError || !userResult.user) throw userError ?? new Error("انتهت جلسة الدخول");
-      if (activeError || !activeId) throw activeError ?? new Error("تعذر تحديد النشاط الحالي");
+      if (!activeId) throw new Error("تعذر تحديد النشاط الحالي");
       const { data: memberships, error: membershipsError } = await (supabase as any)
         .from("tenant_memberships").select("tenant_id").eq("user_id", userResult.user.id).eq("status", "active");
       if (membershipsError) throw membershipsError;
