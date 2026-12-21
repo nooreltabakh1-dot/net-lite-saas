@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, Plus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, EmptyState, ErrorBox, Num, PageHeader, SectionLoadingSkeleton, SearchBox, Segmented } from "@/components/app/common";
+import { Card, EmptyState, ErrorBox, Num, PageHeader, Loading, SearchBox, Segmented } from "@/components/app/common";
 import { familyGroupCapacity, membersByGroup } from "@/components/app/group-utils";
 import { useShowMore } from "@/components/app/show-more";
 import { groupMembersQuery, groupsQuery } from "@/lib/data";
@@ -58,7 +58,7 @@ function Groups() {
         />
         <SearchBox value={search} onChange={setSearch} placeholder="ابحث برقم الخط أو اسم العميل أو أي رقم..." />
         {gq.isLoading || cq.isLoading ? (
-          <SectionLoadingSkeleton rows={4} />
+          <Loading />
         ) : gq.error ? (
           <ErrorBox error={gq.error} onRetry={() => gq.refetch()} />
         ) : list.length === 0 ? (
