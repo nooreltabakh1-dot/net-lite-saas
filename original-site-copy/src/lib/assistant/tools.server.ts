@@ -12,14 +12,16 @@ function json(value:unknown):NonNullable<Json> { const result:Json=JSON.parse(JS
 async function allRows<T>(page:(from:number,to:number)=>PromiseLike<{data:T[]|null;error:{message:string}|null}>):Promise<T[]> { const out:T[]=[]; for(let from=0;;from+=500){const rows=checked(await page(from,from+499))||[];out.push(...rows);if(rows.length<500)return out;} }
 export async function matchingCustomers(context:OwnerContext, input:unknown) {
   const f=customerFilterSchema.parse(input);
-  let customers=await allRows<CustomerWithLines>((from,to)=>context.supabase.from('customers').select('*,subscriptions!subscriptions_tenant_customer_fkey(*)').order('id').range(from,to));
-  if(f.status&&f.status!=='all') customers=customers.filter(c=>c.status===f.status);
-  if(f.search){const q=f.search.toLowerCase().trim();const digits=q.replace(/[^\d]/g,'');customers=customers.filter(c=>c.name.toLowerCase().includes(q)||[c.whatsapp_number,c.renewal_number,...c.subscriptions.flatMap(s=>[s.activation_number,s.line_number,s.family_number,s.imei])].some(n=>n.includes(q)||(digits.length>=3&&normalizeEgyptPhone(n).includes(digits))));}
-  if(f.audience==='renewals'){const date=f.date||todayCairo();const day=Number(date.slice(8,10));customers=customers.filter(c=>c.status==='active'&&c.subscriptions.some(s=>s.status==='active'&&s.renewal_day===day&&(!s.activation_date||s.activation_date<=date)));}
-  if(f.audience==='unpaid'||f.audience==='overdue'){
-    const invoices=await allRows((from,to)=>context.supabase.from('invoices').select('customer_id,status,due_date,billing_period,payment_deadline_at').eq('status','pending').order('id').range(from,to));
-    const ids=new Set(invoices.filter(i=>f.audience!=='overdue'||isOverdue(i)).map(i=>i.customer_id));customers=customers.filter(c=>c.status!=='archived'&&ids.has(c.id));
-  }
+  const tenantResult=checked(await context.supabase.rpc('current_tenant_id'));
+  const result=checked(await context.supabase.rpc('assistant_match_customers',{
+    p_tenant_id:tenantResult,
+    p_status:f.status||'all',
+    p_search:f.search||null,
+    p_audience:f.audience||'all',
+    p_date:f.date||todayCairo(),
+  })) as Array<{customer:CustomerWithLines;total_count:number}>;
+  const customers=result.map(row=>row.customer) as CustomerWithLines[] & {totalCount:number};
+  customers.totalCount=Number(result[0]?.total_count||0);
   return customers;
 }
 const labels:Record<string,string>={create_customer:'إضافة عميل',update_customer:'تعديل بيانات عميل',archive_customer:'أرشفة عميل',restore_customer:'استعادة عميل',delete_customer:'حذف عميل نهائيًا وفواتيره واشتراكاته',change_package:'تغيير باقة اشتراك',create_invoice:'إنشاء فاتورة',mark_paid:'تأكيد سداد فاتورة',delete_invoice:'حذف فاتورة نهائيًا',update_package:'تعديل باقة وتحديث الاشتراكات المرتبطة',generate_invoices:'إصدار فواتير دورة',send_whatsapp:'إرسال رسائل واتساب'};
@@ -66,8 +68,13 @@ export async function prepareWhatsapp(context:OwnerContext,threadId:string,input
   const settings=checked(await context.supabase.from('tenant_settings').select('*').single());
   if(!settings.whatsapp_direct)throw new Error('الإرسال المباشر مغلق في إعدادات واتساب؛ لن يتم إرسال الرسائل أو فتح واتساب تلقائيًا');
   let customers=await matchingCustomers(context,p.filter||{});if(p.customer_ids){const ids=new Set(p.customer_ids);customers=customers.filter(c=>ids.has(c.id));if(customers.length!==ids.size)throw new Error('أحد العملاء المحددين غير موجود؛ جهز المستلمين مجددًا');}
-  const invoices=p.kind==='payment_request'?await allRows<InvoiceWithRefs>((from,to)=>context.supabase.from('invoices').select('*,customer:customers!invoices_tenant_customer_fkey(id,name,whatsapp_number,renewal_number,status,is_vip),subscription:subscriptions!invoices_tenant_subscription_fkey(id,package_name,package_type,size_gb,renewal_day,activation_number,line_number,label,family_number)').eq('status','pending').order('id').range(from,to)):[];
-  const rows=customers.map(c=>{const own=invoices.filter(i=>i.customer_id===c.id);if(p.kind==='payment_request'&&!own.length)return null;return {customer_id:c.id,customer_name:c.name,phone:normalizeEgyptPhone(c.whatsapp_number),body:p.kind==='payment_request'?paymentMessage(settings,c.name,own):p.kind==='booking'?bookingMessage(c,c.subscriptions,settings):p.text||'',kind:p.kind,invoice_ids:own.map(i=>i.id)};}).filter((r):r is NonNullable<typeof r>=>r!==null);
+  const tenantForInvoices=checked(await context.supabase.rpc('current_tenant_id'));
+  const invoices=p.kind==='payment_request'?await context.supabase.rpc('assistant_pending_invoices',{
+    p_tenant_id:tenantForInvoices,
+    p_customer_ids:customers.map(c=>c.id),
+  }):{data:[],error:null};
+  const invoiceRows=checked(invoices) as InvoiceWithRefs[];
+  const rows=customers.map(c=>{const own=invoiceRows.filter(i=>i.customer_id===c.id);if(p.kind==='payment_request'&&!own.length)return null;return {customer_id:c.id,customer_name:c.name,phone:normalizeEgyptPhone(c.whatsapp_number),body:p.kind==='payment_request'?paymentMessage(settings,c.name,own):p.kind==='booking'?bookingMessage(c,c.subscriptions,settings):p.text||'',kind:p.kind,invoice_ids:own.map(i=>i.id)};}).filter((r):r is NonNullable<typeof r>=>r!==null);
   const invalid=rows.filter(r=>!/^\d{10,15}$/.test(r.phone));if(invalid.length)throw new Error(`لم يتم تجهيز الإرسال: ${invalid.length} عميل بدون رقم واتساب صحيح (${invalid.map(r=>r.customer_name).slice(0,10).join('، ')})`);
   if(rows.some(r=>r.body.length>4000))throw new Error('رسالة أحد العملاء تتجاوز طول الرسالة المسموح؛ حدد فواتير أقل');
   const recipients=deduplicateRecipients(rows);if(!recipients.length)throw new Error('لا يوجد مستلمون مطابقون');
@@ -169,7 +176,7 @@ export async function runAssistantTool(context:OwnerContext,threadId:string,name
   if(context.scope==='platform')return runPlatformAssistantTool(context,name);
   await assertAssistantOwner(context);
   if(name==='dashboard_summary')return checked(await context.supabase.rpc('dashboard_stats'));
-  if(name==='find_customers'){const customers=await matchingCustomers(context,args);return {total:customers.length,customer_ids:customers.map(c=>c.id),customers:customers.slice(0,50),shown:Math.min(50,customers.length)};}
+  if(name==='find_customers'){const customers=await matchingCustomers(context,args);return {total:customers.totalCount??customers.length,customer_ids:customers.map(c=>c.id),customers:customers.slice(0,50),shown:Math.min(50,customers.length)};}
   if(name==='read_records')return readRecords(context,args);
   if(name==='prepare_operation')return prepareOperation(context,threadId,args);
   if(name==='prepare_whatsapp')return prepareWhatsapp(context,threadId,args);
