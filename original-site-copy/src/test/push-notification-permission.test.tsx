@@ -122,6 +122,10 @@ describe("push notification permission synchronization", () => {
       </QueryClientProvider>,
     );
 
+    const toggle = await screen.findByRole("button", { name: /تفعيل الإشعارات/ });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(screen.queryByText(/إذن الإشعارات مرفوض/)).not.toBeInTheDocument();
+    fireEvent.click(toggle);
     expect(await screen.findByText(/إذن الإشعارات مرفوض/)).toBeInTheDocument();
 
     act(() => {
@@ -153,8 +157,10 @@ describe("push notification permission synchronization", () => {
         .__setNotificationPermission("denied");
       fireEvent(document, new Event("visibilitychange"));
     });
-    expect(await screen.findByText(/إذن الإشعارات مرفوض/)).toBeInTheDocument();
+    const deniedToggle = await screen.findByRole("button", { name: /تفعيل الإشعارات/ });
+    await waitFor(() => expect(deniedToggle).toBeEnabled());
     expect(screen.queryByText("الإشعارات مفعّلة على هذا الجهاز")).not.toBeInTheDocument();
+    expect(screen.getByText(/إذن الإشعارات مرفوض/)).toBeInTheDocument();
     queryClient.clear();
   });
 });
