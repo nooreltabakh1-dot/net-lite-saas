@@ -78,9 +78,9 @@ export const activeCustomerListQuery = (filters: ActiveCustomerDirectoryFilters 
       const scope = await resolveOfflineCustomerScope();
       try {
         const client = supabase as any;
-        const tenant = check(await client.rpc("current_tenant_id"));
+        if (!scope?.tenantId) throw new Error("تعذر تحديد النشاط الحالي");
         const result = check(await client.rpc("customer_directory_page", {
-          p_tenant_id: tenant,
+          p_tenant_id: scope.tenantId,
           p_page_size: filters.pageSize ?? 30,
           p_cursor_created_at: filters.cursor?.created_at ?? null,
           p_cursor_id: filters.cursor?.id ?? null,
@@ -125,9 +125,10 @@ export const activeCustomerDirectoryCountsQuery = () =>
     queryKey: ["customers", "active-directory-counts"],
     networkMode: "always" as const,
     queryFn: async () => {
+      const scope = await resolveOfflineCustomerScope();
+      if (!scope?.tenantId) throw new Error("تعذر تحديد النشاط الحالي");
       const client = supabase as any;
-      const tenant = check(await client.rpc("current_tenant_id"));
-      return check(await client.rpc("customer_directory_counts", { p_tenant_id: tenant })) as {
+      return check(await client.rpc("customer_directory_counts", { p_tenant_id: scope.tenantId })) as {
         active: number; renewal_1: number; renewal_15: number; vip: number;
       };
     },
