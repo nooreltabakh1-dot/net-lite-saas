@@ -341,7 +341,8 @@ function AuthPage() {
 
   async function ensureTurnstileToken(): Promise<string> {
     if (turnstileToken) return turnstileToken;
-    if (!turnstileWidgetRef.current) mountTurnstile();
+    const mountedNow = !turnstileWidgetRef.current;
+    if (mountedNow) mountTurnstile();
     const widget = turnstileWidgetRef.current;
     if (!widget || !window.turnstile) {
       throw new Error("تعذر تحميل اختبار الحماية. حدّث الصفحة وحاول مرة أخرى.");
@@ -350,8 +351,23 @@ function AuthPage() {
       turnstileWaitersRef.current.push(resolve);
       window.setTimeout(() => reject(new Error("انتهت مهلة اختبار الحماية. حاول مرة أخرى.")), 20_000);
     });
+    // A widget rendered in this same tick is not ready to run yet: executing it
+    // immediately resolves to nothing and no token is ever produced. Let it settle,
+    // and run it a second time if the first call produced no token.
+    if (mountedNow) await new Promise<void>((resolve) => window.setTimeout(resolve, 400));
     window.turnstile.execute(widget);
-    return ready;
+    const retry = window.setTimeout(() => {
+      try {
+        if (turnstileWaitersRef.current.length) window.turnstile.execute(widget);
+      } catch {
+        // The 20s timeout still reports the failure to the caller.
+      }
+    }, 5_000);
+    try {
+      return await ready;
+    } finally {
+      window.clearTimeout(retry);
+    }
   }
 
   async function submit(e: React.FormEvent) {
