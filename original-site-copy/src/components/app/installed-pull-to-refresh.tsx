@@ -143,8 +143,8 @@ export function InstalledPullToRefresh() {
           left: 50%;
           z-index: 10000;
           display: grid;
-          width: 87px;
-          height: 87px;
+          width: 120px;
+          height: 120px;
           place-items: center;
           overflow: visible;
           pointer-events: none;
