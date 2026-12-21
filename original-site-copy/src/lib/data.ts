@@ -831,6 +831,15 @@ export const paymentStatesQuery = (tenantId: string, customerIds: string[]) => {
   });
 };
 
+// The debts screen is deliberately not server-paged, unlike renewals, bookings, and archive.
+// debts.tsx builds one card per customer by grouping pending invoices, summing each total,
+// marking a group overdue if any invoice is overdue, then sorting groups by overdue and total.
+// Paging invoice rows would split customers across pages and break those totals and ordering.
+// Server-sorting groups would duplicate rules.ts invoiceDeadline/isOverdue in SQL: payment_deadline_at,
+// else billing period, else renewal day, else due date, each evaluated at 4pm Cairo—a risk to money logic.
+// Revisit if a tenant exceeds a few hundred pending invoices or the screen is measurably slow:
+// use a group-level keyset RPC and shared fixtures proving SQL and TypeScript deadline rules match.
+
 export const openInvoicesQuery = () =>
   queryOptions({
     queryKey: ["invoices", "open"],
@@ -952,6 +961,15 @@ export const familyLineDirectoryQuery = () =>
     },
     staleTime: 60_000,
   });
+
+// The family groups screen is deliberately not server-paged, like the debts screen.
+// Each card in groups/index.tsx derives its active count, capacity, and expiry from member lines;
+// renewal-day tabs include groups by inspecting those members' renewal days.
+// Members are subscriptions carrying a family_number, not a separate table to page independently.
+// Paging groups would leave cards with incomplete members, unless an RPC returned each group
+// with its members and applied the tab filter server-side.
+// Revisit if a tenant has hundreds of groups or family lines, or the screen is measurably slow:
+// build that group-with-members RPC then.
 
 export const groupsQuery = () =>
   queryOptions({
