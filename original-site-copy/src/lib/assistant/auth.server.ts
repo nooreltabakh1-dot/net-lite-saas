@@ -14,9 +14,9 @@ export async function resolveAssistantContext(context:OwnerContext):Promise<Owne
     scope='tenant';
   }
 
-  const maintenance=await (context.supabase as any).rpc('get_platform_maintenance_context');
+  const maintenance=await context.supabase.rpc('get_platform_maintenance_context');
   if(maintenance.error) throw new Error('تعذر التحقق من حالة صيانة المنصة');
-  const maintenanceRow=Array.isArray(maintenance.data)?maintenance.data[0]:maintenance.data;
+  const maintenanceRow=maintenance.data?.[0];
   if(maintenanceRow?.allowed!==true) throw new Error('الموقع تحت التحديث. حاول مرة أخرى لاحقًا');
   return {...context,scope};
 }
