@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { resolveCurrentTenantId } from "@/lib/tenant-context";
 
 export type OfflineCustomerScope = {
   userId: string;
@@ -187,8 +188,8 @@ export function resolveOfflineCustomerScope(): Promise<OfflineCustomerScope | nu
 
       if (typeof navigator !== "undefined" && navigator.onLine) {
         try {
-          const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
-          if (!tenantError && typeof tenantId === "string" && tenantId) {
+          const tenantId = await resolveCurrentTenantId();
+          if (typeof tenantId === "string" && tenantId) {
             await writeRecord(ACTIVE_SCOPES, { userId, tenantId } satisfies ActiveScope);
             const resolved = { userId, tenantId, scopeKey: makeScopeKey(userId, tenantId) };
             if (requestGeneration === scopeGeneration) cached = resolved;
