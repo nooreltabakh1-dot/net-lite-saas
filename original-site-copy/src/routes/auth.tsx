@@ -313,8 +313,35 @@ function AuthPage() {
   }, [beginOwnerMfa, navigate, redirect]);
 
   // The challenge runs when the merchant submits, not while they fill the form in.
+  // Render the challenge into the stable mount point. Called from the mode effect and,
+  // as a self-heal, from ensureTurnstileToken when the widget is missing on submit.
+  const mountTurnstile = useCallback(() => {
+    const container = turnstileContainerRef.current;
+    if (!container || !window.turnstile || turnstileWidgetRef.current) return turnstileWidgetRef.current;
+    try {
+      container.innerHTML = "";
+      turnstileWidgetRef.current = window.turnstile.render(container, {
+        sitekey: TURNSTILE_SITE_KEY,
+        action: mode === "request" ? "tenant_application" : mode === "login" ? "login" : "password_recovery",
+        appearance: "interaction-only",
+        execution: "execute",
+        callback: (token) => {
+          setTurnstileToken(token);
+          const waiters = turnstileWaitersRef.current.splice(0);
+          for (const resolve of waiters) resolve(token);
+        },
+        "expired-callback": () => setTurnstileToken(""),
+        "error-callback": () => setTurnstileToken(""),
+      });
+    } catch {
+      turnstileWidgetRef.current = null;
+    }
+    return turnstileWidgetRef.current;
+  }, [mode]);
+
   async function ensureTurnstileToken(): Promise<string> {
     if (turnstileToken) return turnstileToken;
+    if (!turnstileWidgetRef.current) mountTurnstile();
     const widget = turnstileWidgetRef.current;
     if (!widget || !window.turnstile) {
       throw new Error("تعذر تحميل اختبار الحماية. حدّث الصفحة وحاول مرة أخرى.");
