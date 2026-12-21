@@ -1151,6 +1151,14 @@ export type Database = {
         Args: { p_body_hash: string; p_customer_id: string }
         Returns: boolean
       }
+      customer_payment_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          customer_id: string
+          has_any_invoice: boolean
+          pending_deadlines: string[]
+        }[]
+      }
       current_tenant_id: { Args: Record<PropertyKey, never>; Returns: string }
       current_user_tenant_context: {
         Args: Record<PropertyKey, never>
