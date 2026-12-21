@@ -15,24 +15,27 @@ function AssistantLayout(){const data=Route.useLoaderData();const [threads,setTh
   useEffect(()=>{
     const scrollRoot=document.querySelector<HTMLElement>('[data-assistant-scroll]');
     const largeScreen=window.matchMedia('(min-width: 1024px)');
-    let lastScrollTop=scrollRoot?.scrollTop ?? window.scrollY;
+    let lastElementScrollTop=scrollRoot?.scrollTop ?? 0;
+    let lastWindowScrollTop=window.scrollY;
     let stopTimer:ReturnType<typeof window.setTimeout>|undefined;
     const syncBreakpoint=()=>{
       const large=largeScreen.matches;
       setIsLargeScreen(large);
       if(large)setPillVisible(true);
     };
-    const handleScroll=(nextScrollTop:number)=>{
+    const handleScroll=(nextScrollTop:number,source:'element'|'window')=>{
       if(largeScreen.matches)return;
-      const delta=nextScrollTop-lastScrollTop;
+      const previousScrollTop=source==='element'?lastElementScrollTop:lastWindowScrollTop;
+      const delta=nextScrollTop-previousScrollTop;
       if(delta>8)setPillVisible(false);
       else if(delta< -8)setPillVisible(true);
-      lastScrollTop=nextScrollTop;
+      if(source==='element')lastElementScrollTop=nextScrollTop;
+      else lastWindowScrollTop=nextScrollTop;
       if(stopTimer!==undefined)window.clearTimeout(stopTimer);
       stopTimer=window.setTimeout(()=>setPillVisible(true),350);
     };
-    const onElementScroll=()=>handleScroll(scrollRoot?.scrollTop ?? 0);
-    const onWindowScroll=()=>handleScroll(window.scrollY);
+    const onElementScroll=()=>handleScroll(scrollRoot?.scrollTop ?? 0,'element');
+    const onWindowScroll=()=>handleScroll(window.scrollY,'window');
     syncBreakpoint();
     scrollRoot?.addEventListener('scroll',onElementScroll,{passive:true});
     window.addEventListener('scroll',onWindowScroll,{passive:true});
