@@ -142,55 +142,6 @@ function AuthPage() {
   const turnstileWidgetRef = useRef<string | null>(null);
   const turnstileWaitersRef = useRef<((token: string) => void)[]>([]);
 
-  useEffect(() => {
-    if (mode !== "request" && mode !== "forgot" && mode !== "login") {
-      setTurnstileToken("");
-      return;
-    }
-
-    let cancelled = false;
-    const renderWidget = () => {
-      if (cancelled || !turnstileContainerRef.current || !window.turnstile || turnstileWidgetRef.current) return;
-      turnstileWidgetRef.current = window.turnstile.render(turnstileContainerRef.current, {
-        sitekey: TURNSTILE_SITE_KEY,
-        action: mode === "request" ? "tenant_application" : mode === "login" ? "login" : "password_recovery",
-        // Nothing is drawn unless Cloudflare actually needs the visitor to interact;
-        // the challenge runs on submit, so the form has no widget box in the middle of it.
-        appearance: "interaction-only",
-        execution: "execute",
-        callback: (token) => {
-          setTurnstileToken(token);
-          const waiters = turnstileWaitersRef.current.splice(0);
-          for (const resolve of waiters) resolve(token);
-        },
-        "expired-callback": () => setTurnstileToken(""),
-        "error-callback": () => setTurnstileToken(""),
-      });
-    };
-
-    if (window.turnstile) {
-      renderWidget();
-    } else {
-      let script = document.querySelector<HTMLScriptElement>('script[src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"]');
-      if (!script) {
-        script = document.createElement("script");
-        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-        script.async = true;
-        script.defer = true;
-        document.head.appendChild(script);
-      }
-      script.addEventListener("load", renderWidget);
-      script.addEventListener("error", () => toast.error("تعذر تحميل اختبار الحماية. حدّث الصفحة وحاول مرة أخرى."));
-    }
-
-    return () => {
-      cancelled = true;
-      if (turnstileWidgetRef.current && window.turnstile) {
-        window.turnstile.remove(turnstileWidgetRef.current);
-        turnstileWidgetRef.current = null;
-      }
-    };
-  }, [mode]);
 
   const beginOwnerMfa = useCallback(async () => {
     setOwnerMfaError("");
@@ -339,6 +290,62 @@ function AuthPage() {
     return turnstileWidgetRef.current;
   }, [mode]);
 
+  // Pre-fetch the challenge token as soon as the form is on screen, so a merchant who
+  // taps دخول straight away does not wait for the challenge on submit.
+  useEffect(() => {
+    if (mode !== "request" && mode !== "forgot" && mode !== "login") {
+      setTurnstileToken("");
+      return;
+    }
+    let cancelled = false;
+    const start = () => {
+      if (cancelled) return;
+      const widget = mountTurnstile();
+      if (!widget || !window.turnstile) return;
+      try {
+        window.turnstile.execute(widget);
+      } catch {
+        // Submitting still retries the challenge, so this stays silent.
+      }
+    };
+
+    if (window.turnstile) {
+      start();
+    } else {
+      let script = document.querySelector<HTMLScriptElement>('script[src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"]');
+      if (!script) {
+        script = document.createElement("script");
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.defer = true;
+        document.head.appendChild(script);
+      }
+      script.addEventListener("load", start);
+      script.addEventListener("error", () => toast.error("تعذر تحميل اختبار الحماية. حدّث الصفحة وحاول مرة أخرى."));
+    }
+
+    return () => {
+      cancelled = true;
+      if (turnstileWidgetRef.current && window.turnstile) {
+        window.turnstile.remove(turnstileWidgetRef.current);
+        turnstileWidgetRef.current = null;
+      }
+    };
+  }, [mode, mountTurnstile]);
+
+  // A failed attempt resets the widget; fetch a fresh token in the background
+  // so the next tap is not the one that waits.
+  const refreshTurnstileToken = useCallback(() => {
+    setTurnstileToken("");
+    if (!turnstileWidgetRef.current || !window.turnstile) return;
+    try {
+      window.turnstile.reset(turnstileWidgetRef.current);
+      window.turnstile.execute(turnstileWidgetRef.current);
+    } catch {
+      // Nothing to do; the next submit retries.
+    }
+  }, []);
+
   async function ensureTurnstileToken(): Promise<string> {
     if (turnstileToken) return turnstileToken;
     const mountedNow = !turnstileWidgetRef.current;
@@ -394,8 +401,7 @@ function AuthPage() {
           options: { captchaToken },
         });
         if (error) {
-          setTurnstileToken("");
-          if (turnstileWidgetRef.current && window.turnstile) window.turnstile.reset(turnstileWidgetRef.current);
+          refreshTurnstileToken();
           return void toast.error(authErr(error.message));
         }
         if (await isOwnerAccount(loginData.user.id)) {
@@ -465,8 +471,7 @@ function AuthPage() {
       }
     } catch (error) {
       if (mode === "request" || mode === "forgot" || mode === "login") {
-        setTurnstileToken("");
-        if (turnstileWidgetRef.current && window.turnstile) window.turnstile.reset(turnstileWidgetRef.current);
+        refreshTurnstileToken();
       }
       const message = error instanceof Error ? error.message : String(error ?? "");
       const code = typeof error === "object" && error !== null && "code" in error
