@@ -412,7 +412,7 @@ export const advancedSearchCustomersPageQuery = (filters: AdvancedSearchPageFilt
     networkMode: "always" as const,
     queryFn: async (): Promise<AdvancedSearchPage> => {
       const client = supabase as any;
-      const tenant = check(await client.rpc("current_tenant_id"));
+      const tenant = await resolveCurrentTenantId();
       const result = check(await client.rpc("customer_directory_page", {
         p_tenant_id: tenant,
         p_page_size: filters.pageSize ?? 30,
@@ -475,7 +475,7 @@ export const packageSubscriberCountsQuery = () =>
       const scope = await resolveOfflineCustomerScope();
       try {
         const client = supabase as any;
-        const tenant = check(await client.rpc("current_tenant_id"));
+        const tenant = await resolveCurrentTenantId();
         return (check(await client.rpc("customer_directory_counts", { p_tenant_id: tenant })) as {
           package_subscribers: PackageSubscriberCounts;
         }).package_subscribers ?? {};
@@ -794,7 +794,7 @@ export const familyLineDirectoryQuery = () =>
     queryFn: async (): Promise<FamilyLineDirectoryEntry[]> => {
       const client = supabase as any;
       try {
-        const tenant = check(await client.rpc("current_tenant_id"));
+        const tenant = await resolveCurrentTenantId();
         return (check(await client.rpc("family_group_directory", { p_tenant_id: tenant })) ?? []) as FamilyLineDirectoryEntry[];
       } catch {
         // Older deployments without the migration: still list the lines, without the remaining figure.
