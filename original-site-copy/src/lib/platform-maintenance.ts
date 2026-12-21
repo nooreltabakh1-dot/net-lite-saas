@@ -11,9 +11,9 @@ export type PlatformMaintenanceStatus = {
 
 /** One server decision supplies both the maintenance banner and access gate. */
 export async function getPlatformMaintenanceStatus(): Promise<PlatformMaintenanceStatus> {
-  const { data, error } = await (supabase as any).rpc("get_platform_maintenance_context");
+  const { data, error } = await supabase.rpc("get_platform_maintenance_context");
   if (error) throw error;
-  const row = Array.isArray(data) ? data[0] : data;
+  const row = data?.[0];
   if (!row || typeof row.enabled !== "boolean" || typeof row.allowed !== "boolean") {
     throw new Error("تعذر التحقق من حالة صيانة المنصة");
   }
