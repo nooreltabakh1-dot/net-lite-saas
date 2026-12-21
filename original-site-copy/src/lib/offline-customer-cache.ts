@@ -146,8 +146,10 @@ async function readActiveScope(userId: string): Promise<OfflineCustomerScope | n
 // the same in-flight resolution.
 let cached: OfflineCustomerScope | null = null;
 let scopeResolutionInFlight: Promise<OfflineCustomerScope | null> | null = null;
+let scopeGeneration = 0;
 
 export function invalidateOfflineCustomerScopeResolution(): void {
+  scopeGeneration += 1;
   cached = null;
   scopeResolutionInFlight = null;
 }
@@ -176,6 +178,7 @@ export function resolveOfflineCustomerScope(): Promise<OfflineCustomerScope | nu
   if (cached) return Promise.resolve(cached);
   if (scopeResolutionInFlight) return scopeResolutionInFlight;
 
+  const requestGeneration = scopeGeneration;
   const request = (async (): Promise<OfflineCustomerScope | null> => {
     try {
       const { data, error } = await supabase.auth.getSession();
@@ -188,7 +191,7 @@ export function resolveOfflineCustomerScope(): Promise<OfflineCustomerScope | nu
           if (!tenantError && typeof tenantId === "string" && tenantId) {
             await writeRecord(ACTIVE_SCOPES, { userId, tenantId } satisfies ActiveScope);
             const resolved = { userId, tenantId, scopeKey: makeScopeKey(userId, tenantId) };
-            cached = resolved;
+            if (requestGeneration === scopeGeneration) cached = resolved;
             return resolved;
           }
         } catch {
@@ -196,7 +199,7 @@ export function resolveOfflineCustomerScope(): Promise<OfflineCustomerScope | nu
         }
       }
       const activeScope = await readActiveScope(userId);
-      cached = activeScope;
+      if (requestGeneration === scopeGeneration) cached = activeScope;
       return activeScope;
     } catch {
       return null;
