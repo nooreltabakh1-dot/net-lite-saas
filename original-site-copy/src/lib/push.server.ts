@@ -1,6 +1,7 @@
 import { buildPushPayload, type PushSubscription, type VapidKeys } from "@block65/webcrypto-web-push";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { PUSH_RETRY_CATEGORIES, shouldSendPush } from "./push-policy";
+import { scheduledInvoicePeriod } from "./rules";
 import { isNotificationAudienceScopeValid } from "./notification-audience-policy";
 import { MAX_PUSH_DELIVERY_ATTEMPTS, nextPushRetryAt } from "./push-retry-policy";
 import { deleteExpiredRowsInBatches } from "./expired-row-cleanup";
@@ -635,13 +636,8 @@ export async function issueScheduledRenewalInvoices() {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) {
     throw new Error("أرجعت عملية تحديد تاريخ القاهرة تاريخًا غير صالح.");
   }
-  const [year, month, day] = today.split("-").map(Number);
-  if (day !== 12 && day !== 28) return { created: 0 };
-
-  const pad = (value: number) => String(value).padStart(2, "0");
-  const period = day === 12
-    ? `${year}-${pad(month)}-15`
-    : new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+  const period = scheduledInvoicePeriod(today);
+  if (!period) return { created: 0 };
 
   const { data: tenantIdsValue, error: tenantsError } = await db.rpc(
     "tenants_due_scheduled_invoices",
