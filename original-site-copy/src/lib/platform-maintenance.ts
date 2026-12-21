@@ -14,8 +14,10 @@ const MAINTENANCE_STALE_MS = 15_000;
 
 let cached: { value: PlatformMaintenanceStatus; at: number } | null = null;
 let inFlight: Promise<PlatformMaintenanceStatus> | null = null;
+let cacheGeneration = 0;
 
 export function resetPlatformMaintenanceCache(): void {
+  cacheGeneration += 1;
   cached = null;
   inFlight = null;
 }
@@ -23,6 +25,7 @@ export function resetPlatformMaintenanceCache(): void {
 function refreshPlatformMaintenanceStatus(): Promise<PlatformMaintenanceStatus> {
   if (inFlight) return inFlight;
 
+  const generation = cacheGeneration;
   const request = (async () => {
     const { data, error } = await supabase.rpc("get_platform_maintenance_context");
     if (error) throw error;
@@ -37,7 +40,7 @@ function refreshPlatformMaintenanceStatus(): Promise<PlatformMaintenanceStatus> 
         ? row.message.trim()
         : DEFAULT_PLATFORM_MAINTENANCE_MESSAGE,
     };
-    cached = { value, at: Date.now() };
+    if (generation === cacheGeneration) cached = { value, at: Date.now() };
     return value;
   })();
 
