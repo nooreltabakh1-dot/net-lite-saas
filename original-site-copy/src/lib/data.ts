@@ -657,16 +657,22 @@ export const archivedCustomerListQuery = () =>
     staleTime: 5 * 60_000,
   });
 
+/** Cache the active tenant id so each rendered customer page needs only one payment-state RPC. */
+export const currentTenantIdQuery = () =>
+  queryOptions({
+    queryKey: ["tenant", "current-id"],
+    queryFn: async () => check(await (supabase as any).rpc("current_tenant_id")) as string,
+    staleTime: 5 * 60_000,
+  });
+
 /** Compact tenant-scoped payment states for only the customer cards on screen. */
-export const paymentStatesQuery = (tenantId: string | null, customerIds: string[]) => {
+export const paymentStatesQuery = (tenantId: string, customerIds: string[]) => {
   const ids = [...new Set(customerIds)].sort();
   return queryOptions({
     queryKey: ["customers", "payment-states", tenantId, ids],
     queryFn: async (): Promise<Record<string, PaymentState>> => {
-      const client = supabase as any;
-      const tenant = tenantId ?? check(await client.rpc("current_tenant_id"));
-      const rows = check(await client.rpc("customer_payment_states", {
-        p_tenant_id: tenant,
+      const rows = check(await (supabase as any).rpc("customer_payment_states", {
+        p_tenant_id: tenantId,
         p_customer_ids: ids,
       })) as Array<{ customer_id: string; state: PaymentState }>;
       return Object.fromEntries((rows ?? []).map(({ customer_id, state }) => [customer_id, state]));
