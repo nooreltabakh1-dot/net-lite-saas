@@ -3,7 +3,7 @@ import { ETISALAT_LOGO_URL, WE_LOGO_URL } from "@/lib/brand-logos";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Loader2, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -649,11 +649,11 @@ function AuthPage() {
               {mode !== "forgot" && !isRequest && (
                 <div>
                   <Field label="كلمة المرور">
-                    <div className="relative">
+                    <div className="flex items-center gap-2">
                       <Input
                         type={showPassword ? "text" : "password"}
                         dir="ltr"
-                        className="text-start pe-16"
+                        className="text-start"
                         autoComplete="current-password"
                         value={password}
                         onChange={(e) => { setPassword(e.target.value); setLoginError(""); }}
@@ -661,10 +661,11 @@ function AuthPage() {
                       <button
                         type="button"
                         onClick={() => setShowPassword((value) => !value)}
-                        className="absolute end-2 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                        className="flex size-10 shrink-0 items-center justify-center rounded-md border border-input bg-background text-muted-foreground transition-colors hover:text-foreground"
                         aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+                        title={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
                       >
-                        {showPassword ? "إخفاء" : "إظهار"}
+                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                       </button>
                     </div>
                   </Field>
