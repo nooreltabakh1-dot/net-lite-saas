@@ -13,6 +13,7 @@ import {
   renewalDaysText,
   nextInvoiceIssue,
   paymentDeadlineDate,
+  invoiceDeadline,
   cairoDeadline,
   renewalPackageLabel,
   renewalPeriodForIssue,
@@ -120,6 +121,11 @@ describe("payment state", () => {
   });
   it("keeps 16:00 Cairo during summer time", () => {
     expect(cairoDeadline("2026-07-14")).toBe("2026-07-14T13:00:00.000Z");
+  });
+  it("prefers the database-computed deadline and falls back when it is absent", () => {
+    const computed = "2026-11-20T14:00:00.000Z";
+    expect(invoiceDeadline({ ...invoice, deadline_at: computed, payment_deadline_at: "2026-11-30T14:00:00Z" })).toBe(computed);
+    expect(invoiceDeadline(invoice)).toBe(cairoDeadline("2026-11-14"));
   });
   it("uses the recorded invoice deadline even if the subscription later changes groups", () => {
     const recorded = { ...invoice, payment_deadline_at: "2026-11-30T14:00:00Z", subscription: { renewal_day: 15 } };
