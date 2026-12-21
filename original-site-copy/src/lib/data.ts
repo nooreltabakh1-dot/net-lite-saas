@@ -766,6 +766,7 @@ export const archivedCustomerPageQuery = (filters: ArchivedCustomerPageFilters =
         if (!scope || (!offline && !networkFailure)) throw error;
         const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
         if (!cached) throw error;
+        const archivedCount = cached.filter(customer => customer.status === "archived").length;
         const all = cached.filter(customer => customer.status === "archived")
           .filter(customer => customerMatches(customer, filters.search ?? ""))
           .sort((x, y) => y.created_at.localeCompare(x.created_at) || y.id.localeCompare(x.id));
@@ -787,7 +788,7 @@ export const archivedCustomerPageQuery = (filters: ArchivedCustomerPageFilters =
             })),
           })),
           has_more: all.length > offset + size,
-          archived_count: all.length,
+          archived_count: archivedCount,
         };
       }
     },
