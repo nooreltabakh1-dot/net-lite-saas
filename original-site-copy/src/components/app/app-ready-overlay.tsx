@@ -59,7 +59,7 @@ const INTRO_STYLE = `
     font-size: 8.36cqh;
     font-weight: 700;
     letter-spacing: .01em;
-  word-spacing: -.065em;
+    word-spacing: -.065em;
     line-height: 1;
     white-space: nowrap;
     opacity: 0;
