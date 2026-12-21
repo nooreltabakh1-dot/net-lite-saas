@@ -7,7 +7,12 @@ name: Deploy the uptime worker
 
 on:
   workflow_dispatch:
-  pull_request:
+  push:
+    branches:
+      - main
+    paths:
+      - "ops/uptime/**"
+      - ".github/workflows/deploy-uptime-worker.yml"
 
 permissions:
   contents: read
@@ -33,3 +38,4 @@ jobs:
             exit 1
           fi
           npx --yes wrangler@4 deploy --config ops/uptime/wrangler.toml
+
