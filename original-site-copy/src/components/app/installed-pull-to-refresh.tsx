@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 const REFRESH_THRESHOLD = 64;
 const MAX_PULL = 112;
 const RELOAD_BADGE_MINIMUM_MS = 450;
+const SERVICE_WORKER_UPDATE_TIMEOUT_MS = 1_500;
 
 function isBlockedTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return true;
@@ -105,9 +106,33 @@ export function InstalledPullToRefresh() {
       }
 
       busy.current = true;
+      const badgeShownAt = Date.now();
       setMounted(true);
       setVisible(true);
-      window.setTimeout(() => window.location.reload(), RELOAD_BADGE_MINIMUM_MS);
+
+      void (async () => {
+        const updateCheck = (async () => {
+          try {
+            const registration = await navigator.serviceWorker?.getRegistration();
+            if (registration) await registration.update();
+          } catch {
+            // A failed update check must not prevent the pull-to-refresh reload.
+          }
+        })();
+
+        await Promise.race([
+          updateCheck,
+          new Promise<void>((resolve) => {
+            window.setTimeout(resolve, SERVICE_WORKER_UPDATE_TIMEOUT_MS);
+          }),
+        ]);
+
+        const remainingBadgeTime = Math.max(
+          0,
+          RELOAD_BADGE_MINIMUM_MS - (Date.now() - badgeShownAt),
+        );
+        window.setTimeout(() => window.location.reload(), remainingBadgeTime);
+      })();
     };
 
     const onTouchCancel = () => {
