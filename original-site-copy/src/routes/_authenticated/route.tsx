@@ -6,7 +6,7 @@ import { savePushSubscription } from "@/lib/push.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app/shell";
 import { isNetworkUnavailable, readOfflineAppState } from "@/lib/offline-app-state";
-import { getPlatformMaintenanceStatus } from "@/lib/platform-maintenance";
+import { getPlatformMaintenanceStatus, resetPlatformMaintenanceCache } from "@/lib/platform-maintenance";
 import { tenantContextQuery, type TenantContext } from "@/lib/tenant-context";
 
 const LAST_NON_ASSISTANT_PATH_KEY = "nl-last-non-assistant-path-v1";
@@ -74,7 +74,9 @@ function MaintenanceSessionGuard() {
           // Remove in-memory merchant data before leaving the authenticated shell.
           // Keep the encrypted offline database intact so pending offline work is not lost.
           queryClient.clear();
-          await navigate({ to: "/maintenance", replace: true });
+          resetPlatformMaintenanceCache();
+          resetPlatformMaintenanceCache();
+      await navigate({ to: "/maintenance", replace: true });
         }
       } catch {
         // Fail closed if the platform cannot verify whether maintenance is active.
@@ -158,13 +160,18 @@ export const Route = createFileRoute("/_authenticated")({
     try {
       maintenance = await getPlatformMaintenanceStatus();
     } catch {
+      resetPlatformMaintenanceCache();
       throw redirect({ to: "/maintenance" });
     }
 
     const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
     const sessionUser = sessionData.session?.user;
     if (sessionError || !sessionUser) {
-      if (maintenance.enabled) throw redirect({ to: "/maintenance" });
+      if (maintenance.enabled) {
+        resetPlatformMaintenanceCache();
+        resetPlatformMaintenanceCache();
+        throw redirect({ to: "/maintenance" });
+      }
       throw redirect({ to: "/auth", search: { redirect: location.href } });
     }
 
@@ -172,6 +179,7 @@ export const Route = createFileRoute("/_authenticated")({
     try {
       tenantContext = await context.queryClient.fetchQuery(tenantContextQuery());
     } catch {
+      if (maintenance.enabled) resetPlatformMaintenanceCache();
       throw redirect({ to: maintenance.enabled ? "/maintenance" : "/auth", search: { redirect: location.href } });
     }
 
@@ -201,6 +209,7 @@ export const Route = createFileRoute("/_authenticated")({
           if (error) throw error;
           ownerVerified = data === true;
         } catch {
+          resetPlatformMaintenanceCache();
           throw redirect({ to: "/maintenance" });
         }
         if (!ownerVerified) throw redirect({ to: "/auth", search: { redirect: location.href } });
