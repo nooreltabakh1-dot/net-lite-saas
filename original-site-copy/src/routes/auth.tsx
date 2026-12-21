@@ -24,10 +24,13 @@ declare global {
       render: (container: HTMLElement, options: {
         sitekey: string;
         action: string;
+        appearance?: "always" | "execute" | "interaction-only";
+        execution?: "render" | "execute";
         callback: (token: string) => void;
         "expired-callback": () => void;
         "error-callback": () => void;
       }) => string;
+      execute: (widgetId: string) => void;
       remove: (widgetId: string) => void;
       reset: (widgetId?: string) => void;
     };
@@ -137,6 +140,7 @@ function AuthPage() {
   const [turnstileToken, setTurnstileToken] = useState("");
   const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
   const turnstileWidgetRef = useRef<string | null>(null);
+  const turnstileWaitersRef = useRef<((token: string) => void)[]>([]);
 
   useEffect(() => {
     if (mode !== "request" && mode !== "forgot" && mode !== "login") {
@@ -150,7 +154,15 @@ function AuthPage() {
       turnstileWidgetRef.current = window.turnstile.render(turnstileContainerRef.current, {
         sitekey: TURNSTILE_SITE_KEY,
         action: mode === "request" ? "tenant_application" : mode === "login" ? "login" : "password_recovery",
-        callback: (token) => setTurnstileToken(token),
+        // Nothing is drawn unless Cloudflare actually needs the visitor to interact;
+        // the challenge runs on submit, so the form has no widget box in the middle of it.
+        appearance: "interaction-only",
+        execution: "execute",
+        callback: (token) => {
+          setTurnstileToken(token);
+          const waiters = turnstileWaitersRef.current.splice(0);
+          for (const resolve of waiters) resolve(token);
+        },
         "expired-callback": () => setTurnstileToken(""),
         "error-callback": () => setTurnstileToken(""),
       });
@@ -300,6 +312,21 @@ function AuthPage() {
     return () => { active = false; };
   }, [beginOwnerMfa, navigate, redirect]);
 
+  // The challenge runs when the merchant submits, not while they fill the form in.
+  async function ensureTurnstileToken(): Promise<string> {
+    if (turnstileToken) return turnstileToken;
+    const widget = turnstileWidgetRef.current;
+    if (!widget || !window.turnstile) {
+      throw new Error("تعذر تحميل اختبار الحماية. حدّث الصفحة وحاول مرة أخرى.");
+    }
+    const ready = new Promise<string>((resolve, reject) => {
+      turnstileWaitersRef.current.push(resolve);
+      window.setTimeout(() => reject(new Error("انتهت مهلة اختبار الحماية. حاول مرة أخرى.")), 20_000);
+    });
+    window.turnstile.execute(widget);
+    return ready;
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (maintenanceOwnerEntry && mode !== "login") {
@@ -312,11 +339,16 @@ function AuthPage() {
     try {
       if (mode === "login") {
         if (!password) return void toast.error("اكتب كلمة المرور");
-        if (!turnstileToken) return void toast.error("أكمل اختبار الحماية أولًا.");
+        let captchaToken = "";
+        try {
+          captchaToken = await ensureTurnstileToken();
+        } catch (captchaError) {
+          return void toast.error(captchaError instanceof Error ? captchaError.message : "تعذر التحقق من الحماية.");
+        }
         const { data: loginData, error } = await supabase.auth.signInWithPassword({
           email: em,
           password,
-          options: { captchaToken: turnstileToken },
+          options: { captchaToken },
         });
         if (error) {
           setTurnstileToken("");
@@ -354,7 +386,7 @@ function AuthPage() {
             phone: phone.trim(),
             notes: notes.trim(),
             requestedSection: joinSection,
-            turnstileToken,
+            turnstileToken: await ensureTurnstileToken(),
           },
         });
         if (error) {
@@ -381,9 +413,9 @@ function AuthPage() {
         setPushEnabled(false);
         setSent("وصل طلبك بنجاح. هنراجع بياناتك، ولو تمت الموافقة هنتواصل معاك على البريد الإلكتروني.");
       } else {
-        if (!turnstileToken) return void toast.error("أكمل اختبار الحماية أولًا.");
+        const recoveryToken = await ensureTurnstileToken();
         const { error } = await supabase.functions.invoke("request-password-recovery", {
-          body: { email: em, turnstileToken },
+          body: { email: em, turnstileToken: recoveryToken },
         });
         if (error) throw error;
         setSent("إذا كان البريد مسجلًا ستصلك رسالة لإعادة تعيين كلمة المرور.");
@@ -642,7 +674,7 @@ function AuthPage() {
                   <Field label="ملاحظات إضافية (اختياري)">
                     <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="عرفنا باختصار طبيعة نشاطك..." />
                   </Field>
-                  <div ref={turnstileContainerRef} className="flex min-h-16 justify-center" />
+                  <div ref={turnstileContainerRef} className="flex justify-center" />
                   <p className="text-xs text-muted-foreground">إرسال الطلب لا ينشئ حسابًا تلقائيًا. دخول المنصة متاح بعد مراجعة الطلب والموافقة عليه.</p>
                 </>
               )}
@@ -677,12 +709,12 @@ function AuthPage() {
                 </div>
               )}
               {loginError && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{loginError}</p>}
-              <Button type="submit" size="lg" className="w-full bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white" disabled={busy || ((isRequest || mode === "forgot" || mode === "login") && !turnstileToken)}>
+              <Button type="submit" size="lg" className="w-full bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white" disabled={busy}>
                 {busy && <Loader2 className="animate-spin" />}
                 {mode === "login" ? "دخول" : isRequest ? "إرسال طلب الانضمام" : "إرسال رابط الاستعادة"}
               </Button>
               {(mode === "forgot" || mode === "login") && (
-                <div ref={turnstileContainerRef} className="flex min-h-10 justify-center opacity-80" />
+                <div ref={turnstileContainerRef} className="flex justify-center" />
               )}
             </form>
           )}
