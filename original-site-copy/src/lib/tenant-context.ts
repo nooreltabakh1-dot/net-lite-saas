@@ -66,3 +66,42 @@ export function tenantContextQuery() {
     staleTime: 60_000,
   };
 }
+
+
+let currentTenantIdInFlight: Promise<string | null> | null = null;
+let currentTenantIdCachedValue: string | null = null;
+let currentTenantIdCachedAt = 0;
+let currentTenantIdCacheGeneration = 0;
+
+/** Resolve the active tenant once per minute, sharing any concurrent RPC request. */
+export function resolveCurrentTenantId(): Promise<string | null> {
+  if (Date.now() - currentTenantIdCachedAt < 60_000) {
+    return Promise.resolve(currentTenantIdCachedValue);
+  }
+  if (currentTenantIdInFlight) return currentTenantIdInFlight;
+
+  const generation = currentTenantIdCacheGeneration;
+  const request = (async () => {
+    const { data, error } = await supabase.rpc("current_tenant_id");
+    if (error) throw error;
+    const tenantId = typeof data === "string" ? data : null;
+    if (generation === currentTenantIdCacheGeneration) {
+      currentTenantIdCachedValue = tenantId;
+      currentTenantIdCachedAt = Date.now();
+    }
+    return tenantId;
+  })();
+  currentTenantIdInFlight = request;
+  void request.finally(() => {
+    if (currentTenantIdInFlight === request) currentTenantIdInFlight = null;
+  }).catch(() => undefined);
+  return request;
+}
+
+/** Clear both the cached tenant id and any in-flight request. */
+export function resetCurrentTenantIdCache(): void {
+  currentTenantIdCacheGeneration += 1;
+  currentTenantIdInFlight = null;
+  currentTenantIdCachedValue = null;
+  currentTenantIdCachedAt = 0;
+}
