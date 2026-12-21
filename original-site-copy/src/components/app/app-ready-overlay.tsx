@@ -182,7 +182,7 @@ export function AppReadyOverlay() {
     const deadline = new Promise<void>((resolve) => {
       timeoutId = window.setTimeout(() => {
         deadlineReached = true;
-        if (!cancelled && !deadlineReached) setSection("etisalat");
+        if (!cancelled) setSection("etisalat");
         resolve();
       }, 1200);
     });
