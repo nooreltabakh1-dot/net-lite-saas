@@ -1,27 +1,23 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { paymentMapInvoicesQuery } from "@/lib/data";
-import { paymentStateFor, type DeadlineInvoice, type PaymentState } from "@/lib/rules";
+import { currentTenantIdQuery, paymentStatesQuery } from "@/lib/data";
+import type { PaymentState } from "@/lib/rules";
 
 import { useClock } from "./use-clock";
 
-/** Map of customer id -> payment state, distinguishing no invoice history from fully paid history. */
-export function usePaymentMap(enabled = true) {
+/** Map of customer id -> server-derived payment state for the currently rendered rows. */
+export function usePaymentMap(ids: string[]) {
   const now = useClock();
-  const invoicesQuery = useQuery({ ...paymentMapInvoicesQuery(), enabled });
-  // Index invoices only when query data changes, not on every clock tick.
-  const byCustomer = useMemo(() => {
-    const by = new Map<string, DeadlineInvoice[]>();
-    for (const invoice of invoicesQuery.data ?? []) {
-      const invoices = by.get(invoice.customer_id) ?? [];
-      invoices.push(invoice);
-      by.set(invoice.customer_id, invoices);
-    }
-    return by;
-  }, [invoicesQuery.data]);
+  const normalizedIds = useMemo(() => [...new Set(ids)].sort(), [ids]);
+  const tenantQuery = useQuery({ ...currentTenantIdQuery(), enabled: normalizedIds.length > 0 });
+  const statesQuery = useQuery({
+    ...paymentStatesQuery(tenantQuery.data ?? "", normalizedIds),
+    enabled: Boolean(tenantQuery.data) && normalizedIds.length > 0,
+    refetchInterval: 60_000,
+  });
 
   return useMemo(
-    () => (id: string): PaymentState => paymentStateFor(byCustomer.get(id) ?? [], now, byCustomer.has(id)),
-    [byCustomer, now],
+    () => (id: string): PaymentState => statesQuery.data?.[id] ?? "none",
+    [statesQuery.data, now],
   );
 }

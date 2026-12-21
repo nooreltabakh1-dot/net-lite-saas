@@ -2,7 +2,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { loadOfflineCustomers, resolveOfflineCustomerScope, saveOfflineCustomers } from "./offline-customer-cache";
-import { nextCycle, parseISO, todayCairo, type DeadlineInvoice } from "./rules";
+import { nextCycle, parseISO, todayCairo, type PaymentState } from "./rules";
 
 export type Customer = Tables<"customers">;
 export type Subscription = Tables<"subscriptions">;
@@ -403,7 +403,7 @@ export type AdvancedSearchPageFilters = {
   isVip?: string;
 };
 
-/** Server-filtered Advanced Search page. Payment state intentionally remains on the legacy full-result path. */
+/** Server-filtered Advanced Search page; payment state is resolved for this page only. */
 export const advancedSearchCustomersPageQuery = (filters: AdvancedSearchPageFilters) =>
   queryOptions({
     queryKey: ["customers", "advanced-search-page", filters],
@@ -657,23 +657,29 @@ export const archivedCustomerListQuery = () =>
     staleTime: 5 * 60_000,
   });
 
-type DeadlinePaymentMapInvoice = DeadlineInvoice & { customer_id: string };
-
-/** Invoice history needed to distinguish customers with no invoices from customers who have paid. */
-export const paymentMapInvoicesQuery = () =>
+/** Cache the active tenant id so each rendered customer page needs only one payment-state RPC. */
+export const currentTenantIdQuery = () =>
   queryOptions({
-    queryKey: ["invoices", "payment-map"],
-    queryFn: async () =>
-      fetchAll<DeadlinePaymentMapInvoice>((from, to) =>
-        supabase
-          .from("invoices")
-          .select("customer_id,status,due_date,payment_deadline_at,billing_period,subscription:subscriptions!invoices_tenant_subscription_fkey(renewal_day)")
-          .order("due_date", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, to) as unknown as PromiseLike<{ data: DeadlinePaymentMapInvoice[] | null; error: unknown }>,
-      ),
+    queryKey: ["tenant", "current-id"],
+    queryFn: async () => check(await (supabase as any).rpc("current_tenant_id")) as string,
+    staleTime: 5 * 60_000,
+  });
+
+/** Compact tenant-scoped payment states for only the customer cards on screen. */
+export const paymentStatesQuery = (tenantId: string, customerIds: string[]) => {
+  const ids = [...new Set(customerIds)].sort();
+  return queryOptions({
+    queryKey: ["customers", "payment-states", tenantId, ids],
+    queryFn: async (): Promise<Record<string, PaymentState>> => {
+      const rows = check(await (supabase as any).rpc("customer_payment_states", {
+        p_tenant_id: tenantId,
+        p_customer_ids: ids,
+      })) as Array<{ customer_id: string; state: PaymentState }>;
+      return Object.fromEntries((rows ?? []).map(({ customer_id, state }) => [customer_id, state]));
+    },
     staleTime: 30_000,
   });
+};
 
 export const openInvoicesQuery = () =>
   queryOptions({
