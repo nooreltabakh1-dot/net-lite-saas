@@ -609,7 +609,7 @@ function AuthPage() {
 
   const isRequest = mode === "request";
   return (
-    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background px-4 py-10">
+    <div className="relative flex min-h-dvh flex-col overflow-hidden bg-background px-4 py-6">
       <div aria-hidden="true" className="pointer-events-none absolute -top-24 -end-24 size-72 rounded-full bg-[#e30613]/12 blur-3xl" />
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 -start-24 size-80 rounded-full bg-[#6f2c91]/14 blur-3xl" />
       {isRequest && joinSection && (
@@ -618,7 +618,8 @@ function AuthPage() {
           className={`pointer-events-none absolute inset-0 transition-colors duration-500 ${joinSection === "we" ? "bg-gradient-to-b from-[#6f2c91]/22 via-[#6f2c91]/10 to-[#6f2c91]/5" : "bg-gradient-to-b from-[#e30613]/22 via-[#e30613]/10 to-[#e30613]/5"}`}
         />
       )}
-      <div className="relative z-10 w-full max-w-sm">
+      <div className="relative z-10 flex flex-1 flex-col items-center justify-center">
+        <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
           <span className="text-4xl font-bold tracking-tight text-foreground" dir="ltr">Net Lite</span>
           <div className="flex items-center gap-3" aria-hidden="true">
@@ -774,20 +775,21 @@ function AuthPage() {
             </div>
           )}
         </div>
-        {supportWhatsapp ? (
-          <p className="mt-5 text-center text-sm text-muted-foreground">
-            مش عارف تدخل؟{" "}
-            <a
-              href={`https://wa.me/${supportWhatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("مش عارف أدخل على Net Lite")}`}
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium text-foreground underline-offset-4 hover:underline"
-            >
-              كلمنا واتساب
-            </a>
-          </p>
-        ) : null}
+        </div>
       </div>
+      {supportWhatsapp ? (
+        <p className="relative z-10 pt-6 pb-2 text-center text-sm text-muted-foreground">
+          مش عارف تدخل؟{" "}
+          <a
+            href={`https://wa.me/${supportWhatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("مش عارف أدخل على Net Lite")}`}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-foreground underline-offset-4 hover:underline"
+          >
+            كلمنا واتساب
+          </a>
+        </p>
+      ) : null}
     </div>
   );
 }
