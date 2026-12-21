@@ -415,8 +415,13 @@ function TenantAppShell() {
   const tenantContext = useQuery({
     ...tenantContextQuery(),
     refetchInterval: (query) => {
-      const deletion = query.state.data?.current_user_tenant_deletion_status;
-      return deletion === "storage_pending" || deletion === "auth_pending" ? 3_000 : false;
+      const context = query.state.data;
+      const deletion = context?.current_user_tenant_deletion_status;
+      if (deletion === "storage_pending" || deletion === "auth_pending") return 3_000;
+      // Preserve the previous 30-second suspension/status recheck for
+      // accounts that are no longer tenant admins.
+      if (context?.is_tenant_admin === false && context.current_tenant_id) return 30_000;
+      return false;
     },
     refetchOnReconnect: true,
     refetchOnWindowFocus: true,
