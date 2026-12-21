@@ -17,10 +17,13 @@ describe("AppReadyOverlay", () => {
     vi.useRealTimers();
   });
 
-  it("shows the reference-matched Net Lite intro for 4.2 seconds on app load", () => {
+  it("shows the reference-matched Net Lite intro for 4.2 seconds on app load", async () => {
     vi.mocked(supabase.auth.getUser).mockResolvedValue({ data: { user: null }, error: null } as any);
     vi.useFakeTimers();
     const { container } = render(<AppReadyOverlay />);
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     expect(container.querySelector(".nl-startup-overlay")).toBeInTheDocument();
     expect(container.querySelector(".nl-intro-stage")).toBeInTheDocument();
