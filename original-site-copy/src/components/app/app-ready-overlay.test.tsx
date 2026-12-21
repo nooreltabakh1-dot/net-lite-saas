@@ -43,6 +43,8 @@ describe("AppReadyOverlay", () => {
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
     });
     expect(container.querySelector(".nl-startup-overlay")).toBeInTheDocument();
     expect(container.querySelector(".nl-intro-app-icon")).toBeInTheDocument();
