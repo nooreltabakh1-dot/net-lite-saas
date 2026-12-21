@@ -15,7 +15,7 @@ const INTRO_STYLE = `
     isolation: isolate;
   }
 
-  .nl-intro-pending {
+  .nl-startup-overlay.nl-intro-pending {
     background: #fff1f1;
   }
 
