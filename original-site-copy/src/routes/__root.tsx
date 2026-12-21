@@ -13,7 +13,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { DirectionProvider } from "@radix-ui/react-direction";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { getPlatformMaintenanceStatus } from "@/lib/platform-maintenance";
+import { getPlatformMaintenanceStatus, resetPlatformMaintenanceCache } from "@/lib/platform-maintenance";
 import { AppReadyOverlay } from "@/components/app/app-ready-overlay";
 
 import appCss from "../styles.css?url";
@@ -90,6 +90,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     try {
       maintenance = await getPlatformMaintenanceStatus();
     } catch {
+      resetPlatformMaintenanceCache();
       throw redirect({ to: "/maintenance", replace: true });
     }
     if (!maintenance.enabled) return;
@@ -104,6 +105,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     } catch {
       // Unknown sessions never bypass maintenance.
     }
+    resetPlatformMaintenanceCache();
     throw redirect({ to: "/maintenance", replace: true });
   },
   head: () => ({
@@ -204,6 +206,7 @@ function RootComponent() {
       }
       if (!disposed) {
         setMaintenanceGateReady(false);
+        resetPlatformMaintenanceCache();
         void router.navigate({ to: "/maintenance", replace: true });
       }
     };
@@ -382,6 +385,7 @@ function RootComponent() {
         void queryClient.invalidateQueries();
       }
       if (event === "SIGNED_OUT") {
+        resetPlatformMaintenanceCache();
         void clearOfflineCustomerCache();
         clearOfflineAppState();
       }
