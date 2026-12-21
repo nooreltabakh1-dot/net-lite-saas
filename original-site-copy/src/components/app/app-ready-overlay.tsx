@@ -216,7 +216,7 @@ export function AppReadyOverlay() {
 
   if (section === null) {
     return (
-      <div className="nl-intro-pending" aria-label="Net Lite" role="img">
+      <div className="nl-startup-overlay nl-intro-pending" aria-label="Net Lite" role="img">
         <style>{INTRO_STYLE}</style>
       </div>
     );
