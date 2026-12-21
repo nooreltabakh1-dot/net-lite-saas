@@ -547,7 +547,7 @@ function AuthPage() {
             <img src={WE_LOGO_URL} alt="" className="h-6 object-contain opacity-80" loading="eager" decoding="async" />
           </div>
         </div>
-        <div className="rounded-3xl border bg-card p-6 shadow-sm">
+        <div className={`rounded-3xl border bg-card p-6 ${isRequest && joinSection ? "shadow-2xl ring-1 ring-black/5 dark:ring-white/10" : "shadow-sm"}`}>
           <h1 className="mb-5 text-xl font-bold">
             {ownerMfa ? "تأكيد هوية مالك المنصة" : mode === "login" ? "تسجيل الدخول" : isRequest ? "طلب الانضمام إلى Net Lite" : "نسيت كلمة المرور"}
           </h1>
@@ -602,16 +602,14 @@ function AuthPage() {
                   onClick={() => setJoinSection("etisalat")}
                   className="flex flex-col items-center gap-2 rounded-2xl border-2 border-transparent bg-[#e30613]/5 p-5 transition hover:border-[#e30613] hover:bg-[#e30613]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e30613]"
                 >
-                  <img src={ETISALAT_LOGO_URL} alt="شعار اتصالات" className="h-10 object-contain" loading="eager" decoding="async" />
-                  <span className="text-base font-bold">اتصالات</span>
+                  <img src={ETISALAT_LOGO_URL} alt="اتصالات" className="h-10 object-contain" loading="eager" decoding="async" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setJoinSection("we")}
                   className="flex flex-col items-center gap-2 rounded-2xl border-2 border-transparent bg-[#6f2c91]/5 p-5 transition hover:border-[#6f2c91] hover:bg-[#6f2c91]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6f2c91]"
                 >
-                  <img src={WE_LOGO_URL} alt="شعار WE" className="h-10 object-contain" loading="eager" decoding="async" />
-                  <span className="text-base font-bold">وي</span>
+                  <img src={WE_LOGO_URL} alt="WE" className="h-10 object-contain" loading="eager" decoding="async" />
                 </button>
               </div>
             </div>
