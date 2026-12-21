@@ -70,7 +70,7 @@ function MaintenanceSessionGuard() {
       checking = true;
       try {
         const status = await getPlatformMaintenanceStatus();
-        if (status.enabled && !(await isPlatformMaintenanceAccessAllowed())) {
+        if (status.enabled && !status.allowed) {
           // Remove in-memory merchant data before leaving the authenticated shell.
           // Keep the encrypted offline database intact so pending offline work is not lost.
           queryClient.clear();
@@ -115,7 +115,7 @@ function AuthenticatedApp() {
     void (async () => {
       try {
         const status = await getPlatformMaintenanceStatus();
-        if (!status.enabled || await isPlatformMaintenanceAccessAllowed()) {
+        if (!status.enabled || status.allowed) {
           if (active) setMaintenanceAccessVerified(true);
           return;
         }
