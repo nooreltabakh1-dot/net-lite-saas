@@ -83,6 +83,22 @@ async function probeUrl(url, label) {
   }
 }
 
+async function probeUrl(url, label) {
+  const started = Date.now();
+  try {
+    const res = await fetch(url, {
+      redirect: "follow",
+      headers: { "user-agent": "net-lite-uptime/1.1" },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const body = await res.text();
+    return Object.assign(verdict(res, body, started), { via: label, available: true });
+  } catch (err) {
+    const message = err && err.message ? err.message : String(err);
+    return { ok: false, available: false, via: label, reason: "check failed: " + message, checkedAt: nowIso() };
+  }
+}
+
 async function probeProxy(target) {
   const started = Date.now();
   try {
@@ -188,12 +204,17 @@ async function sendTelegram(env, text) {
   }
 }
 
-async function runAndStore(env, targetOverride) {
+async function runAndStore(env, targetOverride, force) {
   const target = targetOverride || env.TARGET || DEFAULT_TARGET;
   const prev = await loadState(env);
   const at = nowIso();
 
-  const probes = await Promise.all([probeProxy(target), probeBinding(env, target)]);
+  let probes;
+  if (force === "down") {
+    probes = [{ ok: false, available: true, via: "forced", reason: "forced failure for testing", status: null, ms: 0, bytes: 0, checkedAt: at }];
+  } else {
+    probes = await Promise.all([probeProxy(target), probeBinding(env, target)]);
+  }
 
   const usable = probes.filter(function (p) { return p.available; });
   const down = usable.find(function (p) { return !p.ok; });
@@ -272,7 +293,7 @@ export default {
 
     if (url.pathname === "/check") {
       if (guarded) return json({ error: "forbidden" }, 403);
-      const state = await runAndStore(env, url.searchParams.get("target"));
+      const state = await runAndStore(env, url.searchParams.get("target"), url.searchParams.get("force"));
       return json(state);
     }
 
