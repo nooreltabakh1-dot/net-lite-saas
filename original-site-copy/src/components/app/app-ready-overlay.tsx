@@ -62,15 +62,15 @@ const INTRO_STYLE = `
     word-spacing: -.065em;
     line-height: 1;
     white-space: nowrap;
-    opacity: 0;
+    opacity: 1;
     clip-path: inset(0 100% 0 0);
     transform: translateX(-50%);
     animation: nl-intro-caption-wipe .32s linear 1.24s forwards;
   }
 
   @keyframes nl-intro-caption-wipe {
-    from { opacity: 0; clip-path: inset(0 100% 0 0); }
-    to { opacity: 1; clip-path: inset(0 0 0 0); }
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0 0 0 0); }
   }
 
   .nl-intro-decoration {
