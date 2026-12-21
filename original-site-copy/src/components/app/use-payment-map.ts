@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { paymentStatesQuery } from "@/lib/data";
+import { currentTenantIdQuery, paymentStatesQuery } from "@/lib/data";
 import type { PaymentState } from "@/lib/rules";
 
 import { useClock } from "./use-clock";
@@ -9,9 +9,10 @@ import { useClock } from "./use-clock";
 export function usePaymentMap(ids: string[]) {
   const now = useClock();
   const normalizedIds = useMemo(() => [...new Set(ids)].sort(), [ids]);
+  const tenantQuery = useQuery(currentTenantIdQuery());
   const statesQuery = useQuery({
-    ...paymentStatesQuery(null, normalizedIds),
-    enabled: normalizedIds.length > 0,
+    ...paymentStatesQuery(tenantQuery.data ?? "", normalizedIds),
+    enabled: Boolean(tenantQuery.data) && normalizedIds.length > 0,
     refetchInterval: 60_000,
   });
 
