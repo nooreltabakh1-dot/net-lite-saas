@@ -33,7 +33,7 @@ BEGIN
   END IF;
 
   v_q := translate(lower(btrim(coalesce(p_search_text, ''))),
-    '٠١٢٣٤٥٦٧٨٩أإآةى', '0123456789اااهى');
+    '٠١٢٣٤٥٦٧٨٩أإآةى', '0123456789اااهي');
 
   WITH period_invoices AS (
     SELECT DISTINCT ON (i.subscription_id)
@@ -80,7 +80,7 @@ BEGIN
     WHERE (
       v_q = '' OR
       strpos(translate(lower(coalesce(l.customer_name, '')),
-        '٠١٢٣٤٥٦٧٨٩أإآةى', '0123456789اااهى'), v_q) > 0 OR
+        '٠١٢٣٤٥٦٧٨٩أإآةى', '0123456789اااهي'), v_q) > 0 OR
       strpos(coalesce(l.activation_number, ''), v_q) > 0 OR
       strpos(coalesce(l.family_number, ''), v_q) > 0 OR
       strpos(coalesce(l.whatsapp_number, ''), v_q) > 0 OR
