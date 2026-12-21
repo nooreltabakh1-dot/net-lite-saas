@@ -118,11 +118,36 @@ export function InstalledPullToRefresh() {
           ));
         } finally {
           if ("serviceWorker" in navigator) {
-            void navigator.serviceWorker.getRegistration()
-              .then((registration) => registration?.update())
-              .catch((error) => {
-                console.warn("Net Lite service worker update check failed", error);
-              });
+            try {
+              const registration = await navigator.serviceWorker.getRegistration();
+              if (registration) {
+                await registration.update();
+                const worker = registration.installing ?? registration.waiting;
+                if (worker) {
+                  if (worker.state !== "activated") {
+                    await new Promise<void>((resolve) => {
+                      let timeout: number | undefined;
+                      const finish = () => {
+                        worker.removeEventListener("statechange", onStateChange);
+                        if (timeout !== undefined) window.clearTimeout(timeout);
+                        resolve();
+                      };
+                      const onStateChange = () => {
+                        if (worker.state === "activated" || worker.state === "redundant") {
+                          finish();
+                        }
+                      };
+                      worker.addEventListener("statechange", onStateChange);
+                      timeout = window.setTimeout(finish, 3000);
+                      onStateChange();
+                    });
+                  }
+                  window.location.reload();
+                }
+              }
+            } catch (error) {
+              console.warn("Net Lite service worker update check failed", error);
+            }
           }
           busy.current = false;
           hideAfterRelease();
@@ -161,17 +186,15 @@ export function InstalledPullToRefresh() {
         aria-hidden="true"
         className="nl-installed-pull-indicator"
         style={{
-          width: 30,
-          height: 30,
-          display: "grid",
-          placeItems: "center",
-          color: "inherit",
-          fontSize: 16,
+          display: "inline-block",
+          color: "var(--color-chart-1)",
+          fontSize: 20,
           lineHeight: 1,
           background: "transparent",
-          border: "1.5px solid color-mix(in srgb, currentColor 25%, transparent)",
-          borderRadius: "50%",
+          border: 0,
+          borderRadius: 0,
           boxShadow: "none",
+          textShadow: "0 1px 4px color-mix(in oklch, var(--color-chart-1) 24%, transparent)",
           opacity: visible ? 1 : 0,
           transition: "opacity 150ms ease-out",
           animation: visible ? "nl-pull-refresh-letter-pulse 1.1s ease-in-out infinite" : "none",
