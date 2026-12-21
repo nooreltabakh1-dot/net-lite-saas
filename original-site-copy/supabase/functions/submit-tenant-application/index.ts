@@ -84,6 +84,7 @@ Deno.serve(async (req: Request) => {
     email?: unknown;
     phone?: unknown;
     notes?: unknown;
+    requestedSection?: unknown;
     turnstileToken?: unknown;
   };
   try {
@@ -128,6 +129,7 @@ Deno.serve(async (req: Request) => {
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const phone = typeof body.phone === "string" ? body.phone.trim() : "";
   const notes = typeof body.notes === "string" ? body.notes.trim() : "";
+  const requestedSection = body.requestedSection === "we" || body.requestedSection === "etisalat" ? body.requestedSection : "";
   const turnstileToken = typeof body.turnstileToken === "string" ? body.turnstileToken.trim() : "";
   if (contactName.length < 2 || contactName.length > 120
     || businessName.length < 2 || businessName.length > 160
@@ -135,6 +137,9 @@ Deno.serve(async (req: Request) => {
     || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)
     || phone.length > 40 || notes.length > 2000) {
     return json({ error: "راجع البيانات المدخلة وحاول مرة أخرى." }, 400, corsOrigin);
+  }
+  if (!requestedSection) {
+    return json({ error: "اختار القسم اللي عايز تدخل فيه." }, 400, corsOrigin);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -234,6 +239,7 @@ Deno.serve(async (req: Request) => {
     p_email: email,
     p_phone: phone,
     p_notes: notes,
+    p_requested_section: requestedSection,
     p_push_registration_token_hash: pushRegistrationTokenHash,
     p_push_registration_token_expires_at: pushRegistrationTokenExpiresAt,
   });
