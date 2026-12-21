@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ETISALAT_RENEWAL_DAYS, WE_RENEWAL_DAYS, isWeTenantSlug, renewalDaysForSlug, scheduledInvoicePeriod, secondRenewalDay } from "./rules";
 import {
   currentCycle,
   nextCycle,
@@ -180,5 +181,100 @@ describe("date and timestamp formatting", () => {
   });
   it("rounds saved timestamps down to the minute", () => {
     expect(nowIsoMinute(new Date("2026-12-15T12:35:47.987Z"))).toBe("2026-12-15T12:35:00.000Z");
+  });
+});
+
+describe("WE renews on day 1 and 16 while Etisalat keeps day 1 and 15", () => {
+  const WE = WE_RENEWAL_DAYS;
+  const ET = ETISALAT_RENEWAL_DAYS;
+  it("identifies the brand from the tenant slug, the same signal the section theming uses", () => {
+    expect(isWeTenantSlug("we-714da0989f024d42858af451dac8cdc2")).toBe(true);
+    expect(isWeTenantSlug("application-4235834f-1082-40b0-889c-e4e209511d0a")).toBe(false);
+    expect(isWeTenantSlug(null)).toBe(false);
+    expect(renewalDaysForSlug("we-abc")).toEqual([1, 16]);
+    expect(renewalDaysForSlug("net-lite")).toEqual([1, 15]);
+    expect(secondRenewalDay("we-abc")).toBe(16);
+    expect(secondRenewalDay("application-4235834f")).toBe(15);
+  });
+  it("keeps every Etisalat date exactly where it was", () => {
+    expect(currentCycle("2026-11-14", ET)).toEqual({ date: "2026-11-01", day: 1 });
+    expect(currentCycle("2026-11-15", ET)).toEqual({ date: "2026-11-15", day: 15 });
+    expect(nextCycle("2026-11-14", ET)).toEqual({ date: "2026-11-15", day: 15 });
+    expect(nextCycle("2026-11-15", ET)).toEqual({ date: "2026-12-01", day: 1 });
+    expect(invoiceDayFor(15)).toBe(12);
+    expect(invoiceIssueDate("2026-11-15")).toBe("2026-11-12");
+    expect(paymentDeadlineDate("2026-11-12", 15)).toBe("2026-11-14");
+    expect(renewalPeriodForIssue("2026-11-12", 15)).toBe("2026-11-15");
+    expect(renewalDaysText([1, 15])).toBe("يوم 1 و 15 من كل شهر");
+    expect(invoiceDaysText([1, 15])).toBe("يوم 12 و 28 من كل شهر");
+    expect(isValidCycleDate("2026-11-16", ET)).toBe(false);
+  });
+  it("moves the WE boundary from the 15th to the 16th", () => {
+    expect(currentCycle("2026-11-15", WE)).toEqual({ date: "2026-11-01", day: 1 });
+    expect(nextCycle("2026-11-15", WE)).toEqual({ date: "2026-11-16", day: 16 });
+    expect(currentCycle("2026-11-16", WE)).toEqual({ date: "2026-11-16", day: 16 });
+    expect(nextCycle("2026-11-16", WE)).toEqual({ date: "2026-12-01", day: 1 });
+    expect(currentCycle("2027-01-01", WE)).toEqual({ date: "2027-01-01", day: 1 });
+    expect(nextCycle("2026-12-31", WE)).toEqual({ date: "2027-01-01", day: 1 });
+    expect(isValidCycleDate("2026-11-16", WE)).toBe(true);
+    expect(isValidCycleDate("2026-11-15", WE)).toBe(false);
+  });
+  it("issues a day-16 invoice on the 13th and falls due on the 15th at 4 PM Cairo", () => {
+    expect(invoiceDayFor(16)).toBe(13);
+    expect(invoiceIssueDate("2027-01-16")).toBe("2027-01-13");
+    expect(paymentDeadlineDate("2027-01-13", 16)).toBe("2027-01-15");
+    expect(renewalPeriodForIssue("2027-01-13", 16)).toBe("2027-01-16");
+    expect(cairoDeadline("2027-01-15")).toBe("2027-01-15T14:00:00.000Z");
+  });
+  it("holds at a month end, in February and across a leap February for both brands", () => {
+    expect(invoiceIssueDate("2027-02-01")).toBe("2027-01-28");
+    expect(paymentDeadlineDate("2027-01-28", 1)).toBe("2027-01-31");
+    expect(invoiceIssueDate("2027-03-01")).toBe("2027-02-28");
+    expect(paymentDeadlineDate("2027-02-28", 1)).toBe("2027-02-28");
+    expect(invoiceIssueDate("2027-02-16")).toBe("2027-02-13");
+    expect(paymentDeadlineDate("2027-02-13", 16)).toBe("2027-02-15");
+    expect(invoiceIssueDate("2027-02-15")).toBe("2027-02-12");
+    expect(paymentDeadlineDate("2027-02-12", 15)).toBe("2027-02-14");
+    expect(invoiceIssueDate("2028-03-01")).toBe("2028-02-28");
+    expect(paymentDeadlineDate("2028-02-28", 1)).toBe("2028-02-29");
+    expect(invoiceIssueDate("2027-01-01")).toBe("2026-12-28");
+    expect(paymentDeadlineDate("2026-12-28", 1)).toBe("2026-12-31");
+    expect(invoiceIssueDate("2026-12-16")).toBe("2026-12-13");
+    expect(paymentDeadlineDate("2026-12-13", 16)).toBe("2026-12-15");
+  });
+  it("lands a day-16 deadline at 4 PM Cairo on both sides of the DST change", () => {
+    const wallClock = (iso) => new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+    const cairoDate = (iso) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date(iso));
+    const utcHours = new Set();
+    for (const period of ["2027-03-16", "2027-04-16", "2027-05-16", "2027-09-16", "2027-10-16", "2027-11-16", "2027-12-16", "2028-01-16", "2027-04-01", "2027-11-01"]) {
+      const deadlineDate = paymentDeadlineDate(invoiceIssueDate(period), Number(period.slice(8, 10)));
+      const instant = cairoDeadline(deadlineDate);
+      expect(wallClock(instant)).toBe("16:00");
+      expect(cairoDate(instant)).toBe(deadlineDate);
+      utcHours.add(instant.slice(11, 16));
+    }
+    expect(utcHours.size).toBe(2);
+  });
+  it("labels and validates only the brand own days", () => {
+    expect(renewalDaysText([16])).toBe("يوم 16 من كل شهر");
+    expect(renewalDaysText([1, 16])).toBe("يوم 1 و 16 من كل شهر");
+    expect(invoiceDaysText([16])).toBe("يوم 13 من كل شهر");
+    expect(invoiceDaysText([1, 16])).toBe("يوم 13 و 28 من كل شهر");
+    expect(invoiceDayFor(1)).toBe(28);
+    expect(isValidCycleDate("2026-11-01", WE)).toBe(true);
+    expect(isValidCycleDate("2026-11-15", WE)).toBe(false);
+  });
+  it("bills the right cycle on each automatic issue day", () => {
+    expect(scheduledInvoicePeriod("2026-12-12")).toBe("2026-12-15");
+    expect(scheduledInvoicePeriod("2026-12-13")).toBe("2026-12-16");
+    expect(scheduledInvoicePeriod("2026-12-28")).toBe("2027-01-01");
+    expect(scheduledInvoicePeriod("2026-12-14")).toBeNull();
+    expect(scheduledInvoicePeriod("2026-12-16")).toBeNull();
+  });
+  it("picks the next invoice day for each brand", () => {
+    expect(nextInvoiceIssue("2026-11-13", WE)).toEqual({ issue: "2026-11-13", period: "2026-11-16" });
+    expect(nextInvoiceIssue("2026-11-14", WE)).toEqual({ issue: "2026-11-28", period: "2026-12-01" });
+    expect(nextInvoiceIssue("2026-11-12", ET)).toEqual({ issue: "2026-11-12", period: "2026-11-15" });
+    expect(nextInvoiceIssue("2026-11-13", ET)).toEqual({ issue: "2026-11-28", period: "2026-12-01" });
   });
 });
