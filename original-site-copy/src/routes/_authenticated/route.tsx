@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app/shell";
 import { isNetworkUnavailable, readOfflineAppState } from "@/lib/offline-app-state";
 import { getPlatformMaintenanceStatus } from "@/lib/platform-maintenance";
-import { tenantContextQuery } from "@/lib/tenant-context";
+import { tenantContextQuery, type TenantContext } from "@/lib/tenant-context";
 
 const LAST_NON_ASSISTANT_PATH_KEY = "nl-last-non-assistant-path-v1";
 
@@ -168,7 +168,7 @@ export const Route = createFileRoute("/_authenticated")({
       throw redirect({ to: "/auth", search: { redirect: location.href } });
     }
 
-    let tenantContext;
+    let tenantContext: TenantContext;
     try {
       tenantContext = await context.queryClient.fetchQuery(tenantContextQuery());
     } catch {
