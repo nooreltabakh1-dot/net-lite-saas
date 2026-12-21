@@ -17,7 +17,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 -- no transaction
 -- A concurrent index build cannot run inside the migration transaction.
 
-CREATE INDEX CONCURRENTLY IF NOT EXISTS customers_name_trgm_idx
+CREATE INDEX IF NOT EXISTS customers_name_trgm_idx
   ON public.customers USING gin (public.nl_normalize_query(name) gin_trgm_ops);
 
 -- Escape the LIKE metacharacters in a normalized search term so % and _ stay literal.
