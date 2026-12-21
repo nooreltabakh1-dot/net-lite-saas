@@ -13,6 +13,13 @@ export type FamilyGroup = Tables<"family_groups">;
 export type AppSettings = Tables<"tenant_settings">;
 export type PackageHistory = Tables<"package_history">;
 
+/** Compact per-customer payment state data returned by the tenant-scoped RPC. */
+export type CustomerPaymentSummaryRow = {
+  customer_id: string;
+  has_any_invoice: boolean;
+  pending_deadlines: string[];
+};
+
 export type CustomerWithLines = Customer & { subscriptions: Subscription[] };
 
 /** Minimal archived-customer rows for the archive cards and restore action. */
@@ -657,6 +664,18 @@ export const archivedCustomerListQuery = () =>
       }
     },
     staleTime: 5 * 60_000,
+  });
+
+/** Compact payment summary returned by the tenant-scoped database function. */
+export const customerPaymentSummaryQuery = () =>
+  queryOptions({
+    queryKey: ["invoices", "payment-map-summary"],
+    queryFn: async (): Promise<CustomerPaymentSummaryRow[]> => {
+      const { data, error } = await supabase.rpc("customer_payment_summary");
+      if (error) throw new Error(arabicError(error));
+      return data ?? [];
+    },
+    staleTime: 30_000,
   });
 
 /** Cache the active tenant id so each rendered customer page needs only one payment-state RPC. */
