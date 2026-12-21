@@ -21,7 +21,7 @@ security invoker
 set search_path to 'public'
 as $$
 with scoped as (
-  select g.id, g.group_number, g.name, g.my_etisalat_number, g.expiry_date
+  select g.id as group_id, g.group_number, g.name, g.my_etisalat_number, g.expiry_date
   from public.family_groups g
   where g.tenant_id = public.current_tenant_id()
 ),
