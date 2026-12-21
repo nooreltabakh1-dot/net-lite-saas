@@ -1162,7 +1162,7 @@ function decodeApplicationServerKey(value: string): Uint8Array {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
-function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; isPlatformOwner: boolean }) {
+export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; isPlatformOwner: boolean }) {
   const getPublicKey = useServerFn(getPushPublicKey);
   const getDeviceState = useServerFn(getPushSubscriptionState);
   const saveSubscription = useServerFn(savePushSubscription);
@@ -1225,30 +1225,80 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
       setPermission("unsupported");
       return;
     }
-    setPermission(Notification.permission);
     setIosNeedsInstall(
       /iphone|ipad|ipod/i.test(navigator.userAgent)
       && !window.matchMedia("(display-mode: standalone)").matches
       && !(navigator as Navigator & { standalone?: boolean }).standalone,
     );
-    let active = true;
-    void navigator.serviceWorker.register("/sw.js", { scope: "/" })
-      .then((registration) => registration.pushManager.getSubscription())
-      .then(async (subscription) => {
-        if (!active) return;
-        setEndpoint(subscription?.endpoint ?? "");
-        // The authenticated route owns account/device synchronization.
-        // Here we only discover the browser endpoint; the device-state query
-        // below loads its status for the currently active account.
-      })
-      .catch(() => {
-        if (active) setSupported(false);
-      });
-    return () => { active = false; };
-  }, [saveSubscription, qc, userId, isPlatformOwner]);
 
-  const enabled = device.data?.enabled === true;
-  const registered = device.data?.registered === true;
+    let active = true;
+    let syncing = false;
+    const readLivePermission = async () => {
+      const livePermission = Notification.permission;
+      setPermission(livePermission);
+      if (livePermission !== "granted" || syncing) return;
+
+      syncing = true;
+      try {
+        await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        await navigator.serviceWorker.ready;
+        const readyRegistration = await navigator.serviceWorker.ready;
+        let subscription = await readyRegistration.pushManager.getSubscription();
+        if (!subscription) {
+          if (!publicKey.data) return;
+          subscription = await readyRegistration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: decodeApplicationServerKey(publicKey.data) as BufferSource,
+          });
+        }
+
+        const json = subscription.toJSON();
+        if (!json.endpoint || !json.keys?.["p256dh"] || !json.keys["auth"]) {
+          throw new Error("تعذر قراءة بيانات اشتراك هذا الجهاز");
+        }
+        await saveSubscription({
+          data: {
+            endpoint: json.endpoint,
+            expirationTime: subscription.expirationTime,
+            keys: { p256dh: json.keys["p256dh"], auth: json.keys["auth"] },
+            userAgent: navigator.userAgent,
+          },
+        });
+        if (!active) return;
+        setEndpoint(json.endpoint);
+        await qc.invalidateQueries({
+          queryKey: ["push-device-state", userId, isPlatformOwner ? "owner" : "merchant", json.endpoint],
+        });
+      } catch {
+        // A transient registration or network failure should not replace the
+        // live browser permission with a misleading unsupported state.
+      } finally {
+        syncing = false;
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") void readLivePermission();
+    };
+    const handleFocus = () => void readLivePermission();
+    const handlePageShow = () => void readLivePermission();
+
+    setPermission(Notification.permission);
+    void readLivePermission();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleFocus);
+    window.addEventListener("pageshow", handlePageShow);
+
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("pageshow", handlePageShow);
+    };
+  }, [publicKey.data, saveSubscription, qc, userId, isPlatformOwner]);
+
+  const enabled = permission === "granted" && device.data?.enabled === true;
+  const registered = permission === "granted" && device.data?.registered === true;
   type PreferenceCategory =
     | "subscription_status" | "subscription_reminder" | "whatsapp_status" | "scheduled_invoice_batch"
     | "invoice_created" | "customer_activity" | "line_activity"
@@ -1292,7 +1342,7 @@ function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: string; i
     try {
       if (!supported) throw new Error("المتصفح الحالي لا يدعم إشعارات الويب");
       if (iosNeedsInstall) throw new Error("على الآيفون ثبّت التطبيق على الشاشة الرئيسية أولًا، ثم افتحه منها");
-      if (permission === "denied") throw new Error("إذن الإشعارات مرفوض من إعدادات المتصفح؛ غيّره إلى سماح");
+      if (Notification.permission === "denied") throw new Error("إذن الإشعارات مرفوض من إعدادات المتصفح؛ غيّره إلى سماح");
       if (endpoint && registered && enabled) {
         await setSubscriptionEnabled({ data: { endpoint, enabled: false } });
         await qc.invalidateQueries({ queryKey: ["push-device-state", userId, isPlatformOwner ? "owner" : "merchant", endpoint] });
