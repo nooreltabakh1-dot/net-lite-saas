@@ -26,6 +26,7 @@ type WheelColumnProps = {
   index: number;
   disabledIndex?: (index: number) => boolean;
   onIndexChange: (index: number) => void;
+  renderValue?: (index: number) => string | number;
 };
 
 /**
@@ -33,7 +34,7 @@ type WheelColumnProps = {
  * Touch and trackpad scroll it natively, the mouse wheel steps it, and the keyboard moves it
  * one row at a time, so the same control works with a finger, a mouse and a keyboard.
  */
-function WheelColumn({ label, ariaLabel, count, index, disabledIndex, onIndexChange }: WheelColumnProps) {
+function WheelColumn({ label, ariaLabel, count, index, disabledIndex, onIndexChange, renderValue }: WheelColumnProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const settleTimer = useRef<number | null>(null);
   const indexRef = useRef(index);
@@ -150,7 +151,7 @@ function WheelColumn({ label, ariaLabel, count, index, disabledIndex, onIndexCha
                 )}
                 style={{ height: rowHeight }}
               >
-                {i + 1}
+                {renderValue ? renderValue(i) : i + 1}
               </div>
             );
           })}
@@ -223,6 +224,7 @@ export function WheelDatePicker({ open, onOpenChange, value, onCommit, min, max,
             index={draft.y - years.from}
             disabledIndex={(i) => isDisabledDay(years.from + i, draft.m, clampDay(years.from + i, draft.m, day), min, max)}
             onIndexChange={setYear}
+            renderValue={(i) => years.from + i}
           />
         </div>
         <p className="text-center text-sm text-muted-foreground tabular-nums">{toIsoDate({ y: draft.y, m: draft.m, d: day })}</p>
