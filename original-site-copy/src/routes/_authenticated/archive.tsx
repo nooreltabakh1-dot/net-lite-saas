@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArchiveRestore, Trash2 } from "lucide-react";
@@ -8,10 +8,9 @@ import { CustomerCard } from "@/components/app/customer-card";
 import { ConfirmDialog } from "@/components/app/confirm";
 import { useRun } from "@/components/app/use-run";
 import { usePaymentMap } from "@/components/app/use-payment-map";
-import { useShowMore } from "@/components/app/show-more";
-import { archivedCustomerListQuery, type ArchivedCustomerListItem } from "@/lib/data";
+import { ScrollSentinel } from "@/components/app/show-more";
+import { appendUniqueArchivedRows, archivedCustomerPageQuery, type ArchivedCustomerListItem } from "@/lib/data";
 import { deleteCustomer, restoreCustomer } from "@/lib/actions";
-import { customerMatches } from "@/lib/search";
 
 export const Route = createFileRoute("/_authenticated/archive")({
   head: () => ({ meta: [{ title: "الأرشيف | Net Lite" }, { name: "description", content: "الأرشيف وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "الأرشيف | Net Lite" }, { property: "og:description", content: "الأرشيف وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -28,29 +27,42 @@ function archiveRetentionLabel(archivedAt: string | null) {
 }
 
 function ArchivePage() {
-  const q = useQuery(archivedCustomerListQuery());
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [cursor, setCursor] = useState<{ created_at: string; customer_id: string } | null>(null);
+  const [loadedRows, setLoadedRows] = useState<ArchivedCustomerListItem[]>([]);
+  const [hasMore, setHasMore] = useState(false);
   const [del, setDel] = useState<Pick<ArchivedCustomerListItem, "id" | "name"> | null>(null);
   const { run, busy } = useRun();
-  const archived = useMemo(() => (q.data ?? []).filter((c) => c.status === "archived"), [q.data]);
-  const list = useMemo(() => archived.filter((c) => customerMatches(c, search)), [archived, search]);
-  const { visible, more } = useShowMore(list, search);
-  const pay = usePaymentMap(visible.map(customer => customer.id));
+  useEffect(() => { const handle = window.setTimeout(() => setDebouncedSearch(search), 250); return () => window.clearTimeout(handle); }, [search]);
+  useEffect(() => { setCursor(null); setLoadedRows([]); setHasMore(false); }, [debouncedSearch]);
+  const q = useQuery(archivedCustomerPageQuery({ search: debouncedSearch, cursor, pageSize: 40 }));
+  useEffect(() => {
+    if (!q.data) return;
+    setLoadedRows(current => cursor ? appendUniqueArchivedRows(current, q.data.rows) : q.data.rows);
+    setHasMore(q.data.has_more);
+  }, [q.data, cursor]);
+  const loadMore = () => {
+    const last = loadedRows[loadedRows.length - 1];
+    if (!last || !hasMore || q.isFetching) return;
+    setCursor({ created_at: last.created_at, customer_id: last.id });
+  };
+  const pay = usePaymentMap(loadedRows.map(customer => customer.id));
 
   return (
     <div>
-      <PageHeader title="الأرشيف" subtitle={`${archived.length} عميل مؤرشف · لا تصدر لهم فواتير جديدة`} />
+      <PageHeader title="الأرشيف" subtitle={`${q.data?.archived_count ?? 0} عميل مؤرشف · لا تصدر لهم فواتير جديدة`} />
       <SearchBox value={search} onChange={setSearch} />
       <div className="mt-3">
         {q.isLoading ? (
           <SectionLoadingSkeleton rows={4} />
         ) : q.error ? (
           <ErrorBox error={q.error} onRetry={() => q.refetch()} />
-        ) : list.length === 0 ? (
+        ) : loadedRows.length === 0 ? (
           <EmptyState title="الأرشيف فارغ" />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
-            {visible.map((c) => (
+            {loadedRows.map((c) => (
               <div key={c.id} className="space-y-2">
                 <p className="text-xs text-muted-foreground">{archiveRetentionLabel(c.archived_at)}</p>
                 <CustomerCard
@@ -71,7 +83,7 @@ function ArchivePage() {
             ))}
           </div>
         )}
-        {more}
+        {hasMore && <ScrollSentinel onLoadMore={loadMore} rearmKey={loadedRows.length} disabled={q.isFetching} />}
       </div>
       <ConfirmDialog
         open={!!del}

@@ -32,7 +32,7 @@ export type ArchivedCustomerListLine = Pick<
 export type ArchivedCustomerListItem = Pick<
   Customer,
   "id" | "name" | "notes" | "whatsapp_number" | "renewal_number" | "status" | "is_vip" |
-  "archived_at" | "previous_status"
+  "archived_at" | "previous_status" | "created_at"
 > & { subscriptions: ArchivedCustomerListLine[] };
 
 /** Minimal reserved-customer rows for booking cards, messages, and activation. */
@@ -733,34 +733,66 @@ export const bookingCustomersPageQuery = (filters: BookingCustomersPageFilters =
     }, staleTime: 30_000,
   });
 
-/** Download only the fields needed to render, search, restore, and retain archived customers. */
-export const archivedCustomerListQuery = () =>
+/** Deduplicate accumulated archive pages by customer id. */
+export function appendUniqueArchivedRows<T extends { id: string }>(current: T[], incoming: T[]): T[] {
+  const known = new Set(current.map(row => row.id));
+  return [...current, ...incoming.filter(row => !known.has(row.id))];
+}
+
+export type ArchivedCustomerPage = { rows: ArchivedCustomerListItem[]; has_more: boolean; archived_count: number };
+export type ArchivedCustomerPageFilters = { pageSize?: number; cursor?: { created_at: string; customer_id: string } | null; search?: string };
+
+/** Server-filtered, keyset-paged archive; offline fallback uses the encrypted customer snapshot. */
+export const archivedCustomerPageQuery = (filters: ArchivedCustomerPageFilters = {}) =>
   queryOptions({
-    queryKey: ["customers", "archived-list"],
+    queryKey: ["customers", "archived-list", filters],
     networkMode: "always" as const,
-    queryFn: async () => {
+    queryFn: async (): Promise<ArchivedCustomerPage> => {
       const scope = await resolveOfflineCustomerScope();
       try {
-        return await fetchAll<ArchivedCustomerListItem>((from, to) =>
-          supabase
-            .from("customers")
-            .select("id,name,notes,whatsapp_number,renewal_number,status,is_vip,archived_at,previous_status,subscriptions!subscriptions_tenant_customer_fkey(status,price,renewal_day,package_name,package_type,size_gb,label,activation_number,line_number,family_number,imei)")
-            .eq("status", "archived")
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to) as unknown as PromiseLike<{ data: ArchivedCustomerListItem[] | null; error: unknown }>,
-        );
+        if (!scope?.tenantId) throw new Error("تعذر تحديد النشاط الحالي");
+        const result = check(await (supabase as any).rpc("archive_customers_page", {
+          p_tenant_id: scope.tenantId,
+          p_page_size: filters.pageSize ?? 40,
+          p_cursor_created_at: filters.cursor?.created_at ?? null,
+          p_cursor_customer_id: filters.cursor?.customer_id ?? null,
+          p_search_text: filters.search?.trim() || null,
+        }));
+        return { rows: (result?.rows ?? []) as ArchivedCustomerListItem[], has_more: Boolean(result?.has_more), archived_count: Number(result?.archived_count ?? 0) };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const offline = typeof navigator !== "undefined" && !navigator.onLine;
         const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
         if (!scope || (!offline && !networkFailure)) throw error;
         const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
-        if (cached) return cached.filter((customer) => customer.status === "archived");
-        throw error;
+        if (!cached) throw error;
+        const archivedCount = cached.filter(customer => customer.status === "archived").length;
+        const all = cached.filter(customer => customer.status === "archived")
+          .filter(customer => customerMatches(customer, filters.search ?? ""))
+          .sort((x, y) => y.created_at.localeCompare(x.created_at) || y.id.localeCompare(x.id));
+        const cursorIndex = filters.cursor ? all.findIndex(customer =>
+          customer.created_at === filters.cursor?.created_at && customer.id === filters.cursor?.customer_id) : -1;
+        const offset = filters.cursor ? (cursorIndex >= 0 ? cursorIndex + 1 : all.length) : 0;
+        const size = filters.pageSize ?? 40;
+        return {
+          rows: all.slice(offset, offset + size).map(customer => ({
+            id: customer.id, name: customer.name, notes: customer.notes,
+            whatsapp_number: customer.whatsapp_number, renewal_number: customer.renewal_number,
+            status: customer.status, is_vip: customer.is_vip, archived_at: customer.archived_at,
+            previous_status: customer.previous_status, created_at: customer.created_at,
+            subscriptions: customer.subscriptions.map(subscription => ({
+              status: subscription.status, price: subscription.price, renewal_day: subscription.renewal_day,
+              package_name: subscription.package_name, package_type: subscription.package_type, size_gb: subscription.size_gb,
+              label: subscription.label, activation_number: subscription.activation_number,
+              line_number: subscription.line_number, family_number: subscription.family_number, imei: subscription.imei,
+            })),
+          })),
+          has_more: all.length > offset + size,
+          archived_count: archivedCount,
+        };
       }
     },
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
   });
 
 /** Compact payment summary returned by the tenant-scoped database function. */
