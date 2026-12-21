@@ -786,8 +786,10 @@ function TenantAppShell() {
     );
   }
 
+  const isWeSection = String(tenantContext.data?.tenant_slug ?? "").startsWith("we-");
+
   return (
-    <div className="nl-app-background min-h-dvh bg-background">
+    <div className={cn("nl-app-background min-h-dvh bg-background", isWeSection && "nl-brand-we")}>
       {shellReady && <TenantPresenceHeartbeat />}
       {/* Desktop sidebar */}
       <aside className="nl-desktop-glass-sidebar fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex no-print">
