@@ -1,28 +1,33 @@
 // net-lite-uptime
-// Checks https://net.lite1.workers.dev on a cron schedule and messages Noor on
-// Telegram when the site goes down and when it comes back.
+// Checks the Net Lite site on a cron schedule and messages Noor on Telegram when
+// it goes down and when it comes back.
 //
-//   GET /status            current state as JSON (small, no key needed)
-//   GET /check?key=KEY     run a check now, store it, send a message if the state changed
-//   GET /check?key=KEY&target=https://...   same, but check another address (for testing)
-//   GET /test?key=KEY      send a test Telegram message without touching the state
+//   GET /status          current state as JSON (small, no key needed)
+//   GET /check?key=KEY   run a check now, store it, message if the state changed
+//   GET /test?key=KEY    send a test Telegram message without touching the state
 //
-// Bindings and variables:
-//   STATE                KV namespace, one key "current" plus "chat_id"
-//   TELEGRAM_BOT_TOKEN   secret, the token @BotFather gives him
-//   TELEGRAM_CHAT_ID     optional secret; when it is missing the Worker finds it
-//                        itself from getUpdates after he sends the bot one message
-//   TARGET               plain variable, defaults to the production site
-//   KEY                  plain variable, guards /check and /test
+// Bindings:
+//   STATE                KV namespace: "current" state and the discovered "chat_id"
+//   SITE                 service binding to the net worker (same account)
+//   TELEGRAM_BOT_TOKEN   secret from @BotFather
+//   TELEGRAM_CHAT_ID     optional; found automatically from getUpdates
+//   TARGET               plain variable, the public address to check
+//   KEY                  plain variable guarding /check and /test
+//
+// Why three ways to check: a Worker may not fetch another Worker on the same
+// workers.dev zone (Cloudflare answers 404 "error code: 1042"), so the public
+// address is read through a small public proxy, and the app itself is asked
+// directly through the service binding. If the proxy is unreachable the binding
+// still answers, so a proxy outage never looks like a site outage.
 //
 // Down means: no answer in 20 seconds, a status that is not 2xx, a page under
-// 500 bytes, or a page that does not contain "Net Lite". The maintenance screen
-// is drawn in the browser, so it cannot be seen over plain HTTP and is not checked.
+// 500 bytes, or a page that does not contain "Net Lite".
 
 const DEFAULT_TARGET = "https://net.lite1.workers.dev";
 const TIMEOUT_MS = 20000;
 const STATE_KEY = "current";
 const CHAT_KEY = "chat_id";
+const PROXY = "https://api.allorigins.win/raw?url=";
 
 function nowIso() {
   return new Date().toISOString();
@@ -42,43 +47,77 @@ function fmt(value) {
   }
 }
 
-async function probe(target) {
+function verdict(res, body, started) {
+  const ms = Date.now() - started;
+  const out = { status: res ? res.status : null, ms: ms, bytes: body ? body.length : 0, checkedAt: nowIso() };
+  if (!res) return Object.assign(out, { ok: false, reason: "no answer within " + (TIMEOUT_MS / 1000) + "s" });
+  if (res.status < 200 || res.status > 299) {
+    return Object.assign(out, { ok: false, reason: "HTTP " + res.status + " instead of 2xx", sample: (body || "").slice(0, 120) });
+  }
+  if (!body || body.length < 500) {
+    return Object.assign(out, { ok: false, reason: "page almost empty (" + (body ? body.length : 0) + " bytes)", sample: (body || "").slice(0, 120) });
+  }
+  if (body.indexOf("Net Lite") === -1) {
+    return Object.assign(out, { ok: false, reason: "page is not the Net Lite app", sample: body.slice(0, 120) });
+  }
+  return Object.assign(out, { ok: true, reason: null });
+}
+
+async function probeUrl(url, label) {
   const started = Date.now();
   try {
-    const res = await fetch(target, {
+    const res = await fetch(url, {
       redirect: "follow",
-      headers: { "user-agent": "net-lite-uptime/1.0" },
+      headers: { "user-agent": "net-lite-uptime/1.1" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const body = await res.text();
-    const ms = Date.now() - started;
-    const base = { status: res.status, ms, bytes: body.length, checkedAt: nowIso() };
-    if (res.status < 200 || res.status > 299) {
-      return Object.assign(base, { ok: false, reason: "HTTP " + res.status + " instead of 2xx" });
-    }
-    if (body.length < 500) {
-      return Object.assign(base, { ok: false, reason: "page almost empty (" + body.length + " bytes)" });
-    }
-    if (body.indexOf("Net Lite") === -1) {
-      return Object.assign(base, { ok: false, reason: "page is not the Net Lite app" });
-    }
-    return Object.assign(base, { ok: true, reason: null });
+    return Object.assign(verdict(res, body, started), { via: label, available: true });
   } catch (err) {
-    const ms = Date.now() - started;
     const message = err && err.message ? err.message : String(err);
-    return { ok: false, reason: "no answer within " + (TIMEOUT_MS / 1000) + "s (" + message + ")", ms, checkedAt: nowIso() };
+    return { ok: false, available: false, via: label, reason: "check failed: " + message, checkedAt: nowIso() };
+  }
+}
+
+async function probeProxy(target) {
+  const started = Date.now();
+  try {
+    const res = await fetch(PROXY + encodeURIComponent(target), {
+      redirect: "follow",
+      headers: { "user-agent": "net-lite-uptime/1.1" },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const body = await res.text();
+    // A proxy failure answers with its own error page, not the app.
+    const out = verdict(res, body, started);
+    return Object.assign(out, { via: "public", available: true });
+  } catch (err) {
+    return { ok: false, available: false, via: "public", reason: "proxy unreachable: " + (err && err.message ? err.message : String(err)), checkedAt: nowIso() };
+  }
+}
+
+async function probeBinding(env, target) {
+  if (!env.SITE || typeof env.SITE.fetch !== "function") {
+    return { ok: false, available: false, via: "worker", reason: "no service binding", checkedAt: nowIso() };
+  }
+  const started = Date.now();
+  try {
+    const res = await env.SITE.fetch(new Request(target, { headers: { "user-agent": "net-lite-uptime/1.1" } }));
+    const body = await res.text();
+    return Object.assign(verdict(res, body, started), { via: "worker", available: true });
+  } catch (err) {
+    return { ok: false, available: false, via: "worker", reason: "worker call failed: " + (err && err.message ? err.message : String(err)), checkedAt: nowIso() };
   }
 }
 
 async function loadState(env) {
   const raw = await env.STATE.get(STATE_KEY);
-  if (!raw) {
-    return { state: "unknown", since: null, changedAt: null, reason: null, lastCheckAt: null, lastOkAt: null, consecutiveFailures: 0, totalChecks: 0, lastNotify: null };
-  }
+  const empty = { state: "unknown", since: null, changedAt: null, reason: null, lastCheckAt: null, lastOkAt: null, consecutiveFailures: 0, totalChecks: 0, lastNotify: null, probes: [] };
+  if (!raw) return empty;
   try {
-    return JSON.parse(raw);
+    return Object.assign(empty, JSON.parse(raw));
   } catch (e) {
-    return { state: "unknown", since: null, changedAt: null, reason: null, lastCheckAt: null, lastOkAt: null, consecutiveFailures: 0, totalChecks: 0, lastNotify: null };
+    return empty;
   }
 }
 
@@ -111,7 +150,7 @@ async function sendTelegram(env, text) {
   const token = env.TELEGRAM_BOT_TOKEN;
   if (!token) return { sent: false, reason: "TELEGRAM_BOT_TOKEN is not set" };
   const chatId = await resolveChatId(env);
-  if (!chatId) return { sent: false, reason: "no chat id yet: send the bot any message, then run /check again" };
+  if (!chatId) return { sent: false, reason: "no chat id yet: send the bot any message, then run /check" };
   try {
     const res = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
       method: "POST",
@@ -119,7 +158,7 @@ async function sendTelegram(env, text) {
       body: JSON.stringify({ chat_id: chatId, text: text, disable_web_page_preview: true }),
     });
     const data = await res.json().catch(function () { return {}; });
-    return { sent: res.ok && data && data.ok === true, status: res.status, error: (data && data.description) || null, chatId: chatId };
+    return { sent: res.ok && data && data.ok === true, status: res.status, error: (data && data.description) || null };
   } catch (e) {
     return { sent: false, reason: "telegram request failed: " + (e && e.message ? e.message : String(e)) };
   }
@@ -128,14 +167,34 @@ async function sendTelegram(env, text) {
 async function runAndStore(env, targetOverride) {
   const target = targetOverride || env.TARGET || DEFAULT_TARGET;
   const prev = await loadState(env);
-  const r = await probe(target);
-  const newState = r.ok ? "up" : "down";
-  const changed = prev.state !== newState;
   const at = nowIso();
+
+  const probes = [];
+  probes.push(await probeProxy(target));
+  probes.push(await probeBinding(env, target));
+
+  const usable = probes.filter(function (p) { return p.available; });
+  const down = usable.find(function (p) { return !p.ok; });
+  const chosen = down || usable[0] || null;
+
+  if (!chosen) {
+    const next = Object.assign({}, prev, {
+      lastCheckAt: at,
+      totalChecks: (prev.totalChecks || 0) + 1,
+      unverified: true,
+      probes: probes,
+      target: target,
+    });
+    await env.STATE.put(STATE_KEY, JSON.stringify(next));
+    return next;
+  }
+
+  const newState = chosen.ok ? "up" : "down";
+  const changed = prev.state !== newState;
 
   let notify = null;
   if (changed && newState === "down") {
-    notify = await sendTelegram(env, "🔴 الموقع وقع\n" + target + "\nالسبب: " + r.reason + "\nالوقت: " + fmt(at));
+    notify = await sendTelegram(env, "🔴 الموقع وقع\n" + target + "\nالسبب: " + chosen.reason + "\nالوقت: " + fmt(at));
   } else if (changed && newState === "up" && prev.state === "down") {
     notify = await sendTelegram(env, "✅ الموقع رجع يشتغل\n" + target + "\nكان واقف من " + fmt(prev.since || prev.changedAt || at) + " لحد " + fmt(at));
   }
@@ -145,15 +204,18 @@ async function runAndStore(env, targetOverride) {
     since: changed ? at : (prev.since || at),
     changedAt: changed ? at : (prev.changedAt || null),
     previousState: changed ? (prev.state || "unknown") : (prev.previousState || null),
-    reason: r.ok ? null : r.reason,
-    lastCheckAt: r.checkedAt,
-    lastOkAt: r.ok ? r.checkedAt : (prev.lastOkAt || null),
-    lastStatus: r.status || null,
-    lastMs: r.ms,
-    lastBytes: r.bytes || null,
-    consecutiveFailures: r.ok ? 0 : (prev.consecutiveFailures || 0) + 1,
+    reason: chosen.ok ? null : chosen.reason,
+    lastCheckAt: at,
+    lastOkAt: chosen.ok ? at : (prev.lastOkAt || null),
+    lastStatus: chosen.status || null,
+    lastMs: chosen.ms || null,
+    lastBytes: chosen.bytes || null,
+    via: chosen.via,
+    consecutiveFailures: chosen.ok ? 0 : (prev.consecutiveFailures || 0) + 1,
     totalChecks: (prev.totalChecks || 0) + 1,
     target: target,
+    unverified: false,
+    probes: probes,
     lastNotify: notify,
   };
   await env.STATE.put(STATE_KEY, JSON.stringify(next));
@@ -179,10 +241,7 @@ export default {
 
     if (url.pathname === "/status") {
       const state = await loadState(env);
-      return json(Object.assign({}, state, {
-        now: nowIso(),
-        telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN),
-      }));
+      return json(Object.assign({}, state, { now: nowIso(), telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN) }));
     }
 
     if (url.pathname === "/check") {
