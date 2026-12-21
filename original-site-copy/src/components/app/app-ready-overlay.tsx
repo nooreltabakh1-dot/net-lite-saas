@@ -51,14 +51,15 @@ const INTRO_STYLE = `
   .nl-intro-wordmark {
     position: absolute;
     top: 60%;
-    left: 49.65%;
+    left: 49.93%;
     margin: 0;
     color: #fff;
     direction: ltr;
     font-family: Arial, Helvetica, sans-serif;
-    font-size: 9.42cqh;
+    font-size: 8.36cqh;
     font-weight: 700;
-    letter-spacing: -.055em;
+    letter-spacing: .01em;
+    word-spacing: -.065em;
     line-height: 1;
     white-space: nowrap;
     opacity: 0;
