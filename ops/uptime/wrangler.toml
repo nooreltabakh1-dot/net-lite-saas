@@ -1,0 +1,15 @@
+name = "net-lite-uptime"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+workers_dev = true
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+TARGET = "https://net.lite1.workers.dev"
+
+[[kv_namespaces]]
+binding = "STATE"
+id = "1828c0d89312410ba74c55a9a12fa3c5"
