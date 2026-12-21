@@ -181,27 +181,58 @@ export function InstalledPullToRefresh() {
   if (!mounted) return null;
   return (
     <>
-      <style>{`@keyframes nl-pull-refresh-letter-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }`}</style>
-      <div
+      <style>{`@keyframes nl-pull-refresh-badge-pulse { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }`}</style>
+      <svg
         aria-hidden="true"
         className="nl-installed-pull-indicator"
+        width="36"
+        height="36"
+        viewBox="0 0 36 36"
         style={{
           display: "inline-block",
-          color: "var(--color-chart-1)",
-          fontSize: 20,
-          lineHeight: 1,
           background: "transparent",
           border: 0,
-          borderRadius: 0,
           boxShadow: "none",
-          textShadow: "0 1px 4px color-mix(in oklch, var(--color-chart-1) 24%, transparent)",
           opacity: visible ? 1 : 0,
           transition: "opacity 150ms ease-out",
-          animation: visible ? "nl-pull-refresh-letter-pulse 1.1s ease-in-out infinite" : "none",
+          animation: visible ? "nl-pull-refresh-badge-pulse 1.1s ease-in-out infinite" : "none",
         }}
       >
-        N
-      </div>
+        <defs>
+          <linearGradient id="nl-pull-refresh-badge-gradient" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#ff1e3c" />
+            <stop offset="40%" stopColor="#c8406f" />
+            <stop offset="65%" stopColor="#995385" />
+            <stop offset="100%" stopColor="#5572aa" />
+          </linearGradient>
+          <filter id="nl-pull-refresh-badge-glow" x="-100%" y="-100%" width="300%" height="300%">
+            <feMorphology in="SourceAlpha" operator="dilate" radius="4" result="spread" />
+            <feGaussianBlur in="spread" stdDeviation="6" result="blur" />
+            <feFlood floodColor="#e8a33d" floodOpacity="0.55" result="amber" />
+            <feComposite in="amber" in2="blur" operator="in" result="glow" />
+            <feMerge>
+              <feMergeNode in="glow" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <circle
+          cx="18"
+          cy="18"
+          r="18"
+          fill="url(#nl-pull-refresh-badge-gradient)"
+          filter="url(#nl-pull-refresh-badge-glow)"
+        />
+        <text
+          x="18"
+          y="18"
+          fill="#ffffff"
+          fontSize="22"
+          fontWeight="800"
+          textAnchor="middle"
+          dominantBaseline="central"
+        >N</text>
+      </svg>
     </>
   );
 }
