@@ -1,4 +1,6 @@
 -- Assistant-only, tenant-scoped filtering. Existing merchant screens do not call these RPCs.
+DROP FUNCTION IF EXISTS public.assistant_match_customers(uuid, text, text, text, date);
+
 CREATE OR REPLACE FUNCTION public.assistant_match_customers(
   p_tenant_id uuid,
   p_status text,
