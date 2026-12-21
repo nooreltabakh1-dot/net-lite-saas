@@ -14,7 +14,7 @@ SET search_path = public
 AS $$
   WITH params AS (
     SELECT
-      lower(btrim(coalesce(p_search, ''))) AS q,
+      translate(lower(btrim(coalesce(p_search, ''))), '٠١٢٣٤٥٦٧٨٩أإآةى', '0123456789اااهى') AS q,
       regexp_replace(
         translate(lower(btrim(coalesce(p_search, ''))), '٠١٢٣٤٥٦٧٨٩أإآةى', '0123456789اااهى'),
         '[^0-9]', '', 'g'
@@ -135,8 +135,8 @@ SET search_path = public
 AS $$
   SELECT
     to_jsonb(i) || jsonb_build_object(
-      'customer', to_jsonb(c),
-      'subscription', to_jsonb(s)
+      'customer', jsonb_build_object('id', c.id, 'name', c.name, 'whatsapp_number', c.whatsapp_number, 'renewal_number', c.renewal_number, 'status', c.status, 'is_vip', c.is_vip),
+      'subscription', CASE WHEN s.id IS NULL THEN NULL ELSE jsonb_build_object('id', s.id, 'package_name', s.package_name, 'package_type', s.package_type, 'size_gb', s.size_gb, 'renewal_day', s.renewal_day, 'activation_number', s.activation_number, 'line_number', s.line_number, 'label', s.label, 'family_number', s.family_number) END
     )
   FROM public.invoices i
   JOIN public.customers c
