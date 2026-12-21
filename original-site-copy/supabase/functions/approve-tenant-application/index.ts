@@ -155,7 +155,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: targetApplication, error: targetApplicationError } = await admin
     .from("tenant_applications")
-    .select("id,status")
+    .select("id,status,requested_section")
     .eq("id", body.applicationId)
     .maybeSingle();
   if (targetApplicationError) return respond({ error: "تعذر التحقق من حالة الطلب." }, 500);
@@ -208,10 +208,12 @@ Deno.serve(async (req: Request) => {
 
     // The application-derived slug makes a tenant created just before a
     // process interruption discoverable without guessing by business name.
-    const slug = `application-${application.id}`;
+    // The merchant chose the section on the join form; approval creates that section.
+    const wantsWe = application.requested_section === "we";
+    const slug = wantsWe ? `we-${application.id}` : `application-${application.id}`;
     const { data: tenant, error: tenantError } = await admin
       .from("tenants")
-      .insert({ name: application.business_name, slug, status: "active" })
+      .insert({ name: wantsWe ? "WE" : application.business_name, slug, status: "active" })
       .select("id,name")
       .single();
     if (tenantError || !tenant) throw new Error("تعذر إنشاء مساحة النشاط.");

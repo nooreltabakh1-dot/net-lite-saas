@@ -88,7 +88,7 @@ function PlatformApplications() {
       const today = getCairoDayRange();
       let query = supabase
         .from("tenant_applications")
-        .select("id,business_name,contact_name,email,phone,notes,status,created_at,reviewed_at,rejection_reason", { count: "exact" })
+        .select("id,business_name,contact_name,email,phone,notes,requested_section,status,created_at,reviewed_at,rejection_reason", { count: "exact" })
         .order("created_at", { ascending: false });
 
       if (excludedApplicationIds.length) {
@@ -283,6 +283,9 @@ function PlatformApplications() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-bold">{a.business_name}</h2>
+                    <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+                      القسم المطلوب: {a.requested_section === "we" ? "WE" : "اتصالات"}
+                    </p>
                     <Pill
                       tone={
                         a.status === "approved"
