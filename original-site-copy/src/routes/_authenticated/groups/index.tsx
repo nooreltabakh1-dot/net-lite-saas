@@ -1,14 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, Plus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, EmptyState, ErrorBox, Num, PageHeader, Loading, SearchBox, Segmented } from "@/components/app/common";
-import { familyGroupCapacity, membersByGroup } from "@/components/app/group-utils";
-import { useShowMore } from "@/components/app/show-more";
-import { groupMembersQuery, groupsQuery } from "@/lib/data";
+import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, SearchBox, Segmented } from "@/components/app/common";
+import { familyGroupCapacity, type GroupMember } from "@/components/app/group-utils";
+import { ScrollSentinel } from "@/components/app/show-more";
+import { appendUniqueGroupRows, groupsPageQuery, type GroupsPageRow } from "@/lib/data";
 import { formatDate, todayCairo } from "@/lib/rules";
-import { normalizeQuery } from "@/lib/search";
 import { GroupDialog } from "@/components/app/group-dialog";
 
 export const Route = createFileRoute("/_authenticated/groups/")({
@@ -17,28 +16,60 @@ export const Route = createFileRoute("/_authenticated/groups/")({
 });
 
 function Groups() {
-  const gq = useQuery(groupsQuery());
-  const cq = useQuery(groupMembersQuery());
   const [tab, setTab] = useState<"all" | "d1" | "d15">("all");
   const [search, setSearch] = useState("");
-  const members = useMemo(() => membersByGroup(cq.data ?? []), [cq.data]);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [loadedRows, setLoadedRows] = useState<GroupsPageRow[]>([]);
+  const [hasMore, setHasMore] = useState(false);
   const today = todayCairo();
 
-  const list = useMemo(() => {
-    const q = normalizeQuery(search);
-    return (gq.data ?? []).filter((g) => {
-      const m = members.get(g.group_number) ?? [];
-      if (tab === "d1" && !m.some((x) => x.s.status === "active" && x.s.renewal_day === 1)) return false;
-      if (tab === "d15" && !m.some((x) => x.s.status === "active" && x.s.renewal_day === 15)) return false;
-      if (!q) return true;
-      return (
-        g.group_number.includes(q) ||
-        normalizeQuery(g.name).includes(q) ||
-        m.some((x) => normalizeQuery(x.c.name).includes(q) || x.s.activation_number.includes(q) || x.c.whatsapp_number.includes(q))
-      );
-    });
-  }, [gq.data, members, tab, search]);
-  const { visible, more } = useShowMore(list, `${tab}|${search}`);
+  useEffect(() => {
+    const handle = window.setTimeout(() => setDebouncedSearch(search), 250);
+    return () => window.clearTimeout(handle);
+  }, [search]);
+
+  useEffect(() => {
+    setOffset(0);
+    setLoadedRows([]);
+    setHasMore(false);
+  }, [tab, debouncedSearch]);
+
+  const q = useQuery(groupsPageQuery({ tab, search: debouncedSearch, pageSize: 24, offset }));
+  useEffect(() => {
+    if (!q.data) return;
+    setLoadedRows((current) => offset > 0 ? appendUniqueGroupRows(current, q.data) : q.data);
+    setHasMore(q.data.some((row) => row.has_more));
+  }, [q.data, offset]);
+
+  const members = useMemo(() => new Map(loadedRows.map((group) => [
+    group.group_number,
+    group.members.map((member) => ({
+      s: {
+        id: "",
+        family_number: group.group_number,
+        status: member.status,
+        renewal_day: member.renewal_day,
+        activation_number: member.activation_number ?? "",
+        package_type: member.package_type,
+        label: null,
+        package_name: null,
+        size_gb: member.size_gb,
+        price: null,
+      },
+      c: {
+        id: member.customer_id,
+        name: member.customer_name,
+        status: member.customer_status,
+        whatsapp_number: member.whatsapp_number,
+      },
+    } as GroupMember)),
+  ])), [loadedRows]);
+
+  const loadMore = () => {
+    if (!hasMore || q.isFetching || loadedRows.length === 0) return;
+    setOffset(loadedRows.length);
+  };
 
   return (
     <div>
@@ -57,21 +88,21 @@ function Groups() {
           ]}
         />
         <SearchBox value={search} onChange={setSearch} placeholder="ابحث برقم الخط أو اسم العميل أو أي رقم..." />
-        {gq.isLoading || cq.isLoading ? (
+        {q.isLoading && loadedRows.length === 0 ? (
           <Loading />
-        ) : gq.error ? (
-          <ErrorBox error={gq.error} onRetry={() => gq.refetch()} />
-        ) : list.length === 0 ? (
+        ) : q.error ? (
+          <ErrorBox error={q.error} onRetry={() => q.refetch()} />
+        ) : loadedRows.length === 0 ? (
           <EmptyState title="لا توجد خطوط عائله" hint="يُنشأ الخط تلقائيًا عند كتابة رقم العيلة في بيانات أي خط." />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
-            {visible.map((g) => {
+            {loadedRows.map((g) => {
               const m = members.get(g.group_number) ?? [];
               const active = m.filter((x) => x.s.status === "active" && x.c.status !== "archived");
               const quota = familyGroupCapacity(m);
               const expired = g.expiry_date && g.expiry_date < today;
               return (
-                <Card key={g.id}>
+                <Card key={g.group_id}>
                   <Link to="/groups/$number" params={{ number: g.group_number }} className="block">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -110,7 +141,7 @@ function Groups() {
             })}
           </div>
         )}
-        {more}
+        {hasMore && <ScrollSentinel onLoadMore={loadMore} rearmKey={loadedRows.length} disabled={q.isFetching} />}
       </div>
     </div>
   );
