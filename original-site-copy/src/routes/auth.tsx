@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ETISALAT_LOGO_URL, WE_LOGO_URL } from "@/lib/brand-logos";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -92,6 +93,15 @@ function AuthPage() {
   const [deletedAccountNotice, setDeletedAccountNotice] = useState<string | null>(null);
   const [showDeletedSupport, setShowDeletedSupport] = useState(false);
   useEffect(() => {
+    let active = true;
+    void supabase.rpc("public_support_whatsapp").then(({ data }) => {
+      if (!active) return;
+      setSupportWhatsapp(typeof data === "string" ? data.trim() : "");
+    }, () => undefined);
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     markAppReady();
     try {
       const saved = localStorage.getItem("nl-account-deleted");
@@ -109,6 +119,11 @@ function AuthPage() {
   const [businessName, setBusinessName] = useState("");
   const [phone, setPhone] = useState("");
   const [notes, setNotes] = useState("");
+  // Join requests are two steps: pick the section first, then the details.
+  const [joinSection, setJoinSection] = useState<"we" | "etisalat" | null>(null);
+  const [supportWhatsapp, setSupportWhatsapp] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
   const [pendingApplicationId, setPendingApplicationId] = useState<string | null>(null);
@@ -328,6 +343,7 @@ function AuthPage() {
         try { localStorage.removeItem("nl-account-deleted"); } catch { /* Storage may be unavailable. */ }
         navigate({ href: safeRedirect(redirect), replace: true });
       } else if (mode === "request") {
+        if (!joinSection) return void toast.error("اختار القسم اللي عايز تدخل فيه");
         if (contactName.trim().length < 2) return void toast.error("اكتب اسمك بشكل صحيح");
         if (businessName.trim().length < 2) return void toast.error("اكتب اسم النشاط");
         const { data, error } = await supabase.functions.invoke("submit-tenant-application", {
@@ -337,6 +353,7 @@ function AuthPage() {
             email: em,
             phone: phone.trim(),
             notes: notes.trim(),
+            requestedSection: joinSection,
             turnstileToken,
           },
         });
@@ -512,11 +529,17 @@ function AuthPage() {
 
   const isRequest = mode === "request";
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-10">
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background px-4 py-10">
+      <div aria-hidden="true" className="pointer-events-none absolute -top-24 -end-24 size-72 rounded-full bg-[#e30613]/12 blur-3xl" />
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 -start-24 size-80 rounded-full bg-[#6f2c91]/14 blur-3xl" />
       <div className="w-full max-w-sm">
-        <div className="mb-8 flex flex-col items-center gap-2 text-center">
-          <Logo size="lg" />
-          <p className="text-sm text-muted-foreground">لوحة التحكم الخاصة بصاحب النشاط</p>
+        <div className="mb-8 flex flex-col items-center gap-3 text-center">
+          <span className="text-4xl font-bold tracking-tight" dir="ltr">Net Lite</span>
+          <div className="flex items-center gap-3" aria-hidden="true">
+            <img src={ETISALAT_LOGO_URL} alt="" className="h-6 object-contain opacity-80" loading="eager" decoding="async" />
+            <span className="h-5 w-px bg-border" />
+            <img src={WE_LOGO_URL} alt="" className="h-6 object-contain opacity-80" loading="eager" decoding="async" />
+          </div>
         </div>
         <div className="rounded-3xl border bg-card p-6 shadow-sm">
           <h1 className="mb-5 text-xl font-bold">
@@ -564,10 +587,41 @@ function AuthPage() {
                 العودة لتسجيل الدخول
               </Button>
             </div>
+          ) : isRequest && !joinSection ? (
+            <div className="space-y-3">
+              <p className="text-center text-sm font-medium">اختار القسم اللي عايز تدخل فيه</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setJoinSection("etisalat")}
+                  className="flex flex-col items-center gap-2 rounded-2xl border-2 border-transparent bg-[#e30613]/5 p-5 transition hover:border-[#e30613] hover:bg-[#e30613]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e30613]"
+                >
+                  <img src={ETISALAT_LOGO_URL} alt="شعار اتصالات" className="h-10 object-contain" loading="eager" decoding="async" />
+                  <span className="text-base font-bold">اتصالات</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setJoinSection("we")}
+                  className="flex flex-col items-center gap-2 rounded-2xl border-2 border-transparent bg-[#6f2c91]/5 p-5 transition hover:border-[#6f2c91] hover:bg-[#6f2c91]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6f2c91]"
+                >
+                  <img src={WE_LOGO_URL} alt="شعار WE" className="h-10 object-contain" loading="eager" decoding="async" />
+                  <span className="text-base font-bold">وي</span>
+                </button>
+              </div>
+              <button type="button" className="mx-auto block text-sm text-muted-foreground hover:text-foreground" onClick={() => setMode("login")}>
+                لديك حساب؟ تسجيل الدخول
+              </button>
+            </div>
           ) : (
             <form onSubmit={submit} className="space-y-4">
               {isRequest && (
                 <>
+                  <div className={`flex items-center justify-between gap-2 rounded-xl border p-2 ${joinSection === "we" ? "border-[#6f2c91]/40 bg-[#6f2c91]/5" : "border-[#e30613]/40 bg-[#e30613]/5"}`}>
+                    <img src={joinSection === "we" ? WE_LOGO_URL : ETISALAT_LOGO_URL} alt={joinSection === "we" ? "شعار WE" : "شعار اتصالات"} className="h-7 object-contain" />
+                    <button type="button" className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" onClick={() => setJoinSection(null)}>
+                      تغيير القسم
+                    </button>
+                  </div>
                   <Field label="اسمك">
                     <Input autoComplete="name" value={contactName} onChange={(e) => setContactName(e.target.value)} />
                   </Field>
@@ -592,32 +646,67 @@ function AuthPage() {
                 </>
               )}
               {mode !== "forgot" && !isRequest && (
-                <Field label="كلمة المرور">
-                  <Input type="password" dir="ltr" className="text-start" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-                </Field>
+                <div>
+                  <Field label="كلمة المرور">
+                    <div className="relative">
+                      <Input
+                        type={showPassword ? "text" : "password"}
+                        dir="ltr"
+                        className="text-start pe-16"
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => { setPassword(e.target.value); setLoginError(""); }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((value) => !value)}
+                        className="absolute end-2 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                        aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+                      >
+                        {showPassword ? "إخفاء" : "إظهار"}
+                      </button>
+                    </div>
+                  </Field>
+                  {mode === "login" && (
+                    <button type="button" onClick={() => setMode("forgot")} className="mt-1 block text-start text-xs text-muted-foreground hover:text-foreground">
+                      نسيت كلمة المرور؟
+                    </button>
+                  )}
+                </div>
               )}
-              {(mode === "forgot" || mode === "login") && (
-                <div ref={turnstileContainerRef} className="flex min-h-16 justify-center" />
-              )}
-              <Button type="submit" size="lg" className="w-full" disabled={busy || ((isRequest || mode === "forgot" || mode === "login") && !turnstileToken)}>
+              {loginError && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{loginError}</p>}
+              <Button type="submit" size="lg" className="w-full bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white" disabled={busy || ((isRequest || mode === "forgot" || mode === "login") && !turnstileToken)}>
                 {busy && <Loader2 className="animate-spin" />}
                 {mode === "login" ? "دخول" : isRequest ? "إرسال طلب الانضمام" : "إرسال رابط الاستعادة"}
               </Button>
+              {(mode === "forgot" || mode === "login") && (
+                <div ref={turnstileContainerRef} className="flex min-h-10 justify-center opacity-80" />
+              )}
             </form>
           )}
           {!maintenanceOwnerEntry && !sent && !ownerMfa && (
             <div className="mt-5 flex flex-col items-center gap-2 text-sm">
               {mode === "login" ? (
-                <>
-                  <button className="text-muted-foreground hover:text-foreground" onClick={() => setMode("forgot")}>نسيت كلمة المرور؟</button>
-                  <button className="font-medium hover:underline" onClick={() => setMode("request")}>طلب الانضمام كتاجر جديد</button>
-                </>
+                <button className="font-medium hover:underline" onClick={() => setMode("request")}>طلب الانضمام كتاجر جديد</button>
               ) : (
                 <button className="font-medium hover:underline" onClick={() => setMode("login")}>لديك حساب؟ تسجيل الدخول</button>
               )}
             </div>
           )}
         </div>
+        {supportWhatsapp ? (
+          <p className="mt-5 text-center text-sm text-muted-foreground">
+            مش عارف تدخل؟{" "}
+            <a
+              href={`https://wa.me/${supportWhatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("مش عارف أدخل على Net Lite")}`}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-foreground underline-offset-4 hover:underline"
+            >
+              كلمنا واتساب
+            </a>
+          </p>
+        ) : null}
       </div>
     </div>
   );
