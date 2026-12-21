@@ -22,7 +22,8 @@ import {
   updateInvoice,
 } from "@/lib/actions";
 import type { Invoice, InvoiceWithRefs, Subscription } from "@/lib/data";
-import { cycleLabel, deadlineLabel, formatDateTime, invoiceIssueDate, isOverdue, isValidCycleDate, money, packageLabel, paymentDeadlineDate, renewalPeriodForIssue, todayCairo } from "@/lib/rules";
+import { cycleLabel, deadlineLabel, formatDateTime, invoiceDayFor, invoiceIssueDate, isOverdue, isValidCycleDate, money, packageLabel, paymentDeadlineDate, renewalPeriodForIssue, todayCairo } from "@/lib/rules";
+import { useRenewalDays } from "@/lib/tenant-context";
 import { invoiceCreationSignature, normalizeInvoiceCreationPayload } from "@/lib/invoice-idempotency";
 
 
@@ -46,6 +47,7 @@ export function InvoiceFormDialog({
   const [notes, setNotes] = useState("");
   const fallbackRequestIds = useRef<Record<string, string>>({});
   const { run, busy } = useRun();
+  const { days } = useRenewalDays();
 
   function invoiceRequestId(payload: ReturnType<typeof normalizeInvoiceCreationPayload>) {
     const signature = invoiceCreationSignature(payload);
@@ -100,7 +102,7 @@ export function InvoiceFormDialog({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!(amount > 0)) return void toast.error("اكتب مبلغ الفاتورة");
-    if (subId && period && !isValidCycleDate(period)) return void toast.error("دورة التجديد يجب أن تكون يوم 1 أو 15");
+    if (subId && period && !isValidCycleDate(period, days)) return void toast.error(`دورة التجديد يجب أن تكون يوم ${days.join(" أو ")}`);
     const line = lines.find((l) => l.id === subId);
     if (subId && period && line && Number(period.slice(8, 10)) !== line.renewal_day) return void toast.error("دورة التجديد لا تطابق مجموعة الخط المختار");
     const r = await run(
@@ -182,8 +184,8 @@ export function InvoiceFormDialog({
           </div>
           {subId && (
             <>
-              <Field label="دورة التجديد (اختياري)" hint="يوم التجديد 1 أو 15 (فاتورته تنزل يوم 28 أو 12). تمنع تكرار فاتورة نفس الدورة لنفس الخط.">
-                <Input type="date" value={period} onChange={(e) => { setPeriod(e.target.value); if (e.target.value && isValidCycleDate(e.target.value)) setDue(invoiceIssueDate(e.target.value)); }} />
+              <Field label="دورة التجديد (اختياري)" hint={`يوم التجديد ${days.join(" أو ")} (فاتورته تنزل يوم ${days.map(invoiceDayFor).join(" أو ")}). تمنع تكرار فاتورة نفس الدورة لنفس الخط.`}>
+                <Input type="date" value={period} onChange={(e) => { setPeriod(e.target.value); if (e.target.value && isValidCycleDate(e.target.value, days)) setDue(invoiceIssueDate(e.target.value)); }} />
               </Field>
               {period && <p className="text-sm font-medium">آخر موعد للسداد: {paymentDeadlineDate(invoiceIssueDate(period), Number(period.slice(8, 10)))} · الساعة 4:00 عصرًا بتوقيت القاهرة</p>}
             </>
