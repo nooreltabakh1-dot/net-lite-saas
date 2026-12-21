@@ -415,6 +415,7 @@ function RootComponent() {
     let disposed = false;
     let registration: ServiceWorkerRegistration | null = null;
     let controllerChangeHandler: (() => void) | null = null;
+    let visibilityChangeHandler: (() => void) | null = null;
 
     const checkForUpdate = () => {
       if (document.visibilityState !== "visible" || !registration) return;
@@ -447,7 +448,7 @@ function RootComponent() {
       void registration.update().catch((error) => {
         console.warn("Net Lite service worker update check failed", error);
       });
-      const onVisibilityChange = () => {
+      visibilityChangeHandler = () => {
         if (document.visibilityState === "hidden" && hasPendingControllerReload) {
           hasPendingControllerReload = false;
           window.location.reload();
@@ -455,14 +456,16 @@ function RootComponent() {
         }
         checkForUpdate();
       };
-      document.addEventListener("visibilitychange", onVisibilityChange);
+      document.addEventListener("visibilitychange", visibilityChangeHandler);
     }).catch((error) => {
       console.warn("Net Lite service worker registration failed", error);
     });
 
     return () => {
       disposed = true;
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (visibilityChangeHandler) {
+        document.removeEventListener("visibilitychange", visibilityChangeHandler);
+      }
       if (controllerChangeHandler) {
         navigator.serviceWorker.removeEventListener("controllerchange", controllerChangeHandler);
       }
