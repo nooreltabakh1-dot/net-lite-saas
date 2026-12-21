@@ -396,7 +396,7 @@ function OfflineNotice() {
   );
 }
 
-function TenantAppShell()function TenantAppShell() {
+function TenantAppShell() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const isAssistantScreen = isActive(path, "/assistant");
   const tenantBottomActiveIndex = BOTTOM.findIndex((item) => isActive(path, item.to));
@@ -481,12 +481,11 @@ function TenantAppShell()function TenantAppShell() {
     },
     staleTime: 5 * 60_000,
   });
-  const [deletionBusy, setDeletionBusy]  const [deletionBusy, setDeletionBusy] = useState(false);
+  const [deletionBusy, setDeletionBusy] = useState(false);
   const [deletionMessage, setDeletionMessage] = useState("");
   const [showAccessSupport, setShowAccessSupport] = useState(false);
 
   useEffect(() => {
-    // Keep the startup screen visible  useEffect(() => {
     // Keep the startup screen visible until merchant access checks settle;
     // errors also settle into an explicit blocked/retry UI below.
     if (!tenantStatus.isLoading && !deletionStatus.isLoading) {
@@ -495,10 +494,6 @@ function TenantAppShell()function TenantAppShell() {
   }, [tenantStatus.isLoading, deletionStatus.isLoading]);
 
 
-
-
-  useEffect(() => {
-    if (deletionStatus.data)
 
 
   useEffect(() => {
