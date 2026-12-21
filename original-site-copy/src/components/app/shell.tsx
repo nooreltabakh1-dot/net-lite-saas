@@ -31,7 +31,8 @@ import { syncOfflineCustomerMutations } from "@/lib/offline-customer-sync";
 import { todayCairo } from "@/lib/rules";
 import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from "@/lib/offline-app-state";
 import { isPlatformOwner } from "@/lib/platform-access";
-import { tenantContextQuery } from "@/lib/tenant-context";
+import { tenantContextQuery, tenantContextQueryKey, type TenantContext } from "@/lib/tenant-context";
+import { renewalDaysForSlug } from "@/lib/rules";
 import { LinkedAccountSwitcher } from "@/components/app/linked-account-switcher";
 import { TenantPresenceHeartbeat } from "@/components/app/tenant-presence-heartbeat";
 import { markAppReady } from "@/lib/app-ready";
@@ -51,7 +52,7 @@ function prefetchMerchantSection(to: string, queryClient: ReturnType<typeof useQ
   const queries = (() => {
     switch (to) {
       case "/dashboard":
-        return [statsQuery(), dashboardRenewalCountsQuery()];
+        return [statsQuery(), dashboardRenewalCountsQuery(renewalDaysForSlug(queryClient.getQueryData<TenantContext>(tenantContextQueryKey)?.tenant_slug ?? null))];
       case "/customers":
         return [activeCustomerListQuery()];
       case "/bookings":

@@ -1,5 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { isNetworkUnavailable, readOfflineAppState, writeOfflineAppState } from "@/lib/offline-app-state";
+import { isWeTenantSlug, renewalDaysForSlug, secondRenewalDay, type CycleDay } from "@/lib/rules";
 
 export type TenantContext = {
   current_tenant_id: string | null;
@@ -104,4 +106,11 @@ export function resetCurrentTenantIdCache(): void {
   currentTenantIdInFlight = null;
   currentTenantIdCachedValue = null;
   currentTenantIdCachedAt = 0;
+}
+
+/** Renewal days of the active section: WE renews on the 1st and 16th, Etisalat on the 1st and 15th. */
+export function useRenewalDays(): { slug: string | null; days: readonly CycleDay[]; secondDay: 15 | 16; isWe: boolean } {
+  const { data } = useQuery(tenantContextQuery());
+  const slug = data?.tenant_slug ?? null;
+  return { slug, days: renewalDaysForSlug(slug), secondDay: secondRenewalDay(slug), isWe: isWeTenantSlug(slug) };
 }

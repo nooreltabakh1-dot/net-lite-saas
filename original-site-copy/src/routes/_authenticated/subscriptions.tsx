@@ -9,6 +9,7 @@ const LineDialog = lazy(() => import("@/components/app/line-dialog").then((modul
 import { useShowMore } from "@/components/app/show-more";
 import { subscriptionListQuery, packagesQuery, type SubscriptionListLine } from "@/lib/data";
 import { money, packageLabel } from "@/lib/rules";
+import { useRenewalDays } from "@/lib/tenant-context";
 import { normalizeQuery } from "@/lib/search";
 
 export const Route = createFileRoute("/_authenticated/subscriptions")({
@@ -17,6 +18,7 @@ export const Route = createFileRoute("/_authenticated/subscriptions")({
 });
 
 function Subscriptions() {
+  const { secondDay } = useRenewalDays();
   const cq = useQuery(subscriptionListQuery());
   const pq = useQuery(packagesQuery());
   const [pkg, setPkg] = useState("all");
@@ -70,7 +72,7 @@ function Subscriptions() {
           <NativeSelect value={day} onChange={(e) => setDay(e.target.value)}>
             <option value="all">كل مواعيد التجديد</option>
             <option value="1">يوم 1</option>
-            <option value="15">يوم 15</option>
+            <option value={String(secondDay)}>يوم {secondDay}</option>
           </NativeSelect>
           <NativeSelect value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="active">الخطوط النشطة</option>

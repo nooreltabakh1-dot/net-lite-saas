@@ -67,7 +67,11 @@ export type ActiveCustomerDirectoryFilters = {
   cursor?: { created_at: string; id: string } | null;
   search?: string;
   tab?: "active" | "d1" | "d15" | "vip";
+  /** Section renewal days: [1, 16] for WE, [1, 15] for Etisalat. The "d15" tab is the section second day. */
+  renewalDays?: readonly number[];
 };
+
+const secondRenewalDayOf = (days?: readonly number[]): 15 | 16 => (days?.includes(16) ? 16 : 15);
 
 /** Default customer directory path: server-side filters and keyset pagination. */
 export const activeCustomerListQuery = (filters: ActiveCustomerDirectoryFilters = {}) =>
@@ -88,7 +92,7 @@ export const activeCustomerListQuery = (filters: ActiveCustomerDirectoryFilters 
           p_status: "active",
           p_package_id: null,
           p_family_group: null,
-          p_renewal_day: filters.tab === "d1" ? 1 : filters.tab === "d15" ? 15 : null,
+          p_renewal_day: filters.tab === "d1" ? 1 : filters.tab === "d15" ? secondRenewalDayOf(filters.renewalDays) : null,
           p_package_type: null,
           p_search_scope: "any",
           p_is_vip: filters.tab === "vip" ? true : null,
@@ -107,7 +111,7 @@ export const activeCustomerListQuery = (filters: ActiveCustomerDirectoryFilters 
         if (cached) {
           const rows = cached.filter((customer) => customer.status === "active" &&
             (filters.tab === "vip" ? customer.is_vip : filters.tab === "d1" ? customer.subscriptions.some(s => s.status === "active" && s.renewal_day === 1) :
-              filters.tab === "d15" ? customer.subscriptions.some(s => s.status === "active" && s.renewal_day === 15) : true) &&
+              filters.tab === "d15" ? customer.subscriptions.some(s => s.status === "active" && s.renewal_day === secondRenewalDayOf(filters.renewalDays)) : true) &&
             customerMatches(customer, filters.search ?? ""));
           const offset = filters.cursor ? rows.findIndex(r => r.id === filters.cursor?.id) + 1 : 0;
           const page = rows.slice(Math.max(0, offset), Math.max(0, offset) + (filters.pageSize ?? 30) + 1);
@@ -231,14 +235,14 @@ export const customersQuery = () =>
 /** Aggregate dashboard renewal counters without downloading customer or subscription rows. */
 export type DashboardRenewalCounts = { todayCount: number; nextCount: number };
 
-export const dashboardRenewalCountsQuery = () => {
+export const dashboardRenewalCountsQuery = (days: readonly number[] = [1, 15]) => {
   const today = todayCairo();
   const todayDay = parseISO(today).d;
-  const nextDay = nextCycle(today).day;
-  const hasRenewalToday = todayDay === 1 || todayDay === 15;
+  const nextDay = nextCycle(today, days).day;
+  const hasRenewalToday = days.includes(todayDay);
 
   return queryOptions({
-    queryKey: ["customers", "dashboard-renewal-counts", today],
+    queryKey: ["customers", "dashboard-renewal-counts", today, days.join("-")],
     networkMode: "always" as const,
     queryFn: async (): Promise<DashboardRenewalCounts> => {
       const scope = await resolveOfflineCustomerScope();
@@ -683,7 +687,7 @@ export function appendUniqueBookingRows<T extends { id: string }>(current: T[], 
 }
 
 export type BookingCustomersPage = { rows: BookingCustomerListItem[]; has_more: boolean; reserved_count: number; day1_count: number; day15_count: number };
-export type BookingCustomersPageFilters = { pageSize?: number; cursor?: { created_at: string; customer_id: string } | null; day?: 1 | 15 | null; search?: string };
+export type BookingCustomersPageFilters = { pageSize?: number; cursor?: { created_at: string; customer_id: string } | null; day?: 1 | 15 | 16 | null; search?: string; renewalDays?: readonly number[] };
 export const bookingCustomersPageQuery = (filters: BookingCustomersPageFilters = {}) =>
   queryOptions({
     queryKey: ["customers", "booking-list", filters],
@@ -728,7 +732,7 @@ export const bookingCustomersPageQuery = (filters: BookingCustomersPageFilters =
         })), has_more: all.length > offset + size,
           reserved_count: cached.filter(c => c.status === "reserved").length,
           day1_count: cached.filter(c => c.status === "reserved" && c.subscriptions.some(s => s.status === "active" && s.renewal_day === 1)).length,
-          day15_count: cached.filter(c => c.status === "reserved" && c.subscriptions.some(s => s.status === "active" && s.renewal_day === 15)).length };
+          day15_count: cached.filter(c => c.status === "reserved" && c.subscriptions.some(s => s.status === "active" && s.renewal_day === secondRenewalDayOf(filters.renewalDays))).length };
       }
     }, staleTime: 30_000,
   });

@@ -6,7 +6,8 @@ import { NativeSelect } from "./native-select";
 import { packagesQuery, type Subscription } from "@/lib/data";
 import { FamilyLinePicker } from "./family-line-picker";
 import type { LineInput } from "@/lib/actions";
-import { packageLabel } from "@/lib/rules";
+import { invoiceDayFor, packageLabel } from "@/lib/rules";
+import { useRenewalDays } from "@/lib/tenant-context";
 
 export function emptyLine(): LineInput {
   return {
@@ -39,13 +40,14 @@ export function lineFromSub(s: Pick<Subscription, "package_id" | "package_type" 
     imei: s.imei,
     family_number: s.family_number,
     activation_date: s.activation_date,
-    renewal_day: (s.renewal_day === 15 ? 15 : 1) as 1 | 15,
+    renewal_day: (s.renewal_day === 15 || s.renewal_day === 16 ? s.renewal_day : 1) as 1 | 15 | 16,
     notes: s.notes,
   };
 }
 
 export function LineFields({ value, onChange, showLabel, showRenewalDay = true, familyRequired = true }: { value: LineInput; onChange: (v: LineInput) => void; showLabel?: boolean; showRenewalDay?: boolean; familyRequired?: boolean }) {
   const { data: packages = [] } = useQuery(packagesQuery());
+  const { secondDay } = useRenewalDays();
   const set = (patch: Partial<LineInput>) => onChange({ ...value, ...patch });
   const isAir = value.package_type === "air";
 
@@ -84,9 +86,9 @@ export function LineFields({ value, onChange, showLabel, showRenewalDay = true, 
         )}
       </div>
       {showRenewalDay && <Field label="موعد التجديد *">
-        <NativeSelect required value={value.renewal_day} onChange={(e) => set({ renewal_day: Number(e.target.value) === 15 ? 15 : 1 })}>
+        <NativeSelect required value={value.renewal_day} onChange={(e) => set({ renewal_day: Number(e.target.value) === secondDay ? secondDay : 1 })}>
           <option value={1}>يوم 1 (الفاتورة تنزل يوم 28)</option>
-          <option value={15}>يوم 15 (الفاتورة تنزل يوم 12)</option>
+          <option value={secondDay}>يوم {secondDay} (الفاتورة تنزل يوم {invoiceDayFor(secondDay)})</option>
         </NativeSelect>
       </Field>}
       <Field label="رقم التفعيل *">

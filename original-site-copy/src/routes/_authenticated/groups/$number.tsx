@@ -11,6 +11,7 @@ import { useRun } from "@/components/app/use-run";
 import { groupMembersQuery, groupsQuery } from "@/lib/data";
 import { deleteGroup } from "@/lib/actions";
 import { formatDate, money, packageLabel } from "@/lib/rules";
+import { useRenewalDays } from "@/lib/tenant-context";
 
 const GroupDialog = lazy(() => import("@/components/app/group-dialog").then((module) => ({ default: module.GroupDialog })));
 
@@ -29,12 +30,13 @@ function GroupPage() {
   const { run } = useRun();
   const group = gq.data?.find((g) => g.group_number === number) ?? null;
   const members = useMemo(() => membersByGroup(cq.data ?? []).get(number) ?? [], [cq.data, number]);
+  const { days } = useRenewalDays();
 
   if (gq.isLoading || cq.isLoading) return <Loading />;
   if (!group && members.length === 0) return <EmptyState title="خط العائله غير موجود" action={<Button asChild><Link to="/groups">خطوط العائله</Link></Button>} />;
 
   const quota = familyGroupCapacity(members);
-  const sections = ([1, 15] as const).map((d) => ({
+  const sections = days.map((d) => ({
     day: d,
     items: members.filter((m) => m.s.renewal_day === d && m.c.status !== "archived" && m.s.status === "active"),
   }));

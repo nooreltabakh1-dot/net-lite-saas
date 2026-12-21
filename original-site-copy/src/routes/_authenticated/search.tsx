@@ -8,6 +8,7 @@ import { usePaymentMap } from "@/components/app/use-payment-map";
 import { useShowMore } from "@/components/app/show-more";
 import { advancedSearchCustomersPageQuery, packagesQuery } from "@/lib/data";
 import { packageLabel } from "@/lib/rules";
+import { useRenewalDays } from "@/lib/tenant-context";
 
 export const Route = createFileRoute("/_authenticated/search")({
   head: () => ({ meta: [{ title: "البحث المتقدم | Net Lite" }, { name: "description", content: "البحث المتقدم وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "البحث المتقدم | Net Lite" }, { property: "og:description", content: "البحث المتقدم وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -17,6 +18,7 @@ export const Route = createFileRoute("/_authenticated/search")({
 type Scope = "any" | "activation" | "family" | "whatsapp" | "renewal" | "name";
 
 function SearchPage() {
+  const { secondDay } = useRenewalDays();
   const [q, setQ] = useState("");
   const [scope, setScope] = useState<Scope>("any");
   const [status, setStatus] = useState("all");
