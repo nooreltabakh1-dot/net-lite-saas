@@ -28,6 +28,7 @@ const TIMEOUT_MS = 20000;
 const STATE_KEY = "current";
 const CHAT_KEY = "chat_id";
 const PROXY = "https://api.allorigins.win/raw?url=";
+const PROXY_TIMEOUT_MS = 8000;
 
 function nowIso() {
   return new Date().toISOString();
@@ -85,7 +86,7 @@ async function probeProxy(target) {
     const res = await fetch(PROXY + encodeURIComponent(target), {
       redirect: "follow",
       headers: { "user-agent": "net-lite-uptime/1.1" },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
     });
     const body = await res.text();
     // A proxy failure answers with its own error page, not the app.
@@ -169,9 +170,7 @@ async function runAndStore(env, targetOverride) {
   const prev = await loadState(env);
   const at = nowIso();
 
-  const probes = [];
-  probes.push(await probeProxy(target));
-  probes.push(await probeBinding(env, target));
+  const probes = await Promise.all([probeProxy(target), probeBinding(env, target)]);
 
   const usable = probes.filter(function (p) { return p.available; });
   const down = usable.find(function (p) { return !p.ok; });
