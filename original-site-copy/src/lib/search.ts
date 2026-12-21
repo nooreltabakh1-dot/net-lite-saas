@@ -1,7 +1,7 @@
 import type { ActiveCustomerListItem, ArchivedCustomerListItem, BookingCustomerListItem, CustomerWithLines, SearchCustomerListItem } from "./data";
 
 // Known gap, unchanged behaviour and not a regression: Arabic-Indic digits typed in any search box match nothing.
-// normalizeQuery converts query digits to ASCII, but per-field matching strips non-ASCII digits from stored values with /\\D/g.
+// normalizeQuery converts query digits to ASCII, but per-field matching strips non-ASCII digits from stored values with /\D/g.
 // The SQL function public.nl_normalize_query behaves the same way.
 // Stored phone and line numbers are ASCII, so this only affects searches where someone types Arabic-Indic digits.
 export function normalizeQuery(q: string): string {
