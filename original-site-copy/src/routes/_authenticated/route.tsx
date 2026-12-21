@@ -75,12 +75,12 @@ function MaintenanceSessionGuard() {
           // Keep the encrypted offline database intact so pending offline work is not lost.
           queryClient.clear();
           resetPlatformMaintenanceCache();
-          resetPlatformMaintenanceCache();
-      await navigate({ to: "/maintenance", replace: true });
+          await navigate({ to: "/maintenance", replace: true });
         }
       } catch {
         // Fail closed if the platform cannot verify whether maintenance is active.
         queryClient.clear();
+        resetPlatformMaintenanceCache();
         await navigate({ to: "/maintenance", replace: true });
       } finally {
         checking = false;
@@ -126,6 +126,7 @@ function AuthenticatedApp() {
       }
       if (!active) return;
       queryClient.clear();
+      resetPlatformMaintenanceCache();
       await navigate({ to: "/maintenance", replace: true });
     })();
     return () => { active = false; };
@@ -169,7 +170,6 @@ export const Route = createFileRoute("/_authenticated")({
     if (sessionError || !sessionUser) {
       if (maintenance.enabled) {
         resetPlatformMaintenanceCache();
-        resetPlatformMaintenanceCache();
         throw redirect({ to: "/maintenance" });
       }
       throw redirect({ to: "/auth", search: { redirect: location.href } });
@@ -198,6 +198,7 @@ export const Route = createFileRoute("/_authenticated")({
         if (error) throw error;
         ownerRole = data === true;
       } catch {
+        if (maintenance.enabled) resetPlatformMaintenanceCache();
         throw redirect({ to: maintenance.enabled ? "/maintenance" : "/auth", search: { redirect: location.href } });
       }
     }
@@ -214,6 +215,7 @@ export const Route = createFileRoute("/_authenticated")({
         }
         if (!ownerVerified) throw redirect({ to: "/auth", search: { redirect: location.href } });
       } else if (!maintenance.allowed) {
+        resetPlatformMaintenanceCache();
         throw redirect({ to: "/maintenance" });
       }
     }
