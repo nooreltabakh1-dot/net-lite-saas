@@ -21,7 +21,9 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
-          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -c "select p.oid::regprocedure::text as signature from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'submit_tenant_application';"
+          SIG=$(psql "$SUPABASE_DB_URL" -tA -v ON_ERROR_STOP=1 -c "select string_agg(p.oid::regprocedure::text, ' ~ ') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'submit_tenant_application';")
+          echo "LIVE_SIGNATURES=$SIG"
+          echo "::notice title=LIVE_SIGNATURES::$SIG"
 
       - name: Detect a Supabase access token
         id: token
