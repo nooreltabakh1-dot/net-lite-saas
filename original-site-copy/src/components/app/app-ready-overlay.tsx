@@ -306,13 +306,16 @@ export function AppReadyOverlay() {
 
         const { data: tenant, error } = await (supabase as any)
           .from("tenants")
-          .select("slug")
+          .select("slug, brand")
           .eq("id", tenantId)
           .maybeSingle();
         if (error) throw error;
 
         if (!cancelled) {
-          setSection(String(tenant?.slug ?? "").startsWith("we-") ? "we" : "etisalat");
+          const brand = tenant?.brand;
+          const useWeIntro = brand === "we" ||
+            (brand !== "etisalat" && String(tenant?.slug ?? "").startsWith("we-"));
+          setSection(useWeIntro ? "we" : "etisalat");
         }
       } catch {
         if (!cancelled) setSection("etisalat");
