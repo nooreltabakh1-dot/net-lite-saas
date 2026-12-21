@@ -12,7 +12,9 @@
 //   TELEGRAM_BOT_TOKEN   secret from @BotFather
 //   TELEGRAM_CHAT_ID     optional; found automatically from getUpdates
 //   TARGET               plain variable, the public address to check
-//   KEY                  plain variable guarding /check and /test
+//   KEY                  admin key for the manual endpoints /check, /test and
+//                        /backup. When it is not set, those endpoints refuse
+//                        every request instead of running unguarded.
 //
 // Why three ways to check: a Worker may not fetch another Worker on the same
 // workers.dev zone (Cloudflare answers 404 "error code: 1042"), so the public
@@ -274,11 +276,13 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const key = url.searchParams.get("key") || "";
-    const guarded = Boolean(env.KEY) && key !== env.KEY;
+    // Fail closed. If no admin key is configured, the manual endpoints stay shut:
+    // only the cron runs checks, and only the cron dispatches a backup.
+    const guarded = !env.KEY || key !== env.KEY;
 
     if (url.pathname === "/status") {
       const state = await loadState(env);
-      return json(Object.assign({}, state, { now: nowIso(), telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), backupTriggerConfigured: Boolean(env.GITHUB_TOKEN) }));
+      return json(Object.assign({}, state, { now: nowIso(), telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), backupTriggerConfigured: Boolean(env.GITHUB_TOKEN), manualEndpointsEnabled: Boolean(env.KEY) }));
     }
 
     if (url.pathname === "/check") {
@@ -304,4 +308,5 @@ export default {
     });
   },
 };
+
 
