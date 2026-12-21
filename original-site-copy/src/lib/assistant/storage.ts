@@ -52,7 +52,7 @@ function hasSeenTenantServerThreads(ownerId: string): boolean {
   }
 }
 
-function markTenantServerThreadsSeen(ownerId: string): void {
+export function markTenantServerThreadsSeen(ownerId: string): void {
   try {
     window.sessionStorage.setItem(serverSeenKey(ownerId), '1');
   } catch {
