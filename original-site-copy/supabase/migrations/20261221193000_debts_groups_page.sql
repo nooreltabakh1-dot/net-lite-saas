@@ -192,20 +192,16 @@ BEGIN
       'last_sent', p.last_sent,
       'invoices', p.invoices
     ) ORDER BY p.overdue DESC, p.total DESC, p.customer_id ASC), '[]'::jsonb),
-    (SELECT count(*) > p_page_size FROM candidates)
-  INTO v_rows, v_has_more
-  FROM page p;
-
-  SELECT
-    jsonb_build_object(
+    (SELECT count(*) > p_page_size FROM candidates),
+    (SELECT jsonb_build_object(
       'all', c.all_count,
       'overdue', c.overdue_count,
       'not_sent', c.not_sent_count,
       'sent', c.sent_count
-    ),
-    c.debt_total
-  INTO v_counts, v_total_debt
-  FROM counts c;
+    ) FROM counts c),
+    (SELECT c.debt_total FROM counts c)
+  INTO v_rows, v_has_more, v_counts, v_total_debt
+  FROM page p;
 
   RETURN jsonb_build_object(
     'rows', v_rows,
