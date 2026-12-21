@@ -407,8 +407,23 @@ function TenantAppShell() {
   // but resets naturally on a full page reload or a fresh login session.
   const [dark, setDark] = useState(false);
   const [subscriptionBannerVisible, setSubscriptionBannerVisible] = useState(true);
+  const [shellReady, setShellReady] = useState(false);
   const navigate = useNavigate();
   const qc = useQueryClient();
+
+  useEffect(() => {
+    let idleCallbackId: number | undefined;
+    let fallbackTimerId: number | undefined;
+    if (typeof window.requestIdleCallback === "function") {
+      idleCallbackId = window.requestIdleCallback(() => setShellReady(true), { timeout: 1500 });
+    } else {
+      fallbackTimerId = window.setTimeout(() => setShellReady(true), 300);
+    }
+    return () => {
+      if (idleCallbackId !== undefined) window.cancelIdleCallback(idleCallbackId);
+      if (fallbackTimerId !== undefined) window.clearTimeout(fallbackTimerId);
+    };
+  }, []);
   const prefetchSection = (to: string) => {
     if (to === "/assistant") preloadAssistantChat();
     prefetchMerchantSection(to, qc);
@@ -462,7 +477,7 @@ function TenantAppShell() {
   };
   const platformSubscription = useQuery({
     queryKey: ["merchant-platform-subscription-shell"],
-    enabled: !!tenantContext.data?.current_tenant_id,
+    enabled: shellReady && !!tenantContext.data?.current_tenant_id,
     queryFn: async () => {
       const tenantId = tenantContext.data?.current_tenant_id;
       if (!tenantId) return null;
@@ -474,7 +489,7 @@ function TenantAppShell() {
   });
   const platformBillingSettings = useQuery({
     queryKey: ["platform-billing-settings-shell"],
-    enabled: true,
+    enabled: shellReady,
     queryFn: async () => {
       const { data, error } = await (supabase as any).from("platform_billing_settings")
         .select("free_mode,discount_percent,discount_audience,discount_started_at").eq("id", true).single();
@@ -748,7 +763,7 @@ function TenantAppShell() {
 
   return (
     <div className="nl-app-background min-h-dvh bg-background">
-      <TenantPresenceHeartbeat />
+      {shellReady && <TenantPresenceHeartbeat />}
       {/* Desktop sidebar */}
       <aside className="nl-desktop-glass-sidebar fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex no-print">
         <div className="flex h-16 items-center justify-between gap-2 border-b px-4">
