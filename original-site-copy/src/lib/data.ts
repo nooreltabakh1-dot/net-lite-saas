@@ -4,7 +4,7 @@ import { resolveCurrentTenantId } from "./tenant-context";
 import type { Tables } from "@/integrations/supabase/types";
 import { loadOfflineCustomers, resolveOfflineCustomerScope, saveOfflineCustomers } from "./offline-customer-cache";
 import { nextCycle, parseISO, todayCairo, type PaymentState } from "./rules";
-import { normalizeQuery } from "./search";
+import { customerMatches, normalizeQuery } from "./search";
 
 export type Customer = Tables<"customers">;
 export type Subscription = Tables<"subscriptions">;
@@ -61,15 +61,6 @@ export type ActiveCustomerPage = {
   rows: (ActiveCustomerListItem & { created_at: string })[];
   has_more: boolean;
 };
-function customerMatchesForDirectory(customer: CustomerWithLines, raw: string): boolean {
-  const q = raw.trim().toLowerCase().replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
-  if (!q) return true;
-  const digits = q.replace(/\D/g, "");
-  const fields = [customer.name, customer.notes, ...customer.subscriptions.flatMap(s => [s.label, s.package_name])];
-  const numbers = [customer.whatsapp_number, customer.renewal_number, ...customer.subscriptions.flatMap(s => [s.activation_number, s.line_number, s.family_number, s.imei])];
-  return fields.some(v => (v ?? "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").includes(q)) ||
-    (digits.length >= 3 && numbers.some(v => (v ?? "").replace(/\D/g, "").includes(digits)));
-}
 
 export type ActiveCustomerDirectoryFilters = {
   pageSize?: number;
@@ -117,7 +108,7 @@ export const activeCustomerListQuery = (filters: ActiveCustomerDirectoryFilters 
           const rows = cached.filter((customer) => customer.status === "active" &&
             (filters.tab === "vip" ? customer.is_vip : filters.tab === "d1" ? customer.subscriptions.some(s => s.status === "active" && s.renewal_day === 1) :
               filters.tab === "d15" ? customer.subscriptions.some(s => s.status === "active" && s.renewal_day === 15) : true) &&
-            customerMatchesForDirectory(customer, filters.search ?? ""));
+            customerMatches(customer, filters.search ?? ""));
           const offset = filters.cursor ? rows.findIndex(r => r.id === filters.cursor?.id) + 1 : 0;
           const page = rows.slice(Math.max(0, offset), Math.max(0, offset) + (filters.pageSize ?? 30) + 1);
           return { rows: page.slice(0, filters.pageSize ?? 30) as ActiveCustomerPage["rows"], has_more: page.length > (filters.pageSize ?? 30) };
@@ -719,7 +710,7 @@ export const bookingCustomersPageQuery = (filters: BookingCustomersPageFilters =
         if (!cached) throw error;
         const all = cached.filter(c => c.status === "reserved")
           .filter(c => !filters.day || c.subscriptions.some(s => s.status === "active" && s.renewal_day === filters.day))
-          .filter(c => customerMatchesForDirectory(c, filters.search ?? ""))
+          .filter(c => customerMatches(c, filters.search ?? ""))
           .sort((x,y) => y.created_at.localeCompare(x.created_at) || y.id.localeCompare(x.id));
         const cursorIndex = filters.cursor ? all.findIndex(c => c.id === filters.cursor?.customer_id) : -1;
         const offset = filters.cursor ? (cursorIndex >= 0 ? cursorIndex + 1 : all.length) : 0;
