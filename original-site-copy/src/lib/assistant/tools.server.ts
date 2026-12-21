@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { OwnerContext } from './auth.server';
 import { assertAssistantOwner } from './auth.server';
 import { customerFilterSchema, recordSchema, operationSchema, whatsappSchema, deduplicateRecipients, missingCustomerCreationFields, type ActionPreview, type Operation } from './contracts';
-import { normalizeEgyptPhone, isOverdue, todayCairo, money } from '@/lib/rules';
+import { normalizeEgyptPhone, todayCairo, money } from '@/lib/rules';
 import { bookingMessage, paymentMessage } from '@/lib/messages';
 import type { CustomerWithLines, InvoiceWithRefs } from '@/lib/data';
 import type { Json } from '@/integrations/supabase/types';
@@ -12,8 +12,8 @@ function json(value:unknown):NonNullable<Json> { const result:Json=JSON.parse(JS
 async function allRows<T>(page:(from:number,to:number)=>PromiseLike<{data:T[]|null;error:{message:string}|null}>):Promise<T[]> { const out:T[]=[]; for(let from=0;;from+=500){const rows=checked(await page(from,from+499))||[];out.push(...rows);if(rows.length<500)return out;} }
 export async function matchingCustomers(context:OwnerContext, input:unknown) {
   const f=customerFilterSchema.parse(input);
-  const tenantResult=checked(await context.supabase.rpc('current_tenant_id'));
-  const result=checked(await context.supabase.rpc('assistant_match_customers',{
+  const tenantResult=checked(await (context.supabase as any).rpc('current_tenant_id'));
+  const result=checked(await (context.supabase as any).rpc('assistant_match_customers',{
     p_tenant_id:tenantResult,
     p_status:f.status||'all',
     p_search:f.search||null,
@@ -68,8 +68,8 @@ export async function prepareWhatsapp(context:OwnerContext,threadId:string,input
   const settings=checked(await context.supabase.from('tenant_settings').select('*').single());
   if(!settings.whatsapp_direct)throw new Error('الإرسال المباشر مغلق في إعدادات واتساب؛ لن يتم إرسال الرسائل أو فتح واتساب تلقائيًا');
   let customers=await matchingCustomers(context,p.filter||{});if(p.customer_ids){const ids=new Set(p.customer_ids);customers=customers.filter(c=>ids.has(c.id));if(customers.length!==ids.size)throw new Error('أحد العملاء المحددين غير موجود؛ جهز المستلمين مجددًا');}
-  const tenantForInvoices=checked(await context.supabase.rpc('current_tenant_id'));
-  const invoices=p.kind==='payment_request'?await context.supabase.rpc('assistant_pending_invoices',{
+  const tenantForInvoices=checked(await (context.supabase as any).rpc('current_tenant_id'));
+  const invoices=p.kind==='payment_request'?await (context.supabase as any).rpc('assistant_pending_invoices',{
     p_tenant_id:tenantForInvoices,
     p_customer_ids:customers.map(c=>c.id),
   }):{data:[],error:null};
