@@ -9,7 +9,7 @@ import { useClock } from "./use-clock";
 export function usePaymentMap(ids: string[]) {
   const now = useClock();
   const normalizedIds = useMemo(() => [...new Set(ids)].sort(), [ids]);
-  const tenantQuery = useQuery(currentTenantIdQuery());
+  const tenantQuery = useQuery({ ...currentTenantIdQuery(), enabled: normalizedIds.length > 0 });
   const statesQuery = useQuery({
     ...paymentStatesQuery(tenantQuery.data ?? "", normalizedIds),
     enabled: Boolean(tenantQuery.data) && normalizedIds.length > 0,
