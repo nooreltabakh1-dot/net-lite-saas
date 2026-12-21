@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Upload, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { resolveCurrentTenantId } from "@/lib/tenant-context";
 import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -116,10 +117,9 @@ export function MerchantPlatformSubscription() {
   const [notes, setNotes] = useState("");
   const [draftReady, setDraftReady] = useState(false);
   const tenant = useQuery({ queryKey: ["platform-subscription-tenant"], queryFn: async () => {
-    const { data, error } = await supabase.rpc("current_tenant_id");
-    if (error) throw error;
+    const data = await resolveCurrentTenantId();
     if (!data) throw new Error("تعذر تحديد حساب التاجر الحالي");
-    return data as string;
+    return data;
   }, staleTime: 5 * 60_000 });
   const draftKey = tenant.data ? `net-lite-subscription-request:${tenant.data}` : null;
   // Save text fields for this browser tab. The selected file stays in memory,

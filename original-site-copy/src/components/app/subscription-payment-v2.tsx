@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, CheckCircle2, Copy, FileImage, FileText, Loader2, RefreshCw, UploadCloud, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { resolveCurrentTenantId } from "@/lib/tenant-context";
 import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
 import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
@@ -62,10 +63,9 @@ export function SubscriptionPaymentRequest() {
   const tenant = useQuery({
     queryKey: ["payment-v2-tenant"],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("current_tenant_id");
-      if (error) throw error;
+      const data = await resolveCurrentTenantId();
       if (!data) throw new Error("تعذر تحديد حساب التاجر الحالي");
-      return data as string;
+      return data;
     },
     staleTime: 5 * 60_000,
   });
