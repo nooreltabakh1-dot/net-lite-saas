@@ -21,7 +21,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { clearOfflineCustomerCache } from "../lib/offline-customer-cache";
 import { clearOfflineAppState } from "../lib/offline-app-state";
 
-let hasReloadedForControllerChange = false;
+let hasHandledControllerChange = false;
 
 function NotFoundComponent() {
   return (
@@ -174,6 +174,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
   const [maintenanceGateReady, setMaintenanceGateReady] = useState(false);
+  const [updateReady, setUpdateReady] = useState(false);
 
   // A root beforeLoad is not guaranteed to rerun for every in-app navigation
   // while the root route remains mounted. Recheck active tabs so a newly
@@ -430,9 +431,13 @@ function RootComponent() {
       registration = nextRegistration;
 
       controllerChangeHandler = () => {
-        if (!hadController || hasReloadedForControllerChange) return;
-        hasReloadedForControllerChange = true;
-        window.location.reload();
+        if (!hadController || hasHandledControllerChange) return;
+        hasHandledControllerChange = true;
+        if (document.visibilityState === "hidden") {
+          window.location.reload();
+          return;
+        }
+        setUpdateReady(true);
       };
       navigator.serviceWorker.addEventListener("controllerchange", controllerChangeHandler);
 
@@ -460,6 +465,23 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <DirectionProvider dir="rtl">
         <AppReadyOverlay />
+        {updateReady ? (
+          <div
+            role="status"
+            dir="rtl"
+            className="fixed inset-x-4 z-40 mx-auto flex max-w-sm items-center justify-between gap-3 rounded-xl border border-border bg-background/95 px-3 py-2 text-sm text-foreground shadow-lg backdrop-blur"
+            style={{ top: "max(12px, env(safe-area-inset-top))", pointerEvents: "auto" }}
+          >
+            <span>في إصدار جديد جاهز للتحديث</span>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              تحديث الآن
+            </button>
+          </div>
+        ) : null}
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         {maintenanceGateReady ? <Outlet /> : null}
         <Toaster position="top-center" richColors dir="rtl" />
