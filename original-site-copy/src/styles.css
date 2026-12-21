@@ -11,6 +11,10 @@
 
 @custom-variant dark (&:is(.dark *));
 
+html, body {
+  overscroll-behavior-y: contain;
+}
+
 /*
  * Design system definition.
  *
@@ -1697,4 +1701,41 @@ body:has(.nl-fast-entry-dialog) [data-radix-dialog-overlay] {
 [data-radix-dialog-overlay][data-state="closed"] {
   animation-delay: 0ms !important;
   transition-delay: 0ms !important;
+}
+
+
+/* Branded pull indicator is visible only in the installed authenticated app. */
+.nl-installed-pull-indicator {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in oklch, var(--color-primary) 22%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--color-background) 78%, transparent);
+  box-shadow: 0 2px 10px oklch(0 0 0 / 7%);
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: width 80ms ease-out, height 80ms ease-out, opacity 150ms ease;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.nl-installed-pull-indicator > span {
+  width: 58%;
+  height: 58%;
+  border: 2px solid color-mix(in oklch, var(--color-primary) 18%, transparent);
+  border-top-color: color-mix(in oklch, var(--color-primary) 68%, transparent);
+  border-radius: 9999px;
+}
+.nl-installed-pull-indicator.is-refreshing > span {
+  animation: nl-pull-refresh-spin 700ms linear infinite;
+}
+@keyframes nl-pull-refresh-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nl-installed-pull-indicator { transition-duration: 150ms; }
+  .nl-installed-pull-indicator.is-refreshing > span { animation-duration: 1.4s; }
 }
