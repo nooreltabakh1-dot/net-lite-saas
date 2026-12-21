@@ -9,7 +9,10 @@ export type PlatformMaintenanceStatus = {
   allowed: boolean;
 };
 
-const MAINTENANCE_FRESH_MS = 15_000;
+// How long a fetched maintenance decision stays usable. Every open tab reads it on
+// navigation, so 60s keeps the banner and the access gate honest while cutting those
+// reads from about 240 an hour per tab to about 60.
+const MAINTENANCE_FRESH_MS = 60_000;
 
 let cached: { value: PlatformMaintenanceStatus; at: number } | null = null;
 let inFlight: Promise<PlatformMaintenanceStatus> | null = null;
