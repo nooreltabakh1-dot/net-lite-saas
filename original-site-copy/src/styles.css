@@ -1380,17 +1380,33 @@ body:has(.nl-customer-dialog) [data-radix-dialog-overlay] {
 @media (prefers-reduced-motion: reduce) { .nl-liquid-tabs-trigger, .nl-liquid-field { transition: none; } }
 
 
+/* Shadow the visible fixed composer shell, outside its clipping boundary. */
+.nl-assistant-composer-shell {
+  box-shadow: 0 1px 3px rgba(0,0,0,0.18), 0 4px 12px rgba(0,0,0,0.10);
+}
+.dark .nl-assistant-composer-shell {
+  box-shadow: 0 1px 3px rgba(255,255,255,0.16), 0 4px 12px rgba(255,255,255,0.10);
+}
+
+/* Keep the mobile scroll-to-bottom control 12px above the fixed composer shell. */
+.nl-assistant-scroll-button {
+  position: fixed !important;
+  bottom: calc(var(--assistant-composer-bottom, calc(0.5rem + env(safe-area-inset-bottom))) + 5rem) !important;
+  z-index: 40;
+}
+@media (min-width: 1024px) {
+  .nl-assistant-scroll-button {
+    position: absolute !important;
+    bottom: 1rem !important;
+  }
+}
+
 /* Unified Liquid Glass surface for the assistant message composer. */
 .nl-assistant-composer {
   width: 100%;
   border: 0;
   border-radius: 1.55rem;
   background: transparent;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.18), 0 4px 12px rgba(0,0,0,0.10);
-}
-
-.dark .nl-assistant-composer {
-  box-shadow: 0 1px 3px rgba(255,255,255,0.16), 0 4px 12px rgba(255,255,255,0.10);
 }
 .nl-assistant-composer [data-slot="input-group"] {
   min-height: 3.25rem;
