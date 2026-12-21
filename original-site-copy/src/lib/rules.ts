@@ -134,6 +134,17 @@ export function invoiceDaysText(days: number[]): string {
   return u.length ? `يوم ${u.join(" و ")} من كل شهر` : "—";
 }
 
+/** Etisalat keeps the wording the family-line cards have always used. */
+export const FAMILY_DISCOUNT_EXPIRY_LABEL = "معاد انتهاء الخصم";
+
+/** WE shows the same date under the secondary-coupon wording. */
+export const WE_SECONDARY_COUPON_LABEL = "موعد استلام القسيمة الثانوية";
+
+/** Label above the family-line discount-expiry date; the date value itself is the same for both brands. */
+export function familyDiscountExpiryLabel(isWe: boolean): string {
+  return isWe ? WE_SECONDARY_COUPON_LABEL : FAMILY_DISCOUNT_EXPIRY_LABEL;
+}
+
 export interface BookingAttempt {
   id: string;
   status: string;
