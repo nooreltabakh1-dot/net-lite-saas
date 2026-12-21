@@ -52,17 +52,11 @@ function PlatformTenants() {
       if (tenantError) throw tenantError;
       if (subscriptionError) throw subscriptionError;
       if (billingSettingsError) throw billingSettingsError;
-      // Read all non-archived customer tenant IDs in bounded pages so the
-      // directory count does not silently stop at the Data API row limit.
-      const customers: Array<{ tenant_id: string }> = [];
-      for (let offset = 0; ; offset += 1000) {
-        const { data: batch, error: customerError } = await (supabase as any).from("customers")
-          .select("tenant_id").neq("status", "archived").order("created_at", { ascending: true })
-          .range(offset, offset + 999);
-        if (customerError) throw customerError;
-        customers.push(...(batch ?? []));
-        if (!batch || batch.length < 1000) break;
-      }
+      // One owner-only aggregate returns the non-archived customer count per tenant,
+      // instead of paging every customer row through the Data API.
+      const { data: customerCountRows, error: customerCountError } = await (supabase as any)
+        .rpc("platform_tenant_customer_counts");
+      if (customerCountError) throw customerCountError;
       const ids = (tenants ?? []).map((tenant: any) => tenant.id);
       const [businessNames, presenceResult] = await Promise.all([
         ids.length ? directoryNamesFn({ data: { tenantIds: ids } }) : Promise.resolve([]),
@@ -75,8 +69,9 @@ function PlatformTenants() {
       const subscriptionByTenant = new Map((subscriptions ?? []).map((row: any) => [row.tenant_id, row]));
       const businessNameByTenant = new Map((businessNames ?? []).map((row: any) => [row.tenant_id, row.business_name]));
       const accountByTenant = new Map((businessNames ?? []).map((row: any) => [row.tenant_id, row]));
-      const customerCounts = new Map<string, number>();
-      for (const customer of customers ?? []) customerCounts.set(customer.tenant_id, (customerCounts.get(customer.tenant_id) ?? 0) + 1);
+      const customerCounts = new Map<string, number>(
+        (customerCountRows ?? []).map((row: any) => [row.tenant_id as string, Number(row.customer_count ?? 0)]),
+      );
       const lastSeen = new Map((presence ?? []).map((row: any) => [row.tenant_id, row.last_seen_at]));
       const now = Date.now();
       const activities = (tenants ?? []).map((tenant: any) => {

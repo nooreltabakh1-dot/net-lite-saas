@@ -207,14 +207,12 @@ export const getPlatformMerchantAccountActivities = createServerFn({ method: "PO
     for (const subscription of subscriptions ?? []) {
       if (!subscriptionByTenant.has(subscription.tenant_id)) subscriptionByTenant.set(subscription.tenant_id, subscription);
     }
-    const customerCounts = await Promise.all(tenantIds.map(async (tenantId) => {
-      const { count, error } = await db.from("customers")
-        .select("id", { count: "exact", head: true })
-        .eq("tenant_id", tenantId).neq("status", "archived");
-      if (error) throw new Error("تعذر تحميل عدد عملاء أحد الأنشطة.");
-      return [tenantId, count ?? 0] as const;
-    }));
-    const customerCountByTenant = new Map(customerCounts);
+    const { data: customerCountRows, error: customerCountError } = await ((context as OwnerContext).supabase as any)
+      .rpc("platform_tenant_customer_counts");
+    if (customerCountError) throw new Error("تعذر تحميل عدد عملاء أحد الأنشطة.");
+    const customerCountByTenant = new Map<string, number>(
+      (customerCountRows ?? []).map((row: any) => [row.tenant_id as string, Number(row.customer_count ?? 0)]),
+    );
     const activities = (tenants ?? []).map((tenant: any) => ({
       tenantId: tenant.id,
       businessName: businessNameByTenant.get(tenant.id) || tenant.name,
