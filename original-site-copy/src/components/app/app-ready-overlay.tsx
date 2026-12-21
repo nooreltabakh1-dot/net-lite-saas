@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { resolveCurrentTenantId } from "@/lib/tenant-context";
 
 const WORDMARK = ["N", "e", "t", " ", "L", "i", "t", "e"];
 
@@ -297,8 +298,8 @@ export function AppReadyOverlay() {
           return;
         }
 
-        const { data: tenantId, error: tenantError } = await supabase.rpc("current_tenant_id");
-        if (tenantError || !tenantId) {
+        const tenantId = await resolveCurrentTenantId();
+        if (!tenantId) {
           if (!cancelled) setSection("etisalat");
           return;
         }
