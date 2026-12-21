@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WheelDatePicker } from "./wheel-date-picker";
 import { DateInput } from "./date-input";
@@ -63,10 +63,29 @@ describe("WheelDatePicker", () => {
 });
 
 describe("DateInput", () => {
-  it("keeps the native date input when the wheel cannot run", () => {
-    const { container } = render(<DateInput value="2027-01-10" onValueChange={vi.fn()} required />);
+  afterEach(() => {
+    vi.doUnmock("@/lib/wheel-date");
+    vi.resetModules();
+  });
+
+  it("keeps the native date input when the wheel cannot run", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/wheel-date", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("@/lib/wheel-date")>();
+      return { ...actual, supportsWheelPicker: () => false };
+    });
+    const { DateInput: FallbackInput } = await import("./date-input");
+    const { container } = render(<FallbackInput value="2027-01-10" onValueChange={vi.fn()} required />);
     const input = container.querySelector('input[type="date"]');
     expect(input).not.toBeNull();
     expect(input).toHaveAttribute("required");
+  });
+
+  it("shows the wheel control once the page is running", () => {
+    const { container } = render(<DateInput value="2027-01-10" onValueChange={vi.fn()} required />);
+    const input = container.querySelector('input[type="text"]');
+    expect(input).not.toBeNull();
+    expect(input).toHaveValue("2027/01/10");
+    expect(input).toHaveAttribute("aria-haspopup", "dialog");
   });
 });
