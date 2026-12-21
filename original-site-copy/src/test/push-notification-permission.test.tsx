@@ -140,6 +140,7 @@ describe("push notification permission synchronization", () => {
     });
 
     expect(screen.queryByText(/إذن الإشعارات مرفوض/)).not.toBeInTheDocument();
+    expect(screen.getByText("الإشعارات غير مفعّلة")).toBeInTheDocument();
     queryClient.clear();
   });
 });
