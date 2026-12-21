@@ -8,17 +8,17 @@ describe("AppReadyOverlay", () => {
     vi.useRealTimers();
   });
 
-  it("shows the new Net Lite brand intro for four seconds on app load", () => {
+  it("shows the reference-matched Net Lite intro for 4.2 seconds on app load", () => {
     vi.useFakeTimers();
     const { container } = render(<AppReadyOverlay />);
 
     expect(container.querySelector(".nl-startup-overlay")).toBeInTheDocument();
-    expect(container.querySelector(".nl-intro-app-icon")).toBeInTheDocument();
-    expect(container.querySelector(".nl-intro-monogram")).toBeInTheDocument();
+    expect(container.querySelector(".nl-intro-stage")).toBeInTheDocument();
+    expect(container.querySelector('.nl-intro-monogram[viewBox="0 0 300 350"]')).toBeInTheDocument();
     expect(container.querySelector(".nl-intro-wordmark")).toHaveTextContent("Net Lite");
 
     act(() => {
-      vi.advanceTimersByTime(3999);
+      vi.advanceTimersByTime(4199);
     });
     expect(container.querySelector(".nl-startup-overlay")).toBeInTheDocument();
 
