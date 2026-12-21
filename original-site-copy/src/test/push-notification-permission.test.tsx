@@ -49,7 +49,7 @@ describe("push notification permission synchronization", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getPublicKey.mockResolvedValue("AQIDBA==");
-    mocks.getDeviceState.mockResolvedValue({ enabled: false, registered: false });
+    mocks.getDeviceState.mockResolvedValue({ enabled: true, registered: true });
     mocks.saveSubscription.mockResolvedValue({ success: true });
     mocks.setSubscriptionEnabled.mockResolvedValue({ success: true });
     mocks.getPreferences.mockResolvedValue({});
@@ -140,7 +140,17 @@ describe("push notification permission synchronization", () => {
     });
 
     expect(screen.queryByText(/إذن الإشعارات مرفوض/)).not.toBeInTheDocument();
-    expect(screen.getByText("الإشعارات غير مفعّلة")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText("الإشعارات مفعّلة على هذا الجهاز")).toBeInTheDocument();
+    });
+
+    act(() => {
+      (window as Window & { __setNotificationPermission: (value: NotificationPermission) => void })
+        .__setNotificationPermission("denied");
+      fireEvent(document, new Event("visibilitychange"));
+    });
+    expect(await screen.findByText(/إذن الإشعارات مرفوض/)).toBeInTheDocument();
+    expect(screen.queryByText("الإشعارات مفعّلة على هذا الجهاز")).not.toBeInTheDocument();
     queryClient.clear();
   });
 });
