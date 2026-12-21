@@ -10,8 +10,10 @@
 # this file.
 #
 # How to change it:
-#   - When it runs: edit the cron line below. GitHub's cron is UTC, and Cairo is
-#     UTC+2, so "17 2 * * *" means 04:17 in Cairo.
+#   - When it runs: the Cloudflare uptime Worker dispatches this workflow every
+#     day at 02:17 UTC (04:17 in Cairo), from its own cron. This file has no
+#     schedule of its own on purpose: GitHub's cron for this repository fired
+#     hours late and could produce a second dump on the same day.
 #   - How long backups are kept: change retention-days (1 to 90).
 #   - GitHub can delay a scheduled run by a few minutes, and it pauses schedules
 #     after 60 days with no commit to the repo. Push any commit, or run the
@@ -37,9 +39,13 @@
 name: Daily database backup
 
 on:
-  schedule:
-    - cron: "17 2 * * *"
   workflow_dispatch:
+    inputs:
+      source:
+        description: "What asked for this run"
+        required: false
+        default: "manual"
+        type: string
 
 permissions:
   contents: read
@@ -54,6 +60,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Record what triggered this run
+        run: |
+          echo "Trigger: event=${{ github.event_name }} source=${{ inputs.source }}"
+
       - name: Install the PostgreSQL 17 client
         run: |
           set -euo pipefail
@@ -105,3 +115,4 @@ jobs:
           path: net-lite-backup-*.dump.gz
           retention-days: 30
           if-no-files-found: error
+
