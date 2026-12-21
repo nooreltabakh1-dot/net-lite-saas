@@ -686,6 +686,11 @@ export const customersByStatusQuery = (statuses: Array<Customer["status"]>) => {
   });
 };
 
+export function appendUniqueBookingRows<T extends { id: string }>(current: T[], incoming: T[]): T[] {
+  const known = new Set(current.map(row => row.id));
+  return [...current, ...incoming.filter(row => !known.has(row.id))];
+}
+
 export type BookingCustomersPage = { rows: BookingCustomerListItem[]; has_more: boolean; reserved_count: number; day1_count: number; day15_count: number };
 export type BookingCustomersPageFilters = { pageSize?: number; cursor?: { created_at: string; customer_id: string } | null; day?: 1 | 15 | null; search?: string };
 export const bookingCustomersPageQuery = (filters: BookingCustomersPageFilters = {}) =>
@@ -716,7 +721,8 @@ export const bookingCustomersPageQuery = (filters: BookingCustomersPageFilters =
           .filter(c => !filters.day || c.subscriptions.some(s => s.status === "active" && s.renewal_day === filters.day))
           .filter(c => customerMatchesForDirectory(c, filters.search ?? ""))
           .sort((x,y) => y.created_at.localeCompare(x.created_at) || y.id.localeCompare(x.id));
-        const offset = filters.cursor ? Math.max(0, all.findIndex(c => c.id === filters.cursor?.customer_id) + 1) : 0;
+        const cursorIndex = filters.cursor ? all.findIndex(c => c.id === filters.cursor?.customer_id) : -1;
+        const offset = filters.cursor ? (cursorIndex >= 0 ? cursorIndex + 1 : all.length) : 0;
         const size = filters.pageSize ?? 40;
         return { rows: all.slice(offset, offset + size), has_more: all.length > offset + size,
           reserved_count: cached.filter(c => c.status === "reserved").length,
