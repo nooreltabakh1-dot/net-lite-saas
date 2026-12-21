@@ -22,6 +22,7 @@ import {
   dashboardRenewalCountsQuery,
   groupsQuery,
   groupMembersQuery,
+  familyLineDirectoryQuery,
   openInvoicesQuery,
   packagesQuery,
   packageSubscriberCountsQuery,
@@ -426,6 +427,18 @@ function TenantAppShell() {
     refetchOnReconnect: true,
     refetchOnWindowFocus: true,
   });
+  const prefetchedTenantId = useRef<string | null>(null);
+  useEffect(() => {
+    const tenantId = tenantContext.data?.current_tenant_id;
+    if (!tenantId || prefetchedTenantId.current === tenantId) return;
+    prefetchedTenantId.current = tenantId;
+    for (const query of [packagesQuery(), familyLineDirectoryQuery()]) {
+      void qc.prefetchQuery(query).catch(() => {
+        // Shell prefetch is opportunistic; section queries retain normal error handling.
+      });
+    }
+  }, [tenantContext.data?.current_tenant_id, qc]);
+
   const owner = {
     data: tenantContext.data?.is_tenant_admin,
     isLoading: tenantContext.isLoading,
