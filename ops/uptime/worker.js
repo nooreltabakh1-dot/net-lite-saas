@@ -32,6 +32,10 @@ const CHAT_KEY = "chat_id";
 const PROXY = "https://api.allorigins.win/raw?url=";
 const BACKUP_CRON = "17 2 * * *";
 const BACKUP_WORKFLOW = "database-backup.yml";
+const RATE_KEY = "rate-limits";
+const BACKUP_MIN_GAP_MS = 30 * 60 * 1000;   // one backup request every 30 minutes
+const BACKUP_PER_DAY = 2;                    // and at most two a day
+const TEST_PER_HOUR = 3;                     // test messages: three an hour
 const REPO = "nooreltabakh1-dot/net-lite-saas";
 const PROXY_TIMEOUT_MS = 8000;
 
@@ -135,6 +139,74 @@ async function dispatchBackup(env, source) {
   } catch (e) {
     return { dispatched: false, reason: "github request failed: " + (e && e.message ? e.message : String(e)) };
   }
+}
+
+// Rate limits for the manual endpoints, kept in KV so they survive restarts.
+// The cron never passes through here: the nightly check and the nightly backup
+// dispatch are not limited, only the endpoints a key holder can call by hand.
+async function loadRate(env) {
+  try {
+    return JSON.parse((await env.STATE.get(RATE_KEY)) || "{}") || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+async function saveRate(env, r) {
+  await env.STATE.put(RATE_KEY, JSON.stringify(r));
+}
+
+function utcDay(at) {
+  return String(at).slice(0, 10);
+}
+
+async function takeBackupSlot(env) {
+  const at = nowIso();
+  const now = Date.now();
+  const r = await loadRate(env);
+  const last = r.backupLastAt ? Date.parse(r.backupLastAt) : 0;
+  if (last && now - last < BACKUP_MIN_GAP_MS) {
+    return {
+      allowed: false,
+      reason: "a backup was already requested less than 30 minutes ago",
+      retryAfterSeconds: Math.ceil((BACKUP_MIN_GAP_MS - (now - last)) / 1000),
+    };
+  }
+  const day = utcDay(at);
+  const usedToday = r.backupDay === day ? (r.backupCount || 0) : 0;
+  if (usedToday >= BACKUP_PER_DAY) {
+    return {
+      allowed: false,
+      reason: "the daily limit of " + BACKUP_PER_DAY + " backup requests is already used",
+      retryAfterSeconds: 0,
+    };
+  }
+  r.backupLastAt = at;
+  r.backupDay = day;
+  r.backupCount = usedToday + 1;
+  await saveRate(env, r);
+  return { allowed: true, usedToday: r.backupCount };
+}
+
+async function takeTestSlot(env) {
+  const now = Date.now();
+  const r = await loadRate(env);
+  const recent = (Array.isArray(r.testAt) ? r.testAt : []).filter(function (t) {
+    const ms = Date.parse(t);
+    return !isNaN(ms) && now - ms < 60 * 60 * 1000;
+  });
+  if (recent.length >= TEST_PER_HOUR) {
+    const oldest = Date.parse(recent[0]);
+    return {
+      allowed: false,
+      reason: "the hourly limit of " + TEST_PER_HOUR + " test messages is already used",
+      retryAfterSeconds: Math.max(1, Math.ceil((60 * 60 * 1000 - (now - oldest)) / 1000)),
+    };
+  }
+  recent.push(new Date(now).toISOString());
+  r.testAt = recent;
+  await saveRate(env, r);
+  return { allowed: true, usedThisHour: recent.length };
 }
 
 async function loadState(env) {
@@ -282,7 +354,8 @@ export default {
 
     if (url.pathname === "/status") {
       const state = await loadState(env);
-      return json(Object.assign({}, state, { now: nowIso(), telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), backupTriggerConfigured: Boolean(env.GITHUB_TOKEN), manualEndpointsEnabled: Boolean(env.KEY) }));
+      const rate = await loadRate(env);
+      return json(Object.assign({}, state, { now: nowIso(), telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), backupTriggerConfigured: Boolean(env.GITHUB_TOKEN), manualEndpointsEnabled: Boolean(env.KEY), rateLimits: { backupPerRunMinutes: 30, backupPerDay: BACKUP_PER_DAY, testPerHour: TEST_PER_HOUR, backupLastAt: rate.backupLastAt || null, backupCountToday: rate.backupDay === utcDay(nowIso()) ? (rate.backupCount || 0) : 0 } }));
     }
 
     if (url.pathname === "/check") {
@@ -293,14 +366,26 @@ export default {
 
     if (url.pathname === "/backup") {
       if (guarded) return json({ error: "forbidden" }, 403);
+      const slot = await takeBackupSlot(env);
+      if (!slot.allowed) {
+        return json({ error: "rate_limited", reason: slot.reason, retryAfterSeconds: slot.retryAfterSeconds, limits: { perRunMinutes: 30, perDay: BACKUP_PER_DAY } }, 429);
+      }
       const result = await dispatchBackup(env, url.searchParams.get("source") || "cloudflare-cron");
-      return json(result);
+      return json(Object.assign({}, result, { rateLimits: { usedToday: slot.usedToday, perDay: BACKUP_PER_DAY, perRunMinutes: 30 } }));
     }
 
     if (url.pathname === "/test") {
       if (guarded) return json({ error: "forbidden" }, 403);
+      const slot = await takeTestSlot(env);
+      if (!slot.allowed) {
+        return json({ error: "rate_limited", reason: slot.reason, retryAfterSeconds: slot.retryAfterSeconds, limits: { perHour: TEST_PER_HOUR } }, 429);
+      }
+      // ?dry=1 spends a slot without sending, for checking the limit itself.
+      if (url.searchParams.get("dry") === "1") {
+        return json({ dry: true, sent: false, rateLimits: { usedThisHour: slot.usedThisHour, perHour: TEST_PER_HOUR } });
+      }
       const result = await sendTelegram(env, "🔔 تجربة تنبيه من نت لايت: القناة شغالة. الموقع نفسه مش واقف.");
-      return json(result);
+      return json(Object.assign({}, result, { rateLimits: { usedThisHour: slot.usedThisHour, perHour: TEST_PER_HOUR } }));
     }
 
     return new Response("net-lite-uptime: GET /status for the current state.\n", {
@@ -308,5 +393,6 @@ export default {
     });
   },
 };
+
 
 
