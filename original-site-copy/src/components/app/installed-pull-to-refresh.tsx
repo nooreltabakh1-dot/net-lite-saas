@@ -120,12 +120,14 @@ export function InstalledPullToRefresh() {
           }
         })();
 
+        let updateTimeout: number | undefined;
         await Promise.race([
           updateCheck,
           new Promise<void>((resolve) => {
-            window.setTimeout(resolve, SERVICE_WORKER_UPDATE_TIMEOUT_MS);
+            updateTimeout = window.setTimeout(resolve, SERVICE_WORKER_UPDATE_TIMEOUT_MS);
           }),
         ]);
+        if (updateTimeout !== undefined) window.clearTimeout(updateTimeout);
 
         const remainingBadgeTime = Math.max(
           0,
