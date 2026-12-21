@@ -5,7 +5,9 @@ CREATE OR REPLACE FUNCTION public.assistant_match_customers(
   p_search text,
   p_audience text,
   p_date date,
-  p_customer_ids uuid[] DEFAULT NULL
+  p_customer_ids uuid[] DEFAULT NULL,
+  p_ids_only boolean DEFAULT false,
+  p_limit integer DEFAULT NULL
 )
 RETURNS TABLE(customer jsonb, total_count bigint)
 LANGUAGE sql
@@ -111,18 +113,47 @@ AS $$
     ORDER BY m.id
   )
   SELECT
-    to_jsonb(x) || jsonb_build_object(
+    CASE WHEN p_ids_only THEN jsonb_build_object('id', x.id)
+    ELSE to_jsonb(x) || jsonb_build_object(
       'subscriptions',
       coalesce((
         SELECT jsonb_agg(to_jsonb(s) ORDER BY s.created_at DESC, s.id DESC)
         FROM public.subscriptions s
         WHERE s.tenant_id = p_tenant_id AND s.customer_id = x.id
       ), '[]'::jsonb)
-    ) AS customer,
+    ) END AS customer,
     x.full_count AS total_count
   FROM counted x
-  ORDER BY x.id;
-$$;
+  ORDER BY x.id
+  LIMIT p_limit;
+$;
+
+-- Exact recipient lookup: only the explicitly selected IDs in this tenant, with subscriptions.
+CREATE OR REPLACE FUNCTION public.assistant_get_customers_by_ids(
+  p_tenant_id uuid,
+  p_customer_ids uuid[]
+)
+RETURNS SETOF jsonb
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = public
+AS $
+  SELECT
+    to_jsonb(c) || jsonb_build_object(
+      'subscriptions',
+      coalesce((
+        SELECT jsonb_agg(to_jsonb(s) ORDER BY s.created_at DESC, s.id DESC)
+        FROM public.subscriptions s
+        WHERE s.tenant_id = p_tenant_id AND s.customer_id = c.id
+      ), '[]'::jsonb)
+    )
+  FROM public.customers c
+  WHERE p_tenant_id = public.current_tenant_id()
+    AND c.tenant_id = p_tenant_id
+    AND c.id = ANY(coalesce(p_customer_ids, ARRAY[]::uuid[]))
+  ORDER BY c.id;
+$;
 
 CREATE OR REPLACE FUNCTION public.assistant_pending_invoices(
   p_tenant_id uuid,
@@ -151,7 +182,9 @@ AS $$
   ORDER BY i.id;
 $$;
 
-REVOKE ALL ON FUNCTION public.assistant_match_customers(uuid, text, text, text, date, uuid[]) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.assistant_match_customers(uuid, text, text, text, date, uuid[]) TO authenticated;
+REVOKE ALL ON FUNCTION public.assistant_match_customers(uuid, text, text, text, date, uuid[], boolean, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.assistant_match_customers(uuid, text, text, text, date, uuid[], boolean, integer) TO authenticated;
+REVOKE ALL ON FUNCTION public.assistant_get_customers_by_ids(uuid, uuid[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.assistant_get_customers_by_ids(uuid, uuid[]) TO authenticated;
 REVOKE ALL ON FUNCTION public.assistant_pending_invoices(uuid, uuid[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.assistant_pending_invoices(uuid, uuid[]) TO authenticated;
