@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 
 const REFRESH_THRESHOLD = 64;
 const MAX_PULL = 112;
+const RELOAD_BADGE_MINIMUM_MS = 450;
 
 function isBlockedTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return true;
@@ -26,7 +26,6 @@ function dialogIsOpen(): boolean {
 }
 
 export function InstalledPullToRefresh() {
-  const queryClient = useQueryClient();
   const [pullSize, setPullSize] = useState(0);
   const [installed] = useState(() => typeof window !== "undefined" && window.matchMedia("(display-mode: standalone)").matches);
   const [visible, setVisible] = useState(false);
@@ -35,6 +34,9 @@ export function InstalledPullToRefresh() {
   const eligible = useRef(false);
   const busy = useRef(false);
   const hideTimer = useRef<number | null>(null);
+  const pullSizeRef = useRef(pullSize);
+
+  useEffect(() => { pullSizeRef.current = pullSize; }, [pullSize]);
 
   useEffect(() => {
     if (!installed) return;
@@ -105,54 +107,7 @@ export function InstalledPullToRefresh() {
       busy.current = true;
       setMounted(true);
       setVisible(true);
-      void (async () => {
-        try {
-          const activeQueries = queryClient.getQueryCache().getAll()
-            .filter((query) => query.getObserversCount() > 0);
-          await Promise.all(activeQueries.map((query) =>
-            queryClient.invalidateQueries({
-              queryKey: query.queryKey,
-              exact: true,
-              refetchType: "active",
-            }),
-          ));
-        } finally {
-          if ("serviceWorker" in navigator) {
-            try {
-              const registration = await navigator.serviceWorker.getRegistration();
-              if (registration) {
-                await registration.update();
-                const worker = registration.installing ?? registration.waiting;
-                if (worker) {
-                  if (worker.state !== "activated") {
-                    await new Promise<void>((resolve) => {
-                      let timeout: number | undefined;
-                      const finish = () => {
-                        worker.removeEventListener("statechange", onStateChange);
-                        if (timeout !== undefined) window.clearTimeout(timeout);
-                        resolve();
-                      };
-                      const onStateChange = () => {
-                        if (worker.state === "activated" || worker.state === "redundant") {
-                          finish();
-                        }
-                      };
-                      worker.addEventListener("statechange", onStateChange);
-                      timeout = window.setTimeout(finish, 3000);
-                      onStateChange();
-                    });
-                  }
-                  window.location.reload();
-                }
-              }
-            } catch (error) {
-              console.warn("Net Lite service worker update check failed", error);
-            }
-          }
-          busy.current = false;
-          hideAfterRelease();
-        }
-      })();
+      window.setTimeout(() => window.location.reload(), RELOAD_BADGE_MINIMUM_MS);
     };
 
     const onTouchCancel = () => {
@@ -172,67 +127,54 @@ export function InstalledPullToRefresh() {
       document.removeEventListener("touchcancel", onTouchCancel, true);
       if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
     };
-  }, [installed, queryClient]);
+  }, [installed]);
 
-  const pullSizeRef = useRef(pullSize);
-  useEffect(() => { pullSizeRef.current = pullSize; }, [pullSize]);
-
-  if (!installed) return null;
-  if (!mounted) return null;
+  if (!installed || !mounted) return null;
   return (
     <>
-      <style>{`@keyframes nl-pull-refresh-badge-pulse { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }`}</style>
-      <svg
-        aria-hidden="true"
-        className="nl-installed-pull-indicator"
-        width="36"
-        height="36"
-        viewBox="0 0 36 36"
-        style={{
-          display: "inline-block",
-          background: "transparent",
-          border: 0,
-          boxShadow: "none",
-          opacity: visible ? 1 : 0,
-          transition: "opacity 150ms ease-out",
-          animation: visible ? "nl-pull-refresh-badge-pulse 1.1s ease-in-out infinite" : "none",
-        }}
-      >
-        <defs>
-          <linearGradient id="nl-pull-refresh-badge-gradient" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#ff1e3c" />
-            <stop offset="40%" stopColor="#c8406f" />
-            <stop offset="65%" stopColor="#995385" />
-            <stop offset="100%" stopColor="#5572aa" />
-          </linearGradient>
-          <filter id="nl-pull-refresh-badge-glow" x="-100%" y="-100%" width="300%" height="300%">
-            <feMorphology in="SourceAlpha" operator="dilate" radius="4" result="spread" />
-            <feGaussianBlur in="spread" stdDeviation="6" result="blur" />
-            <feFlood floodColor="#e8a33d" floodOpacity="0.55" result="amber" />
-            <feComposite in="amber" in2="blur" operator="in" result="glow" />
-            <feMerge>
-              <feMergeNode in="glow" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-        <circle
-          cx="18"
-          cy="18"
-          r="18"
-          fill="url(#nl-pull-refresh-badge-gradient)"
-          filter="url(#nl-pull-refresh-badge-glow)"
-        />
-        <text
-          x="18"
-          y="18"
-          fill="#ffffff"
-          fontSize="22"
-          fontWeight="800"
-          textAnchor="middle"
-          dominantBaseline="central"
-        >N</text>
-      </svg>
+      <style>{`
+        @keyframes nl-pull-refresh-badge-pulse {
+          0%, 100% { opacity: 0.6; }
+          50% { opacity: 1; }
+        }
+        .nl-pull-refresh-badge-stage {
+          position: fixed;
+          top: max(0px, env(safe-area-inset-top));
+          left: 50%;
+          z-index: 10000;
+          display: grid;
+          width: 87px;
+          height: 87px;
+          place-items: center;
+          overflow: visible;
+          pointer-events: none;
+          transform: translateX(-50%);
+          opacity: ${visible ? 1 : 0};
+          transition: opacity 150ms ease-out;
+        }
+        .nl-pull-refresh-badge {
+          display: grid;
+          width: 27px;
+          height: 27px;
+          place-items: center;
+          overflow: visible;
+          border: 0;
+          border-radius: 50%;
+          background: linear-gradient(135deg, #ff1e3c 0%, #c8406f 40%, #995385 65%, #5572aa 100%);
+          box-shadow:
+            0 0 14px 4px rgba(240, 166, 58, 0.50),
+            0 0 30px 12px rgba(240, 166, 58, 0.22);
+          color: #fff;
+          font-size: 16px;
+          font-weight: 800;
+          line-height: 1;
+          text-align: center;
+          animation: ${visible ? "nl-pull-refresh-badge-pulse 1.1s ease-in-out infinite" : "none"};
+        }
+      `}</style>
+      <div aria-hidden="true" className="nl-pull-refresh-badge-stage">
+        <div className="nl-pull-refresh-badge">N</div>
+      </div>
     </>
   );
 }
