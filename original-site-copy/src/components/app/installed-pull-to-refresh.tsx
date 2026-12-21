@@ -126,10 +126,10 @@ export function InstalledPullToRefresh() {
                 if (worker) {
                   if (worker.state !== "activated") {
                     await new Promise<void>((resolve) => {
-                      let timeout: number;
+                      let timeout: number | undefined;
                       const finish = () => {
                         worker.removeEventListener("statechange", onStateChange);
-                        window.clearTimeout(timeout);
+                        if (timeout !== undefined) window.clearTimeout(timeout);
                         resolve();
                       };
                       const onStateChange = () => {
