@@ -6,8 +6,13 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { resolveCurrentTenantId } from "@/lib/tenant-context";
 import { invalidateOfflineCustomerScopeResolution, lockOfflineProtection } from "@/lib/offline-customer-cache";
+import { hasPendingRequest, sectionLabel, sectionRequestTitle, type SectionKey } from "@/lib/section-requests";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 
 type Section = { id: string; name: string; slug: string };
+type SectionRequestRow = { id: string; status: string; created_at: string; created_tenant_id: string | null; requested_section: string };
 
 type Props = {
   trigger: ReactNode;
@@ -24,6 +29,8 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPosition, setMenuPosition] = useState<{ left: number; top: number } | null>(null);
+  const [requestFor, setRequestFor] = useState<SectionKey | null>(null);
+  const [note, setNote] = useState("");
   const qc = useQueryClient();
 
   useEffect(() => {
@@ -81,13 +88,13 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
         .from("tenants").select("id,name,slug").in("id", ids);
       if (tenantsError) throw tenantsError;
       const { data: requests, error: requestsError } = await (supabase as any).from("tenant_section_requests")
-        .select("id,status,created_at,created_tenant_id").eq("user_id", userResult.user.id)
-        .eq("requested_section", "we").order("created_at", { ascending: false }).limit(1);
+        .select("id,status,created_at,created_tenant_id,requested_section").eq("user_id", userResult.user.id)
+        .order("created_at", { ascending: false }).limit(20);
       if (requestsError) throw requestsError;
       return {
         activeId: activeId as string,
         sections: (tenants ?? []) as Section[],
-        latestRequest: requests?.[0] as { id: string; status: string; created_tenant_id: string | null } | undefined,
+        requests: (requests ?? []) as SectionRequestRow[],
       };
     },
     staleTime: 15_000,
@@ -114,11 +121,13 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
   const data = sections.data;
   const other = data?.sections.find((item) => item.id !== data.activeId);
   const hasWe = data?.sections.some((item) => item.slug.startsWith("we-")) ?? false;
-  const pending = data?.latestRequest?.status === "pending";
-  const approved = data?.latestRequest?.status === "approved";
+  // The section this account is missing: a WE-only merchant asks for Etisalat, everyone else asks for WE.
+  const missingKey: SectionKey = hasWe ? "etisalat" : "we";
+  const pending = hasPendingRequest(data?.requests, missingKey);
+  const approved = (data?.requests ?? []).some((item) => item.requested_section === missingKey && item.status === "approved");
   const approvedButUnavailable = approved && !other;
   const targetIsWe = other ? other.slug.startsWith("we-") : !hasWe;
-  const targetLabel = targetIsWe ? "WE" : "اتصالات";
+  const targetLabel = other ? (targetIsWe ? "WE" : "اتصالات") : sectionLabel(missingKey);
 
   async function switchSection(section: Section) {
     if (busy) return;
@@ -137,7 +146,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
     }
   }
 
-  async function requestWe() {
+  async function sendRequest(key: SectionKey, merchantNote: string) {
     if (busy || !data) return;
     setBusy(true);
     try {
@@ -146,12 +155,15 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
       const { error } = await (supabase as any).from("tenant_section_requests").insert({
         user_id: userResult.user.id,
         source_tenant_id: data.activeId,
-        requested_section: "we",
-        merchant_note: "",
+        requested_section: key,
+        merchant_note: merchantNote.trim(),
       });
-      if (error) throw error;
+      // A pending request already covers this section; the unique index refuses a second one.
+      if (error && error.code !== "23505") throw error;
       await qc.invalidateQueries({ queryKey: ["tenant-activity-sections"] });
-      toast.success("تم إرسال طلب إضافة قسم WE للإدارة");
+      toast.success(error ? "الطلب قيد المراجعة بالفعل" : `تم إرسال طلب إضافة قسم ${sectionLabel(key)} للإدارة`);
+      setRequestFor(null);
+      setNote("");
       setOpen(false);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "تعذر إرسال الطلب");
@@ -200,10 +212,10 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
           disabled={busy || sections.isLoading || sections.isError || (!other && (hasWe || pending || approved))}
           onClick={() => {
             if (other) void switchSection(other);
-            else if (!hasWe && !pending && !approved) void requestWe();
+            else setRequestFor(missingKey);
           }}
-          aria-label={other ? `التبديل إلى ${targetLabel}` : pending ? "طلب إضافة WE قيد المراجعة" : approvedButUnavailable ? "تمت الموافقة على WE لكن القسم غير متاح حاليًا" : "طلب إضافة WE"}
-          title={other ? `التبديل إلى ${targetLabel}` : pending ? "طلب إضافة WE قيد المراجعة" : approvedButUnavailable ? "تمت الموافقة على WE، لكن عضوية القسم غير ظاهرة. تواصل مع الإدارة لإكمال التفعيل." : "طلب إضافة WE"}
+          aria-label={other ? `التبديل إلى ${targetLabel}` : pending ? `طلب إضافة ${targetLabel} قيد المراجعة` : approvedButUnavailable ? `تمت الموافقة على ${targetLabel} لكن القسم غير متاح حاليًا` : `طلب إضافة ${targetLabel}`}
+          title={other ? `التبديل إلى ${targetLabel}` : pending ? `طلب إضافة ${targetLabel} قيد المراجعة` : approvedButUnavailable ? `تمت الموافقة على ${targetLabel}، لكن عضوية القسم غير ظاهرة. تواصل مع الإدارة لإكمال التفعيل.` : `طلب إضافة ${targetLabel}`}
           className="nl-tenant-section-menu-item relative flex size-10 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background shadow-sm transition-all hover:scale-105 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-55"
         >
           <img
@@ -229,6 +241,31 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
           <RefreshCw className="size-[18px] stroke-[2.2]" />
         </button>
       </div>, document.body)}
+      <Dialog open={requestFor !== null} onOpenChange={(value) => { if (!value) { setRequestFor(null); setNote(""); } }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{requestFor ? sectionRequestTitle(requestFor) : ""}</DialogTitle>
+          </DialogHeader>
+          {requestFor && pending ? (
+            <p className="text-sm text-muted-foreground">طلبك قيد المراجعة عند الإدارة. القسم هيتفتح بعد الموافقة.</p>
+          ) : (
+            <>
+              <p className="text-sm text-muted-foreground">تقدر تكتب ملاحظة توضح سبب الطلب، وهي اختيارية.</p>
+              <Textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="ملاحظة للإدارة (اختياري)" />
+            </>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => { setRequestFor(null); setNote(""); }}>
+              إلغاء
+            </Button>
+            {requestFor && !pending && (
+              <Button type="button" disabled={busy} onClick={() => void sendRequest(requestFor, note)}>
+                إرسال الطلب
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {children}
     </div>
   );
