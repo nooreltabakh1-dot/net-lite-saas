@@ -165,20 +165,22 @@ async function takeBackupSlot(env) {
   const now = Date.now();
   const r = await loadRate(env);
   const last = r.backupLastAt ? Date.parse(r.backupLastAt) : 0;
-  if (last && now - last < BACKUP_MIN_GAP_MS) {
-    return {
-      allowed: false,
-      reason: "a backup was already requested less than 30 minutes ago",
-      retryAfterSeconds: Math.ceil((BACKUP_MIN_GAP_MS - (now - last)) / 1000),
-    };
-  }
   const day = utcDay(at);
   const usedToday = r.backupDay === day ? (r.backupCount || 0) : 0;
+  // The daily cap is checked first: when the day is spent, waiting 30 minutes
+  // would not help, so saying so is the useful answer.
   if (usedToday >= BACKUP_PER_DAY) {
     return {
       allowed: false,
       reason: "the daily limit of " + BACKUP_PER_DAY + " backup requests is already used",
       retryAfterSeconds: 0,
+    };
+  }
+  if (last && now - last < BACKUP_MIN_GAP_MS) {
+    return {
+      allowed: false,
+      reason: "a backup was already requested less than 30 minutes ago",
+      retryAfterSeconds: Math.ceil((BACKUP_MIN_GAP_MS - (now - last)) / 1000),
     };
   }
   r.backupLastAt = at;
@@ -393,6 +395,7 @@ export default {
     });
   },
 };
+
 
 
 
