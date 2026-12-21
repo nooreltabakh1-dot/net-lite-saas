@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FilePlus2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,12 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, Pill, SearchBox, Segmented, VipCrown } from "@/components/app/common";
 import { ConfirmDialog } from "@/components/app/confirm";
 import { useRun } from "@/components/app/use-run";
-import { useShowMore } from "@/components/app/show-more";
-import { renewalCustomersQuery, renewalPeriodInvoicesQuery } from "@/lib/data";
+import { ScrollSentinel } from "@/components/app/show-more";
+import { renewalLinesPageQuery, type RenewalLinesPageRow } from "@/lib/data";
 import { generateInvoices } from "@/lib/actions";
 import { cairoDeadline, paymentDeadlineDate, deadlineLabel, isOverdue, currentCycle, cycleForMonth, cycleLabel, invoiceIssueDate, money, nextCycle, packageLabel, todayCairo, type CycleDay } from "@/lib/rules";
 import { useClock } from "@/components/app/use-clock";
-import { normalizeQuery } from "@/lib/search";
+
 
 export const Route = createFileRoute("/_authenticated/renewals")({
   head: () => ({ meta: [{ title: "التجديدات | Net Lite" }, { name: "description", content: "التجديدات وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "التجديدات | Net Lite" }, { property: "og:description", content: "التجديدات وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -21,6 +21,7 @@ export const Route = createFileRoute("/_authenticated/renewals")({
 });
 
 function Renewals() {
+  const queryClient = useQueryClient();
   const today = todayCairo();
   const now = useClock();
   const cur = currentCycle(today);
@@ -28,43 +29,63 @@ function Renewals() {
   const [month, setMonth] = useState(cur.date.slice(0, 7));
   const [day, setDay] = useState<CycleDay>(cur.day);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "none" | "pending" | "paid">("all");
   const [confirmGen, setConfirmGen] = useState(false);
+  const [cursor, setCursor] = useState<RenewalLinesPageRow["subscription_id"] extends string ? {
+    customer_created_at: string;
+    customer_id: string;
+    subscription_created_at: string;
+    subscription_id: string;
+  } | null : never>(null);
+  const [loadedRows, setLoadedRows] = useState<RenewalLinesPageRow[]>([]);
+  const [hasMore, setHasMore] = useState(false);
   const period = cycleForMonth(month, day);
   const { run, busy } = useRun();
 
-  const cq = useQuery(renewalCustomersQuery());
-  const iq = useQuery(renewalPeriodInvoicesQuery(period));
+  useEffect(() => {
+    const handle = window.setTimeout(() => setDebouncedSearch(search), 250);
+    return () => window.clearTimeout(handle);
+  }, [search]);
 
-  const rows = useMemo(() => {
-    const inv = new Map((iq.data ?? []).map((i) => [i.subscription_id, i]));
-    return (cq.data ?? [])
-      .filter((c) => c.status === "active" || c.status === "reserved")
-      .flatMap((c) =>
-        c.subscriptions
-          .filter((s) => s.status === "active" && s.renewal_day === day)
-          .map((s) => ({ c, s, inv: inv.get(s.id) ?? null })),
-      );
-  }, [cq.data, iq.data, day]);
+  useEffect(() => {
+    setCursor(null);
+    setLoadedRows([]);
+    setHasMore(false);
+  }, [period, filter, debouncedSearch]);
 
-  const filtered = useMemo(() => {
-    const q = normalizeQuery(search);
-    return rows.filter((r) => {
-      if (filter === "none" && r.inv) return false;
-      if (filter === "pending" && r.inv?.status !== "pending") return false;
-      if (filter === "paid" && r.inv?.status !== "paid") return false;
-      if (!q) return true;
-      return (
-        normalizeQuery(r.c.name).includes(q) ||
-        [r.s.activation_number, r.s.family_number, r.c.whatsapp_number, r.c.renewal_number].some((n) => n.includes(q))
-      );
+  const q = useQuery(renewalLinesPageQuery({
+    day,
+    period,
+    search: debouncedSearch,
+    invoiceFilter: filter,
+    cursor,
+    pageSize: 40,
+  }));
+
+  useEffect(() => {
+    if (!q.data) return;
+    setLoadedRows(current => {
+      if (!cursor) return q.data.rows;
+      const existingIds = new Set(current.map(row => row.subscription_id));
+      return [...current, ...q.data.rows.filter(row => !existingIds.has(row.subscription_id))];
     });
-  }, [rows, filter, search]);
-  const { visible, more } = useShowMore(filtered, `${period}|${filter}|${search}`);
+    setHasMore(q.data.has_more);
+  }, [q.data, cursor]);
 
-  const total = rows.reduce((s, r) => s + Number(r.s.price), 0);
-  const issued = rows.filter((r) => r.inv).length;
-  const paid = rows.filter((r) => r.inv?.status === "paid").length;
+  const loadMore = () => {
+    const last = loadedRows[loadedRows.length - 1];
+    if (!last || !hasMore || q.isFetching) return;
+    setCursor({
+      customer_created_at: last.customer_created_at,
+      customer_id: last.customer_id,
+      subscription_created_at: last.subscription_created_at,
+      subscription_id: last.subscription_id,
+    });
+  };
+
+  const totals = q.data?.totals;
+  const filteredCount = q.data?.filtered_count ?? 0;
   const isToday = period === today;
   const issue = invoiceIssueDate(period);
 
@@ -111,10 +132,10 @@ function Renewals() {
       </Card>
 
       <div className="my-3 grid grid-cols-2 gap-2 md:grid-cols-4">
-        <Card className="p-3"><p className="text-xs text-muted-foreground">خطوط مستحقة</p><Num className="text-2xl font-bold">{rows.length}</Num></Card>
-        <Card className="p-3"><p className="text-xs text-muted-foreground">المتوقع</p><p className="text-lg font-bold">{money(total)}</p></Card>
-        <Card className="p-3"><p className="text-xs text-muted-foreground">فواتير صادرة</p><Num className="text-2xl font-bold">{issued}</Num></Card>
-        <Card className="p-3"><p className="text-xs text-muted-foreground">مدفوعة</p><Num className="text-2xl font-bold text-success">{paid}</Num></Card>
+        <Card className="p-3"><p className="text-xs text-muted-foreground">خطوط مستحقة</p><Num className="text-2xl font-bold">{totals?.lines ?? 0}</Num></Card>
+        <Card className="p-3"><p className="text-xs text-muted-foreground">المتوقع</p><p className="text-lg font-bold">{money(totals?.expected ?? 0)}</p></Card>
+        <Card className="p-3"><p className="text-xs text-muted-foreground">فواتير صادرة</p><Num className="text-2xl font-bold">{totals?.issued ?? 0}</Num></Card>
+        <Card className="p-3"><p className="text-xs text-muted-foreground">مدفوعة</p><Num className="text-2xl font-bold text-success">{totals?.paid ?? 0}</Num></Card>
       </div>
 
       <div className="space-y-3">
@@ -129,39 +150,42 @@ function Renewals() {
           ]}
         />
         <SearchBox value={search} onChange={setSearch} />
-        {cq.isLoading || iq.isLoading ? (
+        {q.isLoading && loadedRows.length === 0 ? (
           <Loading />
-        ) : cq.error || iq.error ? (
-          <ErrorBox error={cq.error ?? iq.error} />
-        ) : filtered.length === 0 ? (
+        ) : q.error ? (
+          <ErrorBox error={q.error} onRetry={() => q.refetch()} />
+        ) : filteredCount === 0 ? (
           <EmptyState title="لا توجد تجديدات في هذه الدورة" />
         ) : (
-          <div className="grid gap-2 md:grid-cols-2">
-            {visible.map(({ c, s, inv }) => (
-              <Link key={s.id} to="/customers/$id" params={{ id: c.id }}>
-                <Card className="flex items-center justify-between gap-3 p-3 hover:border-foreground/20">
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-1.5 truncate font-semibold">
-                      {c.is_vip && <VipCrown />}
-                      {c.name}
-                      {s.label && <span className="text-sm font-normal text-muted-foreground">· {s.label}</span>}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {packageLabel(s)} · {money(s.price)}
-                      {c.status === "reserved" && " · محجوز"}
-                    </p>
-                  </div>
-                  {inv ? (
-                    inv.status === "paid" ? <Pill tone="success">مدفوع</Pill> : isOverdue(inv, now) ? <Pill tone="destructive">متأخر</Pill> : <Pill tone="warning">مهلة السداد</Pill>
-                  ) : (
-                    <Pill>لم تصدر</Pill>
-                  )}
-                </Card>
-              </Link>
-            ))}
-          </div>
+          <>
+            <div className="grid gap-2 md:grid-cols-2">
+              {loadedRows.map((row) => (
+                <Link key={row.subscription_id} to="/customers/$id" params={{ id: row.customer_id }}>
+                  <Card className="flex items-center justify-between gap-3 p-3 hover:border-foreground/20">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 truncate font-semibold">
+                        {row.is_vip && <VipCrown />}
+                        {row.customer_name}
+                        {row.label && <span className="text-sm font-normal text-muted-foreground">· {row.label}</span>}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {packageLabel({ package_name: row.package_name, package_type: row.package_type, size_gb: row.size_gb })} · {money(row.price)}
+                        {row.customer_status === "reserved" && " · محجوز"}
+                      </p>
+                    </div>
+                    {row.invoice_id !== null ? (
+                      row.invoice_status === "paid" ? <Pill tone="success">مدفوع</Pill> :
+                        isOverdue({ status: row.invoice_status ?? "pending", due_date: row.invoice_due_date, payment_deadline_at: row.invoice_payment_deadline_at }, now) ? <Pill tone="destructive">متأخر</Pill> : <Pill tone="warning">مهلة السداد</Pill>
+                    ) : (
+                      <Pill>لم تصدر</Pill>
+                    )}
+                  </Card>
+                </Link>
+              ))}
+            </div>
+            {hasMore && <ScrollSentinel onLoadMore={loadMore} rearmKey={loadedRows.length} disabled={q.isFetching} />}
+          </>
         )}
-        {more}
       </div>
 
       <ConfirmDialog
@@ -171,8 +195,9 @@ function Renewals() {
         description={`ستصدر فاتورة بقيمة الباقة لكل خط نشط تجديده في هذه الدورة (بما فيهم المحجوزين)، بتاريخ نزول ${cycleLabel(issue)} وآخر موعد للسداد ${paymentDeadlineDate(issue, day)} الساعة 4:00 عصرًا بتوقيت القاهرة. لن تتكرر أي فاتورة.`}
         confirmLabel="إصدار"
         onConfirm={async () => {
-          const n = await run(() => generateInvoices(period), undefined, ["invoices", "stats"]);
+          const n = await run(() => generateInvoices(period), undefined, ["invoices", "stats", "renewals"]);
           if (n !== undefined) toast.success(n > 0 ? `تم إصدار ${n} فاتورة` : "كل فواتير هذه الدورة صادرة بالفعل");
+          await queryClient.invalidateQueries({ queryKey: ["renewals", "lines-page"] });
         }}
       />
     </div>
