@@ -6,6 +6,7 @@ import { CheckCircle2, XCircle, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformOwner } from "@/lib/platform-access";
 import { formatDateTime } from "@/lib/rules";
+import { sectionLabel, type SectionKey } from "@/lib/section-requests";
 import { Card, Loading, EmptyState } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -43,7 +44,7 @@ function PlatformSectionRequests() {
       return data;
     },
     onSuccess: async (_data, variables) => {
-      toast.success(variables.approve ? "تمت الموافقة وإنشاء قسم WE فارغ" : "تم رفض طلب إضافة WE");
+      toast.success(variables.approve ? "تمت الموافقة وإنشاء القسم" : "تم رفض طلب إضافة القسم");
       await qc.invalidateQueries({ queryKey: ["platform-tenant-section-requests"] });
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر مراجعة الطلب"),
@@ -55,7 +56,7 @@ function PlatformSectionRequests() {
   return (
     <div className="space-y-4" dir="rtl">
       <div className="flex items-center justify-between gap-3">
-        <div><h1 className="text-xl font-bold">طلبات إضافة الأقسام</h1><p className="mt-1 text-sm text-muted-foreground">طلبات WE منفصلة عن طلبات انضمام التجار الجدد.</p></div>
+        <div><h1 className="text-xl font-bold">طلبات إضافة الأقسام</h1><p className="mt-1 text-sm text-muted-foreground">طلبات إضافة الأقسام منفصلة عن طلبات انضمام التجار الجدد.</p></div>
         <Button variant="outline" size="icon" onClick={() => void requests.refetch()} disabled={requests.isFetching} aria-label="تحديث الطلبات"><RefreshCw className={requests.isFetching ? "size-4 animate-spin" : "size-4"} /></Button>
       </div>
       {(requests.data ?? []).length === 0 ? <EmptyState title="لا توجد طلبات" hint="طلبات إضافة الأقسام الجديدة هتظهر هنا." /> : (
@@ -63,7 +64,7 @@ function PlatformSectionRequests() {
           {(requests.data ?? []).map((item: any) => (
             <Card key={item.id} className="space-y-3 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div><p className="font-semibold">إضافة قسم WE إلى {item.source_name}</p><p className="mt-1 text-xs text-muted-foreground">معرّف حساب التاجر: {item.user_id}</p><p className="mt-1 text-xs text-muted-foreground">تاريخ الطلب: {formatDateTime(item.created_at)}</p></div>
+                <div><p className="font-semibold">إضافة قسم {sectionLabel((item.requested_section === "we" ? "we" : "etisalat") as SectionKey)} إلى {item.source_name}</p><p className="mt-1 text-xs text-muted-foreground">معرّف حساب التاجر: {item.user_id}</p><p className="mt-1 text-xs text-muted-foreground">تاريخ الطلب: {formatDateTime(item.created_at)}</p></div>
                 <span className="rounded-full bg-muted px-3 py-1 text-xs">{item.status === "pending" ? "قيد المراجعة" : item.status === "approved" ? "تمت الموافقة" : "مرفوض"}</span>
               </div>
               {item.merchant_note && <p className="rounded-lg bg-muted p-3 text-sm">{item.merchant_note}</p>}
