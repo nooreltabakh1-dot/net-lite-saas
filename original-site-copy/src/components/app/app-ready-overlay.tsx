@@ -64,7 +64,8 @@ const INTRO_STYLE = `
     white-space: nowrap;
     opacity: 1;
     clip-path: inset(0 100% 0 0);
-    transform: translateX(-50%);
+    transform: translateX(-50%) scaleY(1.135);
+    transform-origin: top center;
     animation: nl-intro-caption-wipe .32s linear 1.24s forwards;
   }
 
