@@ -112,6 +112,13 @@ export function InstalledPullToRefresh() {
             }),
           ));
         } finally {
+          if ("serviceWorker" in navigator) {
+            void navigator.serviceWorker.getRegistration()
+              .then((registration) => registration?.update())
+              .catch((error) => {
+                console.warn("Net Lite service worker update check failed", error);
+              });
+          }
           busy.current = false;
           setRefreshing(false);
           hideAfterRelease();
