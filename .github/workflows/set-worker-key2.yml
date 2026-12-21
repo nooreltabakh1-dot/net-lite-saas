@@ -1,0 +1,32 @@
+# One-off: rotates the uptime worker admin key. Delete this file afterwards.
+
+name: Rotate the worker admin key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  set-secret:
+    name: wrangler secret put KEY
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Put the new KEY into the uptime worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_KEY: ${{ secrets.UPTIME_ADMIN_KEY_2 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ADMIN_KEY:-}" ]; then
+            echo "::error::UPTIME_ADMIN_KEY_2 is missing."
+            exit 1
+          fi
+          printf '%s' "$ADMIN_KEY" | npx --yes wrangler@4 secret put KEY --config ops/uptime/wrangler.toml
