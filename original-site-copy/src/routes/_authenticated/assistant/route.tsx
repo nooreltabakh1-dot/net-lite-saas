@@ -35,12 +35,10 @@ function AssistantLayout(){const data=Route.useLoaderData();const [threads,setTh
     };
     syncBreakpoint();
     scrollRoot.addEventListener('scroll',onScroll,{passive:true});
-    largeScreen.addEventEventListener?.('change',syncBreakpoint);
-    largeScreen.addListener?.(syncBreakpoint);
+    largeScreen.addEventListener('change',syncBreakpoint);
     return()=>{
       scrollRoot.removeEventListener('scroll',onScroll);
-      largeScreen.removeEventListener?.('change',syncBreakpoint);
-      largeScreen.removeListener?.(syncBreakpoint);
+      largeScreen.removeEventListener('change',syncBreakpoint);
       if(stopTimer!==undefined)window.clearTimeout(stopTimer);
     };
   },[]);
