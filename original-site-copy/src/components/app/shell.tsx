@@ -100,9 +100,10 @@ const items = [
   { to: "/platform/section-requests", label: "طلبات إضافة الأقسام", icon: Layers, ready: true },
 ];
 
-// Mobile owner navigation: keep the four primary destinations in the bottom bar.
-const PLATFORM_BOTTOM = [items[0]!, items[2]!, items[3]!, items[4]!];
-const PLATFORM_MORE = [items[1]!, items[5]!, items[7]!];
+// Mobile owner navigation: resolve destinations by route so item ordering cannot change navigation.
+const navByRoute = (to: string) => items.find((item) => item.to === to)!;
+const PLATFORM_BOTTOM = ["/platform", "/platform/tenants", "/platform/applications", "/platform/subscriptions"].map(navByRoute);
+const PLATFORM_MORE = ["/assistant", "/platform/support", "/platform/section-requests"].map(navByRoute);
 
 
 function EtisalatHeaderBrand({ slug, tenantAware = true }: { slug?: string | null; tenantAware?: boolean } = {}) {
