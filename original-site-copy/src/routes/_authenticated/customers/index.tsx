@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBox, PageHeader, SectionLoadingSkeleton, SearchBox, Segmented } from "@/components/app/common";
@@ -8,7 +8,7 @@ import { CustomerCard } from "@/components/app/customer-card";
 import { CustomerDialog } from "@/components/app/customer-dialog";
 import { usePaymentMap } from "@/components/app/use-payment-map";
 
-import { activeCustomerListQuery, activeCustomerDirectoryCountsQuery, type ActiveCustomerPage } from "@/lib/data";
+import { activeCustomerListQuery, activeCustomerDirectoryCountsQuery, packagesQuery, familyLineDirectoryQuery, type ActiveCustomerPage } from "@/lib/data";
 
 export const Route = createFileRoute("/_authenticated/customers/")({
   head: () => ({ meta: [{ title: "العملاء | Net Lite" }, { name: "description", content: "العملاء وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "العملاء | Net Lite" }, { property: "og:description", content: "العملاء وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -18,6 +18,10 @@ export const Route = createFileRoute("/_authenticated/customers/")({
 type Tab = "active" | "d1" | "d15" | "vip";
 
 function CustomersPage() {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    void Promise.all([queryClient.prefetchQuery(packagesQuery()), queryClient.prefetchQuery(familyLineDirectoryQuery())]);
+  }, [queryClient]);
   const [tab, setTab] = useState<Tab>("active");
   const [search, setSearch] = useState("");
   const [add, setAdd] = useState(false);

@@ -1,13 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Plus, Send, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBox, Num, PageHeader, SectionLoadingSkeleton, SearchBox, Segmented, copyText } from "@/components/app/common";
 import { CustomerCard, lineSummary } from "@/components/app/customer-card";
 import { useShowMore } from "@/components/app/show-more";
-import { bookingCustomersQuery, type BookingCustomerListItem } from "@/lib/data";
+import { bookingCustomersQuery, packagesQuery, familyLineDirectoryQuery, type BookingCustomerListItem } from "@/lib/data";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { customerMatches } from "@/lib/search";
 import { bookingMessage } from "@/lib/messages";
@@ -21,6 +21,10 @@ export const Route = createFileRoute("/_authenticated/bookings")({
 });
 
 function Bookings() {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    void Promise.all([queryClient.prefetchQuery(packagesQuery()), queryClient.prefetchQuery(familyLineDirectoryQuery())]);
+  }, [queryClient]);
   const q = useQuery(bookingCustomersQuery());
   const wa = useWhatsApp();
   const [search, setSearch] = useState("");

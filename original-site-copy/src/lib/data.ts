@@ -772,7 +772,7 @@ export const packagesQuery = () =>
   queryOptions({
     queryKey: ["packages"],
     queryFn: async () =>
-      check(await supabase.from("packages").select("*").order("type").order("size_gb")) ?? [],
+      check(await supabase.from("packages").select("id,type,name,size_gb,price,is_active").order("type").order("size_gb")) ?? [],
     staleTime: 60_000,
   });
 

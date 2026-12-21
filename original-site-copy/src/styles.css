@@ -1668,3 +1668,13 @@ body:has(.nl-fast-entry-dialog) [data-radix-dialog-overlay] {
 .nl-tenant-section-trigger[aria-expanded="true"] {
   border-bottom-color: transparent;
 }
+
+
+/* Ensure Radix exit animations start as soon as the closed state is committed. */
+.nl-liquid-dialog[data-state="closed"],
+.nl-customer-dialog[data-state="closed"],
+.nl-fast-entry-dialog[data-state="closed"],
+[data-radix-dialog-overlay][data-state="closed"] {
+  animation-delay: 0ms !important;
+  transition-delay: 0ms !important;
+}
