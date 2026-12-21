@@ -48,6 +48,8 @@ const INTRO_STYLE = `
   .nl-intro-lift { animation: nl-intro-lift .44s cubic-bezier(.45,.05,.55,.95) 1.04s both; }
   @keyframes nl-intro-lift { from { transform: translateY(106px); } to { transform: translateY(0); } }
 
+  /* Known font difference, not a regression: the launch wordmark is more condensed than the reference video.
+   * Cap height matches after scaleY(1.135), but both t ascenders are about 4px shorter than the reference. */
   .nl-intro-wordmark {
     position: absolute;
     top: 60%;
