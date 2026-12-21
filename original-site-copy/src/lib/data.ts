@@ -4,6 +4,7 @@ import { resolveCurrentTenantId } from "./tenant-context";
 import type { Tables } from "@/integrations/supabase/types";
 import { loadOfflineCustomers, resolveOfflineCustomerScope, saveOfflineCustomers } from "./offline-customer-cache";
 import { nextCycle, parseISO, todayCairo, type PaymentState } from "./rules";
+import { normalizeQuery } from "./search";
 
 export type Customer = Tables<"customers">;
 export type Subscription = Tables<"subscriptions">;
@@ -285,16 +286,143 @@ export const dashboardRenewalCountsQuery = () => {
   });
 };
 
-/** Minimal customer and line data for the renewals calendar/list. */
-export type RenewalListLine = Pick<
-  Subscription,
-  "id" | "status" | "renewal_day" | "price" | "package_name" | "package_type" | "size_gb" |
-  "activation_number" | "family_number" | "label"
->;
-export type RenewalListCustomer = Pick<
-  Customer,
-  "id" | "name" | "is_vip" | "status" | "whatsapp_number" | "renewal_number"
-> & { subscriptions: RenewalListLine[] };
+/** One server-paged renewal line, including its newest invoice for the billing period. */
+export type RenewalLinePageRow = {
+  subscription_id: string;
+  customer_id: string;
+  customer_name: string;
+  is_vip: boolean;
+  customer_status: Customer["status"];
+  label: Subscription["label"];
+  package_name: Subscription["package_name"];
+  package_type: Subscription["package_type"];
+  size_gb: Subscription["size_gb"];
+  price: Subscription["price"];
+  invoice_id: string | null;
+  invoice_status: Invoice["status"] | null;
+  invoice_due_date: string | null;
+  invoice_payment_deadline_at: string | null;
+  customer_created_at: string;
+  subscription_created_at: string;
+};
+
+export type RenewalLinesPage = {
+  rows: RenewalLinePageRow[];
+  has_more: boolean;
+  filtered_count: number;
+  totals: { lines: number; expected: number; issued: number; paid: number };
+};
+
+export type RenewalLinesCursor = {
+  customer_created_at: string;
+  customer_id: string;
+  subscription_created_at: string;
+  subscription_id: string;
+};
+
+export type RenewalLinesPageFilters = {
+  pageSize?: number;
+  cursor?: RenewalLinesCursor | null;
+  day: number;
+  period: string;
+  search?: string;
+  invoiceFilter?: "all" | "none" | "pending" | "paid";
+};
+
+/** Server-filtered, keyset-paged renewal lines; offline fallback uses the encrypted customer snapshot. */
+export const renewalLinesPageQuery = (filters: RenewalLinesPageFilters) =>
+  queryOptions({
+    queryKey: ["renewals", "lines-page", filters],
+    networkMode: "always" as const,
+    queryFn: async (): Promise<RenewalLinesPage> => {
+      const scope = await resolveOfflineCustomerScope();
+      try {
+        if (!scope?.tenantId) throw new Error("تعذر تحديد النشاط الحالي");
+        const client = supabase as any;
+        const result = check(await client.rpc("renewal_lines_page", {
+          p_tenant_id: scope.tenantId,
+          p_renewal_day: filters.day,
+          p_billing_period: filters.period,
+          p_page_size: filters.pageSize ?? 40,
+          p_cursor_created_at: filters.cursor?.customer_created_at ?? null,
+          p_cursor_customer_id: filters.cursor?.customer_id ?? null,
+          p_cursor_subscription_created_at: filters.cursor?.subscription_created_at ?? null,
+          p_cursor_subscription_id: filters.cursor?.subscription_id ?? null,
+          p_search_text: filters.search?.trim() || null,
+          p_invoice_filter: filters.invoiceFilter ?? "all",
+        }));
+        return {
+          rows: (result?.rows ?? []) as RenewalLinesPage["rows"],
+          has_more: Boolean(result?.has_more),
+          filtered_count: Number(result?.filtered_count ?? 0),
+          totals: {
+            lines: Number(result?.totals?.lines ?? 0),
+            expected: Number(result?.totals?.expected ?? 0),
+            issued: Number(result?.totals?.issued ?? 0),
+            paid: Number(result?.totals?.paid ?? 0),
+          },
+        };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const offline = typeof navigator !== "undefined" && !navigator.onLine;
+        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
+        if (!scope || (!offline && !networkFailure)) throw error;
+        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
+        if (!cached) throw error;
+
+        const q = normalizeQuery(filters.search ?? "");
+        const allRows: RenewalLinePageRow[] = cached
+          .filter(customer => customer.status === "active" || customer.status === "reserved")
+          .flatMap(customer => customer.subscriptions
+            .filter(subscription => subscription.status === "active" && subscription.renewal_day === filters.day)
+            .map(subscription => ({
+              subscription_id: subscription.id,
+              customer_id: customer.id,
+              customer_name: customer.name,
+              is_vip: customer.is_vip,
+              customer_status: customer.status,
+              label: subscription.label,
+              package_name: subscription.package_name,
+              package_type: subscription.package_type,
+              size_gb: subscription.size_gb,
+              price: Number(subscription.price),
+              invoice_id: null,
+              invoice_status: null,
+              invoice_due_date: null,
+              invoice_payment_deadline_at: null,
+              customer_created_at: customer.created_at,
+              subscription_created_at: subscription.created_at,
+            })))
+          .sort((a, b) => b.customer_created_at.localeCompare(a.customer_created_at) ||
+            b.customer_id.localeCompare(a.customer_id) ||
+            b.subscription_created_at.localeCompare(a.subscription_created_at) ||
+            b.subscription_id.localeCompare(a.subscription_id));
+
+        const totals = {
+          lines: allRows.length,
+          expected: allRows.reduce((sum, row) => sum + Number(row.price), 0),
+          issued: 0,
+          paid: 0,
+        };
+        const filteredRows = allRows.filter(row => {
+          if (filters.invoiceFilter === "pending" || filters.invoiceFilter === "paid") return false;
+          if (q && !normalizeQuery(row.customer_name).includes(q) &&
+            ![cached.find(customer => customer.id === row.customer_id)?.subscriptions.find(subscription => subscription.id === row.subscription_id)?.activation_number,
+              cached.find(customer => customer.id === row.customer_id)?.subscriptions.find(subscription => subscription.id === row.subscription_id)?.family_number,
+              cached.find(customer => customer.id === row.customer_id)?.whatsapp_number,
+              cached.find(customer => customer.id === row.customer_id)?.renewal_number].some(value => (value ?? "").includes(q))) return false;
+          return true;
+        });
+        return {
+          rows: filteredRows,
+          has_more: false,
+          filtered_count: filteredRows.length,
+          totals,
+        };
+      }
+    },
+    staleTime: 30_000,
+  });
 
 /** Lightweight subscription directory rows; full line details remain available in the customer detail query. */
 export type SubscriptionListLine = Pick<
@@ -335,54 +463,6 @@ export const subscriptionListQuery = () =>
       }
     },
     staleTime: 5 * 60_000,
-  });
-
-export const renewalCustomersQuery = () =>
-  queryOptions({
-    queryKey: ["customers", "renewals-list"],
-    networkMode: "always" as const,
-    queryFn: async () => {
-      const scope = await resolveOfflineCustomerScope();
-      try {
-        return await fetchAll<RenewalListCustomer>((from, to) =>
-          supabase
-            .from("customers")
-            .select("id,name,is_vip,status,whatsapp_number,renewal_number,subscriptions!subscriptions_tenant_customer_fkey(id,status,renewal_day,price,package_name,package_type,size_gb,activation_number,family_number,label)")
-            .in("status", ["active", "reserved"])
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to) as unknown as PromiseLike<{ data: RenewalListCustomer[] | null; error: unknown }>,
-        );
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        const offline = typeof navigator !== "undefined" && !navigator.onLine;
-        const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
-        if (!scope || (!offline && !networkFailure)) throw error;
-        const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
-        if (cached) return cached.filter((customer) => customer.status === "active" || customer.status === "reserved");
-        throw error;
-      }
-    },
-    staleTime: 5 * 60_000,
-  });
-
-/** All invoices for one renewal cycle, paginated to avoid the PostgREST row cap. */
-export const renewalPeriodInvoicesQuery = (period: string) =>
-  queryOptions({
-    queryKey: ["invoices", "period", period],
-    queryFn: async () =>
-      fetchAll<Pick<Invoice, "id" | "subscription_id" | "status" | "amount" | "due_date" | "payment_deadline_at" | "billing_period">>((from, to) =>
-        supabase
-          .from("invoices")
-          .select("id,subscription_id,status,amount,due_date,payment_deadline_at,billing_period")
-          .eq("billing_period", period)
-          .order("id", { ascending: true })
-          .range(from, to) as unknown as PromiseLike<{
-            data: Pick<Invoice, "id" | "subscription_id" | "status" | "amount" | "due_date" | "payment_deadline_at" | "billing_period">[] | null;
-            error: unknown;
-          }>,
-      ),
-    staleTime: 30_000,
   });
 
 /** Lightweight rows for the advanced search screen; customer details remain on-demand. */
