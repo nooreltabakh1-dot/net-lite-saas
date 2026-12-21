@@ -4,7 +4,7 @@ import { resolveCurrentTenantId } from "./tenant-context";
 import type { Tables } from "@/integrations/supabase/types";
 import { loadOfflineCustomers, resolveOfflineCustomerScope, saveOfflineCustomers } from "./offline-customer-cache";
 import { nextCycle, parseISO, todayCairo, type PaymentState } from "./rules";
-import { normalizeQuery } from "./search";
+import { customerMatches, normalizeQuery } from "./search";
 
 export type Customer = Tables<"customers">;
 export type Subscription = Tables<"subscriptions">;
@@ -43,7 +43,7 @@ export type BookingCustomerListLine = Pick<
 >;
 export type BookingCustomerListItem = Pick<
   Customer,
-  "id" | "name" | "notes" | "whatsapp_number" | "renewal_number" | "status" | "is_vip"
+  "id" | "name" | "notes" | "whatsapp_number" | "renewal_number" | "status" | "is_vip" | "created_at"
 > & { subscriptions: BookingCustomerListLine[] };
 
 export type ActiveCustomerListLine = Pick<
@@ -61,15 +61,6 @@ export type ActiveCustomerPage = {
   rows: (ActiveCustomerListItem & { created_at: string })[];
   has_more: boolean;
 };
-function customerMatchesForDirectory(customer: CustomerWithLines, raw: string): boolean {
-  const q = raw.trim().toLowerCase().replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
-  if (!q) return true;
-  const digits = q.replace(/\D/g, "");
-  const fields = [customer.name, customer.notes, ...customer.subscriptions.flatMap(s => [s.label, s.package_name])];
-  const numbers = [customer.whatsapp_number, customer.renewal_number, ...customer.subscriptions.flatMap(s => [s.activation_number, s.line_number, s.family_number, s.imei])];
-  return fields.some(v => (v ?? "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").includes(q)) ||
-    (digits.length >= 3 && numbers.some(v => (v ?? "").replace(/\D/g, "").includes(digits)));
-}
 
 export type ActiveCustomerDirectoryFilters = {
   pageSize?: number;
@@ -117,7 +108,7 @@ export const activeCustomerListQuery = (filters: ActiveCustomerDirectoryFilters 
           const rows = cached.filter((customer) => customer.status === "active" &&
             (filters.tab === "vip" ? customer.is_vip : filters.tab === "d1" ? customer.subscriptions.some(s => s.status === "active" && s.renewal_day === 1) :
               filters.tab === "d15" ? customer.subscriptions.some(s => s.status === "active" && s.renewal_day === 15) : true) &&
-            customerMatchesForDirectory(customer, filters.search ?? ""));
+            customerMatches(customer, filters.search ?? ""));
           const offset = filters.cursor ? rows.findIndex(r => r.id === filters.cursor?.id) + 1 : 0;
           const page = rows.slice(Math.max(0, offset), Math.max(0, offset) + (filters.pageSize ?? 30) + 1);
           return { rows: page.slice(0, filters.pageSize ?? 30) as ActiveCustomerPage["rows"], has_more: page.length > (filters.pageSize ?? 30) };
@@ -686,34 +677,60 @@ export const customersByStatusQuery = (statuses: Array<Customer["status"]>) => {
   });
 };
 
-/** Download only the reserved-customer fields used by booking and activation workflows. */
-export const bookingCustomersQuery = () =>
+export function appendUniqueBookingRows<T extends { id: string }>(current: T[], incoming: T[]): T[] {
+  const known = new Set(current.map(row => row.id));
+  return [...current, ...incoming.filter(row => !known.has(row.id))];
+}
+
+export type BookingCustomersPage = { rows: BookingCustomerListItem[]; has_more: boolean; reserved_count: number; day1_count: number; day15_count: number };
+export type BookingCustomersPageFilters = { pageSize?: number; cursor?: { created_at: string; customer_id: string } | null; day?: 1 | 15 | null; search?: string };
+export const bookingCustomersPageQuery = (filters: BookingCustomersPageFilters = {}) =>
   queryOptions({
-    queryKey: ["customers", "booking-list"],
+    queryKey: ["customers", "booking-list", filters],
     networkMode: "always" as const,
-    queryFn: async () => {
+    queryFn: async (): Promise<BookingCustomersPage> => {
       const scope = await resolveOfflineCustomerScope();
       try {
-        return await fetchAll<BookingCustomerListItem>((from, to) =>
-          supabase
-            .from("customers")
-            .select("id,name,notes,whatsapp_number,renewal_number,status,is_vip,subscriptions!subscriptions_tenant_customer_fkey(id,status,renewal_day,package_name,package_type,size_gb,price,activation_number,line_number,family_number,label,imei)")
-            .eq("status", "reserved")
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to) as unknown as PromiseLike<{ data: BookingCustomerListItem[] | null; error: unknown }>,
-        );
+        if (!scope?.tenantId) throw new Error("تعذر تحديد النشاط الحالي");
+        const result = check(await (supabase as any).rpc("booking_customers_page", {
+          p_tenant_id: scope.tenantId, p_renewal_day: filters.day ?? null,
+          p_page_size: filters.pageSize ?? 40,
+          p_cursor_created_at: filters.cursor?.created_at ?? null,
+          p_cursor_customer_id: filters.cursor?.customer_id ?? null,
+          p_search_text: filters.search?.trim() || null,
+        }));
+        return { rows: (result?.rows ?? []) as BookingCustomerListItem[], has_more: Boolean(result?.has_more),
+          reserved_count: Number(result?.reserved_count ?? 0), day1_count: Number(result?.day1_count ?? 0), day15_count: Number(result?.day15_count ?? 0) };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const offline = typeof navigator !== "undefined" && !navigator.onLine;
         const networkFailure = /failed to fetch|networkerror|network request|تعذر الاتصال بالخادم|load failed|timeout/i.test(message);
         if (!scope || (!offline && !networkFailure)) throw error;
         const cached = await loadOfflineCustomers<CustomerWithLines[]>(scope);
-        if (cached) return cached.filter((customer) => customer.status === "reserved");
-        throw error;
+        if (!cached) throw error;
+        const all = cached.filter(c => c.status === "reserved")
+          .filter(c => !filters.day || c.subscriptions.some(s => s.status === "active" && s.renewal_day === filters.day))
+          .filter(c => customerMatches(c, filters.search ?? ""))
+          .sort((x,y) => y.created_at.localeCompare(x.created_at) || y.id.localeCompare(x.id));
+        const cursorIndex = filters.cursor ? all.findIndex(c => c.id === filters.cursor?.customer_id) : -1;
+        const offset = filters.cursor ? (cursorIndex >= 0 ? cursorIndex + 1 : all.length) : 0;
+        const size = filters.pageSize ?? 40;
+        return { rows: all.slice(offset, offset + size).map(customer => ({
+          id: customer.id, name: customer.name, notes: customer.notes,
+          whatsapp_number: customer.whatsapp_number, renewal_number: customer.renewal_number,
+          status: customer.status, is_vip: customer.is_vip, created_at: customer.created_at,
+          subscriptions: customer.subscriptions.map(s => ({
+            id: s.id, status: s.status, renewal_day: s.renewal_day, package_name: s.package_name,
+            package_type: s.package_type, size_gb: s.size_gb, price: s.price,
+            activation_number: s.activation_number, line_number: s.line_number,
+            family_number: s.family_number, label: s.label, imei: s.imei,
+          })),
+        })), has_more: all.length > offset + size,
+          reserved_count: cached.filter(c => c.status === "reserved").length,
+          day1_count: cached.filter(c => c.status === "reserved" && c.subscriptions.some(s => s.status === "active" && s.renewal_day === 1)).length,
+          day15_count: cached.filter(c => c.status === "reserved" && c.subscriptions.some(s => s.status === "active" && s.renewal_day === 15)).length };
       }
-    },
-    staleTime: 5 * 60_000,
+    }, staleTime: 30_000,
   });
 
 /** Download only the fields needed to render, search, restore, and retain archived customers. */

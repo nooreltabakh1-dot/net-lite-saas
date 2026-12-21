@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Plus, Send, UserCheck } from "lucide-react";
@@ -6,10 +6,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBox, Num, PageHeader, SectionLoadingSkeleton, SearchBox, Segmented, copyText } from "@/components/app/common";
 import { CustomerCard, lineSummary } from "@/components/app/customer-card";
-import { useShowMore } from "@/components/app/show-more";
-import { bookingCustomersQuery, packagesQuery, familyLineDirectoryQuery, type BookingCustomerListItem } from "@/lib/data";
+import { ScrollSentinel } from "@/components/app/show-more";
+import { appendUniqueBookingRows, bookingCustomersPageQuery, packagesQuery, familyLineDirectoryQuery, type BookingCustomerListItem } from "@/lib/data";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
-import { customerMatches } from "@/lib/search";
 import { bookingMessage } from "@/lib/messages";
 import { whatsappLink } from "@/lib/rules";
 import { CustomerDialog } from "@/components/app/customer-dialog";
@@ -25,19 +24,31 @@ function Bookings() {
   useEffect(() => {
     void Promise.all([queryClient.prefetchQuery(packagesQuery()), queryClient.prefetchQuery(familyLineDirectoryQuery())]);
   }, [queryClient]);
-  const q = useQuery(bookingCustomersQuery());
   const wa = useWhatsApp();
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [tab, setTab] = useState<"d1" | "d15">("d1");
   const [add, setAdd] = useState(false);
   const [act, setAct] = useState<BookingCustomerListItem | null>(null);
-  const reserved = useMemo(() => (q.data ?? []).filter((c) => c.status === "reserved"), [q.data]);
-  const countFor = (day: 1 | 15) => reserved.filter((c) => c.subscriptions.some((s) => s.status === "active" && s.renewal_day === day)).length;
-  const list = useMemo(() => reserved.filter((c) => {
-    const matchesDay = c.subscriptions.some((s) => s.status === "active" && s.renewal_day === (tab === "d1" ? 1 : 15));
-    return matchesDay && customerMatches(c, search);
-  }), [reserved, search, tab]);
-  const { visible, more } = useShowMore(list, `${tab}|${search}`);
+  const [cursor, setCursor] = useState<{ created_at: string; customer_id: string } | null>(null);
+  const [loadedRows, setLoadedRows] = useState<BookingCustomerListItem[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  useEffect(() => { const handle = window.setTimeout(() => setDebouncedSearch(search), 250); return () => window.clearTimeout(handle); }, [search]);
+  useEffect(() => { setCursor(null); setLoadedRows([]); setHasMore(false); }, [tab, debouncedSearch]);
+  const q = useQuery(bookingCustomersPageQuery({ day: tab === "d1" ? 1 : 15, search: debouncedSearch, cursor, pageSize: 40 }));
+  useEffect(() => {
+    if (!q.data) return;
+    setLoadedRows(current => {
+      if (!cursor) return q.data.rows;
+      return appendUniqueBookingRows(current, q.data.rows);
+    });
+    setHasMore(q.data.has_more);
+  }, [q.data, cursor]);
+  const loadMore = () => {
+    const last = loadedRows[loadedRows.length - 1];
+    if (!last || !hasMore || q.isFetching) return;
+    setCursor({ created_at: last.created_at, customer_id: last.id });
+  };
 
   const msgFor = (c: BookingCustomerListItem) => bookingMessage(c, c.subscriptions.filter((s) => s.status === "active"), wa.settings);
 
@@ -57,14 +68,14 @@ function Bookings() {
         <SearchBox value={search} onChange={setSearch} />
       </div>
       <p className="mb-3 text-xs text-muted-foreground">
-        عدد العملاء الحاجزين: <Num className="font-semibold">{reserved.length}</Num>
+        عدد العملاء الحاجزين: <Num className="font-semibold">{q.data?.reserved_count ?? 0}</Num>
       </p>
       <Segmented
         value={tab}
         onChange={setTab}
         options={[
-          { value: "d1", label: "حجز تفعيل يوم 1", count: countFor(1) },
-          { value: "d15", label: "حجز تفعيل يوم 15", count: countFor(15) },
+          { value: "d1", label: "حجز تفعيل يوم 1", count: q.data?.day1_count ?? 0 },
+          { value: "d15", label: "حجز تفعيل يوم 15", count: q.data?.day15_count ?? 0 },
         ]}
       />
       <div className="mt-3">
@@ -72,11 +83,11 @@ function Bookings() {
           <SectionLoadingSkeleton rows={4} />
         ) : q.error ? (
           <ErrorBox error={q.error} onRetry={() => q.refetch()} />
-        ) : list.length === 0 ? (
+        ) : loadedRows.length === 0 ? (
           <EmptyState title={tab === "d1" ? "لا توجد حجوزات تفعيل يوم 1" : "لا توجد حجوزات تفعيل يوم 15"} hint="سجّل حجزًا جديدًا أو اختر قسمًا آخر." />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
-            {visible.map((c) => (
+            {loadedRows.map((c) => (
               <CustomerCard
                 key={c.id}
                 c={c}
@@ -111,7 +122,7 @@ function Bookings() {
             ))}
           </div>
         )}
-        {more}
+        {hasMore && <ScrollSentinel onLoadMore={loadMore} rearmKey={loadedRows.length} disabled={q.isFetching} />}
       </div>
       <CustomerDialog open={add} onOpenChange={setAdd} defaultStatus="reserved" showStatusSelector={false} fastOpen />
       <ActivateDialog open={!!act} onOpenChange={(v) => !v && setAct(null)} customer={act} />
