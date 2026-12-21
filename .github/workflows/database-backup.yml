@@ -11,9 +11,9 @@
 #
 # How to change it:
 #   - When it runs: the Cloudflare uptime Worker dispatches this workflow every
-#     day at 02:17 UTC (04:17 in Cairo), from its own cron. This file has no
-#     schedule of its own on purpose: GitHub's cron for this repository fired
-#     hours late and could produce a second dump on the same day.
+#     day at 02:17 UTC (04:17 in Cairo). The schedule below is only a fallback,
+#     three hours later: it skips itself when today's dump already exists, so a
+#     normal day produces exactly one dump and a broken Worker still gets one.
 #   - How long backups are kept: change retention-days (1 to 90).
 #   - GitHub can delay a scheduled run by a few minutes, and it pauses schedules
 #     after 60 days with no commit to the repo. Push any commit, or run the
@@ -39,6 +39,12 @@
 name: Daily database backup
 
 on:
+  # Fallback only. The Cloudflare uptime Worker dispatches this workflow at
+  # 02:17 UTC; this schedule fires three hours later and skips itself when
+  # today's dump already exists, so a Worker hiccup cannot leave a day with no
+  # backup and a normal day cannot produce two.
+  schedule:
+    - cron: "17 5 * * *"
   workflow_dispatch:
     inputs:
       source:
@@ -49,6 +55,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: database-backup
@@ -64,7 +71,25 @@ jobs:
         run: |
           echo "Trigger: event=${{ github.event_name }} source=${{ inputs.source }}"
 
+      - name: Check whether today's dump already exists
+        id: guard
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          day="$(date -u +%Y-%m-%d)"
+          count="$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=net-lite-backup-${day}&per_page=1" --jq '.total_count')"
+          echo "Dumps already stored for ${day}: ${count}"
+          if [ "${count}" -gt 0 ]; then
+            echo "Today's backup already exists, so this fallback run does nothing."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install the PostgreSQL 17 client
+        if: steps.guard.outputs.skip != 'true'
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -76,6 +101,7 @@ jobs:
 
       - name: Dump the database and check the file
         id: dump
+        if: steps.guard.outputs.skip != 'true'
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
@@ -109,10 +135,12 @@ jobs:
           echo "Compressed size: $(wc -c < "${file}.gz") bytes"
 
       - name: Keep the backup for 30 days
+        if: steps.guard.outputs.skip != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: net-lite-backup-${{ steps.dump.outputs.day }}
           path: net-lite-backup-*.dump.gz
           retention-days: 30
           if-no-files-found: error
+
 
