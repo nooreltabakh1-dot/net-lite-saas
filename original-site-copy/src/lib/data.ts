@@ -403,7 +403,7 @@ export type AdvancedSearchPageFilters = {
   isVip?: string;
 };
 
-/** Server-filtered Advanced Search page. Payment state intentionally remains on the legacy full-result path. */
+/** Server-filtered Advanced Search page; payment state is resolved for this page only. */
 export const advancedSearchCustomersPageQuery = (filters: AdvancedSearchPageFilters) =>
   queryOptions({
     queryKey: ["customers", "advanced-search-page", filters],
