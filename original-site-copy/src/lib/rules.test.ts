@@ -13,6 +13,7 @@ import {
   renewalDaysText,
   nextInvoiceIssue,
   paymentDeadlineDate,
+  invoiceDeadline,
   cairoDeadline,
   renewalPackageLabel,
   renewalPeriodForIssue,
@@ -100,6 +101,11 @@ describe("family group copy", () => {
 
 describe("payment state", () => {
   const invoice = { status: "pending", due_date: "2026-11-12", billing_period: "2026-11-15" };
+  it("prefers the database-maintained deadline and falls back when it is absent", () => {
+    const databaseDeadline = "2026-12-20T14:00:00.000Z";
+    expect(invoiceDeadline({ status: "pending", due_date: "2026-11-12", deadline_at: databaseDeadline, payment_deadline_at: "2026-11-14T14:00:00Z" })).toBe(databaseDeadline);
+    expect(invoiceDeadline({ status: "pending", due_date: "2026-11-12", billing_period: "2026-11-15" })).toBe("2026-11-14T14:00:00.000Z");
+  });
   it("group 12 has until the 14th at 16:00 Cairo, and only after that is overdue", () => {
     expect(paymentDeadlineDate("2026-11-12", 15)).toBe("2026-11-14");
     expect(cairoDeadline("2026-11-14")).toBe("2026-11-14T14:00:00.000Z");
