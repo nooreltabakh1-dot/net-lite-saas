@@ -79,3 +79,5 @@ npm run deploy
 ```
 
 التفاصيل الكاملة: [DEPLOY-CLOUDFLARE.md](./DEPLOY-CLOUDFLARE.md)
+
+<!-- Documentation-only change to trigger a fresh deploy. -->
