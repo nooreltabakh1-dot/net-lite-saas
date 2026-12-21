@@ -9,7 +9,7 @@ import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, Pill, SearchBox, 
 import { ConfirmDialog } from "@/components/app/confirm";
 import { useRun } from "@/components/app/use-run";
 import { ScrollSentinel } from "@/components/app/show-more";
-import { renewalLinesPageQuery, type RenewalLinesCursor, type RenewalLinesPageRow } from "@/lib/data";
+import { renewalLinesPageQuery, type RenewalLinesCursor, type RenewalLinePageRow } from "@/lib/data";
 import { generateInvoices } from "@/lib/actions";
 import { cairoDeadline, paymentDeadlineDate, deadlineLabel, isOverdue, currentCycle, cycleForMonth, cycleLabel, invoiceIssueDate, money, nextCycle, packageLabel, todayCairo, type CycleDay } from "@/lib/rules";
 import { useClock } from "@/components/app/use-clock";
@@ -33,7 +33,7 @@ function Renewals() {
   const [filter, setFilter] = useState<"all" | "none" | "pending" | "paid">("all");
   const [confirmGen, setConfirmGen] = useState(false);
   const [cursor, setCursor] = useState<RenewalLinesCursor | null>(null);
-  const [loadedRows, setLoadedRows] = useState<RenewalLinesPageRow[]>([]);
+  const [loadedRows, setLoadedRows] = useState<RenewalLinePageRow[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const period = cycleForMonth(month, day);
   const { run, busy } = useRun();
