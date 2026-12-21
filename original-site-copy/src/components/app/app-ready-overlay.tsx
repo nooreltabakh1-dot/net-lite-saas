@@ -176,18 +176,28 @@ export function AppReadyOverlay() {
 
   useEffect(() => {
     let cancelled = false;
+    let deadlineReached = false;
+
+    let timeoutId: number;
+    const deadline = new Promise<void>((resolve) => {
+      timeoutId = window.setTimeout(() => {
+        deadlineReached = true;
+        if (!cancelled) setSection("etisalat");
+        resolve();
+      }, 1200);
+    });
 
     async function resolveActiveSection() {
       try {
         const { data: authData, error: authError } = await supabase.auth.getUser();
         if (authError || !authData.user) {
-          if (!cancelled) setSection("etisalat");
+          if (!cancelled && !deadlineReached) setSection("etisalat");
           return;
         }
 
         const tenantId = await resolveCurrentTenantId();
         if (!tenantId) {
-          if (!cancelled) setSection("etisalat");
+          if (!cancelled && !deadlineReached) setSection("etisalat");
           return;
         }
 
@@ -198,16 +208,21 @@ export function AppReadyOverlay() {
           .maybeSingle();
         if (error) throw error;
 
-        if (!cancelled) {
+        if (!cancelled && !deadlineReached) {
           setSection(String(tenant?.slug ?? "").startsWith("we-") ? "we" : "etisalat");
         }
       } catch {
-        if (!cancelled) setSection("etisalat");
+        if (!cancelled && !deadlineReached) setSection("etisalat");
       }
     }
 
-    void resolveActiveSection();
-    return () => { cancelled = true; };
+    void Promise.race([resolveActiveSection(), deadline]).then(() => {
+      window.clearTimeout(timeoutId);
+    });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
   }, []);
 
   if (section === null) {
