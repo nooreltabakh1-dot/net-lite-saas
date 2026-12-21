@@ -67,7 +67,7 @@ CREATE OR REPLACE FUNCTION public.payment_deadline(p_issue date, p_renewal_day i
  SET search_path TO 'public'
 AS $function$
 SELECT ((CASE WHEN p_renewal_day IN (15, 16) THEN date_trunc('month', p_issue)::date + (p_renewal_day - 2) ELSE (date_trunc('month', p_issue) + interval '1 month - 1 day')::date END)::timestamp + interval '16 hours') AT TIME ZONE 'Africa/Cairo';
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.nl_invoice_deadline(p_payment_deadline_at timestamp with time zone, p_billing_period date, p_renewal_day integer, p_due_date date)
@@ -105,7 +105,7 @@ AS $function$
     when extract(day from p_period)::int in (15, 16) then p_period - 3
     else ((date_trunc('month', p_period) - interval '1 month')::date + 27)
   end
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.invoice_set_payment_deadline()
@@ -124,7 +124,7 @@ ELSE v_issue := NEW.due_date; END IF;
 NEW.payment_deadline_at := CASE WHEN v_day IS NOT NULL THEN public.payment_deadline(v_issue,v_day) ELSE (NEW.due_date::timestamp + interval '16 hours') AT TIME ZONE 'Africa/Cairo' END;
 END IF;
 RETURN NEW;
-END; $function$
+END; $function$;
 
 
 CREATE OR REPLACE FUNCTION public.generate_invoices(p_period date)
@@ -161,7 +161,7 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT;
   RETURN n;
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.create_customer_with_subscription(p_name text, p_whatsapp_number text, p_renewal_number text, p_notes text, p_status text, p_is_vip boolean, p_package_id uuid, p_activation_number text, p_family_number text, p_renewal_day smallint)
@@ -233,7 +233,7 @@ BEGIN
 
   RETURN v_customer_id;
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.assistant_execute_action(p_id uuid, p_approve boolean)
@@ -308,7 +308,7 @@ EXCEPTION WHEN OTHERS THEN
 UPDATE public.assistant_actions SET state='failed',error=SQLERRM WHERE id=p_id;
 RETURN jsonb_build_object('state','failed','error',SQLERRM);
 END;
-END $function$
+END $function$;
 
 
 CREATE OR REPLACE FUNCTION public.import_backup_internal(payload jsonb)
@@ -525,7 +525,7 @@ begin
     'invoices', jsonb_build_object('added', c_inv_new, 'skipped', c_inv_skip)
   );
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.import_backup_merchant_internal(payload jsonb, tenant_override uuid)
@@ -762,7 +762,7 @@ begin
     'invoices', jsonb_build_object('added', c_inv_new, 'skipped', c_inv_skip)
   );
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.customer_directory_counts(p_tenant_id uuid)
@@ -846,7 +846,7 @@ BEGIN
 
  RETURN v_customer_counts || v_subscription_counts;
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.booking_customers_page(p_tenant_id uuid, p_renewal_day integer, p_page_size integer DEFAULT 40, p_cursor_created_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_cursor_customer_id uuid DEFAULT NULL::uuid, p_search_text text DEFAULT NULL::text)
@@ -918,7 +918,7 @@ BEGIN
  RETURN jsonb_build_object('rows',v_rows,'has_more',v_has_more,
  'reserved_count',v_reserved_count,'day1_count',v_day1_count,'day15_count',v_day15_count);
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.groups_page(p_tab text DEFAULT 'all'::text, p_search text DEFAULT NULL::text, p_limit integer DEFAULT 24, p_offset integer DEFAULT 0)
@@ -993,7 +993,7 @@ from counted c
 order by c.name nulls last, c.group_number
 offset greatest(p_offset, 0)
 limit greatest(p_limit, 1);
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.customer_payment_summary()
@@ -1041,7 +1041,7 @@ AS $function$
  and i.tenant_id = c.tenant_id
  ) as payment on true
  where c.tenant_id = (select public.current_tenant_id());
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.assistant_match_customers(p_tenant_id uuid, p_status text, p_search text, p_audience text, p_date date, p_customer_ids uuid[] DEFAULT NULL::uuid[], p_ids_only boolean DEFAULT false, p_limit integer DEFAULT NULL::integer)
@@ -1161,7 +1161,7 @@ AS $function$
  FROM counted x
  ORDER BY x.id
  LIMIT p_limit;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.issue_scheduled_renewal_invoices()
