@@ -32,7 +32,7 @@ function CustomersPage() {
 
   const q = useQuery(activeCustomerListQuery({ tab, search, cursor, pageSize: 30 }));
   const countsQuery = useQuery(activeCustomerDirectoryCountsQuery());
-  const pay = usePaymentMap(loadedRows.length > 0 || q.data !== undefined);
+  const pay = usePaymentMap(loadedRows.map(customer => customer.id));
 
   useEffect(() => {
     if (!q.data) return;
