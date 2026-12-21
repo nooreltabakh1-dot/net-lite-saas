@@ -12,6 +12,9 @@ import {
   invoiceDayFor,
   invoiceIssueDate,
   renewalDaysText,
+  familyDiscountExpiryLabel,
+  FAMILY_DISCOUNT_EXPIRY_LABEL,
+  WE_SECONDARY_COUPON_LABEL,
   nextInvoiceIssue,
   paymentDeadlineDate,
   cairoDeadline,
@@ -271,6 +274,12 @@ describe("WE renews on day 1 and 16 while Etisalat keeps day 1 and 15", () => {
     expect(scheduledInvoicePeriod("2026-12-14")).toBeNull();
     expect(scheduledInvoicePeriod("2026-12-16")).toBeNull();
   });
+  it("shows the WE secondary-coupon wording only for WE", () => {
+    expect(familyDiscountExpiryLabel(true)).toBe("موعد استلام القسيمة الثانوية");
+    expect(familyDiscountExpiryLabel(false)).toBe("معاد انتهاء الخصم");
+    expect(WE_SECONDARY_COUPON_LABEL).not.toBe(FAMILY_DISCOUNT_EXPIRY_LABEL);
+  });
+
   it("picks the next invoice day for each brand", () => {
     expect(nextInvoiceIssue("2026-11-13", WE)).toEqual({ issue: "2026-11-13", period: "2026-11-16" });
     expect(nextInvoiceIssue("2026-11-14", WE)).toEqual({ issue: "2026-11-28", period: "2026-12-01" });
