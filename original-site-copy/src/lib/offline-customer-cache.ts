@@ -152,13 +152,27 @@ export function invalidateOfflineCustomerScopeResolution(): void {
   scopeResolutionInFlight = null;
 }
 
-supabase.auth.onAuthStateChange((event) => {
-  if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
-    invalidateOfflineCustomerScopeResolution();
+let authListenerRegistered = false;
+
+function ensureOfflineCustomerScopeAuthListener(): void {
+  if (authListenerRegistered) return;
+  try {
+    const auth = supabase.auth;
+    if (typeof auth.onAuthStateChange !== "function") return;
+    auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
+        invalidateOfflineCustomerScopeResolution();
+      }
+    });
+    authListenerRegistered = true;
+  } catch {
+    // Keep module import side-effect free in test/SSR environments where the
+    // Supabase client is not configured yet. The next resolution retries.
   }
-});
+}
 
 export function resolveOfflineCustomerScope(): Promise<OfflineCustomerScope | null> {
+  ensureOfflineCustomerScopeAuthListener();
   if (cached) return Promise.resolve(cached);
   if (scopeResolutionInFlight) return scopeResolutionInFlight;
 
