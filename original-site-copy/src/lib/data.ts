@@ -724,7 +724,17 @@ export const bookingCustomersPageQuery = (filters: BookingCustomersPageFilters =
         const cursorIndex = filters.cursor ? all.findIndex(c => c.id === filters.cursor?.customer_id) : -1;
         const offset = filters.cursor ? (cursorIndex >= 0 ? cursorIndex + 1 : all.length) : 0;
         const size = filters.pageSize ?? 40;
-        return { rows: all.slice(offset, offset + size), has_more: all.length > offset + size,
+        return { rows: all.slice(offset, offset + size).map(customer => ({
+          id: customer.id, name: customer.name, notes: customer.notes,
+          whatsapp_number: customer.whatsapp_number, renewal_number: customer.renewal_number,
+          status: customer.status, is_vip: customer.is_vip, created_at: customer.created_at,
+          subscriptions: customer.subscriptions.map(s => ({
+            id: s.id, status: s.status, renewal_day: s.renewal_day, package_name: s.package_name,
+            package_type: s.package_type, size_gb: s.size_gb, price: s.price,
+            activation_number: s.activation_number, line_number: s.line_number,
+            family_number: s.family_number, label: s.label, imei: s.imei,
+          })),
+        })), has_more: all.length > offset + size,
           reserved_count: cached.filter(c => c.status === "reserved").length,
           day1_count: cached.filter(c => c.status === "reserved" && c.subscriptions.some(s => s.status === "active" && s.renewal_day === 1)).length,
           day15_count: cached.filter(c => c.status === "reserved" && c.subscriptions.some(s => s.status === "active" && s.renewal_day === 15)).length };
