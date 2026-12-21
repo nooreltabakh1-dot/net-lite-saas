@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBox, Num, PageHeader, SectionLoadingSkeleton, SearchBox, Segmented, copyText } from "@/components/app/common";
 import { CustomerCard, lineSummary } from "@/components/app/customer-card";
 import { ScrollSentinel } from "@/components/app/show-more";
-import { bookingCustomersPageQuery, packagesQuery, familyLineDirectoryQuery, type BookingCustomerListItem } from "@/lib/data";
+import { appendUniqueBookingRows, bookingCustomersPageQuery, packagesQuery, familyLineDirectoryQuery, type BookingCustomerListItem } from "@/lib/data";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { bookingMessage } from "@/lib/messages";
 import { whatsappLink } from "@/lib/rules";
@@ -40,8 +40,7 @@ function Bookings() {
     if (!q.data) return;
     setLoadedRows(current => {
       if (!cursor) return q.data.rows;
-      const known = new Set(current.map(row => row.id));
-      return [...current, ...q.data.rows.filter(row => !known.has(row.id))];
+      return appendUniqueBookingRows(current, q.data.rows);
     });
     setHasMore(q.data.has_more);
   }, [q.data, cursor]);
