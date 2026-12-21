@@ -152,6 +152,6 @@ AS $$
 $$;
 
 REVOKE ALL ON FUNCTION public.assistant_match_customers(uuid, text, text, text, date, uuid[]) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.assistant_match_customers(uuid, text, text, text, date) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.assistant_match_customers(uuid, text, text, text, date, uuid[]) TO authenticated;
 REVOKE ALL ON FUNCTION public.assistant_pending_invoices(uuid, uuid[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.assistant_pending_invoices(uuid, uuid[]) TO authenticated;
