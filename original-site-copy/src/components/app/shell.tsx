@@ -20,7 +20,6 @@ import {
   activeCustomerListQuery,
   dashboardRenewalCountsQuery,
   familyLineDirectoryQuery,
-  openInvoicesQuery,
   packagesQuery,
   packageSubscriberCountsQuery,
   settingsQuery,
@@ -60,7 +59,7 @@ function prefetchMerchantSection(to: string, queryClient: ReturnType<typeof useQ
       case "/renewals":
         return [];
       case "/debts":
-        return [openInvoicesQuery()];
+        return [];
       case "/groups":
         return [];
       case "/archive":
@@ -417,7 +416,7 @@ function TenantAppShell() {
       if (isActive(path, "/packages")) return ["packages"];
       if (isActive(path, "/dashboard")) return ["stats"];
       if (isActive(path, "/renewals")) return ["customers", "renewals-list"];
-      if (isActive(path, "/debts")) return ["invoices", "open"];
+      if (isActive(path, "/debts")) return ["invoices", "debts-page"];
       if (isActive(path, "/groups")) return ["groups"];
       if (isActive(path, "/archive")) return ["customers", "archived-list"];
       if (isActive(path, "/search")) return ["packages"];
