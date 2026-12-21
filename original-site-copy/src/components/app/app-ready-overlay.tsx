@@ -21,14 +21,14 @@ const INTRO_STYLE = `
 
   .nl-startup-overlay {
     background:
-      radial-gradient(ellipse 70% 26% at 50% 6%, rgb(255 255 255 / 10%), transparent 70%),
-      linear-gradient(180deg, #E51E0C 0%, #8D0E02 100%);
+      radial-gradient(ellipse 53.6% 100% at 50% 22.5%, rgb(255 35 14 / 86%), rgb(255 35 14 / 0) 88%),
+      linear-gradient(180deg, #BD1707 0%, #7A0A02 100%);
   }
 
   .nl-we-startup-overlay {
     background:
-      radial-gradient(ellipse 70% 26% at 50% 6%, rgb(255 255 255 / 10%), transparent 70%),
-      linear-gradient(180deg, #6A3FA6 0%, #421F55 100%);
+      radial-gradient(ellipse 68.2% 80.5% at 50% 33.4%, rgb(146 98 255 / 38%), rgb(146 98 255 / 0) 81%),
+      linear-gradient(180deg, #5C3590 0%, #401D4E 100%);
   }
 
   .nl-intro-stage {
@@ -39,42 +39,32 @@ const INTRO_STYLE = `
     container-type: size;
   }
 
-  .nl-intro-monogram {
-    position: absolute;
-    top: 28.2%;
-    left: 50%;
-    display: block;
-    width: 41.7%;
-    height: auto;
-    overflow: visible;
-    opacity: 0;
-    transform: translate(-50%, 60px) scale(.9);
-    transform-origin: center center;
-    animation: nl-intro-mark-rise 850ms cubic-bezier(.2,.7,.25,1) 750ms forwards;
-  }
-
-  @keyframes nl-intro-mark-rise {
-    from { opacity: 0; transform: translate(-50%, 60px) scale(.9); }
-    to { opacity: 1; transform: translate(-50%, 0) scale(1); }
-  }
+  .nl-intro-monogram { position: absolute; top: 28.28%; left: 49.64%; display: block; width: 41.944%; height: auto; overflow: visible; transform: translateX(-50%); }
+  .nl-intro-part { transform-box: view-box; transform-origin: 50% 100%; transform: scaleY(0); animation-name: nl-intro-grow; animation-fill-mode: forwards; animation-timing-function: cubic-bezier(.25,.8,.3,1); }
+  .nl-intro-left { animation-duration: .46s; animation-delay: .58s; }
+  .nl-intro-right { animation-duration: .34s; animation-delay: .70s; }
+  .nl-intro-diag { animation-duration: .14s; animation-delay: .90s; }
+  @keyframes nl-intro-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+  .nl-intro-lift { animation: nl-intro-lift .44s cubic-bezier(.45,.05,.55,.95) 1.04s both; }
+  @keyframes nl-intro-lift { from { transform: translateY(106px); } to { transform: translateY(0); } }
 
   .nl-intro-wordmark {
     position: absolute;
-    top: 61%;
-    left: 50%;
+    top: 60%;
+    left: 49.65%;
     margin: 0;
     color: #fff;
     direction: ltr;
     font-family: Arial, Helvetica, sans-serif;
-    font-size: 9.4cqh;
+    font-size: 9.42cqh;
     font-weight: 700;
-    letter-spacing: -.03em;
+    letter-spacing: -.055em;
     line-height: 1;
     white-space: nowrap;
     opacity: 0;
     clip-path: inset(0 100% 0 0);
     transform: translateX(-50%);
-    animation: nl-intro-caption-wipe 250ms ease-out 550ms forwards;
+    animation: nl-intro-caption-wipe .32s linear 1.24s forwards;
   }
 
   @keyframes nl-intro-caption-wipe {
@@ -91,7 +81,7 @@ const INTRO_STYLE = `
     overflow: visible;
     opacity: 0;
     pointer-events: none;
-    animation: nl-intro-decoration-appear 800ms ease-out 1s forwards;
+    animation: nl-intro-decoration-appear .09s ease-out 1.36s forwards;
   }
 
   @keyframes nl-intro-decoration-appear {
@@ -112,6 +102,8 @@ const INTRO_STYLE = `
 
   @media (prefers-reduced-motion: reduce) {
     .nl-intro-monogram,
+    .nl-intro-part,
+    .nl-intro-lift,
     .nl-intro-wordmark,
     .nl-intro-decoration {
       animation-duration: 1ms;
@@ -126,13 +118,15 @@ function IntroArtwork() {
       <div className="nl-intro-stage">
         <svg
           className="nl-intro-monogram"
-          viewBox="0 0 300 350"
+          viewBox="0 0 302 351"
           role="presentation"
           aria-hidden="true"
         >
-          <rect x="0" y="0" width="104" height="350" rx="52" fill="#fff" />
-          <rect x="224" y="0" width="76" height="350" rx="38" fill="#fff" />
-          <path d="M76 59.5H151L248 290.5H173Z" fill="#fff" />
+          <g className="nl-intro-lift">
+            <path className="nl-intro-part nl-intro-left" d="M0 51.5 A51.5 51.5 0 0 1 103 51.5 L103 299.5 A51.5 51.5 0 0 1 0 299.5 Z" fill="#fff" />
+            <path className="nl-intro-part nl-intro-right" d="M222 40 A40 40 0 0 1 302 40 L302 311 A40 40 0 0 1 222 311 Z" fill="#fff" />
+            <path className="nl-intro-part nl-intro-diag" d="M102 78.8 L222 201.1 L222 273.2 L102 169.9 Z" fill="#fff" />
+          </g>
         </svg>
 
         <div className="nl-intro-wordmark" aria-label="Net Lite">Net Lite</div>
