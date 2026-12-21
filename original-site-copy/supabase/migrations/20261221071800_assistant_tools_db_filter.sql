@@ -140,7 +140,7 @@ LANGUAGE sql
 STABLE
 SECURITY INVOKER
 SET search_path = public
-AS $
+AS $$
   SELECT
     to_jsonb(c) || jsonb_build_object(
       'subscriptions',
