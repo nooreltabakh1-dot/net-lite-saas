@@ -13,7 +13,7 @@ import { getPushPublicKey, notifyOwnerOfNewApplication } from "@/lib/push.functi
 import { markAppReady } from "@/lib/app-ready";
 import { AccountAccessSupportForm } from "@/components/app/account-access-support-form";
 import { refreshPlatformOwnerAccess } from "@/lib/platform-access";
-import { getPlatformMaintenanceStatus } from "@/lib/platform-maintenance";
+import { getPlatformMaintenanceStatus, resetPlatformMaintenanceCache } from "@/lib/platform-maintenance";
 
 const TURNSTILE_SITE_KEY = "0x4AAAAAAGyByskg8ezU1k2P";
 
@@ -316,7 +316,9 @@ function AuthPage() {
         // sign-in link, but must never enter the application while maintenance is on.
         try {
           if ((await getPlatformMaintenanceStatus()).enabled) {
-            navigate({ to: "/maintenance", replace: true });
+            resetPlatformMaintenanceCache();
+            resetPlatformMaintenanceCache();
+          navigate({ to: "/maintenance", replace: true });
             return;
           }
         } catch {
