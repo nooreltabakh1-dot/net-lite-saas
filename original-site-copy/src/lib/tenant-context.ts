@@ -17,9 +17,9 @@ export function tenantContextQuery() {
     queryKey: tenantContextQueryKey,
     queryFn: async (): Promise<TenantContext> => {
       try {
-        const { data, error } = await (supabase as any).rpc("current_user_tenant_context");
+        const { data, error } = await supabase.rpc("current_user_tenant_context");
         if (error) throw error;
-        const row = Array.isArray(data) ? data[0] : data;
+        const row = data?.[0];
         if (!row || typeof row.is_tenant_admin !== "boolean") {
           throw new Error("تعذر التحقق من سياق النشاط الحالي");
         }
