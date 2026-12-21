@@ -1386,7 +1386,11 @@ body:has(.nl-customer-dialog) [data-radix-dialog-overlay] {
   border: 0;
   border-radius: 1.55rem;
   background: transparent;
-  box-shadow: none;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.18), 0 4px 12px rgba(0,0,0,0.10);
+}
+
+.dark .nl-assistant-composer {
+  box-shadow: 0 1px 3px rgba(255,255,255,0.16), 0 4px 12px rgba(255,255,255,0.10);
 }
 .nl-assistant-composer [data-slot="input-group"] {
   min-height: 3.25rem;
