@@ -1,0 +1,305 @@
+// net-lite-uptime
+// Checks the Net Lite site on a cron schedule and messages Noor on Telegram when
+// it goes down and when it comes back.
+//
+//   GET /status          current state as JSON (small, no key needed)
+//   GET /check?key=KEY   run a check now, store it, message if the state changed
+//   GET /test?key=KEY    send a test Telegram message without touching the state
+//
+// Bindings:
+//   STATE                KV namespace: "current" state and the discovered "chat_id"
+//   SITE                 service binding to the net worker (same account)
+//   TELEGRAM_BOT_TOKEN   secret from @BotFather
+//   TELEGRAM_CHAT_ID     optional; found automatically from getUpdates
+//   TARGET               plain variable, the public address to check
+//   KEY                  plain variable guarding /check and /test
+//
+// Why three ways to check: a Worker may not fetch another Worker on the same
+// workers.dev zone (Cloudflare answers 404 "error code: 1042"), so the public
+// address is read through a small public proxy, and the app itself is asked
+// directly through the service binding. If the proxy is unreachable the binding
+// still answers, so a proxy outage never looks like a site outage.
+//
+// Down means: no answer in 20 seconds, a status that is not 2xx, a page under
+// 500 bytes, or a page that does not contain "Net Lite".
+
+const DEFAULT_TARGET = "https://net.lite1.workers.dev";
+const TIMEOUT_MS = 20000;
+const STATE_KEY = "current";
+const CHAT_KEY = "chat_id";
+const PROXY = "https://api.allorigins.win/raw?url=";
+const BACKUP_CRON = "17 2 * * *";
+const BACKUP_WORKFLOW = "database-backup.yml";
+const REPO = "nooreltabakh1-dot/net-lite-saas";
+const PROXY_TIMEOUT_MS = 8000;
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function fmt(value) {
+  try {
+    return new Date(value).toLocaleString("en-GB", {
+      timeZone: "Africa/Cairo",
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch (e) {
+    return String(value);
+  }
+}
+
+function verdict(res, body, started) {
+  const ms = Date.now() - started;
+  const out = { status: res ? res.status : null, ms: ms, bytes: body ? body.length : 0, checkedAt: nowIso() };
+  if (!res) return Object.assign(out, { ok: false, reason: "no answer within " + (TIMEOUT_MS / 1000) + "s" });
+  if (res.status < 200 || res.status > 299) {
+    return Object.assign(out, { ok: false, reason: "HTTP " + res.status + " instead of 2xx", sample: (body || "").slice(0, 120) });
+  }
+  if (!body || body.length < 500) {
+    return Object.assign(out, { ok: false, reason: "page almost empty (" + (body ? body.length : 0) + " bytes)", sample: (body || "").slice(0, 120) });
+  }
+  if (body.indexOf("Net Lite") === -1) {
+    return Object.assign(out, { ok: false, reason: "page is not the Net Lite app", sample: body.slice(0, 120) });
+  }
+  return Object.assign(out, { ok: true, reason: null });
+}
+
+async function probeUrl(url, label) {
+  const started = Date.now();
+  try {
+    const res = await fetch(url, {
+      redirect: "follow",
+      headers: { "user-agent": "net-lite-uptime/1.1" },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const body = await res.text();
+    return Object.assign(verdict(res, body, started), { via: label, available: true });
+  } catch (err) {
+    const message = err && err.message ? err.message : String(err);
+    return { ok: false, available: false, via: label, reason: "check failed: " + message, checkedAt: nowIso() };
+  }
+}
+
+async function probeProxy(target) {
+  const started = Date.now();
+  try {
+    const res = await fetch(PROXY + encodeURIComponent(target), {
+      redirect: "follow",
+      headers: { "user-agent": "net-lite-uptime/1.1" },
+      signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
+    });
+    const body = await res.text();
+    // A proxy failure answers with its own error page, not the app.
+    const out = verdict(res, body, started);
+    return Object.assign(out, { via: "public", available: true });
+  } catch (err) {
+    return { ok: false, available: false, via: "public", reason: "proxy unreachable: " + (err && err.message ? err.message : String(err)), checkedAt: nowIso() };
+  }
+}
+
+async function probeBinding(env, target) {
+  if (!env.SITE || typeof env.SITE.fetch !== "function") {
+    return { ok: false, available: false, via: "worker", reason: "no service binding", checkedAt: nowIso() };
+  }
+  const started = Date.now();
+  try {
+    const res = await env.SITE.fetch(new Request(target, { headers: { "user-agent": "net-lite-uptime/1.1" } }));
+    const body = await res.text();
+    return Object.assign(verdict(res, body, started), { via: "worker", available: true });
+  } catch (err) {
+    return { ok: false, available: false, via: "worker", reason: "worker call failed: " + (err && err.message ? err.message : String(err)), checkedAt: nowIso() };
+  }
+}
+
+async function dispatchBackup(env) {
+  if (!env.GITHUB_TOKEN) return { dispatched: false, reason: "GITHUB_TOKEN is not set" };
+  try {
+    const res = await fetch("https://api.github.com/repos/" + REPO + "/actions/workflows/" + BACKUP_WORKFLOW + "/dispatches", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + env.GITHUB_TOKEN,
+        accept: "application/vnd.github+json",
+        "user-agent": "net-lite-uptime/1.2",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ ref: "main" }),
+    });
+    const text = await res.text();
+    return { dispatched: res.status === 204, status: res.status, at: nowIso(), detail: text.slice(0, 200) };
+  } catch (e) {
+    return { dispatched: false, reason: "github request failed: " + (e && e.message ? e.message : String(e)) };
+  }
+}
+
+async function loadState(env) {
+  const raw = await env.STATE.get(STATE_KEY);
+  const empty = { state: "unknown", since: null, changedAt: null, reason: null, lastCheckAt: null, lastOkAt: null, consecutiveFailures: 0, totalChecks: 0, lastNotify: null, probes: [] };
+  if (!raw) return empty;
+  try {
+    return Object.assign(empty, JSON.parse(raw));
+  } catch (e) {
+    return empty;
+  }
+}
+
+async function resolveChatId(env) {
+  const token = env.TELEGRAM_BOT_TOKEN;
+  if (!token) return null;
+  if (env.TELEGRAM_CHAT_ID) return String(env.TELEGRAM_CHAT_ID);
+  const saved = await env.STATE.get(CHAT_KEY);
+  if (saved) return saved;
+  try {
+    const res = await fetch("https://api.telegram.org/bot" + token + "/getUpdates?limit=50");
+    const data = await res.json();
+    const updates = (data && data.result) || [];
+    for (let i = updates.length - 1; i >= 0; i--) {
+      const u = updates[i] || {};
+      const chat = (u.message && u.message.chat) || (u.edited_message && u.edited_message.chat) || (u.channel_post && u.channel_post.chat) || (u.my_chat_member && u.my_chat_member.chat);
+      if (chat && chat.id) {
+        const id = String(chat.id);
+        await env.STATE.put(CHAT_KEY, id);
+        return id;
+      }
+    }
+  } catch (e) {
+    return null;
+  }
+  return null;
+}
+
+async function sendTelegram(env, text) {
+  const token = env.TELEGRAM_BOT_TOKEN;
+  if (!token) return { sent: false, reason: "TELEGRAM_BOT_TOKEN is not set" };
+  const chatId = await resolveChatId(env);
+  if (!chatId) return { sent: false, reason: "no chat id yet: send the bot any message, then run /check" };
+  try {
+    const res = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text: text, disable_web_page_preview: true }),
+    });
+    const data = await res.json().catch(function () { return {}; });
+    return { sent: res.ok && data && data.ok === true, status: res.status, error: (data && data.description) || null };
+  } catch (e) {
+    return { sent: false, reason: "telegram request failed: " + (e && e.message ? e.message : String(e)) };
+  }
+}
+
+async function runAndStore(env, targetOverride, force) {
+  const target = targetOverride || env.TARGET || DEFAULT_TARGET;
+  const prev = await loadState(env);
+  const at = nowIso();
+
+  let probes;
+  if (force === "down") {
+    probes = [{ ok: false, available: true, via: "forced", reason: "forced failure for testing", status: null, ms: 0, bytes: 0, checkedAt: at }];
+  } else {
+    probes = await Promise.all([probeProxy(target), probeBinding(env, target)]);
+  }
+
+  // The app itself answers through the service binding, so that verdict wins.
+  // The public leg goes through a third-party proxy and may fail for its own
+  // reasons (a 429 from the proxy is not the site being down), so it is only
+  // used when the binding cannot answer at all.
+  const bound = probes.find(function (p) { return p.via === "worker" && p.available; });
+  const proxied = probes.find(function (p) { return p.via === "public" && p.available; });
+  const forcedProbe = probes.find(function (p) { return p.via === "forced"; });
+  const chosen = forcedProbe || bound || proxied || null;
+
+  if (!chosen) {
+    const next = Object.assign({}, prev, {
+      lastCheckAt: at,
+      totalChecks: (prev.totalChecks || 0) + 1,
+      unverified: true,
+      probes: probes,
+      target: target,
+    });
+    await env.STATE.put(STATE_KEY, JSON.stringify(next));
+    return next;
+  }
+
+  const newState = chosen.ok ? "up" : "down";
+  const changed = prev.state !== newState;
+
+  let notify = null;
+  if (changed && newState === "down") {
+    notify = await sendTelegram(env, "🔴 الموقع وقع\n" + target + "\nالسبب: " + chosen.reason + "\nالوقت: " + fmt(at));
+  } else if (changed && newState === "up" && prev.state === "down") {
+    notify = await sendTelegram(env, "✅ الموقع رجع يشتغل\n" + target + "\nكان واقف من " + fmt(prev.since || prev.changedAt || at) + " لحد " + fmt(at));
+  }
+
+  const next = {
+    state: newState,
+    since: changed ? at : (prev.since || at),
+    changedAt: changed ? at : (prev.changedAt || null),
+    previousState: changed ? (prev.state || "unknown") : (prev.previousState || null),
+    reason: chosen.ok ? null : chosen.reason,
+    lastCheckAt: at,
+    lastOkAt: chosen.ok ? at : (prev.lastOkAt || null),
+    lastStatus: chosen.status || null,
+    lastMs: chosen.ms || null,
+    lastBytes: chosen.bytes || null,
+    via: chosen.via,
+    consecutiveFailures: chosen.ok ? 0 : (prev.consecutiveFailures || 0) + 1,
+    totalChecks: (prev.totalChecks || 0) + 1,
+    target: target,
+    unverified: false,
+    probes: probes,
+    lastNotify: notify,
+  };
+  await env.STATE.put(STATE_KEY, JSON.stringify(next));
+  return next;
+}
+
+function json(obj, status) {
+  return new Response(JSON.stringify(obj, null, 2), {
+    status: status || 200,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+export default {
+  async scheduled(event, env, ctx) {
+    if (event.cron === BACKUP_CRON) {
+      ctx.waitUntil(dispatchBackup(env));
+      return;
+    }
+    ctx.waitUntil(runAndStore(env, null));
+  },
+
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const key = url.searchParams.get("key") || "";
+    const guarded = Boolean(env.KEY) && key !== env.KEY;
+
+    if (url.pathname === "/status") {
+      const state = await loadState(env);
+      return json(Object.assign({}, state, { now: nowIso(), telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), backupTriggerConfigured: Boolean(env.GITHUB_TOKEN) }));
+    }
+
+    if (url.pathname === "/check") {
+      if (guarded) return json({ error: "forbidden" }, 403);
+      const state = await runAndStore(env, url.searchParams.get("target"), url.searchParams.get("force"));
+      return json(state);
+    }
+
+    if (url.pathname === "/backup") {
+      if (guarded) return json({ error: "forbidden" }, 403);
+      const result = await dispatchBackup(env);
+      return json(result);
+    }
+
+    if (url.pathname === "/test") {
+      if (guarded) return json({ error: "forbidden" }, 403);
+      const result = await sendTelegram(env, "🔔 تجربة تنبيه من نت لايت: القناة شغالة. الموقع نفسه مش واقف.");
+      return json(result);
+    }
+
+    return new Response("net-lite-uptime: GET /status for the current state.\n", {
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    });
+  },
+};
