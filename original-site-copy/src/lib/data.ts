@@ -1023,14 +1023,52 @@ export const familyLineDirectoryQuery = () =>
     staleTime: 60_000,
   });
 
-// The family groups screen is deliberately not server-paged, like the debts screen.
-// Each card in groups/index.tsx derives its active count, capacity, and expiry from member lines;
-// renewal-day tabs include groups by inspecting those members' renewal days.
-// Members are subscriptions carrying a family_number, not a separate table to page independently.
-// Paging groups would leave cards with incomplete members, unless an RPC returned each group
-// with its members and applied the tab filter server-side.
-// Revisit if a tenant has hundreds of groups or family lines, or the screen is measurably slow:
-// build that group-with-members RPC then.
+/** A subscription/customer pair embedded in one server-paged family group. */
+export type GroupsPageMember = {
+  customer_id: string;
+  customer_name: string;
+  customer_status: Customer["status"];
+  whatsapp_number: string | null;
+  status: Subscription["status"];
+  renewal_day: number | null;
+  package_type: Subscription["package_type"];
+  size_gb: number | null;
+  activation_number: string | null;
+  line_number: string | null;
+};
+
+export type GroupsPageRow = {
+  group_id: string;
+  group_number: string;
+  name: string | null;
+  my_etisalat_number: string | null;
+  expiry_date: string | null;
+  active_count: number;
+  member_count: number;
+  has_more: boolean;
+  members: GroupsPageMember[];
+};
+
+export async function groupsPageQuery(
+  tab: "all" | "d1" | "d15",
+  search: string,
+  offset: number,
+  limit = 24,
+): Promise<GroupsPageRow[]> {
+  const { data, error } = await supabase.rpc("groups_page", {
+    p_tab: tab,
+    p_search: search || null,
+    p_limit: limit,
+    p_offset: offset,
+  });
+  if (error) throw new Error(arabicError(error));
+  return (data ?? []) as unknown as GroupsPageRow[];
+}
+
+export function appendUniqueGroupRows<T extends { group_id: string }>(current: T[], incoming: T[]): T[] {
+  const known = new Set(current.map(row => row.group_id));
+  return [...current, ...incoming.filter(row => !known.has(row.group_id))];
+}
 
 export const groupsQuery = () =>
   queryOptions({
