@@ -1376,11 +1376,20 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
         existingSubscription = null;
       }
 
-      const subscription = existingSubscription
-        ?? await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: decodeApplicationServerKey(publicKey.data) as BufferSource,
-        });
+      let subscription = existingSubscription;
+      if (!subscription) {
+        try {
+          subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: decodeApplicationServerKey(publicKey.data) as BufferSource,
+          });
+        } catch (error) {
+          if ((error as { name?: string } | null)?.name === "NotAllowedError") {
+            throw new Error("المتصفح لم يسمح بتفعيل الإشعارات على هذا الجهاز. اسمح بالإشعارات لهذا الموقع من إعدادات Chrome ثم حاول مرة أخرى.");
+          }
+          throw error;
+        }
+      }
       const json = subscription.toJSON();
       if (!json.endpoint || !json.keys?.["p256dh"] || !json.keys["auth"]) {
         throw new Error("تعذر قراءة بيانات اشتراك هذا الجهاز");
