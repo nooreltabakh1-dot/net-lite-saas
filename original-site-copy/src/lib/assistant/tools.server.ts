@@ -10,7 +10,7 @@ import type { Json } from '@/integrations/supabase/types';
 function checked<T>(result:{data:T;error:{message:string}|null}):NonNullable<T> { if(result.error) throw new Error(result.error.message);if(result.data===null||result.data===undefined)throw new Error("السجل غير موجود");return result.data; }
 function json(value:unknown):NonNullable<Json> { const result:Json=JSON.parse(JSON.stringify(value));if(result===null)throw new Error('بيانات العملية غير صالحة');return result; }
 async function allRows<T>(page:(from:number,to:number)=>PromiseLike<{data:T[]|null;error:{message:string}|null}>):Promise<T[]> { const out:T[]=[]; for(let from=0;;from+=500){const rows=checked(await page(from,from+499))||[];out.push(...rows);if(rows.length<500)return out;} }
-export async function matchingCustomers(context:OwnerContext, input:unknown, customerIds?:string[]) {
+export async function matchingCustomers(context:OwnerContext, input:unknown, limit?:number) {
   const f=customerFilterSchema.parse(input);
   const tenantResult=checked(await (context.supabase as any).rpc('current_tenant_id'));
   const result=checked(await (context.supabase as any).rpc('assistant_match_customers',{
@@ -19,13 +19,31 @@ export async function matchingCustomers(context:OwnerContext, input:unknown, cus
     p_search:f.search||null,
     p_audience:f.audience||'all',
     p_date:f.date||todayCairo(),
-    p_customer_ids:customerIds ? [...new Set(customerIds)] : null,
+    p_customer_ids:null,
+    p_ids_only:false,
+    p_limit:limit??null,
   })) as Array<{customer:CustomerWithLines;total_count:number}>;
   const totalCount=Number(result[0]?.total_count||0);
-  if(totalCount>result.length) throw new Error('عدد العملاء المطابقين أكبر من النتائج المسترجعة؛ ضيّق البحث أو الفلتر قبل المتابعة حفاظًا على عدم إسقاط أي عميل.');
+  if(limit===undefined&&totalCount>result.length) throw new Error('عدد العملاء المطابقين أكبر من النتائج المسترجعة؛ ضيّق البحث أو الفلتر قبل المتابعة حفاظًا على عدم إسقاط أي عميل.');
   const customers=result.map(row=>row.customer) as CustomerWithLines[] & {totalCount:number};
   Object.defineProperty(customers,'totalCount',{value:totalCount,enumerable:false});
   return customers;
+}
+async function matchingCustomerIds(context:OwnerContext,input:unknown):Promise<string[]> {
+  const f=customerFilterSchema.parse(input);
+  const tenantId=checked(await (context.supabase as any).rpc('current_tenant_id'));
+  const rows=checked(await (context.supabase as any).rpc('assistant_match_customers',{
+    p_tenant_id:tenantId,p_status:f.status||'all',p_search:f.search||null,
+    p_audience:f.audience||'all',p_date:f.date||todayCairo(),
+    p_customer_ids:null,p_ids_only:true,p_limit:null,
+  })) as Array<{customer:{id:string};total_count:number}>;
+  return rows.map(row=>row.customer.id);
+}
+async function customersByIds(context:OwnerContext,customerIds:string[]):Promise<CustomerWithLines[]> {
+  const tenantId=checked(await (context.supabase as any).rpc('current_tenant_id'));
+  return checked(await (context.supabase as any).rpc('assistant_get_customers_by_ids',{
+    p_tenant_id:tenantId,p_customer_ids:customerIds,
+  })) as CustomerWithLines[];
 }
 const labels:Record<string,string>={create_customer:'إضافة عميل',update_customer:'تعديل بيانات عميل',archive_customer:'أرشفة عميل',restore_customer:'استعادة عميل',delete_customer:'حذف عميل نهائيًا وفواتيره واشتراكاته',change_package:'تغيير باقة اشتراك',create_invoice:'إنشاء فاتورة',mark_paid:'تأكيد سداد فاتورة',delete_invoice:'حذف فاتورة نهائيًا',update_package:'تعديل باقة وتحديث الاشتراكات المرتبطة',generate_invoices:'إصدار فواتير دورة',send_whatsapp:'إرسال رسائل واتساب'};
 const fieldLabels:Record<string,string>={name:'الاسم',whatsapp_number:'رقم واتساب',renewal_number:'رقم التجديد',notes:'الملاحظات',status:'الحالة',package_id:'معرّف الباقة',renewal_day:'موعد التجديد',activation_number:'رقم التفعيل',family_number:'رقم المجموعة العائلية / Emerald',amount:'المبلغ',price:'السعر',size_gb:'الجيجابايت',due_date:'موعد الفاتورة',billing_period:'دورة التجديد',payment_notes:'ملاحظات الدفع',transfer_from:'رقم التحويل'};
@@ -71,7 +89,7 @@ export async function prepareWhatsapp(context:OwnerContext,threadId:string,input
   const settings=checked(await context.supabase.from('tenant_settings').select('*').single());
   if(!settings.whatsapp_direct)throw new Error('الإرسال المباشر مغلق في إعدادات واتساب؛ لن يتم إرسال الرسائل أو فتح واتساب تلقائيًا');
   const selectedIds=p.customer_ids ? [...new Set(p.customer_ids)] : undefined;
-  const customers=await matchingCustomers(context,p.filter||{},selectedIds);
+  const customers=selectedIds ? await customersByIds(context,selectedIds) : await matchingCustomers(context,p.filter||{});
   if(selectedIds && customers.length!==selectedIds.length)throw new Error('أحد العملاء المحددين غير موجود؛ جهز المستلمين مجددًا');
   const tenantForInvoices=checked(await (context.supabase as any).rpc('current_tenant_id'));
   const invoices=p.kind==='payment_request'?await (context.supabase as any).rpc('assistant_pending_invoices',{
@@ -181,7 +199,7 @@ export async function runAssistantTool(context:OwnerContext,threadId:string,name
   if(context.scope==='platform')return runPlatformAssistantTool(context,name);
   await assertAssistantOwner(context);
   if(name==='dashboard_summary')return checked(await context.supabase.rpc('dashboard_stats'));
-  if(name==='find_customers'){const customers=await matchingCustomers(context,args);return {total:customers.totalCount??customers.length,customer_ids:customers.map(c=>c.id),customers:customers.slice(0,50),shown:Math.min(50,customers.length)};}
+  if(name==='find_customers'){const [customerIds,customers]=await Promise.all([matchingCustomerIds(context,args),matchingCustomers(context,args,50)]);return {total:customerIds.length,customer_ids:customerIds,customers,shown:customers.length};}
   if(name==='read_records')return readRecords(context,args);
   if(name==='prepare_operation')return prepareOperation(context,threadId,args);
   if(name==='prepare_whatsapp')return prepareWhatsapp(context,threadId,args);
