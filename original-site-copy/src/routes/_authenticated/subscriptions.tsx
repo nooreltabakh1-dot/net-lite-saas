@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { requirePlatformOwner } from "@/lib/owner-route";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,12 @@ import { useRenewalDays } from "@/lib/tenant-context";
 import { normalizeQuery } from "@/lib/search";
 
 export const Route = createFileRoute("/_authenticated/subscriptions")({
+  // The subscriptions screen belongs to the platform owner ("الاشتراكات والباقات").
+  // A merchant must not reach it by any path: no navigation entry, no dashboard card and
+  // no typed URL. Every one of those lands here, and here a merchant goes back to the dashboard.
+  beforeLoad: async () => {
+    await requirePlatformOwner();
+  },
   head: () => ({ meta: [{ title: "الاشتراكات | Net Lite" }, { name: "description", content: "الاشتراكات وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "الاشتراكات | Net Lite" }, { property: "og:description", content: "الاشتراكات وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Subscriptions,
 });

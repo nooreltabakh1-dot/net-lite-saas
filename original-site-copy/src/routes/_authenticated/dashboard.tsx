@@ -88,7 +88,7 @@ function Dashboard() {
             <Stat icon={BookmarkPlus} label="محجوزون" value={<Num>{s.reserved_customers}</Num>} tone="text-info" to="/bookings" />
             <Stat icon={AlertCircle} label="عملاء غير مسددين" value={<Num>{s.debtors}</Num>} tone="text-warning" to="/debts" />
             <Stat icon={CheckCircle2} label="فواتير مدفوعة هذا الشهر" value={<Num>{s.paid_count_month}</Num>} tone="text-success" to="/invoices" />
-            <Stat icon={Users} label="الخطوط النشطة" value={<Num>{s.active_lines}</Num>} to="/subscriptions" />
+            <Stat icon={Users} label="الخطوط النشطة" value={<Num>{s.active_lines}</Num>} />
             <Stat icon={Wallet} label="المحصّل هذا الشهر" value={money(s.paid_amount_month)} tone="text-success" />
             <Stat icon={Wallet} label="إجمالي المبالغ المنتظرة" value={money(s.pending_amount)} tone="text-warning" />
           </>
