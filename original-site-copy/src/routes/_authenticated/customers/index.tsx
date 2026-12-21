@@ -9,6 +9,7 @@ import { CustomerDialog } from "@/components/app/customer-dialog";
 import { usePaymentMap } from "@/components/app/use-payment-map";
 
 import { activeCustomerListQuery, activeCustomerDirectoryCountsQuery, packagesQuery, familyLineDirectoryQuery, type ActiveCustomerPage } from "@/lib/data";
+import { useRenewalDays } from "@/lib/tenant-context";
 
 export const Route = createFileRoute("/_authenticated/customers/")({
   head: () => ({ meta: [{ title: "العملاء | Net Lite" }, { name: "description", content: "العملاء وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "العملاء | Net Lite" }, { property: "og:description", content: "العملاء وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -34,7 +35,8 @@ function CustomersPage() {
     setHasMore(false);
   }, [tab, search]);
 
-  const q = useQuery(activeCustomerListQuery({ tab, search, cursor, pageSize: 30 }));
+  const { days, secondDay } = useRenewalDays();
+  const q = useQuery(activeCustomerListQuery({ tab, search, cursor, pageSize: 30, renewalDays: days }));
   const countsQuery = useQuery(activeCustomerDirectoryCountsQuery());
   const pay = usePaymentMap(loadedRows.map(customer => customer.id));
 
@@ -62,7 +64,7 @@ function CustomersPage() {
         <Segmented value={tab} onChange={setTab} options={[
           { value: "active", label: "النشطون", count: counts?.active },
           { value: "d1", label: "تجديد 1", count: counts?.renewal_1 },
-          { value: "d15", label: "تجديد 15", count: counts?.renewal_15 },
+          { value: "d15", label: `تجديد ${secondDay}`, count: counts?.renewal_15 },
           { value: "vip", label: "VIP", count: counts?.vip },
         ]} />
         <div className="nl-customer-search"><SearchBox value={search} onChange={setSearch} placeholder="ابحث بالاسم أو رقم التفعيل أو العيلة أو واتساب..." /></div>
