@@ -3,8 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 
 const REFRESH_THRESHOLD = 64;
 const MAX_PULL = 112;
-const MIN_INDICATOR = 20;
-const MAX_INDICATOR = 48;
 
 function isBlockedTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return true;
@@ -31,8 +29,8 @@ export function InstalledPullToRefresh() {
   const queryClient = useQueryClient();
   const [pullSize, setPullSize] = useState(0);
   const [installed] = useState(() => typeof window !== "undefined" && window.matchMedia("(display-mode: standalone)").matches);
-  const [refreshing, setRefreshing] = useState(false);
   const [visible, setVisible] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const startY = useRef<number | null>(null);
   const eligible = useRef(false);
   const busy = useRef(false);
@@ -49,6 +47,7 @@ export function InstalledPullToRefresh() {
       pullSizeRef.current = 0;
       setPullSize(0);
       setVisible(false);
+      setMounted(false);
     };
 
     const onTouchStart = (event: TouchEvent) => {
@@ -77,14 +76,20 @@ export function InstalledPullToRefresh() {
         return;
       }
       pullSizeRef.current = distance;
-      setVisible(true);
+      if (distance >= REFRESH_THRESHOLD) {
+        if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+        setMounted(true);
+        setVisible(true);
+      }
       setPullSize(distance);
     };
 
     const hideAfterRelease = () => {
       pullSizeRef.current = 0;
       setPullSize(0);
-      hideTimer.current = window.setTimeout(() => setVisible(false), 150);
+      setVisible(false);
+      if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+      hideTimer.current = window.setTimeout(() => setMounted(false), 150);
     };
 
     const onTouchEnd = () => {
@@ -98,7 +103,7 @@ export function InstalledPullToRefresh() {
       }
 
       busy.current = true;
-      setRefreshing(true);
+      setMounted(true);
       setVisible(true);
       void (async () => {
         try {
@@ -120,7 +125,6 @@ export function InstalledPullToRefresh() {
               });
           }
           busy.current = false;
-          setRefreshing(false);
           hideAfterRelease();
         }
       })();
@@ -149,14 +153,32 @@ export function InstalledPullToRefresh() {
   useEffect(() => { pullSizeRef.current = pullSize; }, [pullSize]);
 
   if (!installed) return null;
-  const size = Math.round(MIN_INDICATOR + (Math.min(pullSize, MAX_PULL) / MAX_PULL) * (MAX_INDICATOR - MIN_INDICATOR));
+  if (!mounted) return null;
   return (
-    <div
-      aria-hidden="true"
-      className={`nl-installed-pull-indicator ${refreshing ? "is-refreshing" : ""}`}
-      style={{ width: size, height: size, opacity: visible ? Math.min(1, 0.25 + pullSize / REFRESH_THRESHOLD) : 0 }}
-    >
-      <span />
-    </div>
+    <>
+      <style>{`@keyframes nl-pull-refresh-letter-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }`}</style>
+      <div
+        aria-hidden="true"
+        className="nl-installed-pull-indicator"
+        style={{
+          width: 20,
+          height: 20,
+          display: "grid",
+          placeItems: "center",
+          color: "inherit",
+          fontSize: 20,
+          lineHeight: 1,
+          background: "transparent",
+          border: 0,
+          borderRadius: 0,
+          boxShadow: "none",
+          opacity: visible ? 1 : 0,
+          transition: "opacity 150ms ease-out",
+          animation: visible ? "nl-pull-refresh-letter-pulse 1.1s ease-in-out infinite" : "none",
+        }}
+      >
+        N
+      </div>
+    </>
   );
 }
