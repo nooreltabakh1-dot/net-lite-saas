@@ -535,7 +535,7 @@ function AuthPage() {
       {isRequest && joinSection && (
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 transition-colors duration-500 ${joinSection === "we" ? "bg-[#6f2c91]/8" : "bg-[#e30613]/8"}`}
+          className={`pointer-events-none absolute inset-0 transition-colors duration-500 ${joinSection === "we" ? "bg-gradient-to-b from-[#6f2c91]/22 via-[#6f2c91]/10 to-[#6f2c91]/5" : "bg-gradient-to-b from-[#e30613]/22 via-[#e30613]/10 to-[#e30613]/5"}`}
         />
       )}
       <div className="w-full max-w-sm">
