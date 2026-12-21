@@ -47,6 +47,7 @@ export function InstalledPullToRefresh() {
       && document.body.scrollTop <= 0;
 
     const resetIndicator = () => {
+      pullSizeRef.current = 0;
       setPullSize(0);
       setVisible(false);
     };
@@ -76,11 +77,13 @@ export function InstalledPullToRefresh() {
         resetIndicator();
         return;
       }
+      pullSizeRef.current = distance;
       setVisible(true);
       setPullSize(distance);
     };
 
     const hideAfterRelease = () => {
+      pullSizeRef.current = 0;
       setPullSize(0);
       hideTimer.current = window.setTimeout(() => setVisible(false), 150);
     };
