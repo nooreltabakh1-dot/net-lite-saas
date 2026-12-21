@@ -44,7 +44,7 @@ function ThreadContent({threadId}:{threadId:string}){
       if(!active)return;
       const existing=threads.find(item=>item.id===threadId);
       if(existing)setThread(existing);
-      else void saveTenantThread(thread).catch(error=>toast.error(error instanceof Error?error.message:'تعذر حفظ المحادثة على الخادم'));
+      else void saveTenantThread(thread,data.ownerId).catch(error=>toast.error(error instanceof Error?error.message:'تعذر حفظ المحادثة على الخادم'));
     }).catch(error=>toast.error(error instanceof Error?error.message:'تعذر تحميل المحادثة من الخادم'));
     return()=>{active=false;};
   },[data,thread,threadId]);
