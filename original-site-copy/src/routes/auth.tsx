@@ -317,11 +317,11 @@ function AuthPage() {
         try {
           if ((await getPlatformMaintenanceStatus()).enabled) {
             resetPlatformMaintenanceCache();
-            resetPlatformMaintenanceCache();
-          navigate({ to: "/maintenance", replace: true });
+            navigate({ to: "/maintenance", replace: true });
             return;
           }
         } catch {
+          resetPlatformMaintenanceCache();
           navigate({ to: "/maintenance", replace: true });
           return;
         }
