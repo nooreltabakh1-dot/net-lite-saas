@@ -128,7 +128,7 @@ AS $$
   FROM counted x
   ORDER BY x.id
   LIMIT p_limit;
-$;
+$$;
 
 -- Exact recipient lookup: only the explicitly selected IDs in this tenant, with subscriptions.
 CREATE OR REPLACE FUNCTION public.assistant_get_customers_by_ids(
@@ -155,7 +155,7 @@ AS $
     AND c.tenant_id = p_tenant_id
     AND c.id = ANY(coalesce(p_customer_ids, ARRAY[]::uuid[]))
   ORDER BY c.id;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.assistant_pending_invoices(
   p_tenant_id uuid,
