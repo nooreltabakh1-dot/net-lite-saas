@@ -118,11 +118,36 @@ export function InstalledPullToRefresh() {
           ));
         } finally {
           if ("serviceWorker" in navigator) {
-            void navigator.serviceWorker.getRegistration()
-              .then((registration) => registration?.update())
-              .catch((error) => {
-                console.warn("Net Lite service worker update check failed", error);
-              });
+            try {
+              const registration = await navigator.serviceWorker.getRegistration();
+              if (registration) {
+                await registration.update();
+                const worker = registration.installing ?? registration.waiting;
+                if (worker) {
+                  if (worker.state !== "activated") {
+                    await new Promise<void>((resolve) => {
+                      let timeout: number;
+                      const finish = () => {
+                        worker.removeEventListener("statechange", onStateChange);
+                        window.clearTimeout(timeout);
+                        resolve();
+                      };
+                      const onStateChange = () => {
+                        if (worker.state === "activated" || worker.state === "redundant") {
+                          finish();
+                        }
+                      };
+                      worker.addEventListener("statechange", onStateChange);
+                      timeout = window.setTimeout(finish, 3000);
+                      onStateChange();
+                    });
+                  }
+                  window.location.reload();
+                }
+              }
+            } catch (error) {
+              console.warn("Net Lite service worker update check failed", error);
+            }
           }
           busy.current = false;
           hideAfterRelease();
@@ -161,15 +186,15 @@ export function InstalledPullToRefresh() {
         aria-hidden="true"
         className="nl-installed-pull-indicator"
         style={{
-          width: 30,
-          height: 30,
+          width: 44,
+          height: 44,
           display: "grid",
           placeItems: "center",
           color: "inherit",
-          fontSize: 16,
+          fontSize: 20,
           lineHeight: 1,
           background: "transparent",
-          border: "1.5px solid color-mix(in srgb, currentColor 25%, transparent)",
+          border: "2px solid color-mix(in srgb, currentColor 65%, transparent)",
           borderRadius: "50%",
           boxShadow: "none",
           opacity: visible ? 1 : 0,
