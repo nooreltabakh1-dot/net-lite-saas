@@ -63,6 +63,6 @@ export function tenantContextQuery() {
       }
     },
     networkMode: "always" as const,
-    staleTime: 5 * 60_000,
+    staleTime: 60_000,
   };
 }
