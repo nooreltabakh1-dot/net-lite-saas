@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { LineFields, emptyLine, lineFromSub } from "./line-fields";
 import { useRun } from "./use-run";
+import { useRenewalDays } from "@/lib/tenant-context";
 import { createLine, updateLine, type LineInput } from "@/lib/actions";
 import type { Subscription } from "@/lib/data";
 
@@ -21,6 +22,7 @@ export function LineDialog({
   isVip?: boolean;
 }) {
   const [value, setValue] = useState<LineInput>(emptyLine());
+  const { days } = useRenewalDays();
   const { run, busy } = useRun();
   useEffect(() => {
     if (open) setValue(line ? lineFromSub(line) : emptyLine());
@@ -31,7 +33,7 @@ export function LineDialog({
     if (!value.package_id) return void toast.error("اختر الباقة أولاً");
     if (!value.activation_number.trim()) return void toast.error("رقم التفعيل مطلوب");
     if (!value.family_number.trim()) return void toast.error("رقم المجموعة العائلية / Emerald مطلوب");
-    if (value.renewal_day !== 1 && value.renewal_day !== 15) return void toast.error("حدد موعد التجديد يوم 1 أو 15");
+    if (!days.includes(value.renewal_day)) return void toast.error(`حدد موعد التجديد يوم ${days.join(" أو ")}`);
     const r = await run(
       () => (line ? updateLine(customerId, line.id, value) : createLine(customerId, value)),
       line ? "تم تعديل الخط" : "تمت إضافة الخط",
