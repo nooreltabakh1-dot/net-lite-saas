@@ -1045,33 +1045,25 @@ export type GroupsPageRow = {
   expiry_date: string | null;
   active_count: number;
   member_count: number;
-  members: GroupsPageMember[];
   has_more: boolean;
+  members: GroupsPageMember[];
 };
 
-export type GroupsPageFilters = {
-  tab?: "all" | "d1" | "d15";
-  search?: string;
-  pageSize?: number;
-  offset?: number;
-};
-
-/** Server-filtered, offset-paged family groups with each card's complete member set. */
-export const groupsPageQuery = (filters: GroupsPageFilters = {}) =>
-  queryOptions({
-    queryKey: ["groups", "page", filters],
-    networkMode: "always" as const,
-    queryFn: async (): Promise<GroupsPageRow[]> => {
-      const result = check(await (supabase as any).rpc("groups_page", {
-        p_tab: filters.tab ?? "all",
-        p_search: filters.search?.trim() || null,
-        p_limit: filters.pageSize ?? 24,
-        p_offset: filters.offset ?? 0,
-      }));
-      return (result ?? []) as GroupsPageRow[];
-    },
-    staleTime: 15_000,
+export async function groupsPageQuery(
+  tab: "all" | "d1" | "d15",
+  search: string,
+  offset: number,
+  limit = 24,
+): Promise<GroupsPageRow[]> {
+  const { data, error } = await supabase.rpc("groups_page", {
+    p_tab: tab,
+    p_search: search || null,
+    p_limit: limit,
+    p_offset: offset,
   });
+  if (error) throw new Error(arabicError(error));
+  return (data ?? []) as unknown as GroupsPageRow[];
+}
 
 export function appendUniqueGroupRows<T extends { group_id: string }>(current: T[], incoming: T[]): T[] {
   const known = new Set(current.map(row => row.group_id));

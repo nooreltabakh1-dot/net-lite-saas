@@ -3,8 +3,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, Plus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, EmptyState, ErrorBox, Loading, Num, PageHeader, SearchBox, Segmented } from "@/components/app/common";
-import { familyGroupCapacity, type GroupMember } from "@/components/app/group-utils";
+import { Card, EmptyState, ErrorBox, Num, PageHeader, SectionLoadingSkeleton, SearchBox, Segmented } from "@/components/app/common";
+import { familyGroupCapacity } from "@/components/app/group-utils";
 import { ScrollSentinel } from "@/components/app/show-more";
 import { appendUniqueGroupRows, groupsPageQuery, type GroupsPageRow } from "@/lib/data";
 import { formatDate, todayCairo } from "@/lib/rules";
@@ -35,36 +35,17 @@ function Groups() {
     setHasMore(false);
   }, [tab, debouncedSearch]);
 
-  const q = useQuery(groupsPageQuery({ tab, search: debouncedSearch, pageSize: 24, offset }));
+  const q = useQuery({
+    queryKey: ["groups", "page", tab, debouncedSearch, offset],
+    queryFn: () => groupsPageQuery(tab, debouncedSearch, offset, 24),
+    staleTime: 15_000,
+  });
+
   useEffect(() => {
     if (!q.data) return;
     setLoadedRows((current) => offset > 0 ? appendUniqueGroupRows(current, q.data) : q.data);
     setHasMore(q.data.some((row) => row.has_more));
   }, [q.data, offset]);
-
-  const members = useMemo(() => new Map(loadedRows.map((group) => [
-    group.group_number,
-    group.members.map((member) => ({
-      s: {
-        id: "",
-        family_number: group.group_number,
-        status: member.status,
-        renewal_day: member.renewal_day,
-        activation_number: member.activation_number ?? "",
-        package_type: member.package_type,
-        label: null,
-        package_name: null,
-        size_gb: member.size_gb,
-        price: null,
-      },
-      c: {
-        id: member.customer_id,
-        name: member.customer_name,
-        status: member.customer_status,
-        whatsapp_number: member.whatsapp_number,
-      },
-    } as GroupMember)),
-  ])), [loadedRows]);
 
   const loadMore = () => {
     if (!hasMore || q.isFetching || loadedRows.length === 0) return;
@@ -89,7 +70,7 @@ function Groups() {
         />
         <SearchBox value={search} onChange={setSearch} placeholder="ابحث برقم الخط أو اسم العميل أو أي رقم..." />
         {q.isLoading && loadedRows.length === 0 ? (
-          <Loading />
+          <SectionLoadingSkeleton rows={4} />
         ) : q.error ? (
           <ErrorBox error={q.error} onRetry={() => q.refetch()} />
         ) : loadedRows.length === 0 ? (
@@ -97,9 +78,24 @@ function Groups() {
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {loadedRows.map((g) => {
-              const m = members.get(g.group_number) ?? [];
+              const m = g.members.map((member) => ({
+                s: {
+                  status: member.status,
+                  renewal_day: member.renewal_day,
+                  package_type: member.package_type,
+                  size_gb: member.size_gb,
+                  activation_number: member.activation_number,
+                  line_number: member.line_number,
+                  family_number: g.group_number,
+                },
+                c: {
+                  name: member.customer_name,
+                  status: member.customer_status,
+                  whatsapp_number: member.whatsapp_number,
+                },
+              }));
               const active = m.filter((x) => x.s.status === "active" && x.c.status !== "archived");
-              const quota = familyGroupCapacity(m);
+              const quota = familyGroupCapacity(m as Parameters<typeof familyGroupCapacity>[0]);
               const expired = g.expiry_date && g.expiry_date < today;
               return (
                 <Card key={g.group_id}>
