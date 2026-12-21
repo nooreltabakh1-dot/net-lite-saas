@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Field } from "./common";
+import { DateInput } from "./date-input";
 import { useRun } from "./use-run";
 import { saveGroup } from "@/lib/actions";
 import { familyDiscountExpiryLabel } from "@/lib/rules";
@@ -58,7 +59,7 @@ export function GroupDialog({ open, onOpenChange, group, onSaved }: { open: bool
             <Input inputMode="tel" dir="ltr" className="text-start" value={f.my_etisalat_number} onChange={(e) => setF({ ...f, my_etisalat_number: e.target.value })} placeholder="01xxxxxxxxx" />
           </Field>
           <Field label={familyDiscountExpiryLabel(isWe)}>
-            <Input type="date" value={f.expiry_date} onChange={(e) => setF({ ...f, expiry_date: e.target.value })} />
+            <DateInput value={f.expiry_date} onValueChange={(iso) => setF({ ...f, expiry_date: iso })} title={familyDiscountExpiryLabel(isWe)} />
           </Field>
           <Field label="ملاحظات">
             <Textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
