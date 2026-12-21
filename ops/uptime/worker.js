@@ -83,22 +83,6 @@ async function probeUrl(url, label) {
   }
 }
 
-async function probeUrl(url, label) {
-  const started = Date.now();
-  try {
-    const res = await fetch(url, {
-      redirect: "follow",
-      headers: { "user-agent": "net-lite-uptime/1.1" },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    const body = await res.text();
-    return Object.assign(verdict(res, body, started), { via: label, available: true });
-  } catch (err) {
-    const message = err && err.message ? err.message : String(err);
-    return { ok: false, available: false, via: label, reason: "check failed: " + message, checkedAt: nowIso() };
-  }
-}
-
 async function probeProxy(target) {
   const started = Date.now();
   try {
@@ -216,9 +200,14 @@ async function runAndStore(env, targetOverride, force) {
     probes = await Promise.all([probeProxy(target), probeBinding(env, target)]);
   }
 
-  const usable = probes.filter(function (p) { return p.available; });
-  const down = usable.find(function (p) { return !p.ok; });
-  const chosen = down || usable[0] || null;
+  // The app itself answers through the service binding, so that verdict wins.
+  // The public leg goes through a third-party proxy and may fail for its own
+  // reasons (a 429 from the proxy is not the site being down), so it is only
+  // used when the binding cannot answer at all.
+  const bound = probes.find(function (p) { return p.via === "worker" && p.available; });
+  const proxied = probes.find(function (p) { return p.via === "public" && p.available; });
+  const forcedProbe = probes.find(function (p) { return p.via === "forced"; });
+  const chosen = forcedProbe || bound || proxied || null;
 
   if (!chosen) {
     const next = Object.assign({}, prev, {
