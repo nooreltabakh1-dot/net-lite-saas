@@ -4,7 +4,8 @@ import { resolveCurrentTenantId } from "@/lib/tenant-context";
 
 const INTRO_STYLE = `
   .nl-startup-overlay,
-  .nl-we-startup-overlay {
+  .nl-we-startup-overlay,
+  .nl-intro-pending {
     position: fixed;
     inset: 0;
     z-index: 99999;
@@ -12,6 +13,10 @@ const INTRO_STYLE = `
     place-items: center;
     overflow: hidden;
     isolation: isolate;
+  }
+
+  .nl-intro-pending {
+    background: #fff1f1;
   }
 
   .nl-startup-overlay {
@@ -211,7 +216,7 @@ export function AppReadyOverlay() {
 
   if (section === null) {
     return (
-      <div className="nl-startup-overlay" aria-label="Net Lite" role="img">
+      <div className="nl-intro-pending" aria-label="Net Lite" role="img">
         <style>{INTRO_STYLE}</style>
       </div>
     );
