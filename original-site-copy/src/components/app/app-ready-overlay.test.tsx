@@ -14,7 +14,9 @@ describe("AppReadyOverlay", () => {
 
     expect(container.querySelector(".nl-startup-overlay")).toBeInTheDocument();
     expect(container.querySelector(".nl-intro-stage")).toBeInTheDocument();
-    expect(container.querySelector('.nl-intro-monogram[viewBox="0 0 300 350"]')).toBeInTheDocument();
+    expect(container.querySelector('.nl-intro-monogram[viewBox="0 0 302 351"]')).toBeInTheDocument();
+    expect(container.querySelectorAll(".nl-intro-part")).toHaveLength(3);
+    expect(container.querySelector(".nl-intro-lift")).toBeInTheDocument();
     expect(container.querySelector(".nl-intro-wordmark")).toHaveTextContent("Net Lite");
 
     act(() => {
