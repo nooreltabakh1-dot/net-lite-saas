@@ -175,7 +175,7 @@ function Renewals() {
                     </div>
                     {row.invoice_id !== null ? (
                       row.invoice_status === "paid" ? <Pill tone="success">مدفوع</Pill> :
-                        isOverdue({ status: row.invoice_status ?? "pending", due_date: row.invoice_due_date, payment_deadline_at: row.invoice_payment_deadline_at }, now) ? <Pill tone="destructive">متأخر</Pill> : <Pill tone="warning">مهلة السداد</Pill>
+                        isOverdue({ status: row.invoice_status ?? "pending", due_date: row.invoice_due_date ?? "", payment_deadline_at: row.invoice_payment_deadline_at }, now) ? <Pill tone="destructive">متأخر</Pill> : <Pill tone="warning">مهلة السداد</Pill>
                     ) : (
                       <Pill>لم تصدر</Pill>
                     )}
@@ -196,8 +196,12 @@ function Renewals() {
         confirmLabel="إصدار"
         onConfirm={async () => {
           const n = await run(() => generateInvoices(period), undefined, ["invoices", "stats", "renewals"]);
-          if (n !== undefined) toast.success(n > 0 ? `تم إصدار ${n} فاتورة` : "كل فواتير هذه الدورة صادرة بالفعل");
-          await queryClient.invalidateQueries({ queryKey: ["renewals", "lines-page"] });
+          if (n !== undefined) {
+            toast.success(n > 0 ? `تم إصدار ${n} فاتورة` : "كل فواتير هذه الدورة صادرة بالفعل");
+            setCursor(null);
+            setLoadedRows([]);
+            await queryClient.invalidateQueries({ queryKey: ["renewals", "lines-page"] });
+          }
         }}
       />
     </div>

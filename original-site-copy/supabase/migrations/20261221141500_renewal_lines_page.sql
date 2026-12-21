@@ -139,8 +139,7 @@ BEGIN
       'issued', count(*) FILTER (WHERE l.invoice_id IS NOT NULL),
       'paid', count(*) FILTER (WHERE l.invoice_status = 'paid')
     ) FROM all_lines l)
-  INTO v_filtered_count, v_rows, v_has_more, v_totals
-  FROM all_lines;
+  INTO v_filtered_count, v_rows, v_has_more, v_totals;
 
   RETURN jsonb_build_object(
     'rows', v_rows,

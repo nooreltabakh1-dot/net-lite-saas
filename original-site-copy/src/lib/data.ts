@@ -292,14 +292,14 @@ export type RenewalLinePageRow = {
   customer_id: string;
   customer_name: string;
   is_vip: boolean;
-  customer_status: string;
-  label: string | null;
-  package_name: string;
-  package_type: string;
-  size_gb: number | null;
-  price: number;
-  invoice_id: number | null;
-  invoice_status: string | null;
+  customer_status: Customer["status"];
+  label: Subscription["label"];
+  package_name: Subscription["package_name"];
+  package_type: Subscription["package_type"];
+  size_gb: Subscription["size_gb"];
+  price: Subscription["price"];
+  invoice_id: string | null;
+  invoice_status: Invoice["status"] | null;
   invoice_due_date: string | null;
   invoice_payment_deadline_at: string | null;
   customer_created_at: string;
@@ -411,13 +411,8 @@ export const renewalLinesPageQuery = (filters: RenewalLinesPageFilters) =>
               cached.find(customer => customer.id === row.customer_id)?.renewal_number].some(value => (value ?? "").includes(q))) return false;
           return true;
         });
-        const offset = filters.cursor
-          ? Math.max(0, filteredRows.findIndex(row => row.subscription_id === filters.cursor?.subscription_id &&
-            row.customer_id === filters.cursor?.customer_id) + 1)
-          : 0;
-        const pageSize = filters.pageSize ?? 40;
         return {
-          rows: filteredRows.slice(offset, offset + pageSize),
+          rows: filteredRows,
           has_more: false,
           filtered_count: filteredRows.length,
           totals,
