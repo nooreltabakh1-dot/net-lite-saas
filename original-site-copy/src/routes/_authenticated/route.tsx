@@ -170,14 +170,15 @@ export const Route = createFileRoute("/_authenticated")({
 
     let tenantContext;
     try {
-      tenantContext = await context.queryClient.ensureQueryData(tenantContextQuery());
+      tenantContext = await context.queryClient.fetchQuery(tenantContextQuery());
     } catch {
       throw redirect({ to: maintenance.enabled ? "/maintenance" : "/auth", search: { redirect: location.href } });
     }
 
     // current_tenant_id() intentionally returns NULL for platform owners.
     // Only this cached context warrants the self-only has_role() RPC.
-    const mightBePlatformOwner = tenantContext.current_tenant_id === null;
+    const mightBePlatformOwner = tenantContext.current_tenant_id === null
+      && tenantContext.current_user_tenant_deletion_status === null;
     let ownerRole = false;
     let ownerVerified = false;
     if (mightBePlatformOwner) {
