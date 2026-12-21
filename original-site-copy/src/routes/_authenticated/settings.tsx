@@ -1342,7 +1342,7 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
     try {
       if (!supported) throw new Error("المتصفح الحالي لا يدعم إشعارات الويب");
       if (iosNeedsInstall) throw new Error("على الآيفون ثبّت التطبيق على الشاشة الرئيسية أولًا، ثم افتحه منها");
-      if (Notification.permission === "denied") throw new Error("إذن الإشعارات مرفوض من إعدادات المتصفح؛ غيّره إلى سماح");
+      if (Notification.permission === "denied") throw new Error("إذن الإشعارات مرفوض من Chrome لهذا الموقع. افتح الموقع في Chrome، اضغط رمز القفل بجانب العنوان، ثم الصلاحيات ثم الإشعارات، واختر «سماح»، ثم ارجع هنا.");
       if (endpoint && registered && enabled) {
         await setSubscriptionEnabled({ data: { endpoint, enabled: false } });
         await qc.invalidateQueries({ queryKey: ["push-device-state", userId, isPlatformOwner ? "owner" : "merchant", endpoint] });
@@ -1408,7 +1408,15 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
       ) : iosNeedsInstall ? (
         <p className="rounded-lg bg-muted p-3 text-sm">على الآيفون: افتح الموقع من Safari، اختر «إضافة إلى الشاشة الرئيسية»، ثم افتح التطبيق المثبّت لتفعيل الإشعارات.</p>
       ) : permission === "denied" ? (
-        <p className="rounded-lg bg-muted p-3 text-sm">إذن الإشعارات مرفوض من المتصفح. افتح إعدادات الموقع في المتصفح وغيّر الإشعارات إلى «سماح».</p>
+        <div className="rounded-lg bg-muted p-3 text-sm">
+          <p>إذن الإشعارات مرفوض من Chrome لهذا الموقع، وليس من إعدادات الموبايل: السماح في إعدادات أندرويد لا يغيّر إذن الموقع نفسه، وChrome لا يسأل مرة ثانية بعد الرفض.</p>
+          <ol className="mt-2 list-decimal space-y-1 ps-5">
+            <li>افتح الموقع في Chrome.</li>
+            <li>اضغط رمز القفل بجانب العنوان.</li>
+            <li>اختر «الصلاحيات» ثم «الإشعارات» ثم «سماح».</li>
+            <li>ارجع لهذه الصفحة، وسيظهر الإذن مفعّلًا تلقائيًا.</li>
+          </ol>
+        </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
           <div>
