@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, ErrorBox, Num } from "@/components/app/common";
 import { dashboardRenewalCountsQuery, statsQuery } from "@/lib/data";
 import { cycleLabel, currentCycle, money, nextCycle, todayCairo, nextInvoiceIssue } from "@/lib/rules";
+import { useRenewalDays } from "@/lib/tenant-context";
 import { cn } from "@/lib/utils";
 import { isPlatformFeatureEnabled } from "@/lib/platform-feature-flags";
 
@@ -41,11 +42,12 @@ function Dashboard() {
     retry: false,
   });
   // This dataset also powers the always-visible next-cycle dashboard counter.
-  const renewalCounts = useQuery(dashboardRenewalCountsQuery());
+  const { days } = useRenewalDays();
+  const renewalCounts = useQuery(dashboardRenewalCountsQuery(days));
   const today = todayCairo();
-  const next = nextCycle(today);
-  const cur = currentCycle(today);
-  const nextInv = nextInvoiceIssue(today);
+  const next = nextCycle(today, days);
+  const cur = currentCycle(today, days);
+  const nextInv = nextInvoiceIssue(today, days);
 
   const s = stats.data;
 
