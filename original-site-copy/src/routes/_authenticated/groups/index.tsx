@@ -8,7 +8,7 @@ import { familyGroupCapacity } from "@/components/app/group-utils";
 import { ScrollSentinel } from "@/components/app/show-more";
 import { appendUniqueGroupRows, groupsPageQuery, type GroupsPageRow } from "@/lib/data";
 import { useRenewalDays } from "@/lib/tenant-context";
-import { formatDate, todayCairo } from "@/lib/rules";
+import { familyDiscountExpiryLabel, formatDate, todayCairo } from "@/lib/rules";
 import { GroupDialog } from "@/components/app/group-dialog";
 
 export const Route = createFileRoute("/_authenticated/groups/")({
@@ -24,7 +24,7 @@ function Groups() {
   const [loadedRows, setLoadedRows] = useState<GroupsPageRow[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const today = todayCairo();
-  const { secondDay } = useRenewalDays();
+  const { secondDay, isWe } = useRenewalDays();
 
   useEffect(() => {
     const handle = window.setTimeout(() => setDebouncedSearch(search), 250);
@@ -128,7 +128,7 @@ function Groups() {
                     {g.expiry_date && (
                       <div className={`mt-3 flex items-center justify-between rounded-xl border px-3 py-2 text-sm ${expired ? "border-destructive/30 bg-destructive-soft text-destructive" : "border-warning/30 bg-warning-soft text-warning"}`}>
                         <span className="flex items-center gap-1.5">
-                          <CalendarClock className="size-4" /> معاد انتهاء الخصم
+                          <CalendarClock className="size-4" /> {familyDiscountExpiryLabel(isWe)}
                         </span>
                         <Num className="font-bold">{formatDate(g.expiry_date)}</Num>
                       </div>

@@ -7,11 +7,14 @@ import { toast } from "sonner";
 import { Field } from "./common";
 import { useRun } from "./use-run";
 import { saveGroup } from "@/lib/actions";
+import { familyDiscountExpiryLabel } from "@/lib/rules";
+import { useRenewalDays } from "@/lib/tenant-context";
 import type { FamilyGroup } from "@/lib/data";
 
 export function GroupDialog({ open, onOpenChange, group, onSaved }: { open: boolean; onOpenChange: (v: boolean) => void; group?: FamilyGroup | null; onSaved?: (groupNumber: string) => void }) {
   const [f, setF] = useState({ group_number: "", name: "", kind: "family" as "family" | "emerald", expiry_date: "", my_etisalat_number: "", notes: "" });
   const { run, busy } = useRun();
+  const { isWe } = useRenewalDays();
   useEffect(() => {
     if (!open) return;
     setF(
@@ -54,7 +57,7 @@ export function GroupDialog({ open, onOpenChange, group, onSaved }: { open: bool
           <Field label="الرقم المربوط به ماي اتصالات">
             <Input inputMode="tel" dir="ltr" className="text-start" value={f.my_etisalat_number} onChange={(e) => setF({ ...f, my_etisalat_number: e.target.value })} placeholder="01xxxxxxxxx" />
           </Field>
-          <Field label="معاد انتهاء الخصم">
+          <Field label={familyDiscountExpiryLabel(isWe)}>
             <Input type="date" value={f.expiry_date} onChange={(e) => setF({ ...f, expiry_date: e.target.value })} />
           </Field>
           <Field label="ملاحظات">

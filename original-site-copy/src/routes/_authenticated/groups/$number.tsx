@@ -10,7 +10,7 @@ import { familyGroupCapacity, membersByGroup } from "@/components/app/group-util
 import { useRun } from "@/components/app/use-run";
 import { groupMembersQuery, groupsQuery } from "@/lib/data";
 import { deleteGroup } from "@/lib/actions";
-import { formatDate, money, packageLabel } from "@/lib/rules";
+import { familyDiscountExpiryLabel, formatDate, money, packageLabel } from "@/lib/rules";
 import { useRenewalDays } from "@/lib/tenant-context";
 
 const GroupDialog = lazy(() => import("@/components/app/group-dialog").then((module) => ({ default: module.GroupDialog })));
@@ -30,7 +30,7 @@ function GroupPage() {
   const { run } = useRun();
   const group = gq.data?.find((g) => g.group_number === number) ?? null;
   const members = useMemo(() => membersByGroup(cq.data ?? []).get(number) ?? [], [cq.data, number]);
-  const { days } = useRenewalDays();
+  const { days, isWe } = useRenewalDays();
 
   if (gq.isLoading || cq.isLoading) return <Loading />;
   if (!group && members.length === 0) return <EmptyState title="خط العائله غير موجود" action={<Button asChild><Link to="/groups">خطوط العائله</Link></Button>} />;
@@ -82,7 +82,7 @@ function GroupPage() {
         {group?.expiry_date && (
           <div className="mt-4 flex items-center justify-between rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-warning">
             <span className="flex items-center gap-1.5 text-sm">
-              <CalendarClock className="size-4" /> معاد انتهاء الخصم
+              <CalendarClock className="size-4" /> {familyDiscountExpiryLabel(isWe)}
             </span>
             <Num className="text-lg font-bold">{formatDate(group.expiry_date)}</Num>
           </div>
