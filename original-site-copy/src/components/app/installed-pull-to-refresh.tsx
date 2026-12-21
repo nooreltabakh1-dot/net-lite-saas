@@ -161,16 +161,16 @@ export function InstalledPullToRefresh() {
         aria-hidden="true"
         className="nl-installed-pull-indicator"
         style={{
-          width: 20,
-          height: 20,
+          width: 30,
+          height: 30,
           display: "grid",
           placeItems: "center",
           color: "inherit",
-          fontSize: 20,
+          fontSize: 16,
           lineHeight: 1,
           background: "transparent",
-          border: 0,
-          borderRadius: 0,
+          border: "1.5px solid color-mix(in srgb, currentColor 25%, transparent)",
+          borderRadius: "50%",
           boxShadow: "none",
           opacity: visible ? 1 : 0,
           transition: "opacity 150ms ease-out",
