@@ -9,8 +9,7 @@ export type PlatformMaintenanceStatus = {
   allowed: boolean;
 };
 
-const MAINTENANCE_FRESH_MS = 30_000;
-const MAINTENANCE_STALE_MS = 15_000;
+const MAINTENANCE_FRESH_MS = 15_000;
 
 let cached: { value: PlatformMaintenanceStatus; at: number } | null = null;
 let inFlight: Promise<PlatformMaintenanceStatus> | null = null;
@@ -59,18 +58,15 @@ export async function getPlatformMaintenanceStatus(): Promise<PlatformMaintenanc
     const age = Date.now() - cached.at;
     if (age < MAINTENANCE_FRESH_MS) return cached.value;
 
-    // Keep stale status available while one background refresh checks for changes.
-    // The extra stale window documents the tolerated stale period; older entries
-    // are also served immediately because the refresh is deliberately non-blocking.
-    const beyondStaleWindow = age >= MAINTENANCE_FRESH_MS + MAINTENANCE_STALE_MS;
-    void refreshPlatformMaintenanceStatus().then((value) => {
-      if (value.enabled && !value.allowed && typeof window !== "undefined") {
-        window.dispatchEvent(new Event("net-lite-maintenance-changed"));
-      }
-    }).catch(() => {
-      // A background refresh never replaces the last known status with a failure.
-    });
-    if (beyondStaleWindow) return cached.value;
+    if (age >= MAINTENANCE_FRESH_MS) {
+      void refreshPlatformMaintenanceStatus().then((value) => {
+        if (value.enabled && !value.allowed && typeof window !== "undefined") {
+          window.dispatchEvent(new Event("net-lite-maintenance-changed"));
+        }
+      }).catch(() => {
+        // A background refresh never replaces the last known status with a failure.
+      });
+    }
     return cached.value;
   }
 
