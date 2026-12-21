@@ -740,7 +740,7 @@ function TenantAppShell() {
       <aside className="nl-desktop-glass-sidebar fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar lg:flex no-print">
         <div className="flex h-16 items-center justify-between gap-2 border-b px-4">
           <LinkedAccountSwitcher />
-          <EtisalatHeaderBrand slug={tenantContext.data?.tenant_slug} />
+          <EtisalatHeaderBrand slug={tenantContext.data?.tenant_slug ?? null} />
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
           {DESKTOP_NAV.map((n) => (
@@ -783,7 +783,7 @@ function TenantAppShell() {
           <Link to="/dashboard" className="shrink-0 text-base font-bold tracking-tight" dir="ltr">Net Lite</Link>
           
         </div>
-        <EtisalatHeaderBrand slug={tenantContext.data?.tenant_slug} />
+        <EtisalatHeaderBrand slug={tenantContext.data?.tenant_slug ?? null} />
         <div className="relative z-10 flex shrink-0 items-center justify-self-end gap-0">
           <Button variant="ghost" size="icon" asChild aria-label="البحث"><Link to="/search" onPointerDown={() => prefetchSection("/search")}><Search /></Link></Button>
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="الوضع الليلي">{dark ? <Sun /> : <Moon />}</Button>
