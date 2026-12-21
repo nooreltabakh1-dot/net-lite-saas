@@ -7,7 +7,7 @@ const deletedKey = (ownerId: string) => `nl-assistant-threads-deleted-${ownerId}
 const serverSeenKey = (ownerId: string) => `nl-assistant-threads-server-seen-${ownerId}`;
 const TENANT_MAX_THREADS = 2;
 const TENANT_THREAD_TTL_MS = 24 * 60 * 60 * 1000;
-const TENANT_TOMBSTONE_LIMIT = 50;
+const TENANT_TOMBSTONE_LIMIT = 300;
 const isPlatformStorage = (ownerId: string) => ownerId.endsWith(':platform');
 
 function readDeletedThreadIds(ownerId: string): string[] {
