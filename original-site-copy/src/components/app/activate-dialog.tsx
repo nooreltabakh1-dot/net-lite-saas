@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "./common";
+import { DateInput } from "./date-input";
 import { useRun } from "./use-run";
 import { useQuery } from "@tanstack/react-query";
 import { activateCustomer } from "@/lib/actions";
@@ -41,7 +42,7 @@ export function ActivateDialog({ open, onOpenChange, customer }: { open: boolean
           }}
         >
           <Field label="تاريخ التفعيل">
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+            <DateInput value={date} onValueChange={setDate} required title="تاريخ التفعيل" />
           </Field>
           {customer.subscriptions.map((s) => (
             <Field key={s.id} label={`رقم التفعيل — ${s.label ? s.label + " · " : ""}${packageLabel(s)}`}>
