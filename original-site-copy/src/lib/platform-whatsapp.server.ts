@@ -15,7 +15,10 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { normalizeEgyptPhone } from "./rules";
 import {
   GREETING_VARIABLE,
+  MERCHANT_NAME_VARIABLE,
   PLATFORM_WHATSAPP_TEMPLATES,
+  firstName,
+  tidyMessage,
   cairoGreeting,
   platformWhatsAppTemplate,
   renderTemplate,
@@ -212,13 +215,29 @@ export async function dispatchPlatformWhatsApp(input: PlatformWhatsAppDispatch):
       ...(input.variables ?? {}),
       [GREETING_VARIABLE]: cairoGreeting(new Date()),
     };
+    // The opening line names the merchant by first name. It comes from the
+    // caller when it already has the application, otherwise from the tenant.
+    if (!variables[MERCHANT_NAME_VARIABLE] && input.tenantId) {
+      try {
+        const { data: tenantName } = await store.from("tenants").select("name").eq("id", input.tenantId).maybeSingle();
+        variables[MERCHANT_NAME_VARIABLE] = firstName(tenantName?.name);
+      } catch (error) {
+        console.warn("[Platform WhatsApp] could not read the merchant name", error);
+      }
+    }
+    variables[MERCHANT_NAME_VARIABLE] = firstName(variables[MERCHANT_NAME_VARIABLE]);
     // A line that only carries a value we do not have (for example a rejection
     // reason that was never written) is dropped instead of sent half-empty.
+    // The opening line is kept even without a name and cleaned instead.
+    const openingVariables = new Set([GREETING_VARIABLE, MERCHANT_NAME_VARIABLE]);
     const usableBody = body
       .split("\n")
-      .filter((line: string) => templateVariables(line).every((name) => name === GREETING_VARIABLE || (variables[name] ?? "").trim() !== ""))
+      .filter((line: string) => templateVariables(line).every((name) => openingVariables.has(name) || (variables[name] ?? "").trim() !== ""))
       .join("\n");
-    const text = renderTemplate(usableBody, variables);
+    const text = tidyMessage(renderTemplate(usableBody, variables), {
+      dropHonorific: !variables[MERCHANT_NAME_VARIABLE],
+      greeting: variables[GREETING_VARIABLE] ?? "",
+    });
     if (!text) throw new Error("نص الرسالة فارغ بعد التجهيز");
 
     const result = await sendPlatformWhatsAppText(settings.omdaa_session_id, recipient, text);
