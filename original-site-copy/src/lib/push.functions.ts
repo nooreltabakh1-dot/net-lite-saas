@@ -465,6 +465,31 @@ export const setNotificationPreference = createServerFn({ method: "POST" })
   });
 
 
+export const getAppNotificationsEnabled = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const tenantId = await resolvePushScope(context as unknown as PushContext);
+    if (!tenantId) return true;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
+    const { data, error } = await db.from("tenants").select("notifications_enabled").eq("id", tenantId).maybeSingle();
+    if (error) throw new Error(error.message);
+    return data?.notifications_enabled !== false;
+  });
+
+export const setAppNotificationsEnabled = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { enabled: boolean }) => z.object({ enabled: z.boolean() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const tenantId = await resolvePushScope(context as unknown as PushContext);
+    if (!tenantId) throw new Error("هذا الإعداد متاح لحساب النشاط فقط");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
+    const { error } = await db.from("tenants").update({ notifications_enabled: data.enabled }).eq("id", tenantId);
+    if (error) throw new Error(error.message);
+    return { enabled: data.enabled };
+  });
+
 export const sendPushTestNotification = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { endpoint: string }) => z.object({ endpoint: z.string().url() }).parse(input))

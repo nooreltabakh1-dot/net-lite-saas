@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   getPreferences: vi.fn(),
   setPreference: vi.fn(),
   sendTest: vi.fn(),
+  getAppEnabled: vi.fn(),
+  setAppEnabled: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-start", async (importOriginal) => {
@@ -28,6 +30,8 @@ vi.mock("@/lib/push.functions", () => ({
   getNotificationPreferences: mocks.getPreferences,
   setNotificationPreference: mocks.setPreference,
   sendPushTestNotification: mocks.sendTest,
+  getAppNotificationsEnabled: mocks.getAppEnabled,
+  setAppNotificationsEnabled: mocks.setAppEnabled,
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -53,6 +57,8 @@ describe("push notification permission synchronization", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getPublicKey.mockResolvedValue("AQIDBA==");
+    mocks.getAppEnabled.mockResolvedValue(true);
+    mocks.setAppEnabled.mockResolvedValue({ enabled: true });
     mocks.getDeviceState.mockResolvedValue({ enabled: true, registered: true });
     mocks.saveSubscription.mockResolvedValue({ success: true });
     mocks.setSubscriptionEnabled.mockResolvedValue({ success: true });

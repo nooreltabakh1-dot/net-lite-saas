@@ -207,6 +207,18 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     return { notificationId, sent: 0, skipped: "category_disabled" };
   }
 
+  // Master switch per merchant: when a merchant turns app notifications off,
+  // nothing is pushed to them at all. One lookup per send, before any device work.
+  if (input.tenantId) {
+    const { data: tenantSettings, error: tenantSettingsError } = await db.from("tenants")
+      .select("notifications_enabled").eq("id", input.tenantId).maybeSingle();
+    if (tenantSettingsError) throw new Error(`تعذر قراءة إعدادات إشعارات النشاط: ${tenantSettingsError.message}`);
+    if (tenantSettings && tenantSettings.notifications_enabled === false) {
+      await deferRetry(null);
+      return { notificationId, sent: 0, skipped: "notifications_disabled" };
+    }
+  }
+
   // Android devices get the same notification through Firebase Cloud Messaging.
   // This runs before the browser-device checks below, so an account that only
   // has the Android app still receives its push. fcmSentAt in the payload keeps
