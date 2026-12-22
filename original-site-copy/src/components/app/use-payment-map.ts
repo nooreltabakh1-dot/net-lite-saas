@@ -18,7 +18,9 @@ export function usePaymentMap(ids: string[]) {
 
   const states = statesQuery.data;
 
-  return useMemo(() => {
+  const paymentState = useMemo(() => {
     return (id: string): PaymentState => states?.[id] ?? "none";
   }, [states]);
+
+  return { paymentState, error: statesQuery.error ?? tenantIdQuery.error };
 }
