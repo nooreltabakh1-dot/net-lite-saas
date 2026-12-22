@@ -54,6 +54,18 @@ describe("template catalogue", () => {
     }
   });
 
+  it("has a template for every notification type the app can send", () => {
+    const required = [
+      "invoice_issued", "subscription_status", "subscription_reminder", "customer_activity",
+      "line_activity", "whatsapp_status", "scheduled_invoice_batch", "family_discount_expiry",
+      "platform_announcement", "join_request_received", "join_approved", "join_rejected",
+      "support_reply_merchant", "join_request_owner", "subscription_request_owner",
+      "capacity_request_owner", "payment_proof_owner", "support_ticket_owner",
+    ];
+    const keys = PLATFORM_WHATSAPP_TEMPLATES.map((template) => template.key);
+    for (const key of required) expect(keys).toContain(key);
+  });
+
   it("carries no customer name or amount in any merchant template", () => {
     for (const template of PLATFORM_WHATSAPP_TEMPLATES.filter((item) => item.audience === "merchant")) {
       const variables = templateVariables(template.defaultBody);
