@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { notifyOwnerOfSectionRequest } from "@/lib/push.functions";
 import { resolveCurrentTenantId } from "@/lib/tenant-context";
 import { invalidateOfflineCustomerScopeResolution, lockOfflineProtection } from "@/lib/offline-customer-cache";
 import { hasPendingRequest, sectionLabel, sectionRequestTitle, type SectionKey } from "@/lib/section-requests";
@@ -152,14 +153,21 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
     try {
       const { data: userResult, error: userError } = await supabase.auth.getUser();
       if (userError || !userResult.user) throw userError ?? new Error("انتهت جلسة الدخول");
-      const { error } = await (supabase as any).from("tenant_section_requests").insert({
+      const { data: inserted, error } = await (supabase as any).from("tenant_section_requests").insert({
         user_id: userResult.user.id,
         source_tenant_id: data.activeId,
         requested_section: key,
         merchant_note: merchantNote.trim(),
-      });
+      }).select("id").maybeSingle();
       // A pending request already covers this section; the unique index refuses a second one.
       if (error && error.code !== "23505") throw error;
+      if (inserted?.id) {
+        try {
+          await notifyOwnerOfSectionRequest({ data: { requestId: inserted.id } });
+        } catch (notifyError) {
+          console.warn("Section request saved but the owner notification could not be sent", notifyError);
+        }
+      }
       await qc.invalidateQueries({ queryKey: ["tenant-activity-sections"] });
       toast.success(error ? "الطلب قيد المراجعة بالفعل" : `تم إرسال طلب إضافة قسم ${sectionLabel(key)} للإدارة`);
       setRequestFor(null);
