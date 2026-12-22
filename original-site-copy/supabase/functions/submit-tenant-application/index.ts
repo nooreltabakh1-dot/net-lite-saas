@@ -22,6 +22,20 @@ function readConfiguredKey(jsonEnvName: string, legacyEnvName: string): string |
   return Deno.env.get(legacyEnvName) || null;
 }
 
+/** The merchant's WhatsApp number, normalised the same way the app does it (01xxxxxxxxx). */
+function normalizeEgyptMobile(raw: string): string {
+  let digits = raw.replace(/[^\d]/g, "");
+  if (digits.startsWith("0020")) digits = digits.slice(4);
+  else if (digits.startsWith("20") && digits.length === 12) digits = digits.slice(2);
+  if (digits.startsWith("1") && digits.length === 10) digits = "0" + digits;
+  return digits;
+}
+
+/** A real Egyptian mobile: 010, 011, 012 or 015 followed by eight digits. */
+function isValidEgyptMobile(raw: string): boolean {
+  return /^01[0125]\d{8}$/.test(normalizeEgyptMobile(raw));
+}
+
 function json(body: unknown, status: number, origin: string) {
   return new Response(JSON.stringify(body), {
     status,
@@ -138,6 +152,9 @@ Deno.serve(async (req: Request) => {
     || phone.length > 40 || notes.length > 2000) {
     return json({ error: "راجع البيانات المدخلة وحاول مرة أخرى." }, 400, corsOrigin);
   }
+  if (!isValidEgyptMobile(phone)) {
+    return json({ error: "اكتب رقم موبايل مصري صحيح، مثل 01012345678." }, 400, corsOrigin);
+  }
   if (!requestedSection) {
     return json({ error: "اختار القسم اللي عايز تدخل فيه." }, 400, corsOrigin);
   }
@@ -237,7 +254,7 @@ Deno.serve(async (req: Request) => {
     p_contact_name: contactName,
     p_business_name: businessName,
     p_email: email,
-    p_phone: phone,
+    p_phone: normalizeEgyptMobile(phone),
     p_notes: notes,
     p_requested_section: requestedSection,
     p_push_registration_token_hash: pushRegistrationTokenHash,
