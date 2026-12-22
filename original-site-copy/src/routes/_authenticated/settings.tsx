@@ -821,7 +821,7 @@ function SettingsPage() {
             <Input value={f.business_name} onChange={(e) => setF({ ...f, business_name: e.target.value })} />
           </Field>
           <Field label="رقم التواصل" info="رقم الهاتف الذي يستطيع العملاء استخدامه للتواصل مع نشاطك.">
-            <Input dir="ltr" className="text-start" value={f.business_phone} onChange={(e) => setF({ ...f, business_phone: digitsOnly(e.target.value) })} />
+            <Input dir="ltr" inputMode="tel" className="text-start" value={f.business_phone} onChange={(e) => setF({ ...f, business_phone: digitsOnly(e.target.value) })} />
           </Field>
           <div className="sm:col-span-2">
             <Field label="أرقام / طرق الدفع" info="اكتب وسائل وأرقام التحويل الخاصة بنشاطك؛ ستظهر في طلبات الدفع والفواتير." hint="تظهر في رسائل طلب الدفع وعلى الفاتورة. مثال: فودافون كاش 010xxxxxxxx">
