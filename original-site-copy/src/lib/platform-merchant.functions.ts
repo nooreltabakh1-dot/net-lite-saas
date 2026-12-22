@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -574,5 +575,80 @@ export const preparePlatformMerchantSectionDeletion = createServerFn({ method: "
       // The login identity only goes away with the merchant's last section.
       removesLogin: selected.length === sections.length,
       remainingSections: sections.length - selected.length,
+    };
+  });
+
+/**
+ * Delete the sections the owner chose, one at a time, on the server.
+ *
+ * Each section is deleted by the same resumable edge function the console has
+ * always used; this action only sequences them. A section whose Storage cleanup
+ * is still running is retried in place before the next section starts, because
+ * the database refuses a second open deletion job for the same account.
+ */
+export const deletePlatformMerchantSections = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { tenantId: string; scope: SectionActionScope; reason?: string }) => z.object({
+    tenantId: z.string().uuid(),
+    scope: z.enum(["both", "single"]),
+    reason: z.string().trim().max(1000).optional(),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requirePlatformOwner(context);
+    const { sections } = await resolveMerchantAccountSections(data.tenantId, (context as any).supabase);
+    const targets = resolveSectionTargets(data.scope, sections, data.tenantId);
+    if (!targets.length) throw new Error("تعذر تحديد القسم المطلوب حذفه.");
+
+    const supabaseUrl = process.env["SUPABASE_URL"];
+    const publishableKey = process.env["SUPABASE_PUBLISHABLE_KEY"];
+    const authorization = getRequest()?.headers.get("authorization") ?? "";
+    if (!supabaseUrl || !publishableKey || !authorization) {
+      throw new Error("تعذر تجهيز طلب الحذف من الخادم.");
+    }
+
+    const callDeletion = async (targetTenantId: string) => {
+      const response = await fetch(`${supabaseUrl}/functions/v1/delete-tenant-account`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: authorization,
+          apikey: publishableKey,
+          Origin: "https://net.lite1.workers.dev",
+        },
+        body: JSON.stringify({ confirmation: "DELETE", targetTenantId, reason: data.reason?.trim() ?? "" }),
+      });
+      let payload: any = null;
+      try { payload = await response.json(); } catch { payload = null; }
+      return { ok: response.ok, status: response.status, payload };
+    };
+
+    const results: Array<{ tenantId: string; state: "deleted" | "pending" | "failed"; message?: string }> = [];
+    for (const targetTenantId of targets) {
+      let lastMessage: string | undefined;
+      let state: "deleted" | "pending" | "failed" = "failed";
+      // A section can need more than one pass while its Storage cleanup runs;
+      // finish it before the next section starts.
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const outcome = await callDeletion(targetTenantId);
+        if (outcome.ok && outcome.payload?.success) { state = "deleted"; lastMessage = undefined; break; }
+        if (outcome.status === 202 && outcome.payload?.pending) {
+          state = "pending";
+          lastMessage = outcome.payload?.message ?? undefined;
+          continue;
+        }
+        state = "failed";
+        lastMessage = outcome.payload?.error ?? (outcome.ok ? undefined : `تعذر حذف القسم (${outcome.status}).`);
+        break;
+      }
+      results.push({ tenantId: targetTenantId, state, message: lastMessage });
+      if (state !== "deleted") break;
+    }
+
+    return {
+      scope: data.scope,
+      results,
+      deleted: results.filter((item) => item.state === "deleted").map((item) => item.tenantId),
+      pending: results.filter((item) => item.state === "pending").map((item) => item.tenantId),
+      failed: results.find((item) => item.state === "failed") ?? null,
     };
   });
