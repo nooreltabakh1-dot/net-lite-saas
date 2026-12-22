@@ -370,13 +370,11 @@ export function InvoiceRow({ invoice, lines, showCustomer }: { invoice: InvoiceW
             <CheckCircle2 /> تأكيد الدفع
           </Button>
         ) : null}
-        {invoice.status === "paid" && (
-          <Button size="sm" variant="outline" asChild>
-            <Link to="/invoices/$id" params={{ id: invoice.id }}>
-              <FileText /> عرض الفاتورة
-            </Link>
-          </Button>
-        )}
+        <Button size="sm" variant="outline" asChild>
+          <Link to="/invoices/$id" params={{ id: invoice.id }}>
+            <FileText /> عرض الفاتورة
+          </Link>
+        </Button>
         {hasImage && (
           <Button size="sm" variant="outline" onClick={() => setImg(true)}>
             <ImageIcon /> عرض الإيصال
@@ -407,3 +405,4 @@ export function InvoiceRow({ invoice, lines, showCustomer }: { invoice: InvoiceW
     </Card>
   );
 }
+
