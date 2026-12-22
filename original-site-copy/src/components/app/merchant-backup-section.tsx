@@ -55,7 +55,12 @@ function saveBlob(blob: Blob, fileName: string) {
 // and no file is written. When the app exposes its file writer, the page hands it
 // the PDF and waits for the real result, so a failed save can give the 24-hour
 // window back instead of counting as a successful backup.
-type BackupFileWriter = { saveBackupFile?: (base64: string, fileName: string) => boolean | Promise<boolean> };
+type BackupFileWriter = {
+  saveBackupFile?: (base64: string, fileName: string) => boolean | Promise<boolean>;
+  beginBackupFile?: (fileName: string) => boolean | Promise<boolean>;
+  appendBackupChunk?: (base64Chunk: string) => boolean | Promise<boolean>;
+  endBackupFile?: () => boolean | Promise<boolean>;
+};
 
 function appFileWriter(): BackupFileWriter | null {
   const holder = window as unknown as { NetLiteApp?: BackupFileWriter };
@@ -75,9 +80,26 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+// The base64 string of a real backup is too big to hand to the app in one call,
+// so the app can take it in pieces: begin, append, append, ..., end. Each call
+// has to answer true, and only the final true means the file is on the device.
+const CHUNK_CHARS = 512 * 1024;
+
 // Returns true only when the file really reached the device.
 async function deliverBackupFile(blob: Blob, fileName: string): Promise<boolean> {
   const writer = appFileWriter();
+  const chunked = Boolean(writer?.beginBackupFile && writer?.appendBackupChunk && writer?.endBackupFile);
+  if (writer && chunked) {
+    const base64 = await blobToBase64(blob);
+    const started = await writer.beginBackupFile!(fileName);
+    if (started !== true) return false;
+    for (let at = 0; at < base64.length; at += CHUNK_CHARS) {
+      const appended = await writer.appendBackupChunk!(base64.slice(at, at + CHUNK_CHARS));
+      if (appended !== true) return false;
+    }
+    const finished = await writer.endBackupFile!();
+    return finished === true;
+  }
   if (writer?.saveBackupFile) {
     const base64 = await blobToBase64(blob);
     const saved = await writer.saveBackupFile(base64, fileName);
@@ -205,7 +227,9 @@ export function MerchantBackupSection() {
         footer: "تم إنشاء الملف على جهازك من Net Lite. احتفظ بيه في مكان آمن لاحتوائه على بيانات العملاء.",
       });
       if (!blob.size) throw new Error("تعذر إنشاء ملف PDF فارغ. حاول مرة أخرى.");
-      const written = await deliverBackupFile(blob, backupFileName(generatedAt));
+      const fileName = backupFileName(generatedAt);
+      console.info(`[backup] ${fileName} · ${Math.round(blob.size / 1024)} KB`);
+      const written = await deliverBackupFile(blob, fileName);
       if (!written) throw new Error("التطبيق ما قدرش يحفظ الملف على جهازك.");
 
       setMessage({
