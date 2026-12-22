@@ -3,6 +3,13 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { createAndSendUserNotification } from "@/lib/push.server";
+import { isMerchantOnline } from "@/lib/tenant-presence";
+import {
+  resolveSectionTargets,
+  sectionBrandForSlug,
+  type MerchantSectionBrand,
+  type SectionActionScope,
+} from "@/lib/section-switcher";
 
 type OwnerContext = {
   supabase: { rpc: (name: "is_owner") => PromiseLike<{ data: boolean | null; error: { message: string } | null }> };
@@ -78,7 +85,7 @@ export const getPlatformMerchantAccountInfo = createServerFn({ method: "POST" })
       ownerUserId,
       email: authUser?.user?.email ?? null,
       businessName: settings?.business_name ?? tenant.name,
-      businessPhone: settings?.business_phone?.trim() || application?.phone?.trim() || null,
+      businessPhone: settings?.business_phone?.trim() || null,
     };
   });
 
@@ -323,7 +330,7 @@ export const getPlatformMerchantOperationalDetails = createServerFn({ method: "P
       issues: issues ?? [],
       notifications: notifications ?? [],
       businessName: settings?.business_name ?? tenant.name,
-      businessPhone: settings?.business_phone?.trim() || application?.phone?.trim() || null,
+      businessPhone: settings?.business_phone?.trim() || null,
       ownerUserId,
     };
   });
@@ -357,4 +364,189 @@ export const setPlatformMerchantStatus = createServerFn({ method: "POST" })
     }
 
     return { tenantId: updated.id, status: updated.status };
+  });
+
+export type PlatformMerchantSection = {
+  tenantId: string;
+  businessName: string;
+  brand: MerchantSectionBrand;
+  slug: string;
+  status: string;
+  createdAt: string;
+  businessPhone: string | null;
+  customerCount: number;
+  lastSeenAt: string | null;
+  currentPath: string | null;
+  online: boolean;
+  /** True only when the section has never reported presence at all. */
+  neverConnected: boolean;
+};
+
+/**
+ * One merchant account and every section (activity) it owns. Every read stays
+ * behind the server-side platform-owner check, and the platform owner's own
+ * activity and the release test tenant are never part of a merchant's sections.
+ */
+async function resolveMerchantAccountSections(tenantId: string, ownerClient: any) {
+  const db = supabaseAdmin as any;
+  const [{ data: selectedTenant, error: tenantError }, { data: selectedMembership, error: membershipError }] = await Promise.all([
+    db.from("tenants").select("id,name,slug,status,created_at").eq("id", tenantId).maybeSingle(),
+    db.from("tenant_memberships").select("user_id").eq("tenant_id", tenantId).eq("role", "owner").limit(1).maybeSingle(),
+  ]);
+  if (tenantError || membershipError) throw new Error("تعذر تحديد حساب التاجر وأقسامه.");
+  if (!selectedTenant) throw new Error("النشاط المطلوب غير موجود.");
+
+  const [{ data: ownerTenantId, error: ownerTenantError }, { data: releaseSettings, error: releaseError }] = await Promise.all([
+    db.rpc("platform_owner_tenant_id"),
+    db.from("platform_release_settings").select("test_tenant_id").eq("id", true).maybeSingle(),
+  ]);
+  if (ownerTenantError || releaseError) throw new Error("تعذر التحقق من الحسابات المستثناة.");
+
+  const ownerUserId = (selectedMembership?.user_id as string | undefined) ?? null;
+  let tenantIds = [selectedTenant.id];
+  let accountName: string | null = selectedTenant.name;
+  let email: string | null = null;
+
+  if (ownerUserId) {
+    const [{ data: memberships, error: membershipsError }, { data: authResult, error: authError }] = await Promise.all([
+      db.from("tenant_memberships").select("tenant_id").eq("user_id", ownerUserId).eq("role", "owner"),
+      db.auth.admin.getUserById(ownerUserId),
+    ]);
+    if (membershipsError || authError) throw new Error("تعذر تحميل أقسام حساب التاجر.");
+    tenantIds = [...new Set([selectedTenant.id, ...(memberships ?? []).map((row: any) => row.tenant_id as string)])];
+    email = authResult?.user?.email ?? null;
+    accountName = getAccountDisplayName(authResult?.user) ?? accountName;
+  }
+
+  tenantIds = tenantIds.filter((id) => id !== ownerTenantId && id !== releaseSettings?.test_tenant_id);
+
+  const [
+    { data: tenants, error: tenantsError },
+    { data: settings, error: settingsError },
+    { data: presence, error: presenceError },
+    { data: customerCountRows, error: customerCountError },
+  ] = await Promise.all([
+    db.from("tenants").select("id,name,slug,status,created_at").in("id", tenantIds).order("created_at", { ascending: true }),
+    db.from("tenant_settings").select("tenant_id,business_name,business_phone").in("tenant_id", tenantIds),
+    db.from("platform_tenant_presence").select("tenant_id,last_seen_at,current_path").in("tenant_id", tenantIds),
+    ownerClient.rpc("platform_tenant_customer_counts"),
+  ]);
+  if (tenantsError || settingsError || presenceError || customerCountError) {
+    throw new Error("تعذر تحميل أقسام التاجر وحالة اتصالها.");
+  }
+
+  const settingsByTenant = new Map((settings ?? []).map((row: any) => [row.tenant_id, row]));
+  const presenceByTenant = new Map((presence ?? []).map((row: any) => [row.tenant_id, row]));
+  const customerCountByTenant = new Map<string, number>(
+    ((customerCountRows as any[]) ?? []).map((row: any) => [row.tenant_id as string, Number(row.customer_count ?? 0)]),
+  );
+
+  const sections: PlatformMerchantSection[] = (tenants ?? []).map((tenant: any) => {
+    const setting: any = settingsByTenant.get(tenant.id);
+    const presenceRow: any = presenceByTenant.get(tenant.id);
+    const lastSeenAt: string | null = presenceRow?.last_seen_at ?? null;
+    return {
+      tenantId: tenant.id,
+      businessName: setting?.business_name || tenant.name,
+      brand: sectionBrandForSlug(tenant.slug),
+      slug: tenant.slug,
+      status: tenant.status,
+      createdAt: tenant.created_at,
+      businessPhone: setting?.business_phone?.trim() || null,
+      customerCount: customerCountByTenant.get(tenant.id) ?? 0,
+      lastSeenAt,
+      currentPath: presenceRow?.current_path ?? null,
+      online: isMerchantOnline(tenant.status, lastSeenAt),
+      neverConnected: !presenceRow,
+    };
+  });
+
+  return { ownerUserId, accountName, email, sections };
+}
+
+export const getPlatformMerchantSections = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { tenantId: string }) => z.object({ tenantId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requirePlatformOwner(context);
+    const { ownerUserId, accountName, email, sections } = await resolveMerchantAccountSections(data.tenantId, (context as any).supabase);
+    return {
+      merchant: {
+        ownerUserId,
+        accountName: accountName ?? "حساب التاجر",
+        email,
+        sectionCount: sections.length,
+        createdAt: sections[0]?.createdAt ?? null,
+        lastSeenAt: sections
+          .map((section) => section.lastSeenAt)
+          .filter((value): value is string => !!value)
+          .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] ?? null,
+        online: sections.some((section) => section.online),
+      },
+      sections,
+    };
+  });
+
+/** Suspend or resume one section of a merchant, or every section of that merchant. */
+export const setPlatformMerchantSectionsStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { tenantId: string; scope: SectionActionScope; status: "active" | "suspended"; reason?: string }) => z.object({
+    tenantId: z.string().uuid(),
+    scope: z.enum(["both", "single"]),
+    status: z.enum(["active", "suspended"]),
+    reason: z.string().trim().max(1000).optional(),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requirePlatformOwner(context);
+    const { sections } = await resolveMerchantAccountSections(data.tenantId, (context as any).supabase);
+    const targets = resolveSectionTargets(data.scope, sections, data.tenantId);
+    if (!targets.length) throw new Error("تعذر تحديد القسم المطلوب.");
+
+    const db = supabaseAdmin as any;
+    const { data: updated, error } = await db.from("tenants")
+      .update({
+        status: data.status,
+        suspension_reason: data.status === "suspended" ? (data.reason?.trim() || null) : null,
+        updated_at: new Date().toISOString(),
+      })
+      .in("id", targets)
+      .select("id,status");
+    if (error || !updated) {
+      throw new Error("تعذر تغيير حالة أقسام التاجر" + (error?.message ? ": " + error.message : "."));
+    }
+    return {
+      scope: data.scope,
+      status: data.status,
+      updated: (updated as { id: string; status: string }[]).map((row) => ({ tenantId: row.id, status: row.status })),
+    };
+  });
+
+/**
+ * Server-verified list of exactly what a delete will remove, so the owner's
+ * confirmation names the same sections the server will act on.
+ */
+export const preparePlatformMerchantSectionDeletion = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { tenantId: string; scope: SectionActionScope }) => z.object({
+    tenantId: z.string().uuid(),
+    scope: z.enum(["both", "single"]),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requirePlatformOwner(context);
+    const { sections } = await resolveMerchantAccountSections(data.tenantId, (context as any).supabase);
+    const targets = resolveSectionTargets(data.scope, sections, data.tenantId);
+    if (!targets.length) throw new Error("تعذر تحديد القسم المطلوب حذفه.");
+    const selected = sections.filter((section) => targets.includes(section.tenantId));
+    return {
+      scope: data.scope,
+      targets: selected.map((section) => ({
+        tenantId: section.tenantId,
+        businessName: section.businessName,
+        brand: section.brand,
+        customerCount: section.customerCount,
+      })),
+      // The login identity only goes away with the merchant's last section.
+      removesLogin: selected.length === sections.length,
+      remainingSections: sections.length - selected.length,
+    };
   });
