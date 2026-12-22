@@ -382,6 +382,10 @@ export type PlatformMerchantSection = {
   neverConnected: boolean;
   /** tenant_whatsapp_sessions.connection_status for this section, the same source the old page read. */
   whatsappStatus: string | null;
+  /** Latest platform_subscriptions row for this section, for the one-line summary under the bar. */
+  subscription: { status: string; ends_at: string | null; trial_ends_at: string | null } | null;
+  /** Platform-wide free mode, so the summary reads the same way the detail card does. */
+  platformFreeMode: boolean;
 };
 
 /**
@@ -428,20 +432,31 @@ async function resolveMerchantAccountSections(tenantId: string, ownerClient: any
     { data: presence, error: presenceError },
     { data: customerCountRows, error: customerCountError },
     { data: whatsappSessions, error: whatsappError },
+    { data: subscriptions, error: subscriptionsError },
+    { data: billingSettings, error: billingSettingsError },
   ] = await Promise.all([
     db.from("tenants").select("id,name,slug,status,created_at").in("id", tenantIds).order("created_at", { ascending: true }),
     db.from("tenant_settings").select("tenant_id,business_name,business_phone").in("tenant_id", tenantIds),
     db.from("platform_tenant_presence").select("tenant_id,last_seen_at,current_path").in("tenant_id", tenantIds),
     ownerClient.rpc("platform_tenant_customer_counts"),
     db.from("tenant_whatsapp_sessions").select("tenant_id,connection_status").in("tenant_id", tenantIds),
+    db.from("platform_subscriptions")
+      .select("tenant_id,status,ends_at,trial_ends_at,created_at")
+      .in("tenant_id", tenantIds).order("created_at", { ascending: false }),
+    db.from("platform_billing_settings").select("free_mode").eq("id", true).maybeSingle(),
   ]);
-  if (tenantsError || settingsError || presenceError || customerCountError || whatsappError) {
+  if (tenantsError || settingsError || presenceError || customerCountError || whatsappError || subscriptionsError || billingSettingsError) {
     throw new Error("تعذر تحميل أقسام التاجر وحالة اتصالها.");
   }
 
   const settingsByTenant = new Map((settings ?? []).map((row: any) => [row.tenant_id, row]));
   const presenceByTenant = new Map((presence ?? []).map((row: any) => [row.tenant_id, row]));
   const whatsappByTenant = new Map((whatsappSessions ?? []).map((row: any) => [row.tenant_id, row]));
+  const subscriptionByTenant = new Map<string, any>();
+  for (const subscription of subscriptions ?? []) {
+    if (!subscriptionByTenant.has(subscription.tenant_id)) subscriptionByTenant.set(subscription.tenant_id, subscription);
+  }
+  const platformFreeMode = billingSettings?.free_mode === true;
   const customerCountByTenant = new Map<string, number>(
     ((customerCountRows as any[]) ?? []).map((row: any) => [row.tenant_id as string, Number(row.customer_count ?? 0)]),
   );
@@ -464,6 +479,11 @@ async function resolveMerchantAccountSections(tenantId: string, ownerClient: any
       online: isMerchantOnline(tenant.status, lastSeenAt),
       neverConnected: !presenceRow,
       whatsappStatus: (whatsappByTenant.get(tenant.id)?.connection_status as string | undefined) ?? null,
+      subscription: (() => {
+        const row: any = subscriptionByTenant.get(tenant.id);
+        return row ? { status: row.status as string, ends_at: row.ends_at ?? null, trial_ends_at: row.trial_ends_at ?? null } : null;
+      })(),
+      platformFreeMode,
     };
   });
 
