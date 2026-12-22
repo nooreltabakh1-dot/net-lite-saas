@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   SECTION_BRAND_META,
+  sectionCustomerLabel,
+  sectionSubscriptionLabel,
   connectionStateLabel,
   renewalDaysForBrand,
   renewalDaysLabel,
@@ -60,5 +62,22 @@ describe("connection state", () => {
     expect(connectionStateLabel({ online: false, lastSeenAt: null })).toBe("لم يتصل بعد");
     expect(connectionStateLabel({ online: false, lastSeenAt: "2026-12-01T10:00:00Z" })).toBe("غير متصل");
     expect(connectionStateLabel({ online: true, lastSeenAt: "2026-12-22T10:00:00Z" })).toBe("متصل الآن");
+  });
+});
+
+describe("section summary line", () => {
+  const now = Date.parse("2026-12-22T12:00:00Z");
+
+  it("reads the subscription state the same way the detail card does", () => {
+    expect(sectionSubscriptionLabel({ freeMode: false, status: "active", endsAt: "2027-01-01T00:00:00Z" }, now)).toBe("مشترك");
+    expect(sectionSubscriptionLabel({ freeMode: false, status: "active", endsAt: "2026-12-01T00:00:00Z" }, now)).toBe("منتهي");
+    expect(sectionSubscriptionLabel({ freeMode: false, status: "free", trialEndsAt: "2027-01-01T00:00:00Z" }, now)).toBe("تجربة مجانية");
+    expect(sectionSubscriptionLabel({ freeMode: false, status: "free", trialEndsAt: "2026-12-01T00:00:00Z" }, now)).toBe("منتهي");
+    expect(sectionSubscriptionLabel({ freeMode: false }, now)).toBe("غير مشترك");
+    expect(sectionSubscriptionLabel({ freeMode: true }, now)).toBe("الموقع مجاني حاليًا");
+  });
+
+  it("keeps the customer count short", () => {
+    expect(sectionCustomerLabel(12)).toBe("12 عميل");
   });
 });
