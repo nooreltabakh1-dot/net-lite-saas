@@ -566,7 +566,7 @@ function AuthPage() {
         applicationServerKey,
       });
       const payload = subscription.toJSON();
-      if (!payload.endpoint || !payload.keys?.p256dh || !payload.keys?.auth) {
+      if (!payload.endpoint || !payload.keys?.["p256dh"] || !payload.keys?.["auth"]) {
         throw new Error("بيانات اشتراك الإشعارات غير مكتملة.");
       }
 
