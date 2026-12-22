@@ -47,7 +47,7 @@ function ArchivePage() {
     if (!last || !hasMore || q.isFetching) return;
     setCursor({ created_at: last.created_at, customer_id: last.id });
   };
-  const pay = usePaymentMap(loadedRows.map(customer => customer.id));
+  const { paymentState: pay, error: paymentError } = usePaymentMap(loadedRows.map(customer => customer.id));
 
   return (
     <div>
@@ -61,6 +61,8 @@ function ArchivePage() {
         ) : loadedRows.length === 0 ? (
           <EmptyState title="الأرشيف فارغ" />
         ) : (
+          <div className="space-y-3">
+          {paymentError ? <p className="text-xs text-destructive">تعذر تحميل حالة السداد لهذه القائمة.</p> : null}
           <div className="grid gap-3 md:grid-cols-2">
             {loadedRows.map((c) => (
               <div key={c.id} className="space-y-2">
@@ -81,6 +83,7 @@ function ArchivePage() {
                 />
               </div>
             ))}
+          </div>
           </div>
         )}
         {hasMore && <ScrollSentinel onLoadMore={loadMore} rearmKey={loadedRows.length} disabled={q.isFetching} />}
