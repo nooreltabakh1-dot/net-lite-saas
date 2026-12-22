@@ -3,7 +3,7 @@ import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-route
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard, Store, ClipboardList, Bot, LogOut, Moon, Sun, ShieldCheck,
-  LayoutGrid, Users, CalendarClock, Wallet, Layers, BookmarkPlus, CreditCard,
+  LayoutGrid, Users, CalendarClock, Wallet, BookmarkPlus, CreditCard,
   Network, Search, Archive, Tags, Settings, MessageCircle, Bug, ShieldAlert, MoreHorizontal, X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -93,7 +93,6 @@ const items = [
   { to: "/platform/subscriptions", label: "الاشتراكات والباقات", icon: CreditCard, ready: true },
   { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: true },
   { to: "/settings", label: "إعدادات المنصة", icon: Settings, ready: true },
-  { to: "/platform/section-requests", label: "طلبات إضافة الأقسام", icon: Layers, ready: true },
 ];
 
 // Mobile owner navigation: keep the four primary destinations in the bottom bar.
@@ -153,7 +152,8 @@ export function PlatformShell() {
   const ownerMobileActiveIndex = ownerBottomActiveIndex >= 0 ? ownerBottomActiveIndex : ownerMoreActive ? 4 : -1;
   const nav = <nav className="flex-1 space-y-1 overflow-y-auto p-3">
     {items.map((item) => item.ready ? (
-      <Link key={item.to} to={item.to as "/platform"} onPointerEnter={() => { if (item.to === "/assistant") preloadAssistantChat(); }} onFocus={() => { if (item.to === "/assistant") preloadAssistantChat(); }} onClick={() => setMobileMenu(false)} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to + "/"))) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
+      <Link key={item.to} to={item.to as "/platform"}
+            activeOptions={{ exact: item.to === "/platform" }} onPointerEnter={() => { if (item.to === "/assistant") preloadAssistantChat(); }} onFocus={() => { if (item.to === "/assistant") preloadAssistantChat(); }} onClick={() => setMobileMenu(false)} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to + "/"))) ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
         <item.icon className="size-4" />{item.label}
       </Link>
     ) : (
@@ -167,6 +167,7 @@ export function PlatformShell() {
       <Link
         key={item.to}
         to={item.to as "/platform"}
+            activeOptions={{ exact: item.to === "/platform" }}
         onPointerEnter={() => { if (item.to === "/assistant") preloadAssistantChat(); }}
         onFocus={() => { if (item.to === "/assistant") preloadAssistantChat(); }}
         onClick={() => setMobileMenu(false)}
@@ -225,6 +226,7 @@ export function PlatformShell() {
           <Link
             key={item.to}
             to={item.to as "/platform"}
+            activeOptions={{ exact: item.to === "/platform" }}
             className={cn(
               "relative z-10 flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition-colors duration-300 motion-reduce:transition-none",
               (path === item.to || (item.to !== "/platform" && path.startsWith(item.to + "/"))) ? "text-foreground" : "text-muted-foreground",
