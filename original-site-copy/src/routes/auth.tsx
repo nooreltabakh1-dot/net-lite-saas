@@ -418,19 +418,15 @@ function AuthPage() {
           refreshTurnstileToken();
           const wrongPassword = /invalid login credentials/i.test(error.message);
           if (!wrongPassword) return void toast.error(authErr(error.message));
-          // Tell "no account with this email" apart from "wrong password", then count the failure.
-          let registered = true;
-          try {
-            const { data: exists } = await supabase.rpc("login_email_registered", { p_email: em });
-            registered = exists !== false;
-          } catch { /* Fall back to the generic message. */ }
+          // One message for a missing account and a wrong password alike, so the page never
+          // confirms whether an email is registered. The failure still counts towards the lock.
           let lock: { locked?: boolean; retry_after_seconds?: number } | null = null;
           try {
             const { data: failure } = await supabase.rpc("register_login_failure", { p_email: em });
             lock = failure as { locked?: boolean; retry_after_seconds?: number } | null;
           } catch { /* The message below still tells the merchant what went wrong. */ }
           if (lock?.locked) return void toast.error(lockMessage(lock.retry_after_seconds ?? 0));
-          return void toast.error(registered ? "كلمة المرور غلط" : "البريد ده مش مسجل عندنا");
+          return void toast.error("البريد الإلكتروني أو كلمة المرور غير صحيحة");
         }
         void supabase.rpc("clear_login_failures", { p_email: em }).then(() => undefined, () => undefined);
         if (await isOwnerAccount(loginData.user.id)) {
