@@ -52,17 +52,17 @@ async function deleteReviewedSubscriptionRequest(id:string, proofPath:string|nul
 
 
 
-type RequestFilter = "early_renew" | "expired" | "subscribe" | "upgrade";
+// One list for every request type; the card decides its own labels and actions
+// from request_type. Expired subscriptions stay a separate list.
+type RequestFilter = "all" | "expired";
 const requestFilters: {id:RequestFilter;label:string}[] = [
-  {id:"subscribe",label:"طلبات الاشتراك"},
-  {id:"early_renew",label:"طلبات التجديد المبكر"},
-  {id:"upgrade",label:"طلبات زيادة العملاء"},
-  {id:"expired",label:"منتهي الاشتراك"},
+  {id:"all",label:"طلب اشتراكات"},
+  {id:"expired",label:"منتهي الاشتراكات"},
 ];
 
 function PlatformSubscriptions() {
   const qc=useQueryClient();
-  const [filter,setFilter]=useState<RequestFilter>("subscribe");
+  const [filter,setFilter]=useState<RequestFilter>("all");
   const [searchInput,setSearchInput]=useState("");
   const [searchTerm,setSearchTerm]=useState("");
   const [note,setNote]=useState<Record<string,string>>({});
@@ -97,9 +97,6 @@ function PlatformSubscriptions() {
         if(!matchedTenantIds?.length) requestQuery=requestQuery.eq("tenant_id","00000000-0000-0000-0000-000000000000");
         else requestQuery=requestQuery.in("tenant_id",matchedTenantIds);
       }
-      if(filter==="early_renew") requestQuery=requestQuery.eq("request_type","early_renew");
-      if(filter==="subscribe") requestQuery=requestQuery.in("request_type",["subscribe","renew"]).or("status.eq.pending,proof_path.not.is.null,payment_method_id.not.is.null,payment_method_name_snapshot.not.is.null,payment_method_type_snapshot.not.is.null,payment_account_snapshot.not.is.null,payment_instructions_snapshot.not.is.null");
-      if(filter==="upgrade") requestQuery=requestQuery.eq("request_type","upgrade");
 
       const [pageResult,totalResult,pendingResult]=await Promise.all([
         requestQuery.range(requestPage*20,(requestPage+1)*20-1),
@@ -478,4 +475,5 @@ function PlatformSubscriptions() {
     {filter!=="expired" && accumulatedRequests.length < requests.data.count && <ScrollSentinel rearmKey={accumulatedRequests.length} disabled={requests.isFetching} onLoadMore={() => { if (!requests.isFetching && accumulatedRequests.length >= (requestPage + 1) * 20) setRequestPage((value) => value + 1); }} /> }
   </div>;
 }
+
 
