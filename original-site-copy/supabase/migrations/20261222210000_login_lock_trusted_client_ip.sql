@@ -41,7 +41,7 @@ begin
   end if;
 
   -- Strip an IPv6 bracket and an optional port ("[::1]:443", "1.2.3.4:5678").
-  v_ip := pg_catalog.regexp_replace(v_ip, '^\[([0-9a-fA-F:.]*)\]', '\1');
+  v_ip := pg_catalog.regexp_replace(v_ip, '^\[([0-9a-fA-F:.]*)\](:[0-9]+)?$', '\1');
   v_ip := pg_catalog.regexp_replace(v_ip, '^([0-9.]+):[0-9]+$', '\1');
 
   if v_ip = '' or v_ip !~ '^[0-9a-fA-F:.]+$' then
