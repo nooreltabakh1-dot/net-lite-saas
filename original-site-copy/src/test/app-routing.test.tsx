@@ -21,7 +21,7 @@ describe("App routing", () => {
     const profileMatch = matches.at(-1);
 
     expect(profileMatch?.routeId).toBe("/_authenticated/platform/tenants/$tenantId");
-    expect(profileMatch?.params.tenantId).toBe("example-tenant");
+    expect((profileMatch?.params as { tenantId?: string } | undefined)?.tenantId).toBe("example-tenant");
   });
 
 });
