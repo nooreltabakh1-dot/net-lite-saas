@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { MessageCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SECTION_BRAND_META, type MerchantSectionBrand } from "@/lib/section-switcher";
 
@@ -25,6 +26,8 @@ export type SectionSwitcherItem = {
   label?: string;
   /** Small trailing marker, e.g. the section's connected state. */
   badge?: ReactNode;
+  /** WhatsApp state of this section, from the same tenant_whatsapp_sessions row the section page reads. */
+  whatsappConnected?: boolean;
 };
 
 /**
@@ -74,6 +77,24 @@ export function SectionSwitcherBar({
               <SectionBrandLogo brand={section.brand} />
             </span>
             <span className="whitespace-nowrap">{section.label ?? SECTION_BRAND_META[section.brand].label}</span>
+            {section.whatsappConnected !== undefined && (
+              <span
+                role="img"
+                aria-label={section.whatsappConnected ? "واتساب متصل" : "واتساب غير متصل"}
+                title={section.whatsappConnected ? "واتساب متصل" : "واتساب غير متصل"}
+                className={cn(
+                  "relative flex size-5 shrink-0 items-center justify-center rounded-full border",
+                  section.whatsappConnected
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-600"
+                    : "border-border bg-muted text-muted-foreground",
+                )}
+              >
+                <MessageCircle className="size-3" />
+                {!section.whatsappConnected && (
+                  <span aria-hidden="true" className="absolute h-px w-3 rotate-45 bg-current" />
+                )}
+              </span>
+            )}
             {section.badge}
           </button>
         );

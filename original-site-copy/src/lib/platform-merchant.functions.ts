@@ -380,6 +380,8 @@ export type PlatformMerchantSection = {
   online: boolean;
   /** True only when the section has never reported presence at all. */
   neverConnected: boolean;
+  /** tenant_whatsapp_sessions.connection_status for this section, the same source the old page read. */
+  whatsappStatus: string | null;
 };
 
 /**
@@ -425,18 +427,21 @@ async function resolveMerchantAccountSections(tenantId: string, ownerClient: any
     { data: settings, error: settingsError },
     { data: presence, error: presenceError },
     { data: customerCountRows, error: customerCountError },
+    { data: whatsappSessions, error: whatsappError },
   ] = await Promise.all([
     db.from("tenants").select("id,name,slug,status,created_at").in("id", tenantIds).order("created_at", { ascending: true }),
     db.from("tenant_settings").select("tenant_id,business_name,business_phone").in("tenant_id", tenantIds),
     db.from("platform_tenant_presence").select("tenant_id,last_seen_at,current_path").in("tenant_id", tenantIds),
     ownerClient.rpc("platform_tenant_customer_counts"),
+    db.from("tenant_whatsapp_sessions").select("tenant_id,connection_status").in("tenant_id", tenantIds),
   ]);
-  if (tenantsError || settingsError || presenceError || customerCountError) {
+  if (tenantsError || settingsError || presenceError || customerCountError || whatsappError) {
     throw new Error("تعذر تحميل أقسام التاجر وحالة اتصالها.");
   }
 
   const settingsByTenant = new Map((settings ?? []).map((row: any) => [row.tenant_id, row]));
   const presenceByTenant = new Map((presence ?? []).map((row: any) => [row.tenant_id, row]));
+  const whatsappByTenant = new Map((whatsappSessions ?? []).map((row: any) => [row.tenant_id, row]));
   const customerCountByTenant = new Map<string, number>(
     ((customerCountRows as any[]) ?? []).map((row: any) => [row.tenant_id as string, Number(row.customer_count ?? 0)]),
   );
@@ -458,6 +463,7 @@ async function resolveMerchantAccountSections(tenantId: string, ownerClient: any
       currentPath: presenceRow?.current_path ?? null,
       online: isMerchantOnline(tenant.status, lastSeenAt),
       neverConnected: !presenceRow,
+      whatsappStatus: (whatsappByTenant.get(tenant.id)?.connection_status as string | undefined) ?? null,
     };
   });
 
