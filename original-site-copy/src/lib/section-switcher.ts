@@ -74,3 +74,33 @@ export function connectionStateLabel(input: { online: boolean; lastSeenAt: strin
   if (input.online) return "متصل الآن";
   return input.lastSeenAt ? "غير متصل" : "لم يتصل بعد";
 }
+
+export type SectionSubscriptionInput = {
+  freeMode: boolean;
+  status?: string | null;
+  endsAt?: string | null;
+  trialEndsAt?: string | null;
+};
+
+/**
+ * The one-word subscription state the owner reads next to a section's customer
+ * count, so two sections can be compared without opening either one.
+ */
+export function sectionSubscriptionLabel(input: SectionSubscriptionInput, now = Date.now()): string {
+  if (input.freeMode) return "الموقع مجاني حاليًا";
+  const status = input.status ?? null;
+  if (!status) return "غير مشترك";
+  const endsAt = input.endsAt ? new Date(input.endsAt).getTime() : null;
+  const trialEndsAt = input.trialEndsAt ? new Date(input.trialEndsAt).getTime() : null;
+  if (status === "free") {
+    return trialEndsAt !== null && trialEndsAt > now ? "تجربة مجانية" : "منتهي";
+  }
+  if (endsAt !== null && endsAt <= now) return "منتهي";
+  if (status === "active") return "مشترك";
+  return status === "expired" ? "منتهي" : status;
+}
+
+/** "12 عميلًا" — the customer count the owner reads at a glance. */
+export function sectionCustomerLabel(count: number): string {
+  return `${count.toLocaleString("ar-EG-u-nu-latn")} عميل`;
+}
