@@ -5,8 +5,8 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { arabicError } from "@/lib/data";
-import { formatDate, formatDateTime } from "@/lib/rules";
-import { backupFileName, buildBackupPdf, type BackupPdfSection } from "@/lib/backup-pdf";
+import { formatDateTime } from "@/lib/rules";
+import { backupFileName, buildBackupPdf } from "@/lib/backup-pdf";
 import { formatRemaining, remainingMs, serverClockOffsetMs } from "@/lib/backup-window";
 
 type BackupStatus = {
@@ -37,46 +37,6 @@ async function fetchAll(table: "customers" | "subscriptions" | "invoices" | "pac
     if ((data ?? []).length < 1000) break;
   }
   return rows;
-}
-
-function displayValue(value: unknown, key: string): string {
-  if (value === null || value === undefined || value === "") return "";
-  if (typeof value === "boolean") return value ? "نعم" : "لا";
-  if (key.endsWith("_at")) return formatDateTime(String(value));
-  if (key.endsWith("_date") || key === "billing_period") return formatDate(String(value));
-  return String(value);
-}
-
-const CUSTOMER_FIELDS: [string, string][] = [
-  ["name", "اسم العميل"], ["whatsapp_number", "رقم واتساب"], ["renewal_number", "رقم التجديد"],
-  ["status", "الحالة"], ["is_vip", "VIP"], ["activated_at", "تاريخ التفعيل"], ["notes", "ملاحظات"],
-];
-
-const LINE_FIELDS: [string, string][] = [
-  ["name", "اسم العميل"], ["package_name", "الباقة"], ["package_type", "نوع الباقة"], ["size_gb", "السعة (GB)"],
-  ["price", "السعر"], ["line_number", "رقم الخط"], ["activation_number", "رقم التفعيل"], ["imei", "IMEI"],
-  ["family_number", "رقم العائلة"], ["activation_date", "تاريخ التفعيل"], ["renewal_day", "يوم التجديد"],
-  ["status", "الحالة"], ["notes", "ملاحظات"],
-];
-
-const INVOICE_FIELDS: [string, string][] = [
-  ["invoice_number", "رقم الفاتورة"], ["customer_name", "اسم العميل"], ["amount", "المبلغ"],
-  ["billing_period", "فترة الفاتورة"], ["invoice_date", "تاريخ الفاتورة"], ["due_date", "تاريخ الاستحقاق"],
-  ["status", "الحالة"], ["paid_at", "تاريخ السداد"], ["payment_notes", "ملاحظات الدفع"], ["transfer_from", "جهة التحويل"],
-];
-
-const PACKAGE_FIELDS: [string, string][] = [
-  ["name", "اسم الباقة"], ["type", "النوع"], ["size_gb", "السعة (GB)"], ["price", "السعر"],
-  ["is_active", "نشطة"], ["notes", "ملاحظات"],
-];
-
-const GROUP_FIELDS: [string, string][] = [
-  ["group_number", "رقم الخط العائلي"], ["name", "الاسم"], ["kind", "النوع"],
-  ["expiry_date", "تاريخ الانتهاء"], ["notes", "ملاحظات"],
-];
-
-function toRecords(rows: any[], fields: [string, string][]) {
-  return rows.map((row) => fields.map(([key, label]) => ({ label, value: displayValue(row[key], key) })));
 }
 
 function saveBlob(blob: Blob, fileName: string) {
@@ -229,42 +189,19 @@ export function MerchantBackupSection() {
 
       if (settings.error) throw new Error(arabicError(settings.error));
       const businessName = settings.data?.business_name || "نشاطي";
-      const customerNames = new Map(customers.map((row) => [row.id, row.name]));
-
-      const sections: BackupPdfSection[] = [
-        {
-          title: "بيانات النشاط",
-          rows: [[
-            { label: "اسم النشاط", value: String(settings.data?.business_name ?? "") },
-            { label: "رقم التواصل", value: String(settings.data?.business_phone ?? "") },
-            { label: "أرقام الدفع", value: String(settings.data?.payment_numbers ?? "") },
-          ]],
-        },
-        { title: "العملاء", rows: toRecords(customers, CUSTOMER_FIELDS) },
-        {
-          title: "الخطوط والاشتراكات",
-          rows: toRecords(
-            subscriptions.map((row) => ({ ...row, name: customerNames.get(row.customer_id) ?? "—" })),
-            LINE_FIELDS,
-          ),
-        },
-        {
-          title: "الفواتير",
-          rows: toRecords(
-            invoices.map((row) => ({ ...row, customer_name: customerNames.get(row.customer_id) ?? "—" })),
-            INVOICE_FIELDS,
-          ),
-        },
-        { title: "الباقات والأسعار", rows: toRecords(packages, PACKAGE_FIELDS) },
-        { title: "خطوط العائلة", rows: toRecords(familyGroups, GROUP_FIELDS) },
-      ];
 
       const generatedAt = new Date();
       const blob = await buildBackupPdf({
         title: "النسخة الاحتياطية لبيانات النشاط",
         businessName,
+        businessPhone: String(settings.data?.business_phone ?? ""),
+        paymentNumbers: String(settings.data?.payment_numbers ?? ""),
         generatedAt,
-        sections,
+        customers,
+        lines: subscriptions,
+        invoices,
+        packages,
+        familyLines: familyGroups,
         footer: "تم إنشاء الملف على جهازك من Net Lite. احتفظ بيه في مكان آمن لاحتوائه على بيانات العملاء.",
       });
       if (!blob.size) throw new Error("تعذر إنشاء ملف PDF فارغ. حاول مرة أخرى.");
