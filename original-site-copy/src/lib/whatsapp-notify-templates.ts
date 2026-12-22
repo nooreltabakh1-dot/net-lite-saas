@@ -37,6 +37,16 @@ export type PlatformWhatsAppTemplateDefinition = {
 /** The greeting variable is available to every template and resolved at send time. */
 export const GREETING_VARIABLE = "التحية";
 
+/** The merchant's name on the opening line: first word only, never a placeholder. */
+export const MERCHANT_NAME_VARIABLE = "اسم_التاجر";
+
+/** First word of a name, so "محمد أحمد كامل" opens as "محمد". */
+export function firstName(value: string | null | undefined): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text) return "";
+  return text.split(/\s+/)[0] ?? "";
+}
+
 export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefinition[] = [
   {
     key: "join_request_received",
@@ -45,7 +55,7 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
     description: "تصل للتاجر على رقمه بعد إرسال طلب الانضمام.",
     variables: ["اسم_النشاط"],
     defaultBody: [
-      "{التحية}",
+      "{التحية} {اسم_التاجر}",
       "وصلنا طلب انضمام نشاطك «{اسم_النشاط}» لمنصة Net Lite.",
       "هنراجعه ونجهز حسابك، وهيوصلك تأكيد على الواتساب ده أول ما يتم.",
       "— Net Lite",
@@ -58,7 +68,7 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
     description: "تنبيه لمالك المنصة عند وصول طلب انضمام تاجر جديد.",
     variables: ["اسم_النشاط", "رقم_الهاتف"],
     defaultBody: [
-      "{التحية}",
+      "{التحية} مع حضرتك {اسم_التاجر}",
       "وصل طلب انضمام تاجر جديد: {اسم_النشاط}",
       "رقم الهاتف: {رقم_الهاتف}",
       "راجعه من لوحة المنصة.",
@@ -72,7 +82,7 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
     description: "تصل للتاجر بعد الموافقة على طلبه وإنشاء حسابه.",
     variables: ["اسم_النشاط"],
     defaultBody: [
-      "{التحية}",
+      "{التحية} {اسم_التاجر}",
       "تمت الموافقة على نشاط «{اسم_النشاط}» وتم إنشاء حسابك في Net Lite.",
       "وصلك رابط تفعيل على بريدك الإلكتروني، فعّله وابدأ.",
       "— Net Lite",
@@ -85,7 +95,7 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
     description: "تصل للتاجر عند رفض الطلب، ويظهر سبب الرفض إن كتبه المالك.",
     variables: ["اسم_النشاط", "السبب"],
     defaultBody: [
-      "{التحية}",
+      "{التحية} {اسم_التاجر}",
       "نأسف، طلب انضمام نشاط «{اسم_النشاط}» لم يتم قبوله.",
       "السبب: {السبب}",
       "— Net Lite",
@@ -95,13 +105,10 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
     key: "invoice_issued",
     title: "إصدار فاتورة جديدة",
     audience: "merchant",
-    description: "تصل لصاحب النشاط عند إصدار فاتورة جديدة.",
-    variables: ["اسم_العميل", "المبلغ"],
+    description: "تصل لصاحب النشاط عند إصدار فاتورة جديدة. لا تحمل أي بيانات عن عملائه أو مبالغهم.",
+    variables: [],
     defaultBody: [
-      "{التحية}",
-      "تم إصدار فاتورة جديدة للعميل {اسم_العميل} بقيمة {المبلغ} جنيه.",
-      "افتح Net Lite لمراجعتها.",
-      "— Net Lite",
+      "{التحية} {اسم_التاجر}، تم إصدار فاتورة جديدة. افتح Net Lite لمراجعتها.",
     ].join("\n"),
   },
   {
@@ -111,7 +118,7 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
     description: "تنبيه لمالك المنصة عند وصول بلاغ من تاجر.",
     variables: ["اسم_النشاط", "مكان_المشكلة"],
     defaultBody: [
-      "{التحية}",
+      "{التحية} مع حضرتك {اسم_التاجر}",
       "وصل بلاغ مشكلة جديد من نشاط «{اسم_النشاط}».",
       "مكان المشكلة: {مكان_المشكلة}",
       "— Net Lite",
@@ -124,7 +131,7 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
     description: "تصل للتاجر عند تغيير حالة بلاغه (قيد المراجعة أو تم الحل).",
     variables: ["الحالة"],
     defaultBody: [
-      "{التحية}",
+      "{التحية} {اسم_التاجر}",
       "تحديث بخصوص بلاغك في Net Lite: {الحالة}.",
       "— Net Lite",
     ].join("\n"),
@@ -189,7 +196,7 @@ export function validateTemplateBody(key: PlatformWhatsAppTemplateKey, body: str
   if (text.length > 900) {
     return { ok: false, message: "نص الرسالة أطول من المسموح (900 حرف كحد أقصى).", unknown: [] };
   }
-  const allowed = [GREETING_VARIABLE, ...definition.variables];
+  const allowed = [GREETING_VARIABLE, MERCHANT_NAME_VARIABLE, ...definition.variables];
   const unknown = templateVariables(text).filter((name) => !allowed.includes(name));
   if (unknown.length) {
     return {
@@ -210,14 +217,32 @@ export function renderTemplate(body: string, variables: Record<string, string | 
 
 /** Sample values used only by the preview in the owner settings page. */
 export const PLATFORM_WHATSAPP_PREVIEW_VALUES: Record<string, string> = {
+  اسم_التاجر: "محمد",
   اسم_النشاط: "نور نت",
   رقم_الهاتف: "01000000000",
   السبب: "بيانات النشاط غير مكتملة",
-  اسم_العميل: "أحمد محمد",
-  المبلغ: "250",
   مكان_المشكلة: "قسم العملاء ← إضافة عميل جديد",
   الحالة: "قيد المراجعة",
 };
+
+/**
+ * Cleans a rendered message: one space where a value was empty, no trailing
+ * spaces, and no orphaned "مع حضرتك" when the merchant has no name.
+ */
+export function tidyMessage(text: string, options: { dropHonorific?: boolean; greeting?: string } = {}): string {
+  const greeting = options.greeting ?? "";
+  return text
+    .split("\n")
+    .map((line) => {
+      let cleaned = line.replace(/[ \t]{2,}/g, " ").trim();
+      if (options.dropHonorific && greeting && cleaned.startsWith(greeting)) {
+        cleaned = cleaned.replace(/\s*مع حضرتك\s*$/u, "").trim();
+      }
+      return cleaned;
+    })
+    .join("\n")
+    .trim();
+}
 
 export function previewTemplate(key: PlatformWhatsAppTemplateKey, body: string, now: Date = new Date()): string {
   return renderTemplate(body, {
