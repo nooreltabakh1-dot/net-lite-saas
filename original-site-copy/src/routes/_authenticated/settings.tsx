@@ -23,6 +23,7 @@ import { MerchantLegalSection } from "@/components/app/merchant-legal-section";
 import { MerchantBackupSection } from "@/components/app/merchant-backup-section";
 import { formatDate, formatDateTime } from "@/lib/rules";
 import { tenantContextQuery } from "@/lib/tenant-context";
+import { digitsOnly } from "@/lib/numeric-input";
 const PlatformAnnouncementsPanel = lazy(() => import("@/components/app/platform-announcements-panel").then((module) => ({ default: module.PlatformAnnouncementsPanel })));
 const PlatformReleases = lazy(() => import("@/routes/_authenticated/platform.releases").then((module) => ({ default: module.PlatformReleases })));
 
@@ -820,7 +821,7 @@ function SettingsPage() {
             <Input value={f.business_name} onChange={(e) => setF({ ...f, business_name: e.target.value })} />
           </Field>
           <Field label="رقم التواصل" info="رقم الهاتف الذي يستطيع العملاء استخدامه للتواصل مع نشاطك.">
-            <Input dir="ltr" className="text-start" value={f.business_phone} onChange={(e) => setF({ ...f, business_phone: e.target.value })} />
+            <Input dir="ltr" className="text-start" value={f.business_phone} onChange={(e) => setF({ ...f, business_phone: digitsOnly(e.target.value) })} />
           </Field>
           <div className="sm:col-span-2">
             <Field label="أرقام / طرق الدفع" info="اكتب وسائل وأرقام التحويل الخاصة بنشاطك؛ ستظهر في طلبات الدفع والفواتير." hint="تظهر في رسائل طلب الدفع وعلى الفاتورة. مثال: فودافون كاش 010xxxxxxxx">
@@ -1131,7 +1132,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
       {toggle("whatsapp_auto_paid", "إرسال تأكيد استلام المبلغ تلقائيًا", "يكون مفعّلًا افتراضيًا في نافذة تأكيد الدفع، ويمكن إلغاؤه لكل فاتورة.")}
       <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
         <Field label="رقم لاستقبال رسائل الاختبار" info="رقم تجريبي ترسل إليه رسالة للتأكد من أن اتصال واتساب والإرسال يعملان.">
-          <Input inputMode="tel" dir="ltr" className="text-start" placeholder="01xxxxxxxxx" value={f.whatsapp_test_number} onChange={(e) => setF({ ...f, whatsapp_test_number: e.target.value })} />
+          <Input inputMode="tel" dir="ltr" className="text-start" placeholder="01xxxxxxxxx" value={f.whatsapp_test_number} onChange={(e) => setF({ ...f, whatsapp_test_number: digitsOnly(e.target.value) })} />
         </Field>
         <Button
           variant="outline"
