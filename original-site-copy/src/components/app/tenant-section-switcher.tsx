@@ -8,6 +8,7 @@ import { notifyOwnerOfSectionRequest } from "@/lib/push.functions";
 import { resolveCurrentTenantId } from "@/lib/tenant-context";
 import { invalidateOfflineCustomerScopeResolution, lockOfflineProtection } from "@/lib/offline-customer-cache";
 import { hasPendingRequest, sectionLabel, sectionRequestTitle, type SectionKey } from "@/lib/section-requests";
+import { SectionBrandLogo } from "@/components/app/section-switcher-bar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -226,15 +227,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
           title={other ? `التبديل إلى ${targetLabel}` : pending ? `طلب إضافة ${targetLabel} قيد المراجعة` : approvedButUnavailable ? `تمت الموافقة على ${targetLabel}، لكن عضوية القسم غير ظاهرة. تواصل مع الإدارة لإكمال التفعيل.` : `طلب إضافة ${targetLabel}`}
           className="nl-tenant-section-menu-item relative flex size-10 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background shadow-sm transition-all hover:scale-105 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-55"
         >
-          <img
-            src={targetIsWe
-              ? "https://www.coreations.com/media/js0jww1m/we.png"
-              : "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Etisalat_AR_Logo.svg/960px-Etisalat_AR_Logo.svg.png"}
-            alt={targetIsWe ? "شعار WE" : "شعار اتصالات"}
-            className={targetIsWe ? "h-6 w-7 object-contain" : "h-7 w-7 object-contain"}
-            loading="eager"
-            decoding="async"
-          />
+          <SectionBrandLogo brand={targetIsWe ? "we" : "etisalat"} />
           {busy && <span className="absolute inset-0 flex items-center justify-center rounded-full bg-background/75"><Loader2 className="size-4 animate-spin" /></span>}
         </button>
         <button
