@@ -11,6 +11,7 @@ import {
   readDeliveredPushSubscriptionIds,
   shouldAttemptPushSubscription,
 } from "./push-delivery";
+import { sendFcmToUser } from "./fcm.server";
 
 export type NotificationCategory =
   | "invoice_created" | "subscription_status" | "subscription_reminder"
@@ -206,6 +207,27 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     return { notificationId, sent: 0, skipped: "category_disabled" };
   }
 
+  // Android devices get the same notification through Firebase Cloud Messaging.
+  // This runs before the browser-device checks below, so an account that only
+  // has the Android app still receives its push. fcmSentAt in the payload keeps
+  // a retried notification from reaching the same phones twice.
+  let fcmSent = 0;
+  if (!notificationPayload.fcmSentAt) {
+    try {
+      fcmSent = await sendFcmToUser(input.recipientUserId, {
+        title: input.title,
+        body: input.body,
+        url: safeUrl(input.url),
+      });
+      if (fcmSent > 0) {
+        notificationPayload = { ...notificationPayload, fcmSentAt: new Date().toISOString() };
+      }
+    } catch (error) {
+      // A Firebase outage must not block the in-app notification or web Push.
+      console.error("FCM delivery failed", error);
+    }
+  }
+
   let query = db.from("push_subscriptions").select("id,endpoint,p256dh,auth_secret,expiration_time,account_linked_at")
     .eq("user_id", input.recipientUserId).eq("enabled", true);
   query = input.tenantId ? query.eq("tenant_id", input.tenantId) : query.is("tenant_id", null);
@@ -224,17 +246,17 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   if (!eligibleSubscriptions?.length) {
     if (input.category === "platform_announcement") {
       await deferRetry(null);
-      return { notificationId, sent: 0, skipped: "device_account_was_not_active_for_announcement" };
+      return { notificationId, sent: fcmSent, skipped: "device_account_was_not_active_for_announcement" };
     }
     await deferRetry(null);
-    return { notificationId, sent: 0, skipped: "no_subscriptions" };
+    return { notificationId, sent: fcmSent, skipped: "no_subscriptions" };
   }
 
   const vapid = vapidConfig();
   if (!vapid) {
     // Keep a transient configuration issue retryable, but avoid polling every 15 minutes.
     await deferRetry(new Date(Date.now() + 60 * 60_000).toISOString());
-    return { notificationId, sent: 0, skipped: "vapid_not_configured" };
+    return { notificationId, sent: fcmSent, skipped: "vapid_not_configured" };
   }
 
   // Claim this notification atomically so concurrent retries cannot send the same
@@ -252,7 +274,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     return { notificationId, sent: 0, skipped: "duplicate_or_in_progress" };
   }
 
-  let sent = 0;
+  let sent = fcmSent;
   let activeClaimAt = claimedAt;
   const subscriptionIds = (eligibleSubscriptions ?? []).map((row: { id: string }) => row.id);
   const persistDeliveredSubscription = async (subscriptionId: string) => {
