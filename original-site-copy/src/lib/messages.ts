@@ -1,4 +1,4 @@
-import { cycleLabel, deadlineLabel, fillTemplate, formatDate, invoiceDaysText, packageLabel, PAYMENT_NUMBER, renewalPackageLabel, renewalDaysText, subscribedPhone, todayCairo } from "./rules";
+import { cycleLabel, deadlineLabel, fillTemplate, formatDate, invoiceDaysText, packageLabel, renewalPackageLabel, renewalDaysText, subscribedPhone, todayCairo } from "./rules";
 import type { AppSettings, InvoiceWithRefs } from "./data";
 
 export const DEFAULT_PAYMENT_TEMPLATE = [
@@ -30,7 +30,7 @@ export function renewalInvoiceDetails(invoice: InvoiceWithRefs, fallbackName: st
     package: invoice.subscription ? renewalPackageLabel(invoice.subscription) : "الإنترنت",
     amount: Number(invoice.amount),
     deadline: deadlineLabel(invoice),
-    paymentNumber: PAYMENT_NUMBER,
+    paymentNumber: "",
   };
 }
 
