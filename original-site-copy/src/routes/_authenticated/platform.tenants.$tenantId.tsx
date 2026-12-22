@@ -22,9 +22,12 @@ import {
   sendPlatformMerchantMessage,
   setPlatformMerchantSectionsStatus,
 } from "@/lib/platform-merchant.functions";
+import { cn } from "@/lib/utils";
 import {
   connectionStateLabel,
   renewalDaysLabel,
+  sectionCustomerLabel,
+  sectionSubscriptionLabel,
   sectionBrandLabel,
   sectionScopeLabel,
   type SectionActionScope,
@@ -329,6 +332,32 @@ function PlatformMerchantProfile() {
             onChange={(nextId) => setSelectedSectionId(nextId)}
           />
         </div>
+
+        <ul className="space-y-0.5 text-xs text-muted-foreground">
+          {sections.map((section) => (
+            <li key={section.tenantId}>
+              <button
+                type="button"
+                onClick={() => setSelectedSectionId(section.tenantId)}
+                className={cn(
+                  "inline-flex flex-wrap items-center gap-1.5 rounded px-1 py-0.5 transition-colors hover:text-foreground",
+                  section.tenantId === activeSectionId && "text-foreground",
+                )}
+              >
+                <span className="font-medium">{sectionBrandLabel(section.brand)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{sectionCustomerLabel(section.customerCount)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{sectionSubscriptionLabel({
+                  freeMode: section.platformFreeMode,
+                  status: section.subscription?.status,
+                  endsAt: section.subscription?.ends_at,
+                  trialEndsAt: section.subscription?.trial_ends_at,
+                })}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
 
         <div className="space-y-2 rounded-xl border p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
