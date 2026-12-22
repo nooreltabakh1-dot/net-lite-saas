@@ -96,13 +96,9 @@ function PlatformSubscriptions() {
         else requestQuery=requestQuery.in("tenant_id",matchedTenantIds);
       }
 
-      const [pageResult,totalResult,pendingResult]=await Promise.all([
+      // The pending count is the same number as the total count: one query answers both.
+      const [pageResult,totalResult]=await Promise.all([
         requestQuery.range(requestPage*20,(requestPage+1)*20-1),
-        (async()=>{
-          let q=db.from("platform_subscription_requests").select("id",{count:"exact",head:true}).eq("status","pending");
-          for(const id of excludedTenantIds) q=q.neq("tenant_id",id);
-          return q;
-        })(),
         (async()=>{
           let q=db.from("platform_subscription_requests").select("id",{count:"exact",head:true}).eq("status","pending");
           for(const id of excludedTenantIds) q=q.neq("tenant_id",id);
@@ -111,25 +107,22 @@ function PlatformSubscriptions() {
       ]);
       if(pageResult.error) throw pageResult.error;
       if(totalResult.error) throw totalResult.error;
-      if(pendingResult.error) throw pendingResult.error;
 
       const rows=pageResult.data??[];
       const ids=[...new Set(rows.map((r:any)=>r.tenant_id))];
-      const [tenantsResult,subsResult,customerCountResults,methodsResult]=await Promise.all([
+      const [tenantsResult,subsResult,customerCountRowsResult,methodsResult]=await Promise.all([
         ids.length?db.from("tenants").select("id,name,slug").in("id",ids):Promise.resolve({data:[],error:null}),
         ids.length?db.from("platform_subscriptions").select("tenant_id,customer_limit,starts_at,ends_at,status").in("tenant_id",ids):Promise.resolve({data:[],error:null}),
-        Promise.all(ids.map(async(tenantId:string)=>{
-          const result=await db.from("customers").select("id",{count:"exact",head:true}).eq("tenant_id",tenantId).neq("status","archived");
-          return {tenantId,...result};
-        })),
+        // One owner-only aggregate replaces one exact count per row: the same
+        // exact numbers, without a request per merchant card.
+        ids.length?(db as any).rpc("platform_tenant_customer_counts"):Promise.resolve({data:[],error:null}),
         rows.length?db.from("platform_payment_methods").select("id,name").in("id",[...new Set(rows.map((r:any)=>r.payment_method_id).filter(Boolean))]):Promise.resolve({data:[],error:null}),
       ]);
-      for(const result of [tenantsResult,subsResult,methodsResult]) if(result.error) throw result.error;
-      for(const result of customerCountResults) if(result.error) throw result.error;
+      for(const result of [tenantsResult,subsResult,methodsResult,customerCountRowsResult]) if(result.error) throw result.error;
 
       const tenantMap=new Map((tenantsResult.data??[]).map((x:any)=>[x.id,x]));
       const subscriptionMap=new Map((subsResult.data??[]).map((x:any)=>[x.tenant_id,x]));
-      const customerCounts=new Map<string,number>(customerCountResults.map((x:any)=>[x.tenantId,x.count??0]));
+      const customerCounts=new Map<string,number>((customerCountRowsResult.data??[]).map((row:any)=>[row.tenant_id as string,Number(row.customer_count??0)]));
       const methodMap=new Map((methodsResult.data??[]).map((x:any)=>[x.id,x.name]));
 
       return {
@@ -142,7 +135,7 @@ function PlatformSubscriptions() {
         })),
         count:pageResult.count??0,
         totalCount:totalResult.count??0,
-        pendingCount:pendingResult.count??0,
+        pendingCount:totalResult.count??0,
       };
     },
     staleTime: 15_000,
@@ -186,18 +179,15 @@ function PlatformSubscriptions() {
       if(error) throw error;
       const rows=data??[];
       const ids=[...new Set(rows.map((row:any)=>row.tenant_id))];
-      const [tenantsResult,customerCounts]=await Promise.all([
+      const [tenantsResult,customerCountRowsResult]=await Promise.all([
         ids.length?db.from("tenants").select("id,name,slug").in("id",ids):Promise.resolve({data:[],error:null}),
-        Promise.all(ids.map(async(tenantId:string)=>{
-          const result=await db.from("customers").select("id",{count:"exact",head:true})
-            .eq("tenant_id",tenantId).neq("status","archived");
-          return {tenantId,...result};
-        })),
+        // Same exact counts as one query per merchant, in a single request.
+        ids.length?(db as any).rpc("platform_tenant_customer_counts"):Promise.resolve({data:[],error:null}),
       ]);
       if(tenantsResult.error) throw tenantsResult.error;
-      for(const result of customerCounts) if(result.error) throw result.error;
+      if(customerCountRowsResult.error) throw customerCountRowsResult.error;
       const tenantMap=new Map((tenantsResult.data??[]).map((row:any)=>[row.id,row]));
-      const countMap=new Map<string,number>(customerCounts.map((row:any)=>[row.tenantId,row.count??0]));
+      const countMap=new Map<string,number>((customerCountRowsResult.data??[]).map((row:any)=>[row.tenant_id as string,Number(row.customer_count??0)]));
       return {
         rows:rows.map((row:any)=>{
           const graceEndsAt=new Date(new Date(row.ends_at).getTime()+30*86400000).toISOString();
