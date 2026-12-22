@@ -214,8 +214,8 @@ export function PlatformShell() {
           {platformMoreNav}
         </SheetContent>
       </Sheet>
-      <main className="pb-28 lg:ms-72 lg:pb-8">
-        <div className={isAssistantRoute ? "" : "mx-auto max-w-7xl px-4 py-5 md:px-6 md:py-8"}>
+      <main className={cn("pb-28 lg:ms-72 lg:pb-8", isAssistantRoute && "pb-0 lg:pb-0")}>
+        <div className={isAssistantRoute ? "h-[calc(100svh-3.5rem)] max-w-none overflow-hidden px-0 py-0 md:px-0 md:py-0 lg:h-dvh" : "mx-auto max-w-7xl px-4 py-5 md:px-6 md:py-8"}>
           <OfflineNotice />
           <Outlet />
         </div>
