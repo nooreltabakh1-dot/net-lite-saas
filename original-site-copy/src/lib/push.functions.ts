@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { canSetNotificationPreference } from "./notification-preferences-policy";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { firstName } from "./whatsapp-notify-templates";
 
 const allowedPushHost = (value: string) => {
   try {
@@ -208,7 +209,7 @@ export const notifyMerchantOfApplicationReceived = createServerFn({ method: "POS
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as unknown as { from: (table: string) => any };
     const { data: application, error } = await db.from("tenant_applications")
-      .select("id,business_name,phone,status,created_at").eq("id", data.applicationId).maybeSingle();
+      .select("id,business_name,contact_name,phone,status,created_at").eq("id", data.applicationId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!application || application.status !== "pending") return { notified: false };
     if (!isRecentNotificationEvent(application.created_at)) return { notified: false };
@@ -216,7 +217,10 @@ export const notifyMerchantOfApplicationReceived = createServerFn({ method: "POS
     const result = await dispatchPlatformWhatsApp({
       templateKey: "join_request_received",
       recipientPhone: application.phone,
-      variables: { "اسم_النشاط": application.business_name },
+      variables: {
+        "اسم_النشاط": application.business_name,
+        "اسم_التاجر": firstName(application.contact_name),
+      },
     });
     return { notified: result.status === "sent", status: result.status };
   });
@@ -240,7 +244,7 @@ export const notifyMerchantOfApplicationDecision = createServerFn({ method: "POS
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as unknown as { from: (table: string) => any };
     const { data: application, error } = await db.from("tenant_applications")
-      .select("id,business_name,phone,status,rejection_reason").eq("id", data.applicationId).maybeSingle();
+      .select("id,business_name,contact_name,phone,status,rejection_reason").eq("id", data.applicationId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!application) throw new Error("الطلب غير موجود");
     const { dispatchPlatformWhatsApp } = await import("./platform-whatsapp.server");
@@ -249,7 +253,11 @@ export const notifyMerchantOfApplicationDecision = createServerFn({ method: "POS
     const result = await dispatchPlatformWhatsApp({
       templateKey: approved ? "join_approved" : "join_rejected",
       recipientPhone: application.phone,
-      variables: { "اسم_النشاط": application.business_name, ...(reason ? { "السبب": reason } : {}) },
+      variables: {
+        "اسم_النشاط": application.business_name,
+        "اسم_التاجر": firstName(application.contact_name),
+        ...(reason ? { "السبب": reason } : {}),
+      },
     });
     return { notified: result.status === "sent", status: result.status };
   });
@@ -402,7 +410,6 @@ export const notifyMerchantOfInvoiceCreated = createServerFn({ method: "POST" })
       "تم إصدار فاتورة للعميل " + (customer?.name ?? "") + " بقيمة " + invoice.amount + " جنيه.",
       "/invoices",
       invoice.id,
-      { "اسم_العميل": customer?.name ?? "", "المبلغ": String(invoice.amount) },
     );
     return { notified: true };
   });
