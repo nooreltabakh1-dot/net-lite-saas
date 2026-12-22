@@ -216,7 +216,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
         category: input.category,
         audience: input.audience,
         tenantId: input.tenantId,
-        ...(input.whatsappVariables ? { variables: input.whatsappVariables } : {}),
+        variables: { "نص_الرسالة": input.body, ...(input.whatsappVariables ?? {}) },
       });
     } catch (whatsappError) {
       console.warn("Platform WhatsApp mirror failed", whatsappError);
