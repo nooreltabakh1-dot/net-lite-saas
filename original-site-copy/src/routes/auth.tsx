@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/app/common";
 import { Logo } from "@/components/app/logo";
-import { getPushPublicKey, notifyOwnerOfNewApplication } from "@/lib/push.functions";
+import { getPushPublicKey, notifyMerchantOfApplicationReceived, notifyOwnerOfNewApplication } from "@/lib/push.functions";
 import { markAppReady } from "@/lib/app-ready";
 import { AccountAccessSupportForm } from "@/components/app/account-access-support-form";
 import { refreshPlatformOwnerAccess } from "@/lib/platform-access";
@@ -483,6 +483,8 @@ function AuthPage() {
         if (typeof applicationId !== "string" || typeof pushRegistrationToken !== "string") throw new Error("لم يتم استلام بيانات الطلب من الخادم.");
         try { await notifyOwnerOfNewApplication({ data: { applicationId } }); }
         catch (notificationError) { console.warn("Could not notify platform owner about application", notificationError); }
+        try { await notifyMerchantOfApplicationReceived({ data: { applicationId } }); }
+        catch (notificationError) { console.warn("Could not send the WhatsApp confirmation to the applicant", notificationError); }
         setPendingApplicationId(applicationId);
         setPendingApplicationToken(pushRegistrationToken);
         setPushEnabled(false);

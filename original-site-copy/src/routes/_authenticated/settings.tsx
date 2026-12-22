@@ -21,6 +21,8 @@ import { parseCSV } from "@/lib/csv";
 import { DEFAULT_BOOKING_TEMPLATE, DEFAULT_PAID_TEMPLATE, DEFAULT_PAYMENT_TEMPLATE } from "@/lib/messages";
 import { MerchantLegalSection } from "@/components/app/merchant-legal-section";
 import { MerchantBackupSection } from "@/components/app/merchant-backup-section";
+import { PlatformWhatsAppPanel } from "@/components/app/platform-whatsapp-panel";
+import { PlatformTemplatesPanel } from "@/components/app/platform-templates-panel";
 import { formatDate, formatDateTime } from "@/lib/rules";
 import { tenantContextQuery } from "@/lib/tenant-context";
 import { digitsOnly } from "@/lib/numeric-input";
@@ -96,7 +98,7 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 
 function SettingsPage() {
   const navigate = useNavigate();
-  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "merchantBackup" | "notifications" | "announcements" | "releases" | "platformPayments" | "platformBilling" | "legal" | null>(null);
+  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "merchantBackup" | "notifications" | "announcements" | "releases" | "platformPayments" | "platformBilling" | "platformWhatsapp" | "platformTemplates" | "legal" | null>(null);
   const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getSession()).data.session?.user ?? null });
   const platformOwner = useQuery({
     queryKey: ["platform-owner"],
@@ -648,6 +650,8 @@ function SettingsPage() {
           {!platformOwner.data && <button type="button" onClick={() => setActiveSection("merchantBackup")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><FileText className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">النسخ الاحتياطي</b><small className="block truncate text-xs leading-4 text-muted-foreground">نسخة PDF من بياناتك على جهازك مرة كل 24 ساعة</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("releases")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Rocket className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إدارة التحديثات</b><small className="block truncate text-xs leading-4 text-muted-foreground">التحكم في وضع صيانة الموقع واستثناء التجار وإدارة التحديثات</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformBilling")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><CreditCard className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">أسعار وخصومات الاشتراك</b><small className="block truncate text-xs leading-4 text-muted-foreground">تحديد سعر العميل والخصومات والتحكم في مجانية المنصة بالكامل</small></span></button>}
+          {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformWhatsapp")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><MessageCircle className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">رابط الواتساب</b><small className="block truncate text-xs leading-4 text-muted-foreground">ربط رقم المنصة، رقم تنبيهات المالك، وتشغيل أو إيقاف كل نوع رسالة</small></span></button>}
+          {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformTemplates")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><MessageSquare className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">القوالب</b><small className="block truncate text-xs leading-4 text-muted-foreground">تعديل نصوص رسائل الواتساب ومعاينتها واستعادة الأصل</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformPayments")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><CreditCard className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">طريقة دفع اشتراك المنصة</b><small className="block truncate text-xs leading-4 text-muted-foreground">تعديل بيانات التحويل والتعليمات التي تظهر للتجار</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("backup")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><FileText className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">النسخ الاحتياطي</b><small className="block truncate text-xs leading-4 text-muted-foreground">إدارة واستيراد النسخ الاحتياطية</small></span></button>}
           {platformOwner.data === false && <button type="button" onClick={() => setActiveSection("legal")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><ShieldCheck className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">الشروط والأحكام ودليل الاستخدام</b><small className="block truncate text-xs leading-4 text-muted-foreground">راجع شروط المنصة أو تعرّف على وظيفة كل قسم</small></span></button>}
@@ -735,6 +739,8 @@ function SettingsPage() {
           </div>
         </>}
       </Section>}
+      {activeSection === "platformWhatsapp" && platformOwner.data === true && <Section icon={MessageCircle} title="رابط الواتساب"><PlatformWhatsAppPanel /></Section>}
+      {activeSection === "platformTemplates" && platformOwner.data === true && <Section icon={MessageSquare} title="القوالب"><PlatformTemplatesPanel /></Section>}
       {activeSection === "platformPayments" && platformOwner.data === true && <Section icon={CreditCard} title="طريقة دفع اشتراك المنصة">
         <p className="text-sm text-muted-foreground">اضبط وسيلة التحويل التي تظهر للتاجر عند تقديم طلب الاشتراك أو التجديد. يوجد إعداد واحد فقط؛ وعند الحفظ يتم تعطيل أي طرق قديمة إضافية دون حذفها.</p>
         {platformPaymentMethods.isLoading ? (

@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollSentinel, useAccumulatedPages } from "@/components/app/show-more";
 import { Textarea } from "@/components/ui/textarea";
 import { sectionLabel, type SectionKey } from "@/lib/section-requests";
-import { notifyMerchantOfApplicationApproval, notifyMerchantOfSectionRequestApproval } from "@/lib/push.functions";
+import { notifyMerchantOfApplicationApproval, notifyMerchantOfApplicationDecision, notifyMerchantOfSectionRequestApproval } from "@/lib/push.functions";
 
 export const Route = createFileRoute("/_authenticated/platform/applications")({
   beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
@@ -184,6 +184,12 @@ function PlatformApplications() {
             console.warn("Merchant was approved but the first push notification could not be sent", pushError);
           }
         }
+        // WhatsApp confirmation on the number the merchant entered with the request.
+        try {
+          await notifyMerchantOfApplicationDecision({ data: { applicationId: id, decision: "approved" } });
+        } catch (whatsappError) {
+          console.warn("Merchant was approved but the WhatsApp message could not be sent", whatsappError);
+        }
         return data;
       }
 
@@ -207,6 +213,14 @@ function PlatformApplications() {
 
       if (error) throw error;
       if (!data) throw new Error("الطلب لم يعد في حالة انتظار المراجعة.");
+      // WhatsApp rejection message, carrying the reason when one was written.
+      try {
+        await notifyMerchantOfApplicationDecision({
+          data: { applicationId: id, decision: "rejected", ...(trimmedReason ? { reason: trimmedReason } : {}) },
+        });
+      } catch (whatsappError) {
+        console.warn("Application was rejected but the WhatsApp message could not be sent", whatsappError);
+      }
       return data;
     },
     onSuccess: (_, v) => {

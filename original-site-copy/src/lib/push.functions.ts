@@ -192,8 +192,66 @@ export const notifyOwnerOfNewApplication = createServerFn({ method: "POST" })
       "وصل طلب انضمام جديد من نشاط " + application.business_name + ".",
       "/platform/applications",
       application.id,
+      { "اسم_النشاط": application.business_name },
     );
     return { notified: true };
+  });
+
+/**
+ * Sends the merchant a WhatsApp confirmation that their join request arrived.
+ * WhatsApp only: the in-app and Push notifications for this event are unchanged.
+ * The public join form calls this right after the application row is saved.
+ */
+export const notifyMerchantOfApplicationReceived = createServerFn({ method: "POST" })
+  .inputValidator((input: { applicationId: string }) => z.object({ applicationId: z.string().uuid() }).parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
+    const { data: application, error } = await db.from("tenant_applications")
+      .select("id,business_name,phone,status,created_at").eq("id", data.applicationId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!application || application.status !== "pending") return { notified: false };
+    if (!isRecentNotificationEvent(application.created_at)) return { notified: false };
+    const { dispatchPlatformWhatsApp } = await import("./platform-whatsapp.server");
+    const result = await dispatchPlatformWhatsApp({
+      templateKey: "join_request_received",
+      recipientPhone: application.phone,
+      variables: { "اسم_النشاط": application.business_name },
+    });
+    return { notified: result.status === "sent", status: result.status };
+  });
+
+/**
+ * Sends the merchant the WhatsApp message for an approved or rejected join
+ * request. WhatsApp only, called by the owner console after the decision is
+ * saved; the merchant's own in-app notifications are untouched.
+ */
+export const notifyMerchantOfApplicationDecision = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { applicationId: string; decision: "approved" | "rejected"; reason?: string }) => z.object({
+    applicationId: z.string().uuid(),
+    decision: z.enum(["approved", "rejected"]),
+    reason: z.string().max(500).optional(),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const owner = await context.supabase.rpc("is_owner");
+    if (owner.error) throw new Error(owner.error.message);
+    if (owner.data !== true) throw new Error("غير مصرح");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
+    const { data: application, error } = await db.from("tenant_applications")
+      .select("id,business_name,phone,status,rejection_reason").eq("id", data.applicationId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!application) throw new Error("الطلب غير موجود");
+    const { dispatchPlatformWhatsApp } = await import("./platform-whatsapp.server");
+    const approved = data.decision === "approved";
+    const reason = (data.reason ?? application.rejection_reason ?? "").trim();
+    const result = await dispatchPlatformWhatsApp({
+      templateKey: approved ? "join_approved" : "join_rejected",
+      recipientPhone: application.phone,
+      variables: { "اسم_النشاط": application.business_name, ...(reason ? { "السبب": reason } : {}) },
+    });
+    return { notified: result.status === "sent", status: result.status };
   });
 
 /** Notify the platform owner when a merchant asks to add a section to their account. */
@@ -277,6 +335,7 @@ export const notifyOwnerOfIssueReport = createServerFn({ method: "POST" })
       "وصل بلاغ جديد من قسم: " + report.issue_location + ".",
       "/platform",
       report.id,
+      { "مكان_المشكلة": report.issue_location },
     );
     return { notified: true };
   });
@@ -315,6 +374,7 @@ export const notifyMerchantOfIssueReportStatus = createServerFn({ method: "POST"
         : "تم حل المشكلة التي أبلغت عنها. شكرًا لتنبيهنا.",
       url: "/settings",
       eventId: "issue-report-status:" + report.id + ":" + data.status,
+      whatsappVariables: { "الحالة": inReview ? "قيد المراجعة" : "تم الحل" },
     });
     return { notified: true, notificationId: result.notificationId, pushSent: result.sent > 0 };
   });
@@ -342,6 +402,7 @@ export const notifyMerchantOfInvoiceCreated = createServerFn({ method: "POST" })
       "تم إصدار فاتورة للعميل " + (customer?.name ?? "") + " بقيمة " + invoice.amount + " جنيه.",
       "/invoices",
       invoice.id,
+      { "اسم_العميل": customer?.name ?? "", "المبلغ": String(invoice.amount) },
     );
     return { notified: true };
   });

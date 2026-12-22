@@ -1,0 +1,227 @@
+/**
+ * Platform WhatsApp notification templates.
+ *
+ * Pure, dependency-free rules shared by the server dispatcher, the owner
+ * settings page and the unit tests: the template catalogue, the greeting
+ * resolved at send time in Cairo, variable validation and rendering.
+ *
+ * Nothing here reads the database or the clock of its own accord; callers pass
+ * the moment they are sending at, so the greeting is always resolved at send
+ * time and never stored.
+ */
+import { fillTemplate } from "./rules";
+
+export type PlatformWhatsAppTemplateKey =
+  | "join_request_received"
+  | "join_request_owner"
+  | "join_approved"
+  | "join_rejected"
+  | "invoice_issued"
+  | "support_ticket_owner"
+  | "support_reply_merchant";
+
+export type PlatformWhatsAppAudience = "merchant" | "owner";
+
+export type PlatformWhatsAppTemplateDefinition = {
+  key: PlatformWhatsAppTemplateKey;
+  title: string;
+  /** Who receives this message. */
+  audience: PlatformWhatsAppAudience;
+  /** One line shown under the title in the owner settings page. */
+  description: string;
+  /** Variables this template may use, besides the greeting. */
+  variables: readonly string[];
+  defaultBody: string;
+};
+
+/** The greeting variable is available to every template and resolved at send time. */
+export const GREETING_VARIABLE = "التحية";
+
+export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefinition[] = [
+  {
+    key: "join_request_received",
+    title: "طلب انضمام وصل للتاجر",
+    audience: "merchant",
+    description: "تصل للتاجر على رقمه بعد إرسال طلب الانضمام.",
+    variables: ["اسم_النشاط"],
+    defaultBody: [
+      "{التحية}",
+      "وصلنا طلب انضمام نشاطك «{اسم_النشاط}» لمنصة Net Lite.",
+      "هنراجعه ونجهز حسابك، وهيوصلك تأكيد على الواتساب ده أول ما يتم.",
+      "— Net Lite",
+    ].join("\n"),
+  },
+  {
+    key: "join_request_owner",
+    title: "طلب انضمام جديد للمالك",
+    audience: "owner",
+    description: "تنبيه لمالك المنصة عند وصول طلب انضمام تاجر جديد.",
+    variables: ["اسم_النشاط", "رقم_الهاتف"],
+    defaultBody: [
+      "{التحية}",
+      "وصل طلب انضمام تاجر جديد: {اسم_النشاط}",
+      "رقم الهاتف: {رقم_الهاتف}",
+      "راجعه من لوحة المنصة.",
+      "— Net Lite",
+    ].join("\n"),
+  },
+  {
+    key: "join_approved",
+    title: "الموافقة على طلب الانضمام",
+    audience: "merchant",
+    description: "تصل للتاجر بعد الموافقة على طلبه وإنشاء حسابه.",
+    variables: ["اسم_النشاط"],
+    defaultBody: [
+      "{التحية}",
+      "تمت الموافقة على نشاط «{اسم_النشاط}» وتم إنشاء حسابك في Net Lite.",
+      "وصلك رابط تفعيل على بريدك الإلكتروني، فعّله وابدأ.",
+      "— Net Lite",
+    ].join("\n"),
+  },
+  {
+    key: "join_rejected",
+    title: "رفض طلب الانضمام",
+    audience: "merchant",
+    description: "تصل للتاجر عند رفض الطلب، ويظهر سبب الرفض إن كتبه المالك.",
+    variables: ["اسم_النشاط", "السبب"],
+    defaultBody: [
+      "{التحية}",
+      "نأسف، طلب انضمام نشاط «{اسم_النشاط}» لم يتم قبوله.",
+      "السبب: {السبب}",
+      "— Net Lite",
+    ].join("\n"),
+  },
+  {
+    key: "invoice_issued",
+    title: "إصدار فاتورة جديدة",
+    audience: "merchant",
+    description: "تصل لصاحب النشاط عند إصدار فاتورة جديدة.",
+    variables: ["اسم_العميل", "المبلغ"],
+    defaultBody: [
+      "{التحية}",
+      "تم إصدار فاتورة جديدة للعميل {اسم_العميل} بقيمة {المبلغ} جنيه.",
+      "افتح Net Lite لمراجعتها.",
+      "— Net Lite",
+    ].join("\n"),
+  },
+  {
+    key: "support_ticket_owner",
+    title: "بلاغ مشكلة جديد للمالك",
+    audience: "owner",
+    description: "تنبيه لمالك المنصة عند وصول بلاغ من تاجر.",
+    variables: ["اسم_النشاط", "مكان_المشكلة"],
+    defaultBody: [
+      "{التحية}",
+      "وصل بلاغ مشكلة جديد من نشاط «{اسم_النشاط}».",
+      "مكان المشكلة: {مكان_المشكلة}",
+      "— Net Lite",
+    ].join("\n"),
+  },
+  {
+    key: "support_reply_merchant",
+    title: "تحديث بلاغ التاجر",
+    audience: "merchant",
+    description: "تصل للتاجر عند تغيير حالة بلاغه (قيد المراجعة أو تم الحل).",
+    variables: ["الحالة"],
+    defaultBody: [
+      "{التحية}",
+      "تحديث بخصوص بلاغك في Net Lite: {الحالة}.",
+      "— Net Lite",
+    ].join("\n"),
+  },
+] as const;
+
+export const PLATFORM_WHATSAPP_TEMPLATE_KEYS: readonly PlatformWhatsAppTemplateKey[] =
+  PLATFORM_WHATSAPP_TEMPLATES.map((template) => template.key);
+
+export function isPlatformWhatsAppTemplateKey(value: unknown): value is PlatformWhatsAppTemplateKey {
+  return typeof value === "string" && PLATFORM_WHATSAPP_TEMPLATE_KEYS.includes(value as PlatformWhatsAppTemplateKey);
+}
+
+export function platformWhatsAppTemplate(key: PlatformWhatsAppTemplateKey): PlatformWhatsAppTemplateDefinition {
+  const found = PLATFORM_WHATSAPP_TEMPLATES.find((template) => template.key === key);
+  if (!found) throw new Error("نوع رسالة غير معروف: " + String(key));
+  return found;
+}
+
+/** Cairo hour 0-23 for the given moment. */
+export function cairoHour(now: Date = new Date()): number {
+  const formatted = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Cairo",
+    hour: "2-digit",
+    hour12: false,
+  }).format(now);
+  const hour = Number(formatted.replace(/[^\d]/g, ""));
+  return Number.isFinite(hour) ? hour % 24 : 0;
+}
+
+/**
+ * Greeting for the moment the message is sent, in Cairo time:
+ * صباح الخير from 00:00 to 11:59 and مساء الخير from 12:00 to 23:59.
+ */
+export function cairoGreeting(now: Date = new Date()): string {
+  return cairoHour(now) < 12 ? "صباح الخير" : "مساء الخير";
+}
+
+/** Every {variable} used in a template body, in order, without duplicates. */
+export function templateVariables(body: string): string[] {
+  const found: string[] = [];
+  for (const match of body.matchAll(/\{([^{}]+)\}/g)) {
+    const name = (match[1] ?? "").trim();
+    if (name && !found.includes(name)) found.push(name);
+  }
+  return found;
+}
+
+export type TemplateValidation =
+  | { ok: true }
+  | { ok: false; message: string; unknown: string[] };
+
+/**
+ * Rejects an unknown variable instead of shipping a message with a raw
+ * {placeholder} in it. Empty bodies and bodies over the provider limit are
+ * rejected too.
+ */
+export function validateTemplateBody(key: PlatformWhatsAppTemplateKey, body: string): TemplateValidation {
+  const definition = platformWhatsAppTemplate(key);
+  const text = typeof body === "string" ? body.trim() : "";
+  if (!text) return { ok: false, message: "نص الرسالة لا يمكن أن يكون فارغًا.", unknown: [] };
+  if (text.length > 900) {
+    return { ok: false, message: "نص الرسالة أطول من المسموح (900 حرف كحد أقصى).", unknown: [] };
+  }
+  const allowed = [GREETING_VARIABLE, ...definition.variables];
+  const unknown = templateVariables(text).filter((name) => !allowed.includes(name));
+  if (unknown.length) {
+    return {
+      ok: false,
+      unknown,
+      message:
+        "متغير غير معروف: " + unknown.map((name) => "{" + name + "}").join("، ") +
+        ". المتغيرات المسموحة: " + allowed.map((name) => "{" + name + "}").join("، ") + ".",
+    };
+  }
+  return { ok: true };
+}
+
+/** Renders a template with the values of this send. Unknown names are left as they are. */
+export function renderTemplate(body: string, variables: Record<string, string | number>): string {
+  return fillTemplate(body, variables).trim();
+}
+
+/** Sample values used only by the preview in the owner settings page. */
+export const PLATFORM_WHATSAPP_PREVIEW_VALUES: Record<string, string> = {
+  اسم_النشاط: "نور نت",
+  رقم_الهاتف: "01000000000",
+  السبب: "بيانات النشاط غير مكتملة",
+  اسم_العميل: "أحمد محمد",
+  المبلغ: "250",
+  مكان_المشكلة: "قسم العملاء ← إضافة عميل جديد",
+  الحالة: "قيد المراجعة",
+};
+
+export function previewTemplate(key: PlatformWhatsAppTemplateKey, body: string, now: Date = new Date()): string {
+  return renderTemplate(body, {
+    ...PLATFORM_WHATSAPP_PREVIEW_VALUES,
+    [GREETING_VARIABLE]: cairoGreeting(now),
+  });
+}
