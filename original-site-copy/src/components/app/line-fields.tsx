@@ -8,6 +8,7 @@ import { FamilyLinePicker } from "./family-line-picker";
 import type { LineInput } from "@/lib/actions";
 import { invoiceDayFor, packageLabel } from "@/lib/rules";
 import { useRenewalDays } from "@/lib/tenant-context";
+import { digitsOnly } from "@/lib/numeric-input";
 
 export function emptyLine(): LineInput {
   return {
@@ -92,7 +93,7 @@ export function LineFields({ value, onChange, showLabel, showRenewalDay = true, 
         </NativeSelect>
       </Field>}
       <Field label="رقم التفعيل *">
-        <Input required inputMode="tel" dir="ltr" className="text-start" value={value.activation_number} onChange={(e) => set({ activation_number: e.target.value })} />
+        <Input required inputMode="tel" dir="ltr" className="text-start" value={value.activation_number} onChange={(e) => set({ activation_number: digitsOnly(e.target.value) })} />
       </Field>
       <Field
         label={`خط العيلة / Emerald ${familyRequired ? "*" : "(اختياري)"}`}
@@ -102,7 +103,7 @@ export function LineFields({ value, onChange, showLabel, showRenewalDay = true, 
       </Field>
       {isAir && (
         <Field label="IMEI">
-          <Input inputMode="numeric" dir="ltr" className="text-start" value={value.imei} onChange={(e) => set({ imei: e.target.value })} />
+          <Input inputMode="numeric" dir="ltr" className="text-start" value={value.imei} onChange={(e) => set({ imei: digitsOnly(e.target.value) })} />
         </Field>
       )}
       {showLabel && (
