@@ -49,11 +49,11 @@ export function GroupDialog({ open, onOpenChange, group, onSaved }: { open: bool
             }
           }}
         >
-          <Field label="رقم خط العائله">
-            <Input inputMode="tel" dir="ltr" className="text-start" value={f.group_number} onChange={(e) => setF({ ...f, group_number: e.target.value })} />
-          </Field>
           <Field label="اسم الخط / صاحب خط العائله">
             <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          </Field>
+          <Field label="رقم خط العائله">
+            <Input inputMode="tel" dir="ltr" className="text-start" value={f.group_number} onChange={(e) => setF({ ...f, group_number: e.target.value })} />
           </Field>
           <Field label="الرقم المربوط به ماي اتصالات">
             <Input inputMode="tel" dir="ltr" className="text-start" value={f.my_etisalat_number} onChange={(e) => setF({ ...f, my_etisalat_number: e.target.value })} placeholder="01xxxxxxxxx" />
