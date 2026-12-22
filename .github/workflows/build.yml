@@ -1,5 +1,12 @@
 name: Build and manually deploy Net Lite
 
+# One deploy per branch at a time. Two merges minutes apart used to run two
+# deploys at once, and the slower run could promote an older commit over a
+# newer one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 on:
   push:
     branches:
