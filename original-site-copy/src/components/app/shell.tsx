@@ -3,7 +3,7 @@ import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-route
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard, Store, ClipboardList, Bot, LogOut, Moon, Sun, ShieldCheck,
-  LayoutGrid, Users, CalendarClock, Wallet, Layers, BookmarkPlus, CreditCard,
+  LayoutGrid, Users, CalendarClock, Wallet, BookmarkPlus, CreditCard,
   Network, Search, Archive, Tags, Settings, MessageCircle, Bug, ShieldAlert, MoreHorizontal, X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -93,7 +93,6 @@ const items = [
   { to: "/platform/subscriptions", label: "الاشتراكات والباقات", icon: CreditCard, ready: true },
   { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: true },
   { to: "/settings", label: "إعدادات المنصة", icon: Settings, ready: true },
-  { to: "/platform/section-requests", label: "طلبات إضافة الأقسام", icon: Layers, ready: true },
 ];
 
 // Mobile owner navigation: keep the four primary destinations in the bottom bar.
