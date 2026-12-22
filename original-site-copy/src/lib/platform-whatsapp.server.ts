@@ -263,10 +263,27 @@ export function templateKeyForNotification(
   category: string,
   audience: "merchant" | "owner",
 ): PlatformWhatsAppTemplateKey | null {
-  if (category === "merchant_application") return audience === "owner" ? "join_request_owner" : "join_request_received";
-  if (category === "invoice_created") return audience === "merchant" ? "invoice_issued" : null;
-  if (category === "problem_report") return audience === "owner" ? "support_ticket_owner" : null;
-  if (category === "problem_report_update") return audience === "merchant" ? "support_reply_merchant" : null;
+  // The merchant's "request received", "approved" and "rejected" messages are
+  // sent explicitly at those moments, so the merchant_application notification
+  // itself must not send a second one.
+  if (category === "merchant_application") return audience === "owner" ? "join_request_owner" : null;
+  if (audience === "merchant") {
+    if (category === "invoice_created") return "invoice_issued";
+    if (category === "problem_report_update") return "support_reply_merchant";
+    if (category === "subscription_status") return "subscription_status";
+    if (category === "subscription_reminder") return "subscription_reminder";
+    if (category === "customer_activity") return "customer_activity";
+    if (category === "line_activity") return "line_activity";
+    if (category === "whatsapp_status") return "whatsapp_status";
+    if (category === "scheduled_invoice_batch") return "scheduled_invoice_batch";
+    if (category === "family_discount_expiry") return "family_discount_expiry";
+    if (category === "platform_announcement") return "platform_announcement";
+    return null;
+  }
+  if (category === "problem_report") return "support_ticket_owner";
+  if (category === "subscription_request") return "subscription_request_owner";
+  if (category === "capacity_request") return "capacity_request_owner";
+  if (category === "payment_proof") return "payment_proof_owner";
   return null;
 }
 
@@ -525,7 +542,12 @@ export async function listPlatformWhatsAppTemplates(): Promise<PlatformWhatsAppT
   const saved = new Map<string, { body: string; updated_at: string | null }>(
     (data ?? []).map((row: { template_key: string; body: string; updated_at: string | null }) => [row.template_key, row]),
   );
-  return PLATFORM_WHATSAPP_TEMPLATES.map((definition) => {
+  // The owner page lists every merchant template first, then the owner ones.
+  const ordered = [...PLATFORM_WHATSAPP_TEMPLATES].sort((left, right) => {
+    const rank = (audience: string) => (audience === "merchant" ? 0 : 1);
+    return rank(left.audience) - rank(right.audience);
+  });
+  return ordered.map((definition) => {
     const stored = saved.get(definition.key);
     const body = stored?.body?.trim() ? stored.body : definition.defaultBody;
     return {
