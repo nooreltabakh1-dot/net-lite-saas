@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Users, CalendarPlus, AlertCircle, Wallet, CheckCircle2, BookmarkPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, ErrorBox, Num } from "@/components/app/common";
-import { dashboardRenewalCountsQuery, statsQuery } from "@/lib/data";
+import { dashboardRenewalCountsQuery, settingsQuery, statsQuery } from "@/lib/data";
 import { cycleLabel, currentCycle, money, nextCycle, todayCairo, nextInvoiceIssue } from "@/lib/rules";
 import { useRenewalDays } from "@/lib/tenant-context";
 import { cn } from "@/lib/utils";
@@ -35,6 +35,9 @@ function Stat({ icon: Icon, label, value, tone, to }: { icon: typeof Users; labe
 
 function Dashboard() {
   const stats = useQuery(statsQuery());
+  const settings = useQuery(settingsQuery());
+  // Unpaid invoices only show a payment block when the merchant has set a number.
+  const needsPaymentNumber = Boolean(settings.data) && !settings.data?.payment_numbers?.trim();
   const renewalOverviewFlag = useQuery({
     queryKey: ["platform-feature-enabled", "renewal_overview_card"],
     queryFn: () => isPlatformFeatureEnabled("renewal_overview_card"),
@@ -67,6 +70,20 @@ function Dashboard() {
       </section>
 
       {stats.error && <ErrorBox error={stats.error} onRetry={() => stats.refetch()} />}
+
+      {needsPaymentNumber && (
+        <Card role="status" className="border-warning/35 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">ضيف رقم الدفع بتاعك</p>
+              <p className="mt-1 text-xs text-muted-foreground">فواتير العملاء مش هتعرض أي طريقة دفع لحد ما تكتب رقم InstaPay أو المحفظة في الإعدادات.</p>
+            </div>
+            <Button size="sm" variant="outline" asChild>
+              <Link to="/settings">افتح الإعدادات</Link>
+            </Button>
+          </div>
+        </Card>
+      )}
 
       {renewalOverviewFlag.isError && (
         <Card role="status" className="border-destructive/30 p-3">
