@@ -91,6 +91,42 @@ function saveBlob(blob: Blob, fileName: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+// The Android WebView cannot download a blob URL: link.click() succeeds silently
+// and no file is written. When the app exposes its file writer, the page hands it
+// the PDF and waits for the real result, so a failed save can give the 24-hour
+// window back instead of counting as a successful backup.
+type BackupFileWriter = { saveBackupFile?: (base64: string, fileName: string) => boolean | Promise<boolean> };
+
+function appFileWriter(): BackupFileWriter | null {
+  const holder = window as unknown as { NetLiteApp?: BackupFileWriter };
+  return holder.NetLiteApp ?? null;
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("تعذر قراءة ملف النسخة الاحتياطية."));
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const comma = result.indexOf(",");
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+// Returns true only when the file really reached the device.
+async function deliverBackupFile(blob: Blob, fileName: string): Promise<boolean> {
+  const writer = appFileWriter();
+  if (writer?.saveBackupFile) {
+    const base64 = await blobToBase64(blob);
+    const saved = await writer.saveBackupFile(base64, fileName);
+    return saved === true;
+  }
+  saveBlob(blob, fileName);
+  return true;
+}
+
 export function MerchantBackupSection() {
   const qc = useQueryClient();
   const [now, setNow] = useState(() => Date.now());
@@ -232,7 +268,8 @@ export function MerchantBackupSection() {
         footer: "تم إنشاء الملف على جهازك من Net Lite. احتفظ بيه في مكان آمن لاحتوائه على بيانات العملاء.",
       });
       if (!blob.size) throw new Error("تعذر إنشاء ملف PDF فارغ. حاول مرة أخرى.");
-      saveBlob(blob, backupFileName(generatedAt));
+      const written = await deliverBackupFile(blob, backupFileName(generatedAt));
+      if (!written) throw new Error("التطبيق ما قدرش يحفظ الملف على جهازك.");
 
       setMessage({
         tone: "success",
