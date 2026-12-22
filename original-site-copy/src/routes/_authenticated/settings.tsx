@@ -23,6 +23,7 @@ import { MerchantLegalSection } from "@/components/app/merchant-legal-section";
 import { MerchantBackupSection } from "@/components/app/merchant-backup-section";
 import { PlatformWhatsAppPanel } from "@/components/app/platform-whatsapp-panel";
 import { PlatformTemplatesPanel } from "@/components/app/platform-templates-panel";
+import { MerchantContactCard } from "@/components/app/merchant-contact-card";
 import { formatDate, formatDateTime } from "@/lib/rules";
 import { tenantContextQuery } from "@/lib/tenant-context";
 import { digitsOnly } from "@/lib/numeric-input";
@@ -660,6 +661,7 @@ function SettingsPage() {
         {activeSection === "password" ? "→ رجوع إلى الحساب والأمان" : "→ رجوع إلى أقسام الإعدادات"}
       </Button>}
 
+      {activeSection === "account" && platformOwner.data === false && <MerchantContactCard />}
       {activeSection === "account" && <Section icon={User} title="الحساب والأمان">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span dir="ltr">{user.data?.email}</span>
