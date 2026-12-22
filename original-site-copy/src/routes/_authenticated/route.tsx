@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app/shell";
 import { isNetworkUnavailable, readOfflineAppState } from "@/lib/offline-app-state";
 import { getPlatformMaintenanceStatus, resetPlatformMaintenanceCache } from "@/lib/platform-maintenance";
+import { getPlatformOwnerVerdict } from "@/lib/platform-access";
 import { tenantContextQuery, type TenantContext } from "@/lib/tenant-context";
 
 const LAST_NON_ASSISTANT_PATH_KEY = "nl-last-non-assistant-path-v1";
@@ -184,19 +185,17 @@ export const Route = createFileRoute("/_authenticated")({
     }
 
     // current_tenant_id() intentionally returns NULL for platform owners.
-    // Only this cached context warrants the self-only has_role() RPC.
+    // Only this cached context warrants the owner check, which asks has_role and
+    // is_owner together in one cached round trip instead of two in a row.
     const mightBePlatformOwner = tenantContext.current_tenant_id === null
       && tenantContext.current_user_tenant_deletion_status === null;
     let ownerRole = false;
     let ownerVerified = false;
     if (mightBePlatformOwner) {
       try {
-        const { data, error } = await supabase.rpc("has_role", {
-          _user_id: sessionUser.id,
-          _role: "owner",
-        });
-        if (error) throw error;
-        ownerRole = data === true;
+        const verdict = await getPlatformOwnerVerdict(sessionUser.id);
+        ownerRole = verdict.role;
+        ownerVerified = verdict.verified;
       } catch {
         if (maintenance.enabled) resetPlatformMaintenanceCache();
         throw redirect({ to: maintenance.enabled ? "/maintenance" : "/auth", search: { redirect: location.href } });
@@ -232,13 +231,7 @@ export const Route = createFileRoute("/_authenticated")({
     }
 
     if (ownerRole && !ownerVerified) {
-      try {
-        const { data, error } = await supabase.rpc("is_owner");
-        if (error || data !== true) throw redirect({ to: "/auth", search: { redirect: location.href } });
-      } catch (error) {
-        if (isNetworkUnavailable(error)) throw redirect({ to: "/auth", search: { redirect: location.href } });
-        throw error;
-      }
+      throw redirect({ to: "/auth", search: { redirect: location.href } });
     }
 
     if (ownerRole && !isPlatformPath) throw redirect({ to: "/platform" });

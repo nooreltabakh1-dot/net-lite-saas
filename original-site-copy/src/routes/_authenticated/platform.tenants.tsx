@@ -43,19 +43,20 @@ function PlatformTenants() {
         { data: tenants, error: tenantError },
         { data: subscriptions, error: subscriptionError },
         { data: billingSettings, error: billingSettingsError },
+        // One owner-only aggregate returns the non-archived customer count per tenant.
+        // It does not depend on the tenant list, so it rides along with this batch
+        // instead of waiting for it and adding another round trip to the page.
+        { data: customerCountRows, error: customerCountError },
       ] = await Promise.all([
         tenantQuery,
         (supabase as any).from("platform_subscriptions").select("tenant_id,status,starts_at,ends_at,trial_started_at,trial_ends_at,customer_limit").limit(5000),
         (supabase as any).from("platform_billing_settings")
           .select("free_mode,discount_percent,discount_audience,discount_started_at").eq("id", true).single(),
+        (supabase as any).rpc("platform_tenant_customer_counts"),
       ]);
       if (tenantError) throw tenantError;
       if (subscriptionError) throw subscriptionError;
       if (billingSettingsError) throw billingSettingsError;
-      // One owner-only aggregate returns the non-archived customer count per tenant,
-      // instead of paging every customer row through the Data API.
-      const { data: customerCountRows, error: customerCountError } = await (supabase as any)
-        .rpc("platform_tenant_customer_counts");
       if (customerCountError) throw customerCountError;
       const ids = (tenants ?? []).map((tenant: any) => tenant.id);
       const [businessNames, presenceResult] = await Promise.all([

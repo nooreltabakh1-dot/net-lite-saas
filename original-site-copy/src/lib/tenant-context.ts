@@ -17,6 +17,10 @@ export const tenantContextQueryKey = ["tenant-context"] as const;
 export function tenantContextQuery() {
   return {
     queryKey: tenantContextQueryKey,
+    // The authenticated layout fetches this context on every navigation. The app
+    // shell already re-checks it on window focus and reconnect, so a short
+    // staleTime keeps navigation from paying a round trip for unchanged context.
+    staleTime: 30_000,
     queryFn: async (): Promise<TenantContext> => {
       try {
         const { data, error } = await supabase.rpc("current_user_tenant_context");
