@@ -65,6 +65,9 @@ function CustomerPage() {
         <ArrowRight className="size-4" /> رجوع
       </button>
 
+      {iq.error && <ErrorBox error={iq.error} onRetry={() => iq.refetch()} />}
+      {hq.error && <ErrorBox error={hq.error} onRetry={() => hq.refetch()} />}
+
       <Card className="nl-customer-detail-card">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
