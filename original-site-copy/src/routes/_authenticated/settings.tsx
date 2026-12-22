@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Upload, User, Info, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck, Megaphone, Rocket, CreditCard } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus, whatsappConnect, whatsappDisconnect, listWhatsappConnections, assignWhatsappConnection } from "@/lib/whatsapp.functions";
-import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification } from "@/lib/push.functions";
+import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification, getAppNotificationsEnabled, setAppNotificationsEnabled } from "@/lib/push.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -1169,6 +1169,15 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
   const setSubscriptionEnabled = useServerFn(setPushSubscriptionEnabled);
   const getPreferences = useServerFn(getNotificationPreferences);
   const setPreference = useServerFn(setNotificationPreference);
+  const getAppEnabled = useServerFn(getAppNotificationsEnabled);
+  const setAppEnabled = useServerFn(setAppNotificationsEnabled);
+  const appEnabled = useQuery({
+    queryKey: ["app-notifications-enabled", userId, isPlatformOwner ? "owner" : "merchant"],
+    queryFn: () => getAppEnabled(),
+    enabled: !isPlatformOwner,
+    staleTime: 60_000,
+    retry: false,
+  });
   const sendTest = useServerFn(sendPushTestNotification);
   const qc = useQueryClient();
   const [endpoint, setEndpoint] = useState("");
@@ -1414,6 +1423,35 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
 
   return (
     <div className="space-y-3">
+      {!isPlatformOwner && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+          <div className="min-w-0">
+            <p className="font-semibold">إشعارات التطبيق</p>
+            <p className="text-xs text-muted-foreground">
+              {appEnabled.isLoading
+                ? "جارٍ تحميل الإعداد..."
+                : appEnabled.error
+                  ? "تعذر تحميل إعداد الإشعارات."
+                  : appEnabled.data === false
+                    ? "متوقفة: لن يرسل الخادم أي إشعار لهذا النشاط."
+                    : "مفعّلة: يستقبل النشاط إشعاراته حسب الأنواع أدناه."}
+            </p>
+          </div>
+          <Switch
+            checked={appEnabled.data !== false}
+            disabled={appEnabled.isLoading || appEnabled.isFetching}
+            onCheckedChange={async (next) => {
+              try {
+                await setAppEnabled({ data: { enabled: next } });
+                await qc.invalidateQueries({ queryKey: ["app-notifications-enabled", userId, isPlatformOwner ? "owner" : "merchant"] });
+                toast.success(next ? "تم تفعيل إشعارات التطبيق" : "تم إيقاف إشعارات التطبيق");
+              } catch (error) {
+                toast.error(arabicError(error));
+              }
+            }}
+          />
+        </div>
+      )}
       <p className="text-sm text-muted-foreground">
         استقبل تنبيهات Net Lite حتى بعد إغلاق الموقع أو تسجيل الخروج، طالما الجهاز متصل بالإنترنت وإذن الإشعارات مسموح.
       </p>
