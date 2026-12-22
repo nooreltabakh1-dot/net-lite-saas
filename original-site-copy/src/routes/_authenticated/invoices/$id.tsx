@@ -34,7 +34,6 @@ function InvoiceView() {
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   const inv = q.data;
   if (!inv) return <EmptyState title="الفاتورة غير موجودة" action={<Button asChild><Link to="/customers">العملاء</Link></Button>} />;
-  if (inv.status !== "paid") return <EmptyState title="الفاتورة ستظهر بعد تأكيد الدفع" action={<Button asChild><Link to="/customers/$id" params={{ id: inv.customer_id }}>العودة للعميل</Link></Button>} />;
   if (settings.error) return <ErrorBox error={settings.error} onRetry={() => settings.refetch()} />;
 
   async function download() {
@@ -85,3 +84,4 @@ function InvoiceView() {
     </div>
   );
 }
+
