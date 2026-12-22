@@ -54,6 +54,12 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
+// "حاول بعد 12 دقيقة" rather than a bare "locked", so the merchant knows how long to wait.
+const lockMessage = (seconds: number) => {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  return `محاولات دخول كثيرة على البريد ده. حاول تاني بعد ${minutes} ${minutes === 1 ? "دقيقة" : "دقايق"}.`;
+};
+
 const authErr = (m: string) => {
   if (/Invalid login credentials/i.test(m)) return "البريد أو كلمة المرور غير صحيحة";
   if (/Email not confirmed/i.test(m)) return "لم يتم تأكيد البريد بعد. افتح رسالة التأكيد في بريدك.";
@@ -389,6 +395,14 @@ function AuthPage() {
     try {
       if (mode === "login") {
         if (!password) return void toast.error("اكتب كلمة المرور");
+        // Checked before the auth call, so a locked form never reaches Supabase auth.
+        try {
+          const { data: lockState } = await supabase.rpc("login_lock_status", { p_email: em });
+          const lock = lockState as { locked?: boolean; retry_after_seconds?: number } | null;
+          if (lock?.locked) {
+            return void toast.error(lockMessage(lock.retry_after_seconds ?? 0));
+          }
+        } catch { /* A failed check must not block a legitimate sign-in. */ }
         let captchaToken = "";
         try {
           captchaToken = await ensureTurnstileToken();
@@ -402,8 +416,23 @@ function AuthPage() {
         });
         if (error) {
           refreshTurnstileToken();
-          return void toast.error(authErr(error.message));
+          const wrongPassword = /invalid login credentials/i.test(error.message);
+          if (!wrongPassword) return void toast.error(authErr(error.message));
+          // Tell "no account with this email" apart from "wrong password", then count the failure.
+          let registered = true;
+          try {
+            const { data: exists } = await supabase.rpc("login_email_registered", { p_email: em });
+            registered = exists !== false;
+          } catch { /* Fall back to the generic message. */ }
+          let lock: { locked?: boolean; retry_after_seconds?: number } | null = null;
+          try {
+            const { data: failure } = await supabase.rpc("register_login_failure", { p_email: em });
+            lock = failure as { locked?: boolean; retry_after_seconds?: number } | null;
+          } catch { /* The message below still tells the merchant what went wrong. */ }
+          if (lock?.locked) return void toast.error(lockMessage(lock.retry_after_seconds ?? 0));
+          return void toast.error(registered ? "كلمة المرور غلط" : "البريد ده مش مسجل عندنا");
         }
+        void supabase.rpc("clear_login_failures", { p_email: em }).then(() => undefined, () => undefined);
         if (await isOwnerAccount(loginData.user.id)) {
           await beginOwnerMfa();
           return;
