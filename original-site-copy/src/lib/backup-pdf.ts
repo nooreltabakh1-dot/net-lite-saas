@@ -85,7 +85,7 @@ const PAGE_WIDTH = 595.28; // A4 portrait in points
 const PAGE_HEIGHT = 841.89;
 const MARGIN = 36;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2;
-const RENDER_SCALE = 2.2; // ~158 dpi: small Arabic labels stay readable and the file stays light
+const RENDER_SCALE = 1.8; // ~130 dpi: labels stay sharp at normal zoom and the file stays small
 const FONT_STACK = '"Segoe UI", Tahoma, "Noto Naskh Arabic", "Noto Sans Arabic", Arial, sans-serif';
 
 const INK = "#0f172a";
@@ -548,7 +548,7 @@ function drawCard(ctx: Ctx, card: PlannedCard, top: number): void {
 }
 
 function canvasToJpeg(canvas: HTMLCanvasElement): Uint8Array {
-  const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+  const dataUrl = canvas.toDataURL("image/jpeg", 0.75);
   const comma = dataUrl.indexOf(",");
   if (comma < 0) throw new Error("تعذر تحويل صفحة النسخة الاحتياطية إلى صورة.");
   const binary = atob(dataUrl.slice(comma + 1));
