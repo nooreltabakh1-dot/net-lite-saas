@@ -232,7 +232,9 @@ function PlatformMerchantProfile() {
   const usedCapacity = data.customerCount;
   const trialExpired = subscription?.status === "free" && !!subscription?.trial_ends_at && new Date(subscription.trial_ends_at).getTime() <= Date.now();
   const maxCapacity = globalFreeMode ? 0 : trialExpired ? 10 : subscription?.customer_limit ?? 0;
-  const whatsappStatus = data.whatsappConnectionStatus;
+  // Same source the merchant's own settings page reads: the account-owned
+  // connection assigned to this section.
+  const whatsappStatus = activeSection.whatsappStatus;
   const whatsappStatusLabel = !whatsappStatus
     ? "غير مربوط"
     : whatsappStatus === "connected"

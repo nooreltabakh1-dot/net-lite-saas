@@ -381,7 +381,7 @@ export type PlatformMerchantSection = {
   online: boolean;
   /** True only when the section has never reported presence at all. */
   neverConnected: boolean;
-  /** tenant_whatsapp_sessions.connection_status for this section, the same source the old page read. */
+  /** connection_status of the account-owned WhatsApp connection assigned to this section. */
   whatsappStatus: string | null;
   /** Latest platform_subscriptions row for this section, for the one-line summary under the bar. */
   subscription: { status: string; ends_at: string | null; trial_ends_at: string | null } | null;
@@ -440,7 +440,9 @@ async function resolveMerchantAccountSections(tenantId: string, ownerClient: any
     db.from("tenant_settings").select("tenant_id,business_name,business_phone").in("tenant_id", tenantIds),
     db.from("platform_tenant_presence").select("tenant_id,last_seen_at,current_path").in("tenant_id", tenantIds),
     ownerClient.rpc("platform_tenant_customer_counts"),
-    db.from("tenant_whatsapp_sessions").select("tenant_id,connection_status").in("tenant_id", tenantIds),
+    db.from("tenant_whatsapp_connection_assignments")
+      .select("tenant_id,connection_id,account_owner_id")
+      .in("tenant_id", tenantIds),
     db.from("platform_subscriptions")
       .select("tenant_id,status,ends_at,trial_ends_at,created_at")
       .in("tenant_id", tenantIds).order("created_at", { ascending: false }),
@@ -452,7 +454,24 @@ async function resolveMerchantAccountSections(tenantId: string, ownerClient: any
 
   const settingsByTenant = new Map((settings ?? []).map((row: any) => [row.tenant_id, row]));
   const presenceByTenant = new Map((presence ?? []).map((row: any) => [row.tenant_id, row]));
-  const whatsappByTenant = new Map((whatsappSessions ?? []).map((row: any) => [row.tenant_id, row]));
+  // The merchant's own settings resolve WhatsApp through the account-owned
+  // connection assigned to the section, not through the legacy per-tenant
+  // session row. Mirror that path exactly.
+  const whatsappAssignmentByTenant = new Map<string, any>();
+  for (const assignment of whatsappSessions ?? []) {
+    if (ownerUserId && assignment.account_owner_id && assignment.account_owner_id !== ownerUserId) continue;
+    if (!whatsappAssignmentByTenant.has(assignment.tenant_id)) whatsappAssignmentByTenant.set(assignment.tenant_id, assignment);
+  }
+  const connectionIds = [...new Set([...whatsappAssignmentByTenant.values()].map((row: any) => row.connection_id).filter(Boolean))];
+  const whatsappConnectionStatusById = new Map<string, string>();
+  if (connectionIds.length) {
+    const { data: connections, error: connectionsError } = await db
+      .from("account_whatsapp_connections").select("id,connection_status").in("id", connectionIds);
+    if (connectionsError) throw new Error("تعذر تحميل حالة اتصال واتساب للأقسام.");
+    for (const connection of connections ?? []) {
+      whatsappConnectionStatusById.set(connection.id as string, connection.connection_status as string);
+    }
+  }
   const subscriptionByTenant = new Map<string, any>();
   for (const subscription of subscriptions ?? []) {
     if (!subscriptionByTenant.has(subscription.tenant_id)) subscriptionByTenant.set(subscription.tenant_id, subscription);
@@ -479,7 +498,11 @@ async function resolveMerchantAccountSections(tenantId: string, ownerClient: any
       currentPath: presenceRow?.current_path ?? null,
       online: isMerchantOnline(tenant.status, lastSeenAt),
       neverConnected: !presenceRow,
-      whatsappStatus: (whatsappByTenant.get(tenant.id)?.connection_status as string | undefined) ?? null,
+      whatsappStatus: (() => {
+        const assignment: any = whatsappAssignmentByTenant.get(tenant.id);
+        if (!assignment?.connection_id) return null;
+        return whatsappConnectionStatusById.get(assignment.connection_id) ?? null;
+      })(),
       subscription: (() => {
         const row: any = subscriptionByTenant.get(tenant.id);
         return row ? { status: row.status as string, ends_at: row.ends_at ?? null, trial_ends_at: row.trial_ends_at ?? null } : null;
