@@ -1,10 +1,11 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Pencil, Trash2, CalendarClock } from "lucide-react";
+import { ArrowRight, Pencil, Trash2, CalendarClock, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, Loading, Num, Pill } from "@/components/app/common";
 import { ConfirmDialog } from "@/components/app/confirm";
+import { FamilyBroadcastDialog } from "@/components/app/family-broadcast-dialog";
 import { WhatsAppIconLink } from "@/components/app/whatsapp";
 import { familyGroupCapacity, membersByGroup } from "@/components/app/group-utils";
 import { useRun } from "@/components/app/use-run";
@@ -27,6 +28,7 @@ function GroupPage() {
   const cq = useQuery(groupMembersQuery());
   const [edit, setEdit] = useState(false);
   const [del, setDel] = useState(false);
+  const [broadcast, setBroadcast] = useState(false);
   const { run } = useRun();
   const group = gq.data?.find((g) => g.group_number === number) ?? null;
   const members = useMemo(() => membersByGroup(cq.data ?? []).get(number) ?? [], [cq.data, number]);
@@ -49,8 +51,8 @@ function GroupPage() {
       </Link>
       <Card>
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <h1 className="flex items-center gap-2 text-2xl font-bold">
+          <div className="min-w-0">
+            <h1 className="flex items-center gap-2 break-words text-2xl font-bold">
               {group?.name || "بدون اسم"}
             </h1>
             {group?.my_etisalat_number && (
@@ -61,7 +63,16 @@ function GroupPage() {
             <Num className="text-muted-foreground">{number}</Num>
           </div>
           {group && (
-            <div className="flex gap-2">
+            <div className="flex shrink-0 gap-2">
+              <Button
+                variant="whatsapp"
+                size="icon"
+                onClick={() => setBroadcast(true)}
+                aria-label="إرسال رسالة لكل عملاء الخط"
+                title="إرسال رسالة لكل عملاء الخط"
+              >
+                <Send />
+              </Button>
               <Button variant="outline" size="icon" onClick={() => setEdit(true)} aria-label="تعديل">
                 <Pencil />
               </Button>
@@ -166,6 +177,14 @@ function GroupPage() {
           if (r !== undefined) navigate({ to: "/groups", replace: true });
         }}
       />
+      {group && (
+        <FamilyBroadcastDialog
+          open={broadcast}
+          onOpenChange={setBroadcast}
+          groupNumber={number}
+          groupName={group.name || ""}
+        />
+      )}
     </div>
   );
 }
