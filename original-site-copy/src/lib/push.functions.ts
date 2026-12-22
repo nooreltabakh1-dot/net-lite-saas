@@ -196,6 +196,30 @@ export const notifyOwnerOfNewApplication = createServerFn({ method: "POST" })
     return { notified: true };
   });
 
+/** Notify the platform owner when a merchant asks to add a section to their account. */
+export const notifyOwnerOfSectionRequest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { requestId: string }) => z.object({ requestId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const tenantId = await resolvePushScope(context as unknown as PushContext);
+    if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
+    const db = context.supabase as unknown as { from: (table: string) => any };
+    const { data: request, error } = await db.from("tenant_section_requests")
+      .select("id,source_tenant_id,requested_section,status,created_at").eq("id", data.requestId)
+      .eq("source_tenant_id", tenantId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!request || request.status !== "pending" || !isRecentNotificationEvent(request.created_at)) return { notified: false };
+    const { notifyPlatformOwner } = await import("./push.server");
+    await notifyPlatformOwner(
+      "merchant_application",
+      "طلب إضافة قسم جديد",
+      "طلب أحد التجار إضافة قسم " + (request.requested_section === "we" ? "WE" : "اتصالات") + " إلى حسابه.",
+      "/platform/applications",
+      request.id,
+    );
+    return { notified: true };
+  });
+
 /** Notify the platform owner when an authenticated merchant submits a payment/subscription request. */
 export const notifyOwnerOfSubscriptionRequest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -490,6 +514,35 @@ export const notifyMerchantOfApplicationApproval = createServerFn({ method: "POS
     return { notified: results.some((result: { sent?: number }) => (result.sent ?? 0) > 0) };
   });
 
+
+/** Tell the merchant their section request was approved, the same way an application approval does. */
+export const notifyMerchantOfSectionRequestApproval = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { requestId: string }) => z.object({ requestId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const owner = await context.supabase.rpc("is_owner");
+    if (owner.error) throw new Error(owner.error.message);
+    if (owner.data !== true) throw new Error("غير مصرح بإرسال إشعار الموافقة");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
+    const { data: request, error } = await db.from("tenant_section_requests")
+      .select("id,source_tenant_id,requested_section,status").eq("id", data.requestId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!request || request.status !== "approved") return { notified: false };
+
+    const label = request.requested_section === "we" ? "WE" : "اتصالات";
+    const { notifyMerchantTenantOwner } = await import("./push.server");
+    const results = await notifyMerchantTenantOwner(
+      request.source_tenant_id,
+      "subscription_status",
+      "تمت الموافقة على إضافة قسم " + label,
+      "وافقت إدارة المنصة على إضافة قسم " + label + " إلى حسابك. بدّل القسم من أعلى الصفحة لبدء العمل عليه.",
+      "/dashboard",
+      "section-request-approved:" + request.id,
+    );
+    return { notified: results.some((result: { sent?: number }) => (result.sent ?? 0) > 0) };
+  });
 
 /** Save an owner announcement and enqueue immediate Push delivery for active merchants. */
 export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
