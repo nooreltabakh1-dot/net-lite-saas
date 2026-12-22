@@ -335,7 +335,7 @@ function PlatformSubscriptions() {
   return <div className="space-y-5" dir="rtl">
     <div>
       <Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرجوع للمنصة</Link>
-      <h1 className="text-2xl font-bold">الاشتراكات والباقات</h1>
+      <h1 className="text-2xl font-bold">طلب اشتراك</h1>
       <p className="mt-1 text-sm text-muted-foreground">تابع طلبات الاشتراك والتجديد، وراجع التجار داخل مهلة الاحتفاظ بعد انتهاء اشتراكهم.</p>
     </div>
 
@@ -466,6 +466,3 @@ function PlatformSubscriptions() {
     {filter!=="expired" && accumulatedRequests.length < requests.data.count && <ScrollSentinel rearmKey={accumulatedRequests.length} disabled={requests.isFetching} onLoadMore={() => { if (!requests.isFetching && accumulatedRequests.length >= (requestPage + 1) * 20) setRequestPage((value) => value + 1); }} /> }
   </div>;
 }
-
-
-
