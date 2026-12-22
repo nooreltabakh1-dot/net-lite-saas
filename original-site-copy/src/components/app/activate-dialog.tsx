@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "./common";
 import { DateInput } from "./date-input";
+import { QueryState } from "./query-state";
 import { useRun } from "./use-run";
 import { useQuery } from "@tanstack/react-query";
 import { activateCustomer } from "@/lib/actions";
@@ -16,7 +17,9 @@ export function ActivateDialog({ open, onOpenChange, customer }: { open: boolean
   const [date, setDate] = useState(todayCairo());
   const [nums, setNums] = useState<Record<string, string>>({});
   const [familyNumbers, setFamilyNumbers] = useState<Record<string, string>>({});
-  const { data: groups = [], isLoading: groupsLoading } = useQuery(groupsQuery());
+  const groupsResult = useQuery(groupsQuery());
+  const groups = groupsResult.data ?? [];
+  const groupsLoading = groupsResult.isLoading;
   const { run, busy } = useRun();
   const missingFamilyLines = useMemo(() => customer?.subscriptions.filter((s) => !s.family_number.trim()) ?? [], [customer]);
   useEffect(() => {
@@ -76,14 +79,20 @@ export function ActivateDialog({ open, onOpenChange, customer }: { open: boolean
                   />
                 </Field>
               ))}
-              <datalist id="nl-activation-family-groups">
-                {groups.map((group) => <option key={group.id} value={group.group_number}>{group.name}</option>)}
-              </datalist>
-              {!groupsLoading && groups.length === 0 && (
-                <p className="text-xs text-muted-foreground">
-                  مفيش خطوط عيلة مسجلة حاليًا. <Link to="/groups" onClick={() => onOpenChange(false)} className="font-semibold text-primary underline underline-offset-2">أضف خط عيلة من هنا</Link> وبعدها ارجع للتفعيل.
-                </p>
-              )}
+              <QueryState query={groupsResult} loading={null}>
+                {(lines) => (
+                  <>
+                    <datalist id="nl-activation-family-groups">
+                      {lines.map((group) => <option key={group.id} value={group.group_number}>{group.name}</option>)}
+                    </datalist>
+                    {lines.length === 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        مفيش خطوط عيلة مسجلة حاليًا. <Link to="/groups" onClick={() => onOpenChange(false)} className="font-semibold text-primary underline underline-offset-2">أضف خط عيلة من هنا</Link> وبعدها ارجع للتفعيل.
+                      </p>
+                    )}
+                  </>
+                )}
+              </QueryState>
             </div>
           )}
           <DialogFooter>
