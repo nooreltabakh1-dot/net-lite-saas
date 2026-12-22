@@ -206,7 +206,7 @@ export function PlatformShell() {
         <EtisalatHeaderBrand tenantAware={false} />
         <div className="relative z-10 flex shrink-0 items-center justify-self-end gap-0">
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="تغيير المظهر">{dark ? <Sun /> : <Moon />}</Button>
-          <Button variant="ghost" size="icon" onClick={() => navigate({ to: "/settings" })} aria-label="إعدادات المنصة"><Settings /></Button>
+          
         </div>
       </header>
       <Sheet open={mobileMenu} onOpenChange={setMobileMenu}>
