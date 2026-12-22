@@ -27,6 +27,21 @@ describe("SectionSwitcherBar", () => {
     expect(onChange).toHaveBeenCalledWith("we-1");
   });
 
+  it("shows each section's WhatsApp state on the tab itself", () => {
+    render(
+      <SectionSwitcherBar
+        sections={[
+          { id: "etisalat-1", brand: "etisalat", label: "قسم اتصالات", whatsappConnected: true },
+          { id: "we-1", brand: "we", label: "قسم وي", whatsappConnected: false },
+        ]}
+        value="etisalat-1"
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText("واتساب متصل")).toBeTruthy();
+    expect(screen.getByLabelText("واتساب غير متصل")).toBeTruthy();
+  });
+
   it("uses the same brand logo the merchant's own switcher shows", () => {
     render(<SectionSwitcherBar sections={sections} value="we-1" onChange={vi.fn()} />);
     expect(screen.getByAltText("شعار WE")).toBeTruthy();
