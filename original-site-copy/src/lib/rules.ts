@@ -1,6 +1,8 @@
 // Pure business rules for Net Lite. Keep free of React/Supabase so they are unit-testable.
 
 export type CycleDay = 1 | 15 | 16;
+export type PackageType = "mobile" | "air";
+export type PaymentState = "paid" | "pending" | "overdue" | "none";
 
 /** Etisalat lines renew on the 1st and the 15th. */
 export const ETISALAT_RENEWAL_DAYS: readonly CycleDay[] = [1, 15];
@@ -18,7 +20,7 @@ export function renewalDaysForSlug(slug?: string | null): readonly CycleDay[] {
   return isWeTenantSlug(slug) ? WE_RENEWAL_DAYS : ETISALAT_RENEWAL_DAYS;
 }
 
-/** The brand second renewal day: 15 for Etisalat, 16 for WE. */
+/** The brand's second renewal day: 15 for Etisalat, 16 for WE. */
 export function secondRenewalDay(slug?: string | null): 15 | 16 {
   return isWeTenantSlug(slug) ? 16 : 15;
 }
@@ -43,8 +45,6 @@ function addDays(iso: string, delta: number): string {
   const next = new Date(Date.UTC(y, m - 1, d + delta));
   return isoDate(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate());
 }
-export type PackageType = "mobile" | "air";
-export type PaymentState = "paid" | "pending" | "overdue" | "none";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -72,14 +72,14 @@ export function todayCairo(now: Date = new Date()): string {
   }).format(now);
 }
 
-/** Most recent renewal cycle on or before today, for the section renewal days. */
+/** Most recent renewal cycle on or before today, for the section's renewal days. */
 export function currentCycle(today: string, days: readonly number[] = DEFAULT_RENEWAL_DAYS): { date: string; day: CycleDay } {
   const { y, m, d } = parseISO(today);
   const second = secondDayOf(days);
   return d >= second ? { date: isoDate(y, m, second), day: second } : { date: isoDate(y, m, 1), day: 1 };
 }
 
-/** First renewal cycle strictly after today, for the section renewal days. */
+/** First renewal cycle strictly after today, for the section's renewal days. */
 export function nextCycle(today: string, days: readonly number[] = DEFAULT_RENEWAL_DAYS): { date: string; day: CycleDay } {
   const { y, m, d } = parseISO(today);
   const second = secondDayOf(days);
@@ -95,14 +95,14 @@ export function cycleForMonth(month: string, day: CycleDay): string {
   return isoDate(y, m, day);
 }
 
-/** Invoice issue day for a renewal day: renewal 15 -> invoice on the 12th, renewal 1 -> invoice on the 28th (of the previous month). */
+/** Invoice issue day for a renewal day: 15 -> 12th, 16 -> 13th (three days before), 1 -> 28th of the previous month. */
 export function invoiceDayFor(renewalDay: number): 12 | 13 | 28 {
   if (renewalDay === 15) return 12;
   if (renewalDay === 16) return 13;
   return 28;
 }
 
-/** Date the invoice of a renewal cycle is issued: 15th -> 12th same month, 1st -> 28th of previous month. */
+/** Date the invoice of a renewal cycle is issued: three days before a day-15/16 renewal, the 28th for a day-1 renewal. */
 export function invoiceIssueDate(period: string): string {
   const { y, m, d } = parseISO(period);
   if (d === 15 || d === 16) return addDays(isoDate(y, m, d), -3);
@@ -111,7 +111,7 @@ export function invoiceIssueDate(period: string): string {
   return isoDate(py, pm, 28);
 }
 
-/** Next invoice day on or after today (12th or 28th) and the renewal cycle it bills. */
+/** Next invoice day on or after today (12th, 13th or 28th) and the renewal cycle it bills. */
 export function nextInvoiceIssue(today: string, days: readonly number[] = DEFAULT_RENEWAL_DAYS): { issue: string; period: string } {
   const c1 = nextCycle(today, days).date;
   const c2 = nextCycle(c1, days).date;
@@ -122,15 +122,9 @@ export function nextInvoiceIssue(today: string, days: readonly number[] = DEFAUL
   return { issue: invoiceIssueDate(c2), period: c2 };
 }
 
-/** "يوم 15 من كل شهر" / "يوم 1 و 15 من كل شهر" for one or more renewal days. */
+/** "يوم 16 من كل شهر" / "يوم 1 و 16 من كل شهر" for one or more renewal days. */
 export function renewalDaysText(days: number[]): string {
   const u = Array.from(new Set(days.filter((d) => d === 1 || d === 15 || d === 16))).sort((a, b) => a - b);
-  return u.length ? `يوم ${u.join(" و ")} من كل شهر` : "—";
-}
-
-/** "يوم 12 من كل شهر" / "يوم 12 و 28 من كل شهر" — invoice days matching the renewal days. */
-export function invoiceDaysText(days: number[]): string {
-  const u = Array.from(new Set(days.filter((d) => d === 1 || d === 15 || d === 16).map(invoiceDayFor))).sort((a, b) => a - b);
   return u.length ? `يوم ${u.join(" و ")} من كل شهر` : "—";
 }
 
@@ -143,6 +137,12 @@ export const WE_SECONDARY_COUPON_LABEL = "موعد استلام القسيمة �
 /** Label above the family-line discount-expiry date; the date value itself is the same for both brands. */
 export function familyDiscountExpiryLabel(isWe: boolean): string {
   return isWe ? WE_SECONDARY_COUPON_LABEL : FAMILY_DISCOUNT_EXPIRY_LABEL;
+}
+
+/** "يوم 13 من كل شهر" / "يوم 13 و 28 من كل شهر" — invoice days matching the renewal days. */
+export function invoiceDaysText(days: number[]): string {
+  const u = Array.from(new Set(days.filter((d) => d === 1 || d === 15 || d === 16).map(invoiceDayFor))).sort((a, b) => a - b);
+  return u.length ? `يوم ${u.join(" و ")} من كل شهر` : "—";
 }
 
 export interface BookingAttempt {
@@ -162,11 +162,6 @@ export function bookingSendBlocked(attempts: BookingAttempt[], ownId = "", now: 
   });
 }
 
-export function isValidCycleDate(iso: string, days: readonly number[] = DEFAULT_RENEWAL_DAYS): boolean {
-  const { d } = parseISO(iso);
-  return sortRenewalDays(days).includes(d);
-}
-
 /**
  * Renewal period billed on an automatic invoice issue day: the 12th bills the 15th,
  * the 13th bills the 16th (WE), the 28th bills the 1st of the next month. Null on any other day.
@@ -179,13 +174,16 @@ export function scheduledInvoicePeriod(today: string): string | null {
   return null;
 }
 
+export function isValidCycleDate(iso: string, days: readonly number[] = DEFAULT_RENEWAL_DAYS): boolean {
+  const { d } = parseISO(iso);
+  return sortRenewalDays(days).includes(d);
+}
+
 export function isDueToday(today: string, renewalDay: number): boolean {
   return parseISO(today).d === renewalDay;
 }
 
-export const PAYMENT_NUMBER = "01112722809";
-
-/** Final payment date for an issue month, not the renewal month. */
+/** Final payment date: the day before the renewal day, in the issue month. */
 export function paymentDeadlineDate(issueDate: string, renewalDay: number): string {
   const { y, m } = parseISO(issueDate);
   if (renewalDay === 15 || renewalDay === 16) return isoDate(y, m, renewalDay - 1);
