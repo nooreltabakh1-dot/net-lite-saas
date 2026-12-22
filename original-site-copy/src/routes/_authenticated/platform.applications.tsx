@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowRight, Search, Mail, Phone, CircleCheck, CircleX, RefreshCw, ScanSearch } from "lucide-react";
+import { Search, Mail, Phone, CircleCheck, CircleX, RefreshCw, ScanSearch } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedApplicationIds, isPlatformOwner } from "@/lib/platform-access";
 import { formatDateTime } from "@/lib/rules";
@@ -278,9 +278,6 @@ function PlatformApplications() {
     <div className="space-y-5" dir="rtl">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground">
-            <ArrowRight className="size-3" /> الرجوع للنظرة العامة
-          </Link>
           <h1 className="text-2xl font-bold">طلبات انضمام التجار</h1>
           <p className="mt-1 text-sm text-muted-foreground">راجع الطلبات الجديدة وقرر قبولها أو رفضها.</p>
         </div>
