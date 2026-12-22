@@ -10,6 +10,8 @@ import { Card, ErrorBox, Loading, EmptyState, Pill, Segmented } from "@/componen
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollSentinel, useAccumulatedPages } from "@/components/app/show-more";
+import { Textarea } from "@/components/ui/textarea";
+import { sectionLabel, type SectionKey } from "@/lib/section-requests";
 import { notifyMerchantOfApplicationApproval } from "@/lib/push.functions";
 
 export const Route = createFileRoute("/_authenticated/platform/applications")({
@@ -220,11 +222,50 @@ function PlatformApplications() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر تنفيذ الإجراء."),
   });
 
+  const sectionRequests = useQuery({
+    queryKey: ["platform-tenant-section-requests"],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).from("tenant_section_requests")
+        .select("id,user_id,source_tenant_id,requested_section,status,merchant_note,admin_note,created_at")
+        .order("created_at", { ascending: false }).limit(100);
+      if (error) throw error;
+      const tenantIds = [...new Set((data ?? []).map((row: any) => row.source_tenant_id))];
+      const { data: tenants, error: tenantError } = await (supabase as any).from("tenants")
+        .select("id,name").in("id", tenantIds);
+      if (tenantError) throw tenantError;
+      const names = new Map((tenants ?? []).map((tenant: any) => [tenant.id, tenant.name]));
+      return (data ?? []).map((row: any) => ({ ...row, source_name: names.get(row.source_tenant_id) ?? "نشاط غير معروف" }));
+    },
+    staleTime: 10_000,
+  });
+
+  const sectionReview = useMutation({
+    mutationFn: async ({ id, approve, note }: { id: string; approve: boolean; note: string }) => {
+      const { data, error } = await supabase.rpc("review_tenant_section_request", {
+        p_request_id: id, p_approve: approve, p_admin_note: note,
+      } as any);
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: async (_data, variables) => {
+      toast.success(variables.approve ? "تمت الموافقة وإنشاء القسم" : "تم رفض طلب إضافة القسم");
+      await qc.invalidateQueries({ queryKey: ["platform-tenant-section-requests"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر مراجعة الطلب"),
+  });
+
   if (applications.isLoading) return <Loading label="جارٍ تحميل طلبات الانضمام..." />;
   if (applications.error) return <ErrorBox error={applications.error} onRetry={() => void applications.refetch()} />;
 
   const { count, pendingCount, approvedCount, rejectedCount, totalCount } = applications.data;
   const allRows = accumulatedRows;
+  // Section-add requests live in their own table and join the matching status
+  // bucket here, so the list is one place to review both kinds of request.
+  const sectionRows = (sectionRequests.data ?? []).filter((row: any) => row.status === section);
+  const mergedRows: ({ kind: "application"; at: string; application: any } | { kind: "section"; at: string; sectionRow: any })[] = [
+    ...allRows.map((a: any) => ({ kind: "application" as const, at: a.created_at, application: a })),
+    ...sectionRows.map((row: any) => ({ kind: "section" as const, at: row.created_at, sectionRow: row })),
+  ].sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
 
   return (
     <div className="space-y-5" dir="rtl">
@@ -273,11 +314,23 @@ function PlatformApplications() {
         ]}
       />
 
-      {allRows.length === 0 ? (
+      {mergedRows.length === 0 ? (
         <EmptyState title="لا توجد طلبات في هذا القسم" hint="طلبات التجار الجديدة هتظهر هنا." />
       ) : (
         <div className="grid gap-3">
-          {allRows.map((a) => (
+          {mergedRows.map((item) => {
+            if (item.kind === "section") {
+              return (
+                <SectionRequestCard
+                  key={`section-${item.sectionRow.id}`}
+                  item={item.sectionRow}
+                  busy={sectionReview.isPending}
+                  onReview={(approve, note) => sectionReview.mutate({ id: item.sectionRow.id, approve, note })}
+                />
+              );
+            }
+            const a = item.application;
+            return (
             <Card key={a.id} className="space-y-3 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
@@ -451,11 +504,45 @@ function PlatformApplications() {
                 </div>
               )}
             </Card>
-          ))}
+            );
+          })}
         </div>
       )}
 
       {allRows.length < count && <ScrollSentinel rearmKey={allRows.length} disabled={applications.isFetching} onLoadMore={() => { if (!applications.isFetching && allRows.length >= (page + 1) * PAGE_SIZE) setPage((value) => value + 1); }} /> }
     </div>
+  );
+}
+
+
+function SectionRequestCard({ item, busy, onReview }: { item: any; busy: boolean; onReview: (approve: boolean, note: string) => void }) {
+  const [note, setNote] = useState("");
+  return (
+    <Card className="space-y-3 p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-bold">إضافة قسم {sectionLabel((item.requested_section === "we" ? "we" : "etisalat") as SectionKey)} إلى {item.source_name}</h2>
+            <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">طلب إضافة قسم</p>
+            <Pill tone={item.status === "approved" ? "success" : item.status === "rejected" ? "destructive" : "warning"}>
+              {item.status === "pending" ? "قيد المراجعة" : item.status === "approved" ? "تمت الموافقة" : "مرفوض"}
+            </Pill>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">معرّف حساب التاجر: {item.user_id}</p>
+        </div>
+        <span className="text-xs text-muted-foreground">{formatDateTime(item.created_at)}</span>
+      </div>
+      {item.merchant_note ? <p className="rounded-xl bg-muted/70 p-3 text-sm leading-6">{item.merchant_note}</p> : null}
+      {item.admin_note ? <p className="text-xs text-muted-foreground">ملاحظة الإدارة: {item.admin_note}</p> : null}
+      {item.status === "pending" && (
+        <div className="space-y-2 border-t pt-3">
+          <Textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="ملاحظة اختيارية للتاجر" rows={2} />
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy} onClick={() => onReview(true, note)}><CircleCheck className="ms-1 size-4" /> موافقة وإنشاء القسم</Button>
+            <Button disabled={busy} variant="destructive" onClick={() => onReview(false, note)}><CircleX className="ms-1 size-4" /> رفض الطلب</Button>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
