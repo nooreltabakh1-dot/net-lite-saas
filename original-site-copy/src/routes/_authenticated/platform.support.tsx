@@ -3,13 +3,14 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ArrowRight, CheckCircle2, Clock3, RefreshCw, RotateCcw, Search } from "lucide-react";
+import { ArrowRight, CheckCircle2, Clock3, Pencil, RefreshCw, RotateCcw, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { notifyMerchantOfIssueReportStatus } from "@/lib/push.functions";
 import { formatDateTime } from "@/lib/rules";
 import { Card, EmptyState, ErrorBox, Loading, Pill, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ScrollSentinel, useAccumulatedPages } from "@/components/app/show-more";
 
@@ -26,7 +27,7 @@ type SupportRow = { kind: "report"; id: string; status: StatusFilter; created_at
   { kind: "deleted"; id: string; status: StatusFilter; created_at: string; contact_name: string; contact_email: string; message: string };
 const statusLabel: Record<string, string> = { open: "البلاغات الجديدة", in_progress: "قيد المراجعة", resolved: "تم الحل" };
 
-function SupportWhatsappSetting() {
+function SupportWhatsappSetting({ onSaved }: { onSaved?: () => void }) {
   const queryClient = useQueryClient();
   const [value, setValue] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -53,20 +54,18 @@ function SupportWhatsappSetting() {
     onSuccess: async () => {
       toast.success("تم حفظ رقم واتساب الدعم");
       await queryClient.invalidateQueries({ queryKey: ["platform-support-whatsapp"] });
+      onSaved?.();
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر حفظ الرقم"),
   });
   return (
-    <Card className="space-y-3 p-4">
-      <div>
-        <p className="font-semibold">رقم واتساب الدعم للتجار</p>
-        <p className="mt-1 text-xs text-muted-foreground">يظهر على صفحة تسجيل الدخول في سطر "مش عارف تدخل؟ كلمنا واتساب". لو سيبته فاضي، السطر مش هيظهر خالص.</p>
-      </div>
+    <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">يظهر على صفحة تسجيل الدخول في سطر "مش عارف تدخل؟ كلمنا واتساب". لو سيبته فاضي، السطر مش هيظهر خالص.</p>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input dir="ltr" inputMode="tel" placeholder="+201234567890" value={value} onChange={(event) => setValue(event.target.value)} />
         <Button onClick={() => save.mutate(value.trim())} disabled={save.isPending}>حفظ الرقم</Button>
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -74,6 +73,7 @@ function PlatformSupport() {
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState<StatusFilter>("open");
   const [search, setSearch] = useState("");
+  const [supportOpen, setSupportOpen] = useState(false);
   const queryClient = useQueryClient();
   const reports = useQuery({
     queryKey: ["platform-support-reports", page, filter, search],
@@ -186,11 +186,19 @@ function PlatformSupport() {
       <div>
         <Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3" /> الرئيسية</Link>
         <h1 className="text-2xl font-bold">الدعم الفني وبلاغات التجار</h1>
-        <SupportWhatsappSetting />
         <p className="mt-1 text-sm text-muted-foreground">كل رسائل وبلاغات التجار في صندوق واحد حسب حالة المتابعة.</p>
       </div>
-      <Button variant="outline" size="icon" onClick={() => { void reports.refetch(); void deletedMessages.refetch(); }} aria-label="تحديث"><RefreshCw className="size-4" /></Button>
+      <div className="flex items-center gap-2">
+        <Button variant="outline" size="icon" onClick={() => setSupportOpen(true)} aria-label="تعديل رقم واتساب الدعم" title="رقم واتساب الدعم للتجار"><Pencil className="size-4" /></Button>
+        <Button variant="outline" size="icon" onClick={() => { void reports.refetch(); void deletedMessages.refetch(); }} aria-label="تحديث"><RefreshCw className="size-4" /></Button>
+      </div>
     </div>
+    <Dialog open={supportOpen} onOpenChange={setSupportOpen}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>رقم واتساب الدعم للتجار</DialogTitle></DialogHeader>
+        <SupportWhatsappSetting onSaved={() => setSupportOpen(false)} />
+      </DialogContent>
+    </Dialog>
     <div className="relative">
       <Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input className="pr-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحث باسم التاجر أو البريد أو محتوى البلاغ" />
