@@ -320,6 +320,7 @@ function PlatformMerchantProfile() {
               id: section.tenantId,
               brand: section.brand,
               label: sectionBrandLabel(section.brand),
+              whatsappConnected: section.whatsappStatus === "connected",
               badge: section.status === "suspended"
                 ? <Pill tone="destructive" className="ms-1">موقوف</Pill>
                 : section.online ? <Pill tone="success" className="ms-1">متصل</Pill> : null,
@@ -338,10 +339,12 @@ function PlatformMerchantProfile() {
             </div>
             <Pill tone={activeSection.online ? "success" : activeSection.neverConnected ? "warning" : "muted"}>{activeConnection}</Pill>
           </div>
-          <div className="grid gap-x-3 gap-y-2 text-sm sm:grid-cols-3">
+          <div className="grid gap-x-3 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div><p className="text-[11px] text-muted-foreground">مواعيد التجديد</p><b className="text-sm">{renewalDaysLabel(activeBrand)}</b></div>
             <div><p className="text-[11px] text-muted-foreground">آخر ظهور للقسم</p><b className="text-sm">{activeSection.online ? "الآن" : activeSection.neverConnected ? "لم يتصل بعد" : dateTime(activeSection.lastSeenAt)}</b></div>
             <div><p className="text-[11px] text-muted-foreground">القسم المفتوح حاليًا</p><b className="text-sm">{activeSectionPath ?? "—"}</b></div>
+            <div className="flex items-center gap-2"><p className="text-[11px] text-muted-foreground">واتساب القسم</p><Pill tone={whatsappStatusTone}>{whatsappStatusLabel}</Pill></div>
+            <div><p className="text-[11px] text-muted-foreground">تاريخ إنشاء القسم</p><b className="text-sm">{date(activeSection.createdAt)}</b></div>
           </div>
         </div>
 
