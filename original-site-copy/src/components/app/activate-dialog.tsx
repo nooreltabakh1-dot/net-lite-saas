@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { activateCustomer } from "@/lib/actions";
 import { groupsQuery, type BookingCustomerListItem, type CustomerWithLines } from "@/lib/data";
 import { packageLabel, todayCairo } from "@/lib/rules";
+import { digitsOnly } from "@/lib/numeric-input";
 
 export function ActivateDialog({ open, onOpenChange, customer }: { open: boolean; onOpenChange: (v: boolean) => void; customer: BookingCustomerListItem | CustomerWithLines | null }) {
   const [date, setDate] = useState(todayCairo());
@@ -51,7 +52,7 @@ export function ActivateDialog({ open, onOpenChange, customer }: { open: boolean
                 dir="ltr"
                 className="text-start"
                 value={nums[s.id] ?? ""}
-                onChange={(e) => setNums((n) => ({ ...n, [s.id]: e.target.value }))}
+                onChange={(e) => setNums((n) => ({ ...n, [s.id]: digitsOnly(e.target.value) }))}
               />
             </Field>
           ))}
@@ -71,7 +72,7 @@ export function ActivateDialog({ open, onOpenChange, customer }: { open: boolean
                     list="nl-activation-family-groups"
                     autoComplete="off"
                     value={familyNumbers[s.id] ?? ""}
-                    onChange={(e) => setFamilyNumbers((current) => ({ ...current, [s.id]: e.target.value }))}
+                    onChange={(e) => setFamilyNumbers((current) => ({ ...current, [s.id]: digitsOnly(e.target.value) }))}
                   />
                 </Field>
               ))}
