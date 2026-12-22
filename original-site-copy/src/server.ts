@@ -123,7 +123,7 @@ export default {
       // A failed retry sweep must never suppress the independent daily jobs.
       const results = await Promise.allSettled(jobs.map((job) => job.run()));
       results.forEach((result, index) => {
-        const name = jobs[index].name;
+        const name = jobs[index]?.name;
         if (result.status === "rejected") {
           const errorName = result.reason instanceof Error ? result.reason.name : "UnknownError";
           console.error(`[Scheduled ${name}] failed`, { errorName });
@@ -131,13 +131,13 @@ export default {
           const value = result.value && typeof result.value === "object"
             ? result.value as Record<string, unknown> : {};
           const metrics = {
-            scanned: Number(value.scanned ?? 0),
-            attempted: Number(value.attempted ?? 0),
-            sent: Number(value.sent ?? 0),
-            pending: Number(value.pending ?? 0),
-            failed: Number(value.failed ?? 0),
-            recovered: Number(value.recovered ?? 0),
-            hasMore: value.hasMore === true,
+            scanned: Number(value["scanned"] ?? 0),
+            attempted: Number(value["attempted"] ?? 0),
+            sent: Number(value["sent"] ?? 0),
+            pending: Number(value["pending"] ?? 0),
+            failed: Number(value["failed"] ?? 0),
+            recovered: Number(value["recovered"] ?? 0),
+            hasMore: value["hasMore"] === true,
           };
 
           // Keep idle five-minute sweeps out of routine logs; failures above
