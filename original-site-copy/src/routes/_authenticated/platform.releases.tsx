@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -162,7 +162,7 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
   return <div className="space-y-6" dir="rtl">
     <div>
       <h1 className="text-2xl font-bold">إدارة التحديثات</h1>
-      <p className="mt-1 text-sm leading-6 text-muted-foreground">اختبر الميزات الجديدة على حساب تاجر واحد أولًا، ثم عمّمها على التجار بعد اعتمادك.</p>
+      <p className="mt-1 text-sm leading-6 text-muted-foreground">أوقف الموقع عن التجار غير المستثنين، وحدّد رسالة الصيانة وقائمة الحسابات المستثناة.</p>
     </div>
 
     <Card className="space-y-4 border-primary/20 p-4 sm:p-5">
