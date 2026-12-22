@@ -6,6 +6,7 @@ import { ArrowRight, CheckCircle2, Copy, FileImage, FileText, Loader2, RefreshCw
 import { supabase } from "@/integrations/supabase/client";
 import { resolveCurrentTenantId } from "@/lib/tenant-context";
 import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
+import { digitsOnly } from "@/lib/numeric-input";
 import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -341,13 +342,13 @@ export function SubscriptionPaymentRequest() {
         <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">المبلغ المطلوب</p><p className="mt-1 text-xl font-bold text-primary">{money(amount)}</p></div>
         <div className="col-span-2 rounded-xl bg-muted/60 p-3 sm:col-span-1"><p className="text-xs text-muted-foreground">نوع الطلب</p><p className="mt-1 font-bold">{requestType === "upgrade" ? "زيادة السعة" : requestType === "early_renew" ? "تجديد مبكر" : requestType === "renew" ? "تجديد الاشتراك" : "اشتراك جديد"}</p></div>
       </div>
-      <div className="space-y-2"><Label htmlFor="capacity-v2">عدد العملاء المطلوب</Label><Input id="capacity-v2" type="number" min={minCapacity} step={1} disabled={lockedRenewal} value={inputCapacity} onChange={event => setCapacity(event.target.value)} placeholder={String(minCapacity)}/><p className="text-xs text-muted-foreground">الحد الأدنى {minCapacity} عميل. سعر العميل {money(unitPrice)} شهريًا{effectiveDiscount ? ` بعد خصم ${effectiveDiscount}%` : ""}. {active ? "زيادة السعة الحالية تُحسب نسبيًا حتى نهاية الاشتراك." : "الاشتراك يبدأ بعد موافقة الإدارة."}</p>{!capacityValid && <p className="text-xs text-destructive">اكتب عددًا صحيحًا لا يقل عن {minCapacity}.</p>}</div>
+      <div className="space-y-2"><Label htmlFor="capacity-v2">عدد العملاء المطلوب</Label><Input id="capacity-v2" type="number" inputMode="numeric" min={minCapacity} step={1} disabled={lockedRenewal} value={inputCapacity} onChange={event => setCapacity(digitsOnly(event.target.value))} placeholder={String(minCapacity)}/><p className="text-xs text-muted-foreground">الحد الأدنى {minCapacity} عميل. سعر العميل {money(unitPrice)} شهريًا{effectiveDiscount ? ` بعد خصم ${effectiveDiscount}%` : ""}. {active ? "زيادة السعة الحالية تُحسب نسبيًا حتى نهاية الاشتراك." : "الاشتراك يبدأ بعد موافقة الإدارة."}</p>{!capacityValid && <p className="text-xs text-destructive">اكتب عددًا صحيحًا لا يقل عن {minCapacity}.</p>}</div>
     </Card>
 
     <Card className="space-y-3 p-4 sm:p-6">
       <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-sky-500/10 text-sky-700"><Copy className="size-5"/></span><div><h2 className="font-bold">بيانات التحويل</h2><p className="text-xs text-muted-foreground">حوّل المبلغ الموضح بالأعلى إلى الحساب التالي</p></div></div>
       <div className="rounded-xl border bg-muted/30 p-4"><p className="text-xs text-muted-foreground">{method.name}</p><div className="mt-2 flex items-center justify-between gap-3"><strong dir="ltr" className="break-all text-xl font-extrabold">{method.account_number || "بيانات التحويل غير متاحة"}</strong><Button type="button" size="sm" variant="outline" disabled={!method.account_number} onClick={async () => { try { await navigator.clipboard.writeText(method.account_number); toast.success("تم نسخ بيانات التحويل"); } catch { toast.error("تعذر النسخ. انسخ الرقم يدويًا."); } }}>نسخ</Button></div>{method.instructions && <p className="mt-3 whitespace-pre-wrap border-t pt-3 text-sm text-muted-foreground">{method.instructions}</p>}</div>
-      <div className="space-y-2"><Label htmlFor="transfer-from-v2">{bank ? "رقم الحساب البنكي المحوّل منه" : "رقم الهاتف المحوّل منه"}</Label><Input id="transfer-from-v2" dir="ltr" inputMode={bank ? "text" : "tel"} value={transferFrom} onChange={event => setTransferFrom(event.target.value)} placeholder={bank ? "رقم الحساب" : "01xxxxxxxxx"}/></div>
+      <div className="space-y-2"><Label htmlFor="transfer-from-v2">{bank ? "رقم الحساب البنكي المحوّل منه" : "رقم الهاتف المحوّل منه"}</Label><Input id="transfer-from-v2" dir="ltr" inputMode={bank ? "text" : "tel"} value={transferFrom} onChange={event => setTransferFrom(bank ? event.target.value : digitsOnly(event.target.value))} placeholder={bank ? "رقم الحساب" : "01xxxxxxxxx"}/></div>
     </Card>
 
     <Card className="space-y-4 p-4 sm:p-6">

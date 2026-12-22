@@ -11,6 +11,7 @@ import { saveGroup } from "@/lib/actions";
 import { familyDiscountExpiryLabel } from "@/lib/rules";
 import { useRenewalDays } from "@/lib/tenant-context";
 import type { FamilyGroup } from "@/lib/data";
+import { digitsOnly } from "@/lib/numeric-input";
 
 export function GroupDialog({ open, onOpenChange, group, onSaved }: { open: boolean; onOpenChange: (v: boolean) => void; group?: FamilyGroup | null; onSaved?: (groupNumber: string) => void }) {
   const [f, setF] = useState({ group_number: "", name: "", kind: "family" as "family" | "emerald", expiry_date: "", my_etisalat_number: "", notes: "" });
@@ -53,10 +54,10 @@ export function GroupDialog({ open, onOpenChange, group, onSaved }: { open: bool
             <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           </Field>
           <Field label="رقم خط العائله">
-            <Input inputMode="tel" dir="ltr" className="text-start" value={f.group_number} onChange={(e) => setF({ ...f, group_number: e.target.value })} />
+            <Input inputMode="tel" dir="ltr" className="text-start" value={f.group_number} onChange={(e) => setF({ ...f, group_number: digitsOnly(e.target.value) })} />
           </Field>
           <Field label="الرقم المربوط به ماي اتصالات">
-            <Input inputMode="tel" dir="ltr" className="text-start" value={f.my_etisalat_number} onChange={(e) => setF({ ...f, my_etisalat_number: e.target.value })} placeholder="01xxxxxxxxx" />
+            <Input inputMode="tel" dir="ltr" className="text-start" value={f.my_etisalat_number} onChange={(e) => setF({ ...f, my_etisalat_number: digitsOnly(e.target.value) })} placeholder="01xxxxxxxxx" />
           </Field>
           <Field label={familyDiscountExpiryLabel(isWe)}>
             <DateInput value={f.expiry_date} onValueChange={(iso) => setF({ ...f, expiry_date: iso })} title={familyDiscountExpiryLabel(isWe)} />

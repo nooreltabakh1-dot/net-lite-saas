@@ -14,6 +14,7 @@ import { useRenewalDays } from "@/lib/tenant-context";
 import { bookingMessage } from "@/lib/messages";
 import { createCustomer, updateCustomer, type CustomerInput, type LineInput } from "@/lib/actions";
 import type { Customer } from "@/lib/data";
+import { digitsOnly } from "@/lib/numeric-input";
 
 function blank(status: "active" | "reserved"): CustomerInput {
   return { name: "", whatsapp_number: "", renewal_number: "", notes: "", status, is_vip: false, auto_invoice: true };
@@ -121,11 +122,11 @@ export function CustomerDialog({
               </Field>
             </div>
             <Field label="رقم واتساب">
-              <Input inputMode="tel" dir="ltr" className="text-start" value={form.whatsapp_number} onChange={(e) => set({ whatsapp_number: e.target.value })} />
+              <Input inputMode="tel" dir="ltr" className="text-start" value={form.whatsapp_number} onChange={(e) => set({ whatsapp_number: digitsOnly(e.target.value) })} />
             </Field>
             {editing && (
               <Field label="رقم التجديد">
-                <Input inputMode="tel" dir="ltr" className="text-start" value={form.renewal_number} onChange={(e) => set({ renewal_number: e.target.value })} />
+                <Input inputMode="tel" dir="ltr" className="text-start" value={form.renewal_number} onChange={(e) => set({ renewal_number: digitsOnly(e.target.value) })} />
               </Field>
             )}
             {editing && (

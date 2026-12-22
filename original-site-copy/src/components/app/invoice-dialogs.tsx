@@ -26,6 +26,7 @@ import { cycleLabel, deadlineLabel, formatDateTime, invoiceDayFor, invoiceIssueD
 import { DateInput } from "./date-input";
 import { useRenewalDays } from "@/lib/tenant-context";
 import { invoiceCreationSignature, normalizeInvoiceCreationPayload } from "@/lib/invoice-idempotency";
+import { digitsOnly, digitsWithDecimal } from "@/lib/numeric-input";
 
 
 export function InvoiceFormDialog({
@@ -177,7 +178,7 @@ export function InvoiceFormDialog({
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="المبلغ (جنيه)">
-              <Input type="number" inputMode="decimal" min={0} value={amount || ""} onChange={(e) => setAmount(Number(e.target.value))} />
+              <Input type="number" inputMode="decimal" min={0} value={amount || ""} onChange={(e) => setAmount(Number(digitsWithDecimal(e.target.value)))} />
             </Field>
             <Field label={subId || period ? "تاريخ نزول الفاتورة" : "تاريخ السداد"}>
               <DateInput value={due} onValueChange={setDue} readOnly={!!period} required title="تاريخ السداد" />
@@ -249,7 +250,7 @@ export function PayDialog({ open, onOpenChange, invoice }: { open: boolean; onOp
         </DialogHeader>
         <form onSubmit={submit} className="space-y-3">
           <Field label="تم التحويل من رقم (اختياري)">
-            <Input inputMode="tel" dir="ltr" className="text-start" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <Input inputMode="tel" dir="ltr" className="text-start" value={from} onChange={(e) => setFrom(digitsOnly(e.target.value))} />
           </Field>
           <p className="text-sm text-warning">لا تؤكد حالة الدفع إلا بعد التحقق من استلام المبلغ فعليًا.</p>
           <Field label="ملاحظات">
@@ -405,4 +406,3 @@ export function InvoiceRow({ invoice, lines, showCustomer }: { invoice: InvoiceW
     </Card>
   );
 }
-
