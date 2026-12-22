@@ -115,7 +115,8 @@ describe("individual renewal invoice data", () => {
     expect(details.phone).toBe("01199998888");
     expect(details.amount).toBe(330);
     expect(details.package).toBe("العيلة 50 جيجا");
-    expect(details.paymentNumber).toBe("01112722809");
+    // The payment number is the merchant's own setting, never a built-in default.
+    expect(details.paymentNumber).toBe("");
   });
   it("keeps each customer's amount and deadline separate across different renewal groups", () => {
     const second = { ...invoice, amount: 550, billing_period: "2026-12-01", payment_deadline_at: "2026-11-30T14:00:00Z", customer: { ...invoice.customer, id: "customer-2", name: "سلمى", whatsapp_number: "", renewal_number: "", status: "active", is_vip: false }, subscription: { ...sub, activation_number: "01177776666", renewal_day: 1 } };
