@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollSentinel, useAccumulatedPages } from "@/components/app/show-more";
 import { Textarea } from "@/components/ui/textarea";
 import { sectionLabel, type SectionKey } from "@/lib/section-requests";
-import { notifyMerchantOfApplicationApproval } from "@/lib/push.functions";
+import { notifyMerchantOfApplicationApproval, notifyMerchantOfSectionRequestApproval } from "@/lib/push.functions";
 
 export const Route = createFileRoute("/_authenticated/platform/applications")({
   beforeLoad: async () => { if (!(await isPlatformOwner())) throw redirect({ to: "/dashboard" }); },
@@ -250,6 +250,13 @@ function PlatformApplications() {
     onSuccess: async (_data, variables) => {
       toast.success(variables.approve ? "تمت الموافقة وإنشاء القسم" : "تم رفض طلب إضافة القسم");
       await qc.invalidateQueries({ queryKey: ["platform-tenant-section-requests"] });
+      if (variables.approve) {
+        try {
+          await notifyMerchantOfSectionRequestApproval({ data: { requestId: variables.id } });
+        } catch (pushError) {
+          console.warn("Section was created but the merchant notification could not be sent", pushError);
+        }
+      }
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر مراجعة الطلب"),
   });
