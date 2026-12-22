@@ -114,6 +114,7 @@ function SearchPage() {
                 </option>
               ))}
             </NativeSelect>
+            {pq.error ? <p className="mt-1 text-xs text-destructive">تعذر تحميل الباقات، فلن يظهر فلتر الباقات.</p> : null}
           </Field>
           <Field label="يوم التجديد">
             <NativeSelect value={day} onChange={(e) => setDay(e.target.value)}>
