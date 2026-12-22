@@ -54,6 +54,30 @@ function safeUrl(value?: string): string {
   return value && value.startsWith("/") && !value.startsWith("//") ? value.slice(0, 500) : "/";
 }
 
+/**
+ * Mirrors one notification to WhatsApp and marks the row so a retry never
+ * sends it twice. The mark also lets a notification created inside Postgres
+ * (scheduled invoice batches, SQL announcements) be mirrored when the retry
+ * worker resumes it, since those rows never pass through the creation path.
+ */
+async function mirrorNotificationToWhatsApp(
+  input: NotificationInput,
+  payload: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  try {
+    const { dispatchNotificationToPlatformWhatsApp } = await import("./platform-whatsapp.server");
+    await dispatchNotificationToPlatformWhatsApp({
+      category: input.category,
+      audience: input.audience,
+      tenantId: input.tenantId,
+      variables: { "نص_الرسالة": input.body, ...(input.whatsappVariables ?? {}) },
+    });
+  } catch (whatsappError) {
+    console.warn("Platform WhatsApp mirror failed", whatsappError);
+  }
+  return { ...payload, whatsappSentAt: new Date().toISOString() };
+}
+
 export async function createAndSendUserNotification(input: NotificationInput) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any; rpc: (name: string, args: Record<string, unknown>) => Promise<any> };
 
@@ -209,18 +233,14 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   // Every notification that reaches this point also mirrors to WhatsApp, once
   // per business event. A WhatsApp problem is logged and swallowed here so the
   // in-app row and the Push delivery stay exactly as they were.
-  if (freshlyCreated) {
-    try {
-      const { dispatchNotificationToPlatformWhatsApp } = await import("./platform-whatsapp.server");
-      await dispatchNotificationToPlatformWhatsApp({
-        category: input.category,
-        audience: input.audience,
-        tenantId: input.tenantId,
-        variables: { "نص_الرسالة": input.body, ...(input.whatsappVariables ?? {}) },
-      });
-    } catch (whatsappError) {
-      console.warn("Platform WhatsApp mirror failed", whatsappError);
-    }
+  if (notificationId && (freshlyCreated || !notificationPayload["whatsappSentAt"])) {
+    // freshlyCreated: the normal path. Otherwise the row came from a SQL
+    // function and the retry worker is resuming it, so mirror it here once.
+    notificationPayload = await mirrorNotificationToWhatsApp(input, notificationPayload);
+    const { error: markError } = await db.from("user_notifications")
+      .update({ payload: notificationPayload })
+      .eq("id", notificationId);
+    if (markError) console.warn("Could not record the WhatsApp mirror", markError.message);
   }
 
   if (!shouldSendPush(input.category)) return { notificationId, sent: 0, skipped: "in_app_only" };
