@@ -63,27 +63,36 @@ async function loadConnection(userId: string, tenantId: string): Promise<{ conne
 
 /** Every customer line that carries this family number, with the states the selection needs. */
 async function loadFamilyMembers(context: Ctx, groupNumber: string): Promise<FamilyBroadcastCandidate[]> {
-  const { data, error } = await context.supabase
+  // Read the lines first and the customers second: filtering an embedded resource
+  // (subscriptions.family_number) through PostgREST fails here, so this asks each
+  // table for exactly what it needs instead.
+  const lines = await context.supabase
+    .from("subscriptions")
+    .select("id,customer_id,status,family_number")
+    .eq("family_number", groupNumber);
+  if (lines.error) throw new Error("تعذر تحميل خطوط خط العائلة");
+  const rows = (lines.data ?? []) as Array<{ customer_id: string; status: string }>;
+  const customerIds = [...new Set(rows.map((row) => row.customer_id).filter(Boolean))];
+  if (customerIds.length === 0) return [];
+  const customers = await context.supabase
     .from("customers")
-    .select("id,name,status,whatsapp_number,subscriptions!inner(id,family_number,status)")
-    .eq("subscriptions.family_number", groupNumber);
-  if (error) throw new Error("تعذر تحميل عملاء خط العائلة");
-  const rows = (data ?? []) as Array<{
-    id: string;
-    name: string | null;
-    status: string;
-    whatsapp_number: string | null;
-    subscriptions: Array<{ status: string }> | null;
-  }>;
-  return rows.flatMap((customer) =>
-    (customer.subscriptions ?? []).map((line) => ({
+    .select("id,name,status,whatsapp_number")
+    .in("id", customerIds);
+  if (customers.error) throw new Error("تعذر تحميل عملاء خط العائلة");
+  const byId = new Map(
+    ((customers.data ?? []) as Array<{ id: string; name: string | null; status: string; whatsapp_number: string | null }>).map((customer) => [customer.id, customer]),
+  );
+  return rows.flatMap((line) => {
+    const customer = byId.get(line.customer_id);
+    if (!customer) return [];
+    return [{
       customerId: customer.id,
       name: customer.name ?? "",
       phone: customer.whatsapp_number ?? "",
       customerStatus: customer.status,
       lineStatus: line.status,
-    })),
-  );
+    }];
+  });
 }
 
 /** Real recipients and real blockers, read before anything is sent. */
