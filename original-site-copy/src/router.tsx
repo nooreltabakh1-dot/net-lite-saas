@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
+import { installChunkReloadGuard } from "./lib/chunk-reload-guard";
 
 function RoutePendingState() {
   return (
@@ -21,6 +22,8 @@ function RoutePendingState() {
     </div>
   );
 }
+
+installChunkReloadGuard();
 
 export const getRouter = () => {
   // One client per request: a module-level QueryClient leaks cached data between SSR requests.
