@@ -32,6 +32,12 @@ type NotificationInput = {
   eventId?: string;
   /** Existing notification row to resume from the scheduled retry worker. */
   notificationId?: string;
+  /**
+   * Values for the WhatsApp mirror of this notification. The greeting is added
+   * at send time; anything a template needs and the notification body only
+   * holds as prose belongs here.
+   */
+  whatsappVariables?: Record<string, string>;
 };
 
 function vapidConfig(): VapidKeys | null {
@@ -99,6 +105,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   }
 
   let notificationId: string | null = null;
+  let freshlyCreated = false;
   let notificationPayload: Record<string, unknown> = {};
   let notificationCreatedAt: string | null = null;
   let deliveredSubscriptionIds: string[] = [];
@@ -195,6 +202,24 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     } else {
       notificationId = saved.id as string;
       notificationPayload = { url: safeUrl(input.url), ...(input.eventId ? { eventId: input.eventId } : {}) };
+      freshlyCreated = true;
+    }
+  }
+
+  // Every notification that reaches this point also mirrors to WhatsApp, once
+  // per business event. A WhatsApp problem is logged and swallowed here so the
+  // in-app row and the Push delivery stay exactly as they were.
+  if (freshlyCreated) {
+    try {
+      const { dispatchNotificationToPlatformWhatsApp } = await import("./platform-whatsapp.server");
+      await dispatchNotificationToPlatformWhatsApp({
+        category: input.category,
+        audience: input.audience,
+        tenantId: input.tenantId,
+        ...(input.whatsappVariables ? { variables: input.whatsappVariables } : {}),
+      });
+    } catch (whatsappError) {
+      console.warn("Platform WhatsApp mirror failed", whatsappError);
     }
   }
 
@@ -599,20 +624,22 @@ export async function dispatchPlatformAnnouncementPush(notificationId: string) {
   });
 }
 
-export async function notifyPlatformOwner(category: NotificationCategory, title: string, body: string, url = "/", eventId?: string) {
+export async function notifyPlatformOwner(category: NotificationCategory, title: string, body: string, url = "/", eventId?: string, whatsappVariables?: Record<string, string>) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
   const { data: owners, error } = await db.from("user_roles").select("user_id").eq("role", "owner");
   if (error) throw new Error(`تعذر تحديد مالك المنصة: ${error.message}`);
   const results = [];
   for (const owner of owners ?? []) {
     results.push(await createAndSendUserNotification({
-      recipientUserId: owner.user_id, tenantId: null, audience: "owner", category, title, body, url, ...(eventId ? { eventId } : {}),
+      recipientUserId: owner.user_id, tenantId: null, audience: "owner", category, title, body, url,
+      ...(eventId ? { eventId } : {}),
+      ...(whatsappVariables ? { whatsappVariables } : {}),
     }));
   }
   return results;
 }
 
-export async function notifyMerchantTenantOwner(tenantId: string, category: NotificationCategory, title: string, body: string, url = "/", eventId?: string) {
+export async function notifyMerchantTenantOwner(tenantId: string, category: NotificationCategory, title: string, body: string, url = "/", eventId?: string, whatsappVariables?: Record<string, string>) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
   const { data: members, error } = await db.from("tenant_memberships").select("user_id")
     .eq("tenant_id", tenantId).eq("role", "owner").eq("status", "active");
@@ -631,7 +658,9 @@ export async function notifyMerchantTenantOwner(tenantId: string, category: Noti
   for (const member of members ?? []) {
     if (platformOwnerIds.has(member.user_id)) continue;
     results.push(await createAndSendUserNotification({
-      recipientUserId: member.user_id, tenantId, audience: "merchant", category, title, body, url, ...(eventId ? { eventId } : {}),
+      recipientUserId: member.user_id, tenantId, audience: "merchant", category, title, body, url,
+      ...(eventId ? { eventId } : {}),
+      ...(whatsappVariables ? { whatsappVariables } : {}),
     }));
   }
   return results;
