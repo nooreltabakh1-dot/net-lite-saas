@@ -14,6 +14,7 @@ import { getPushPublicKey, notifyOwnerOfNewApplication } from "@/lib/push.functi
 import { markAppReady } from "@/lib/app-ready";
 import { AccountAccessSupportForm } from "@/components/app/account-access-support-form";
 import { refreshPlatformOwnerAccess } from "@/lib/platform-access";
+import { clearLoginFailures } from "@/lib/login-lock.functions";
 import { getPlatformMaintenanceStatus, resetPlatformMaintenanceCache } from "@/lib/platform-maintenance";
 
 const TURNSTILE_SITE_KEY = "0x4AAAAAAGyByskg8ezU1k2P";
@@ -428,7 +429,7 @@ function AuthPage() {
           if (lock?.locked) return void toast.error(lockMessage(lock.retry_after_seconds ?? 0));
           return void toast.error("البريد الإلكتروني أو كلمة المرور غير صحيحة");
         }
-        void supabase.rpc("clear_login_failures", { p_email: em }).then(() => undefined, () => undefined);
+        void clearLoginFailures({ data: { email: em } }).catch(() => undefined);
         if (await isOwnerAccount(loginData.user.id)) {
           await beginOwnerMfa();
           return;
