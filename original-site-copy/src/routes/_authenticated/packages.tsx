@@ -13,6 +13,7 @@ import { useRun } from "@/components/app/use-run";
 import { packageSubscriberCountsQuery, packagesQuery, type Package } from "@/lib/data";
 import { deletePackage, savePackage, type PackageInput } from "@/lib/actions";
 import { money, packageLabel } from "@/lib/rules";
+import { digitsWithDecimal } from "@/lib/numeric-input";
 
 export const Route = createFileRoute("/_authenticated/packages")({
   head: () => ({ meta: [{ title: "إعدادات الباقات والأسعار | Net Lite" }, { name: "description", content: "إعدادات الباقات والأسعار وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:title", content: "إعدادات الباقات والأسعار | Net Lite" }, { property: "og:description", content: "إعدادات الباقات والأسعار وإدارة بيانات نشاط Net Lite – نت لايت." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -61,10 +62,10 @@ function PackageDialog({ open, onOpenChange, pkg, defaultType, subscribers }: { 
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="الحجم (جيجا)">
-              <Input type="number" inputMode="decimal" min={0} value={f.size_gb || ""} onChange={(e) => setF({ ...f, size_gb: Number(e.target.value) })} />
+              <Input type="number" inputMode="decimal" min={0} value={f.size_gb || ""} onChange={(e) => setF({ ...f, size_gb: Number(digitsWithDecimal(e.target.value)) })} />
             </Field>
             <Field label="السعر (جنيه)">
-              <Input type="number" inputMode="decimal" min={0} value={f.price || ""} onChange={(e) => setF({ ...f, price: Number(e.target.value) })} />
+              <Input type="number" inputMode="decimal" min={0} value={f.price || ""} onChange={(e) => setF({ ...f, price: Number(digitsWithDecimal(e.target.value)) })} />
             </Field>
           </div>
           <Field label="ملاحظات">
