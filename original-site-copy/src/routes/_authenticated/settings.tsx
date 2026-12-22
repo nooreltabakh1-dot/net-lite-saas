@@ -20,6 +20,7 @@ import { importBackup, importMerchantBackup, saveSettings } from "@/lib/actions"
 import { parseCSV } from "@/lib/csv";
 import { DEFAULT_BOOKING_TEMPLATE, DEFAULT_PAID_TEMPLATE, DEFAULT_PAYMENT_TEMPLATE } from "@/lib/messages";
 import { MerchantLegalSection } from "@/components/app/merchant-legal-section";
+import { MerchantBackupSection } from "@/components/app/merchant-backup-section";
 import { formatDate, formatDateTime } from "@/lib/rules";
 import { tenantContextQuery } from "@/lib/tenant-context";
 const PlatformAnnouncementsPanel = lazy(() => import("@/components/app/platform-announcements-panel").then((module) => ({ default: module.PlatformAnnouncementsPanel })));
@@ -38,7 +39,7 @@ const SECTION_HELP: Record<string, string> = {
   "تغيير كلمة المرور": "تحديث كلمة مرور الحساب بعد التأكد من كلمة المرور الحالية.",
   "بيانات النشاط والفواتير": "تعديل بيانات نشاطك وبيانات الدفع التي تظهر للعملاء وإعدادات الفواتير.",
   "قوالب الرسائل": "تخصيص نصوص رسائل الدفع والحجز وتأكيد استلام المبلغ.",
-  "النسخ الاحتياطي": "استيراد البيانات من ملف مدعوم إلى مساحة العمل الحالية.",
+  "النسخ الاحتياطي": "نزّل نسخة من بيانات نشاطك على جهازك مرة كل 24 ساعة، أو استورد نسخة إلى مساحة العمل الحالية.",
   "ربط واتساب نت لايت": "ربط رقم واتساب الخاص بالنشاط والتحكم في طريقة إرسال الرسائل.",
 };
 
@@ -94,7 +95,7 @@ async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "p
 
 function SettingsPage() {
   const navigate = useNavigate();
-  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "notifications" | "announcements" | "releases" | "platformPayments" | "platformBilling" | "legal" | null>(null);
+  const [activeSection, setActiveSection] = useState<"account" | "password" | "business" | "whatsapp" | "templates" | "install" | "backup" | "merchantBackup" | "notifications" | "announcements" | "releases" | "platformPayments" | "platformBilling" | "legal" | null>(null);
   const user = useQuery({ queryKey: ["me"], queryFn: async () => (await supabase.auth.getSession()).data.session?.user ?? null });
   const platformOwner = useQuery({
     queryKey: ["platform-owner"],
@@ -643,6 +644,7 @@ function SettingsPage() {
           <button type="button" onClick={() => setActiveSection("install")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Smartphone className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">تثبيت التطبيق</b><small className="block truncate text-xs leading-4 text-muted-foreground">تثبيت Net Lite على الهاتف</small></span></button>
           <button type="button" onClick={() => setActiveSection("notifications")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Bell className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إشعارات الموبايل</b><small className="block truncate text-xs leading-4 text-muted-foreground">تفعيل الإشعارات والتحكم في أنواعها وسجل آخر 5 إشعارات</small></span></button>
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("announcements")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Megaphone className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إعلانات التجار</b><small className="block truncate text-xs leading-4 text-muted-foreground">إرسال إعلان للتجار النشطين ومراجعة آخر إعلان مرسل</small></span></button>}
+          {!platformOwner.data && <button type="button" onClick={() => setActiveSection("merchantBackup")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><FileText className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">النسخ الاحتياطي</b><small className="block truncate text-xs leading-4 text-muted-foreground">نسخة PDF من بياناتك على جهازك مرة كل 24 ساعة</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("releases")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Rocket className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إدارة التحديثات</b><small className="block truncate text-xs leading-4 text-muted-foreground">التحكم في وضع صيانة الموقع واستثناء التجار وإدارة التحديثات</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformBilling")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><CreditCard className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">أسعار وخصومات الاشتراك</b><small className="block truncate text-xs leading-4 text-muted-foreground">تحديد سعر العميل والخصومات والتحكم في مجانية المنصة بالكامل</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformPayments")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><CreditCard className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">طريقة دفع اشتراك المنصة</b><small className="block truncate text-xs leading-4 text-muted-foreground">تعديل بيانات التحويل والتعليمات التي تظهر للتجار</small></span></button>}
@@ -688,6 +690,7 @@ function SettingsPage() {
       </Section>}
 
       {activeSection === "notifications" && platformOwner.isSuccess && user.data?.id && <Section icon={Bell} title="إشعارات الموبايل"><PushNotificationsPanel userId={user.data.id} isPlatformOwner={platformOwner.data === true} /></Section>}
+      {activeSection === "merchantBackup" && platformOwner.data === false && <Section icon={FileText} title="النسخ الاحتياطي"><MerchantBackupSection /></Section>}
       {activeSection === "announcements" && platformOwner.data === true && <Section icon={Megaphone} title="إعلانات التجار"><Suspense fallback={<Loading label="جارٍ تحميل الإعلانات..." />}><PlatformAnnouncementsPanel /></Suspense></Section>}
       {activeSection === "releases" && platformOwner.data === true && <Suspense fallback={<Loading label="جارٍ تحميل إدارة التحديثات..." />}><PlatformReleases embedded /></Suspense>}
       {activeSection === "platformBilling" && platformOwner.data === true && <Section icon={CreditCard} title="أسعار وخصومات الاشتراك">
