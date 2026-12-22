@@ -1322,14 +1322,14 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
     ["payment_proof", "إثباتات الدفع"],
   ] : [
     ["subscription_status", "حالة الاشتراك"],
-    ["subscription_reminder", "تذكير بموعد انتهاء الاشتراك"],
-    ["whatsapp_status", "حالة رسائل واتساب"],
-    ["scheduled_invoice_batch", "نزول فواتير العملاء يوم 12 و28"],
-    ["invoice_created", "إصدار فاتورة جديدة"],
-    ["customer_activity", "إضافة عميل جديد"],
-    ["line_activity", "إضافة خط جديد"],
+    ["subscription_reminder", "تذكير قبل انتهاء الاشتراك (5 أيام، ويوم واحد، ويوم الانتهاء)"],
+    ["whatsapp_status", "تعذر إرسال رسالة واتساب"],
+    ["scheduled_invoice_batch", "نزول فواتير العملاء في الموعد المحدد في الإعدادات"],
+    ["invoice_created", "إصدار فاتورة جديدة (داخل التطبيق)"],
+    ["customer_activity", "إضافة عميل جديد (داخل التطبيق)"],
+    ["line_activity", "إضافة خط جديد (داخل التطبيق)"],
     ["problem_report_update", "تحديثات بلاغات الدعم الفني"],
-    ["family_discount_expiry", "تذكيرك قبل انتهاء خصم الخط بخمسة أيام"],
+    ["family_discount_expiry", "تنبيه يومي قبل انتهاء خصم الخط العائلي (آخر 5 أيام ويوم الانتهاء)"],
   ];
 
   async function testPush() {

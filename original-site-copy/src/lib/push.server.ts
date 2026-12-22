@@ -83,6 +83,21 @@ export async function createAndSendUserNotification(input: NotificationInput) {
     return { notificationId: input.notificationId ?? null, sent: 0, skipped: "audience_scope_mismatch" };
   }
 
+  // In-app-only categories honour their own switch too: when the merchant turned
+  // the type off, the history row is not written at all.
+  if (!shouldSendPush(input.category) && !input.notificationId) {
+    let inAppPreferenceQuery = db.from("notification_preferences").select("enabled")
+      .eq("user_id", input.recipientUserId).eq("category", input.category);
+    inAppPreferenceQuery = input.tenantId
+      ? inAppPreferenceQuery.eq("tenant_id", input.tenantId)
+      : inAppPreferenceQuery.is("tenant_id", null);
+    const { data: inAppPreference, error: inAppPreferenceError } = await inAppPreferenceQuery.maybeSingle();
+    if (inAppPreferenceError) throw new Error(`تعذر قراءة تفضيلات الإشعارات: ${inAppPreferenceError.message}`);
+    if (inAppPreference?.enabled === false) {
+      return { notificationId: input.notificationId ?? null, sent: 0, skipped: "category_disabled" };
+    }
+  }
+
   let notificationId: string | null = null;
   let notificationPayload: Record<string, unknown> = {};
   let notificationCreatedAt: string | null = null;
