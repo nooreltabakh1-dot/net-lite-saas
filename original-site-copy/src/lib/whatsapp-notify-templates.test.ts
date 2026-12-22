@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   GREETING_VARIABLE,
+  firstName,
+  tidyMessage,
   PLATFORM_WHATSAPP_TEMPLATES,
   cairoGreeting,
   cairoHour,
@@ -36,7 +38,29 @@ describe("greeting", () => {
 describe("template catalogue", () => {
   it("starts every default with the greeting variable", () => {
     for (const template of PLATFORM_WHATSAPP_TEMPLATES) {
-      expect(template.defaultBody.split("\n")[0]).toBe("{" + GREETING_VARIABLE + "}");
+      expect(template.defaultBody.startsWith("{" + GREETING_VARIABLE + "}")).toBe(true);
+    }
+  });
+
+  it("names the merchant on the opening line of every template", () => {
+    for (const template of PLATFORM_WHATSAPP_TEMPLATES) {
+      expect(template.defaultBody.split("\n")[0]).toContain("{اسم_التاجر}");
+    }
+  });
+
+  it("opens owner templates with مع حضرتك", () => {
+    for (const template of PLATFORM_WHATSAPP_TEMPLATES.filter((item) => item.audience === "owner")) {
+      expect(template.defaultBody.split("\n")[0]).toContain("مع حضرتك {اسم_التاجر}");
+    }
+  });
+
+  it("carries no customer name or amount in any merchant template", () => {
+    for (const template of PLATFORM_WHATSAPP_TEMPLATES.filter((item) => item.audience === "merchant")) {
+      const variables = templateVariables(template.defaultBody);
+      expect(variables).not.toContain("اسم_العميل");
+      expect(variables).not.toContain("المبلغ");
+      expect(template.variables).not.toContain("اسم_العميل");
+      expect(template.variables).not.toContain("المبلغ");
     }
   });
 
@@ -75,6 +99,28 @@ describe("validation", () => {
 
   it("accepts a body that drops the greeting", () => {
     expect(validateTemplateBody("join_approved", "تمت الموافقة على نشاطك.").ok).toBe(true);
+  });
+});
+
+describe("merchant name", () => {
+  it("uses the first word only", () => {
+    expect(firstName("محمد أحمد كامل")).toBe("محمد");
+    expect(firstName("   ")).toBe("");
+    expect(firstName(null)).toBe("");
+  });
+
+  it("leaves no dangling space when the name is missing", () => {
+    const text = tidyMessage("مساء الخير  ", { dropHonorific: true, greeting: "مساء الخير" });
+    expect(text).toBe("مساء الخير");
+    expect(text).not.toMatch(/\s$/);
+  });
+
+  it("drops an orphaned مع حضرتك when there is no name", () => {
+    expect(tidyMessage("مساء الخير مع حضرتك", { dropHonorific: true, greeting: "مساء الخير" })).toBe("مساء الخير");
+  });
+
+  it("keeps the name when there is one", () => {
+    expect(tidyMessage("مساء الخير مع حضرتك محمد", { dropHonorific: false, greeting: "مساء الخير" })).toBe("مساء الخير مع حضرتك محمد");
   });
 });
 
