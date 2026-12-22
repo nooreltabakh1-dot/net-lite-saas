@@ -16,9 +16,9 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  deletePlatformMerchantSections,
   getPlatformMerchantOperationalDetails,
   getPlatformMerchantSections,
-  preparePlatformMerchantSectionDeletion,
   sendPlatformMerchantMessage,
   setPlatformMerchantSectionsStatus,
 } from "@/lib/platform-merchant.functions";
@@ -103,7 +103,7 @@ function PlatformMerchantProfile() {
   const operationalFn = useServerFn(getPlatformMerchantOperationalDetails);
   const messageFn = useServerFn(sendPlatformMerchantMessage);
   const sectionsStatusFn = useServerFn(setPlatformMerchantSectionsStatus);
-  const deletionPlanFn = useServerFn(preparePlatformMerchantSectionDeletion);
+  const deleteFn = useServerFn(deletePlatformMerchantSections);
 
   const [selectedSectionId, setSelectedSectionId] = useState(tenantId);
   const [suspendOpen, setSuspendOpen] = useState(false);
@@ -179,27 +179,20 @@ function PlatformMerchantProfile() {
     onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر تغيير حالة الأقسام."),
   });
 
-  async function deleteSections(targetIds: string[]) {
-    if (!targetIds.length) return;
+  async function runDeletion(scope: SectionActionScope) {
     setDeleteBusy(true);
-    const stillPending: string[] = [];
     try {
-      for (const targetId of targetIds) {
-        const { data: result, error } = await supabase.functions.invoke("delete-tenant-account", {
-          body: { confirmation: "DELETE", targetTenantId: targetId, reason: deleteReason.trim() },
-        });
-        if (error) throw error;
-        if (result?.success) continue;
-        if (result?.pending) {
-          stillPending.push(targetId);
-          continue;
-        }
-        throw new Error(result?.error ?? "لم يصل تأكيد اكتمال الحذف.");
-      }
+      // The server resolves the sections for this scope, deletes them one at a
+      // time and finishes a section whose Storage cleanup is still running.
+      const result = await deleteFn({ data: { tenantId, scope, reason: deleteReason.trim() || undefined } });
 
-      if (stillPending.length) {
-        setPendingDeleteIds(stillPending);
-        toast.warning("لم يكتمل حذف بعض الأقسام بعد. اضغط «متابعة الحذف» لإكمال نفس العملية.");
+      if (result.pending.length) {
+        setPendingDeleteIds(result.pending);
+        toast.warning("لم يكتمل حذف أحد الأقسام بعد. اضغط «متابعة الحذف» لإكمال نفس العملية.");
+        return;
+      }
+      if (result.failed) {
+        toast.error(result.failed.message ?? "تعذر حذف أحد الأقسام.");
         return;
       }
 
@@ -207,9 +200,10 @@ function PlatformMerchantProfile() {
       setPendingDeleteIds([]);
       setDeleteConfirmText("");
       setDeleteReason("");
-      toast.success("اكتمل حذف الأقسام المحددة.");
+      toast.success(result.deleted.length === 1 ? "تم حذف القسم المحدد." : `تم حذف ${num(result.deleted.length)} أقسام.`);
       await queryClient.invalidateQueries({ queryKey: ["platform-tenants-directory"] });
-      const remaining = sections.filter((section) => !targetIds.includes(section.tenantId));
+
+      const remaining = sections.filter((section) => !result.deleted.includes(section.tenantId));
       if (!remaining.length) {
         await navigate({ to: "/platform/tenants", replace: true });
         return;
@@ -221,11 +215,6 @@ function PlatformMerchantProfile() {
     } finally {
       setDeleteBusy(false);
     }
-  }
-
-  async function confirmDeletion() {
-    const plan = await deletionPlanFn({ data: { tenantId, scope: deleteScope } });
-    await deleteSections(plan.targets.map((target) => target.tenantId));
   }
 
   if (merchantQuery.isLoading) return <Loading label="جارٍ تحميل حساب التاجر وأقسامه..." />;
@@ -545,7 +534,7 @@ function PlatformMerchantProfile() {
               type="button"
               variant="destructive"
               disabled={deleteBusy || deleteConfirmText !== "DELETE"}
-              onClick={() => void (pendingDeleteIds.length ? deleteSections(pendingDeleteIds) : confirmDeletion())}
+              onClick={() => void runDeletion(deleteScope)}
             >
               {deleteBusy ? "جارٍ الحذف..." : pendingDeleteIds.length ? "متابعة الحذف" : "حذف نهائي"}
             </Button>
