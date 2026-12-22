@@ -1,0 +1,69 @@
+name: Test merchant backup window
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  merchant-backup-window:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: netlite_backup_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d netlite_backup_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: netlite_backup_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Prepare isolated tenant schema
+        run: psql --set ON_ERROR_STOP=1 --file tests/merchant-backup-window-setup.sql
+      - name: Apply the merchant backup migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261222140000_merchant_backup_window.sql
+      - name: Verify the 24-hour rule, privileges and tenant isolation
+        run: psql --set ON_ERROR_STOP=1 --file tests/merchant-backup-window-assertions.sql
+      - name: Prove two simultaneous claims cannot both create a backup
+        run: |
+          psql --set ON_ERROR_STOP=1 -q -c "delete from public.tenant_backup_state;"
+          cat > /tmp/claim-a.sql <<'SQL'
+          set request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
+          set role authenticated;
+          begin;
+          select 'A granted=' || granted from public.claim_merchant_backup();
+          select pg_sleep(3);
+          commit;
+          SQL
+          cat > /tmp/claim-b.sql <<'SQL'
+          set request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
+          set role authenticated;
+          select 'B granted=' || granted from public.claim_merchant_backup();
+          SQL
+          ( psql -At -q -f /tmp/claim-a.sql > /tmp/a.out 2>&1 ) &
+          sleep 0.8
+          ( psql -At -q -f /tmp/claim-b.sql > /tmp/b.out 2>&1 ) &
+          wait
+          cat /tmp/a.out /tmp/b.out
+          grep -q 'A granted=true' /tmp/a.out
+          grep -q 'B granted=false' /tmp/b.out
+          test "$(psql -At -c 'select count(*) from public.tenant_backup_state')" = "1"
