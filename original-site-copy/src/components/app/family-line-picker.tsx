@@ -25,7 +25,8 @@ export function FamilyLinePicker({ value, onChange, allowNew = true }: { value: 
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -110,6 +111,12 @@ export function FamilyLinePicker({ value, onChange, allowNew = true }: { value: 
           )}
         </div>
       </PopoverContent>
-    </Popover>
+      </Popover>
+      {value && !selected && !isLoading ? (
+        <p className="mt-1 text-xs text-destructive">
+          الرقم <Num>{value}</Num> مش مسجل في قسم خطوط العيلة. سجّله هناك الأول، أو اختار رقمًا من القائمة.
+        </p>
+      ) : null}
+    </>
   );
 }
