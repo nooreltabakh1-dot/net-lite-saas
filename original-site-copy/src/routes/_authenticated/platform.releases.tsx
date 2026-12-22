@@ -3,7 +3,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ArrowRight, CirclePause } from "lucide-react";
+import { CirclePause } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformOwnerTenantId, isPlatformOwner } from "@/lib/platform-access";
 import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
@@ -161,7 +161,6 @@ export function PlatformReleases({ embedded = false }: { embedded?: boolean } = 
 
   return <div className="space-y-6" dir="rtl">
     <div>
-      {!embedded && <Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرجوع للنظرة العامة</Link>}
       <h1 className="text-2xl font-bold">إدارة التحديثات</h1>
       <p className="mt-1 text-sm leading-6 text-muted-foreground">اختبر الميزات الجديدة على حساب تاجر واحد أولًا، ثم عمّمها على التجار بعد اعتمادك.</p>
     </div>
