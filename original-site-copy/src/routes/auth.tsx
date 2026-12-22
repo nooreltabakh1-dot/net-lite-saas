@@ -16,6 +16,7 @@ import { AccountAccessSupportForm } from "@/components/app/account-access-suppor
 import { refreshPlatformOwnerAccess } from "@/lib/platform-access";
 import { clearLoginFailures } from "@/lib/login-lock.functions";
 import { getPlatformMaintenanceStatus, resetPlatformMaintenanceCache } from "@/lib/platform-maintenance";
+import { validateMerchantContact } from "@/lib/merchant-contact";
 
 const TURNSTILE_SITE_KEY = "0x4AAAAAAGyByskg8ezU1k2P";
 
@@ -451,14 +452,15 @@ function AuthPage() {
         navigate({ href: safeRedirect(redirect), replace: true });
       } else if (mode === "request") {
         if (!joinSection) return void toast.error("اختار القسم اللي عايز تدخل فيه");
-        if (contactName.trim().length < 2) return void toast.error("اكتب اسمك بشكل صحيح");
+        const contactCheck = validateMerchantContact(contactName, phone);
+        if (!contactCheck.ok) return void toast.error(contactCheck.message);
         if (businessName.trim().length < 2) return void toast.error("اكتب اسم النشاط");
         const { data, error } = await supabase.functions.invoke("submit-tenant-application", {
           body: {
             contactName: contactName.trim(),
             businessName: businessName.trim(),
             email: em,
-            phone: phone.trim(),
+            phone: contactCheck.phone,
             notes: notes.trim(),
             requestedSection: joinSection,
             turnstileToken: await ensureTurnstileToken(),
@@ -745,8 +747,8 @@ function AuthPage() {
               </Field>
               {isRequest && (
                 <>
-                  <Field label="رقم الهاتف أو واتساب">
-                    <Input type="tel" dir="ltr" className="text-start" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                  <Field label="رقم الواتساب الخاص بك">
+                    <Input type="tel" dir="ltr" inputMode="tel" autoComplete="tel" className="text-start" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01xxxxxxxxx" />
                   </Field>
                   <Field label="ملاحظات إضافية (اختياري)">
                     <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="عرفنا باختصار طبيعة نشاطك..." />
