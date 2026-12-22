@@ -159,7 +159,7 @@ export default {
           }
         } else if (name === "merchant family discount reminders") {
           const value = result.value && typeof result.value === "object" ? result.value as Record<string, unknown> : {};
-          const metrics = { created: Number(value.created ?? 0), attempted: Number(value.attempted ?? 0), sent: Number(value.sent ?? 0), failed: Number(value.failed ?? 0) };
+          const metrics = { created: Number(value["created"] ?? 0), attempted: Number(value["attempted"] ?? 0), sent: Number(value["sent"] ?? 0), failed: Number(value["failed"] ?? 0) };
           if (metrics.created || metrics.attempted || metrics.sent || metrics.failed) {
             console.info("[Scheduled merchant family discount reminders]", { cron: controller.cron, scheduledAt: scheduledAt.toISOString(), ...metrics });
           }
