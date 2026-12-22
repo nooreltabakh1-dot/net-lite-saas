@@ -18,7 +18,18 @@ export type PlatformWhatsAppTemplateKey =
   | "join_rejected"
   | "invoice_issued"
   | "support_ticket_owner"
-  | "support_reply_merchant";
+  | "support_reply_merchant"
+  | "subscription_status"
+  | "subscription_reminder"
+  | "subscription_request_owner"
+  | "capacity_request_owner"
+  | "payment_proof_owner"
+  | "customer_activity"
+  | "line_activity"
+  | "whatsapp_status"
+  | "scheduled_invoice_batch"
+  | "family_discount_expiry"
+  | "platform_announcement";
 
 export type PlatformWhatsAppAudience = "merchant" | "owner";
 
@@ -134,6 +145,112 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
       "{التحية} {اسم_التاجر}",
       "تحديث بخصوص بلاغك في Net Lite: {الحالة}.",
       "— Net Lite",
+    ].join("\n"),
+  },
+  {
+    key: "subscription_status",
+    title: "حالة الاشتراك",
+    audience: "merchant",
+    description: "تصل عند الموافقة أو الرفض على طلب اشتراك أو قسم. لا تحمل مبالغ.",
+    variables: [],
+    defaultBody: ["{التحية} {اسم_التاجر}، تم تحديث حالة اشتراكك. افتح Net Lite لمراجعة التفاصيل."].join("\n"),
+  },
+  {
+    key: "subscription_reminder",
+    title: "تذكير قبل انتهاء الاشتراك",
+    audience: "merchant",
+    description: "تصل قبل انتهاء اشتراك النشاط بخمسة أيام ويوم ويوم الانتهاء.",
+    variables: [],
+    defaultBody: ["{التحية} {اسم_التاجر}، اشتراك نشاطك قارب على الانتهاء. افتح Net Lite للتجديد."].join("\n"),
+  },
+  {
+    key: "subscription_request_owner",
+    title: "طلب اشتراك أو تجديد للمالك",
+    audience: "owner",
+    description: "تنبيه لمالك المنصة عند وصول طلب اشتراك أو تجديد من تاجر.",
+    variables: ["اسم_النشاط"],
+    defaultBody: [
+      "{التحية} مع حضرتك {اسم_التاجر}",
+      "وصل طلب اشتراك أو تجديد من نشاط «{اسم_النشاط}».",
+      "راجعه من لوحة المنصة.",
+      "— Net Lite",
+    ].join("\n"),
+  },
+  {
+    key: "capacity_request_owner",
+    title: "طلب زيادة سعة للمالك",
+    audience: "owner",
+    description: "تنبيه لمالك المنصة عند طلب تاجر زيادة حد العملاء.",
+    variables: ["اسم_النشاط"],
+    defaultBody: [
+      "{التحية} مع حضرتك {اسم_التاجر}",
+      "طلب نشاط «{اسم_النشاط}» زيادة سعة العملاء.",
+      "راجعه من لوحة المنصة.",
+      "— Net Lite",
+    ].join("\n"),
+  },
+  {
+    key: "payment_proof_owner",
+    title: "إثبات دفع جديد للمالك",
+    audience: "owner",
+    description: "تنبيه لمالك المنصة عند إرفاق تاجر إثبات تحويل مع طلب.",
+    variables: ["اسم_النشاط"],
+    defaultBody: [
+      "{التحية} مع حضرتك {اسم_التاجر}",
+      "أرفق نشاط «{اسم_النشاط}» إثبات تحويل جديد مع طلبه.",
+      "راجعه من لوحة المنصة.",
+      "— Net Lite",
+    ].join("\n"),
+  },
+  {
+    key: "customer_activity",
+    title: "عميل جديد",
+    audience: "merchant",
+    description: "تصل عند إضافة عميل جديد. لا تحمل اسم العميل ولا بياناته.",
+    variables: [],
+    defaultBody: ["{التحية} {اسم_التاجر}، تمت إضافة عميل جديد. افتح Net Lite للمتابعة."].join("\n"),
+  },
+  {
+    key: "line_activity",
+    title: "خط جديد",
+    audience: "merchant",
+    description: "تصل عند إضافة خط جديد. لا تحمل اسم العميل ولا بياناته.",
+    variables: [],
+    defaultBody: ["{التحية} {اسم_التاجر}، تمت إضافة خط جديد. افتح Net Lite للمتابعة."].join("\n"),
+  },
+  {
+    key: "whatsapp_status",
+    title: "تعذر إرسال واتساب",
+    audience: "merchant",
+    description: "تنبيه لصاحب النشاط عندما يفشل إرسال واتساب من حسابه.",
+    variables: [],
+    defaultBody: ["{التحية} {اسم_التاجر}، تعذر إرسال رسالة واتساب من حسابك. افتح Net Lite للمراجعة."].join("\n"),
+  },
+  {
+    key: "scheduled_invoice_batch",
+    title: "فواتير التجديد المجدولة",
+    audience: "merchant",
+    description: "تصل عند إصدار فواتير التجديد في موعدها. لا تحمل أعدادًا ولا مبالغ.",
+    variables: [],
+    defaultBody: ["{التحية} {اسم_التاجر}، تم إصدار فواتير التجديد المجدولة. افتح Net Lite لمراجعتها."].join("\n"),
+  },
+  {
+    key: "family_discount_expiry",
+    title: "انتهاء خصم خط العائلة",
+    audience: "merchant",
+    description: "تصل قبل انتهاء خصم خط العائلة. لا تحمل أسماء عملاء.",
+    variables: [],
+    defaultBody: ["{التحية} {اسم_التاجر}، اقترب موعد انتهاء خصم خط العائلة. افتح Net Lite للمتابعة."].join("\n"),
+  },
+  {
+    key: "platform_announcement",
+    title: "رسالة من إدارة المنصة",
+    audience: "merchant",
+    description: "تصل عندما ترسل إدارة المنصة رسالة للتجار.",
+    variables: ["نص_الرسالة"],
+    defaultBody: [
+      "{التحية} {اسم_التاجر}، رسالة من إدارة Net Lite:",
+      "{نص_الرسالة}",
     ].join("\n"),
   },
 ] as const;
