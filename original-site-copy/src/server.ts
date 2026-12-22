@@ -36,6 +36,18 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
   });
 }
 
+// Hashed files under /assets/ are served immutable by public/_headers, so the HTML
+// entry that names those hashes must always be revalidated: otherwise a browser can
+// pair fresh HTML with a stale asset map and request chunks that no longer exist.
+function withHtmlCachePolicy(response: Response): Response {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("text/html")) return response;
+  if (response.headers.has("cache-control")) return response;
+  const headers = new Headers(response.headers);
+  headers.set("cache-control", "no-cache");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 function isH3SwallowedErrorBody(body: string): boolean {
   try {
     const payload = JSON.parse(body) as { unhandled?: unknown; message?: unknown };
@@ -54,7 +66,7 @@ export default {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, options);
-      return await normalizeCatastrophicSsrResponse(response);
+      return withHtmlCachePolicy(await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {
