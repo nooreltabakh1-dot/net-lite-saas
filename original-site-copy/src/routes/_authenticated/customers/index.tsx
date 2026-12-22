@@ -38,7 +38,7 @@ function CustomersPage() {
   const { days, secondDay } = useRenewalDays();
   const q = useQuery(activeCustomerListQuery({ tab, search, cursor, pageSize: 30, renewalDays: days }));
   const countsQuery = useQuery(activeCustomerDirectoryCountsQuery());
-  const pay = usePaymentMap(loadedRows.map(customer => customer.id));
+  const { paymentState: pay, error: paymentError } = usePaymentMap(loadedRows.map(customer => customer.id));
 
   useEffect(() => {
     if (!q.data) return;
@@ -72,6 +72,7 @@ function CustomersPage() {
           <EmptyState title={search ? "لا توجد نتائج" : "لا يوجد عملاء هنا بعد"} hint={search ? "جرّب رقمًا أو اسمًا آخر" : "ابدأ بإضافة أول عميل أو استورد بياناتك القديمة من الإعدادات."} action={!search && <Button className="nl-new-customer-button rounded-full px-5 text-white" onClick={() => setAdd(true)}><span>عميل جديد</span><Plus className="size-4" /></Button>} />
         ) : (
           <>
+            {paymentError ? <p className="text-xs text-destructive">تعذر تحميل حالة السداد لهذه القائمة.</p> : null}
             <div className="grid gap-3 md:grid-cols-2">{loadedRows.map(customer => <CustomerCard key={customer.id} c={customer} payment={pay(customer.id)} glass />)}</div>
             {hasMore || q.error ? (
               <div className="flex flex-col items-center gap-2 py-2">

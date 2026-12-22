@@ -53,7 +53,7 @@ function SearchPage() {
   });
   const pq = useQuery(packagesQuery());
   const pageRows = pageQuery.data?.rows ?? [];
-  const pay = usePaymentMap(pageRows.map(customer => customer.id));
+  const { paymentState: pay, error: paymentError } = usePaymentMap(pageRows.map(customer => customer.id));
   const results = useMemo(
     () => pageRows.filter(customer => payment === "all" || pay(customer.id) === payment),
     [pageRows, payment, pay],
@@ -153,6 +153,7 @@ function SearchPage() {
             <p className="mb-2 text-sm text-muted-foreground">
               {payment === "all" ? `عرض ${pageRows.length} نتيجة في الصفحة` : `${results.length} نتيجة مطابقة لحالة الدفع في هذه الصفحة`}
             </p>
+            {paymentError ? <p className="text-xs text-destructive">تعذر تحميل حالة السداد لهذه النتائج.</p> : null}
             {results.length === 0 ? (
               <EmptyState title="لا توجد نتائج مطابقة في هذه الصفحة" />
             ) : (
