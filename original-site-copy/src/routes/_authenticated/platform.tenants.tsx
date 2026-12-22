@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute, Link, Outlet, redirect, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowRight, Store, RefreshCw, Users, CalendarDays, Clock3 } from "lucide-react";
+import { Store, RefreshCw, Users, CalendarDays, Clock3 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { isMerchantOnline } from "@/lib/tenant-presence";
@@ -187,7 +187,6 @@ function PlatformTenants() {
   if (merchants.error) return <ErrorBox error={merchants.error} onRetry={() => void merchants.refetch()} />;
 
   return <div className="space-y-4" dir="rtl">
-    <Link to="/platform" className="inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرئيسية</Link>
     <PageHeader title="إدارة التجار" subtitle="إدارة حسابات الأنشطة التجارية واشتراكاتها" action={<Button variant="outline" size="icon" onClick={() => void merchants.refetch()} aria-label="تحديث"><RefreshCw className="size-4"/></Button>} />
     <SearchBox value={search} onChange={setSearch} placeholder="ابحث باسم التاجر أو البريد أو النشاط"/>
     <p className="text-xs text-muted-foreground">إجمالي عدد التجار: <strong className="font-semibold text-foreground tabular-nums">{counts.all.toLocaleString("ar-EG-u-nu-latn")}</strong></p>
