@@ -90,14 +90,14 @@ const items = [
   { to: "/assistant", label: "المساعد الذكي", icon: Bot, ready: true },
   { to: "/platform/tenants", label: "إدارة التجار", icon: Store, ready: true },
   { to: "/platform/applications", label: "طلبات الانضمام", icon: ClipboardList, ready: true },
-  { to: "/platform/subscriptions", label: "الاشتراكات والباقات", icon: CreditCard, ready: true },
+  { to: "/platform/subscriptions", label: "طلب اشتراك", icon: CreditCard, ready: true },
   { to: "/platform/support", label: "الدعم الفني", icon: Bug, ready: true },
   { to: "/settings", label: "إعدادات المنصة", icon: Settings, ready: true },
 ];
 
 // Mobile owner navigation: keep the four primary destinations in the bottom bar.
 const PLATFORM_BOTTOM = [items[0]!, items[2]!, items[3]!, items[4]!];
-const PLATFORM_MORE = [items[1]!, items[5]!, items[7]!];
+const PLATFORM_MORE = items.filter((item) => ["/assistant", "/platform/support", "/settings"].includes(item.to));
 
 
 function EtisalatHeaderBrand({ slug, tenantAware = true }: { slug?: string | null; tenantAware?: boolean } = {}) {
@@ -228,12 +228,12 @@ export function PlatformShell() {
             to={item.to as "/platform"}
             activeOptions={{ exact: item.to === "/platform" }}
             className={cn(
-              "relative z-10 flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition-colors duration-300 motion-reduce:transition-none",
+              "relative z-10 flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2.5 text-[11px] font-medium leading-none whitespace-nowrap transition-colors duration-300 motion-reduce:transition-none",
               (path === item.to || (item.to !== "/platform" && path.startsWith(item.to + "/"))) ? "text-foreground" : "text-muted-foreground",
             )}
           >
-            <item.icon className={cn("size-5", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to + "/"))) && "stroke-[2.4]")} />
-            {item.label}
+            <item.icon className={cn("size-5 shrink-0", (path === item.to || (item.to !== "/platform" && path.startsWith(item.to + "/"))) && "stroke-[2.4]")} />
+            <span className="max-w-full truncate leading-none">{item.label}</span>
           </Link>
         ))}
         <button
