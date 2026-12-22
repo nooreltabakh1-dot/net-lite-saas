@@ -622,7 +622,7 @@ export const groupMembersQuery = () =>
         return await fetchAll<GroupCustomerWithLines>((from, to) =>
           supabase
             .from("customers")
-            .select("id,name,status,whatsapp_number,subscriptions!inner(id,family_number,status,renewal_day,activation_number,package_type,label,package_name,size_gb,price)")
+            .select("id,name,status,whatsapp_number,subscriptions!subscriptions_tenant_customer_fkey!inner(id,family_number,status,renewal_day,activation_number,package_type,label,package_name,size_gb,price)")
             .not("subscriptions.family_number", "is", null)
             .neq("subscriptions.family_number", "")
             .order("created_at", { ascending: false })
