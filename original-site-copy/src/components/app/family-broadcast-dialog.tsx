@@ -146,7 +146,7 @@ export function FamilyBroadcastDialog({
             </div>
           ) : null}
 
-          {preview && !preview.blockedReason ? (
+          {preview ? (
             <>
               <div className="flex items-center justify-between rounded-xl border px-3 py-2 text-sm">
                 <span className="text-muted-foreground">سيصل إلى</span>
