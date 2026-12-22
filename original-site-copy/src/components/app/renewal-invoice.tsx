@@ -1,5 +1,5 @@
 import type { AppSettings, InvoiceWithRefs } from "@/lib/data";
-import { cycleLabel, deadlineLabel, formatDate, formatDateTime, invoiceDayFor, money, PAYMENT_NUMBER, renewalPackageLabel, subscribedPhone } from "@/lib/rules";
+import { cycleLabel, deadlineLabel, formatDate, formatDateTime, invoiceDayFor, money, renewalPackageLabel, subscribedPhone } from "@/lib/rules";
 
 /** Customer-facing paid invoice: only essential merchant identity fields plus invoice facts. */
 export function RenewalInvoice({ invoice, overdue, settings }: { invoice: InvoiceWithRefs; overdue: boolean; settings: AppSettings | null }) {
@@ -9,6 +9,9 @@ export function RenewalInvoice({ invoice, overdue, settings }: { invoice: Invoic
   const businessName = settings?.business_name?.trim();
   const businessPhone = settings?.business_phone?.trim();
   const invoiceFooter = settings?.invoice_footer?.trim();
+  // The merchant owns this. With no number set the payment block is left out entirely
+  // rather than printing a placeholder the customer cannot pay to.
+  const paymentNumbers = settings?.payment_numbers?.trim();
   return (
     <article dir="rtl" data-invoice-document className="mx-auto w-full max-w-2xl break-words rounded-3xl border border-invoice-rule bg-invoice-paper px-5 py-7 font-sans text-invoice-ink sm:px-8 sm:py-9">
       <header className="border-b border-invoice-rule pb-6 text-center">
@@ -38,11 +41,13 @@ export function RenewalInvoice({ invoice, overdue, settings }: { invoice: Invoic
         </section>
       ) : (
         <>
-          <section className="border-b border-invoice-rule py-6">
-            <h2 className="text-lg font-bold">💳 طريقة الدفع</h2>
-            <p dir="ltr" className="my-5 text-center text-3xl font-bold text-invoice-money sm:text-4xl">{PAYMENT_NUMBER}</p>
-            <p className="text-center text-lg font-semibold">InstaPay أو محفظة إلكترونية</p>
-          </section>
+          {paymentNumbers && (
+            <section className="border-b border-invoice-rule py-6">
+              <h2 className="text-lg font-bold">💳 طريقة الدفع</h2>
+              <p dir="ltr" className="my-5 text-center text-3xl font-bold text-invoice-money sm:text-4xl">{paymentNumbers}</p>
+              <p className="text-center text-lg font-semibold">InstaPay أو محفظة إلكترونية</p>
+            </section>
+          )}
           <section className="space-y-3 border-b border-invoice-rule py-6">
             <h2 className="text-lg">📸 بعد التحويل برجاء إرسال:</h2>
             <ul className="list-inside list-disc space-y-2">
