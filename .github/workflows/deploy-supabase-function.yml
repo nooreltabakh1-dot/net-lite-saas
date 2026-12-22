@@ -48,7 +48,8 @@ jobs:
         run: |
           supabase functions deploy "${{ inputs.function_name }}" \
             --project-ref jinagoojhznhrnsxexvb \
-            --workdir original-site-copy
+            --workdir original-site-copy \
+            --yes
 
       - name: Explain what is missing
         if: steps.token.outputs.have == 'no'
