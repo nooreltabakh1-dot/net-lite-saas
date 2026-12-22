@@ -89,7 +89,9 @@ function PlatformSubscriptions() {
         ].filter(Boolean))].filter(id=>!excludedTenantIds.includes(id));
       }
 
-      let requestQuery=db.from("platform_subscription_requests").select("*",{count:"exact"}).order("created_at",{ascending:false});
+      // Reviewed cards are never shown: approval deletes the request, and a surviving
+      // approved row must not look like a live request.
+      let requestQuery=db.from("platform_subscription_requests").select("*",{count:"exact"}).order("created_at",{ascending:false}).eq("status","pending");
       for(const excludedId of excludedTenantIds) requestQuery=requestQuery.neq("tenant_id",excludedId);
       if(searchTerm){
         if(!matchedTenantIds?.length) requestQuery=requestQuery.eq("tenant_id","00000000-0000-0000-0000-000000000000");
@@ -102,7 +104,7 @@ function PlatformSubscriptions() {
       const [pageResult,totalResult,pendingResult]=await Promise.all([
         requestQuery.range(requestPage*20,(requestPage+1)*20-1),
         (async()=>{
-          let q=db.from("platform_subscription_requests").select("id",{count:"exact",head:true});
+          let q=db.from("platform_subscription_requests").select("id",{count:"exact",head:true}).eq("status","pending");
           for(const id of excludedTenantIds) q=q.neq("tenant_id",id);
           return q;
         })(),
@@ -218,6 +220,42 @@ function PlatformSubscriptions() {
     staleTime: 30_000,
   });
 
+  const orphans=useQuery({
+    queryKey:["platform-subscription-request-orphans"],
+    queryFn:async()=>{
+      const {data,error}=await db.from("platform_subscription_requests")
+        .select("id,status,created_at")
+        .in("status",["approved","rejected"])
+        .order("created_at",{ascending:false})
+        .limit(50);
+      if(error)throw error;
+      return (data??[]) as {id:string;status:string;created_at:string}[];
+    },
+    staleTime:30_000,
+  });
+
+  const cleanupOrphans=useMutation({
+    mutationFn:async()=>{
+      const rows=orphans.data??[];
+      let removed=0;
+      const failures:string[]=[];
+      for(const row of rows){
+        const {data,error}=await db.from("platform_subscription_requests").select("proof_path").eq("id",row.id).maybeSingle();
+        if(error){failures.push(error.message);continue;}
+        try{await deleteReviewedSubscriptionRequest(row.id,data?.proof_path??null);removed++;}
+        catch(cleanupError){failures.push(cleanupError instanceof Error?cleanupError.message:"تعذر حذف بطاقة الطلب");}
+      }
+      return {removed,failed:failures.length,firstFailure:failures[0]??null};
+    },
+    onSuccess:(result)=>{
+      if(result.failed)toast.error(`تم حذف ${result.removed} بطاقة، وتعذر حذف ${result.failed}. ${result.firstFailure??""}`.trim());
+      else toast.success("تم حذف بطاقات الطلبات المراجعة.");
+      void orphans.refetch();
+      void qc.invalidateQueries({queryKey:["platform-subscription-requests-redesign"]});
+    },
+    onError:e=>toast.error(e instanceof Error?e.message:"تعذر حذف بطاقات الطلبات المراجعة"),
+  });
+
   const review=useMutation({
     mutationFn:async({id,status}: {id:string;status:"approved"|"rejected"})=>{
       const decisionNote=(note[id]??"").trim();
@@ -241,11 +279,21 @@ function PlatformSubscriptions() {
       if(!data)throw new Error("تمت مراجعة الطلب بالفعل أو لم يعد معلقًا");
       try { await notifyMerchantOfSubscriptionDecision({data:{requestId:id}}); }
       catch(notificationError) { console.warn("Could not notify merchant about subscription decision",notificationError); }
-      await deleteReviewedSubscriptionRequest(id,requestRow.proof_path??null);
-      return {deleted:true};
+      try{
+        await deleteReviewedSubscriptionRequest(id,requestRow.proof_path??null);
+        return {deleted:true,cleanupError:null as string|null};
+      }catch(cleanupError){
+        // The decision is already committed. A failed cleanup is reported as a
+        // cleanup failure, never as a failed approval or a completed one.
+        return {deleted:false,cleanupError:cleanupError instanceof Error?cleanupError.message:"تعذر حذف بطاقة الطلب"};
+      }
     },
-    onSuccess:(_result,v)=>{
-      toast.success(v.status==="approved"?"تم قبول الطلب وحذف بطاقة الطلب بالكامل.":"تم رفض الطلب وحذف بطاقة الطلب بالكامل.");
+    onSuccess:(result,v)=>{
+      if(result.deleted){
+        toast.success(v.status==="approved"?"تم قبول الطلب وحذف بطاقة الطلب بالكامل.":"تم رفض الطلب وحذف بطاقة الطلب بالكامل.");
+      }else{
+        toast.warning(v.status==="approved"?"تم قبول الطلب، لكن تعذر حذف بطاقة الطلب. القرار محفوظ ويمكن إعادة محاولة الحذف.":"تم رفض الطلب، لكن تعذر حذف بطاقة الطلب. القرار محفوظ ويمكن إعادة محاولة الحذف.");
+      }
       // The accumulated-page hook keeps earlier pages in local state. Reset to
       // the first page so a deleted reviewed request cannot remain as a stale card.
       setRequestPage(0);
@@ -311,6 +359,14 @@ function PlatformSubscriptions() {
       الطلبات المنتظرة للمراجعة: <strong className="text-foreground">{requests.data.pendingCount}</strong>
       {searchTerm&&<><span className="mx-2">•</span>نتائج البحث في القسم الحالي: <strong className="text-foreground">{filter==="expired"?(expiredMerchants.data?.count??0):requests.data.count}</strong></>}
     </p>
+
+    {!!orphans.data?.length&&<Card className="space-y-2 border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+      <p className="font-semibold">طلبات تمت مراجعتها ولم تُحذف بطاقتها: {orphans.data.length}</p>
+      <p className="text-xs leading-6 text-muted-foreground">القرار محفوظ في قاعدة البيانات ولا يظهر في القائمة. بطاقة الطلب بقيت لأن حذفها لم يكتمل، ويمكن إعادة المحاولة الآن.</p>
+      <Button type="button" variant="outline" disabled={cleanupOrphans.isPending} onClick={()=>{if(window.confirm("سيتم حذف بطاقات الطلبات المراجعة نهائيًا. هل تريد المتابعة؟"))cleanupOrphans.mutate();}}>
+        {cleanupOrphans.isPending?"جارٍ الحذف...":"إعادة محاولة حذف البطاقات المعلقة"}
+      </Button>
+    </Card>}
 
     <Segmented value={filter} onChange={(value) => {setFilter(value);setRequestPage(0);}} options={requestFilters.map((item) => ({value:item.id,label:item.label}))} />
 
@@ -422,3 +478,4 @@ function PlatformSubscriptions() {
     {filter!=="expired" && accumulatedRequests.length < requests.data.count && <ScrollSentinel rearmKey={accumulatedRequests.length} disabled={requests.isFetching} onLoadMore={() => { if (!requests.isFetching && accumulatedRequests.length >= (requestPage + 1) * 20) setRequestPage((value) => value + 1); }} /> }
   </div>;
 }
+
