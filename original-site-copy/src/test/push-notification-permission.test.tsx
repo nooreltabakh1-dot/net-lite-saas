@@ -41,7 +41,7 @@ vi.mock("@/integrations/supabase/client", () => ({
       for (const method of ["select", "eq", "is", "order"]) {
         query[method] = () => query;
       }
-      query.limit = async () => ({ data: [], error: null });
+      query["limit"] = async () => ({ data: [], error: null });
       return query;
     },
   },
@@ -135,7 +135,7 @@ describe("push notification permission synchronization", () => {
     expect(await screen.findByText(/إذن الإشعارات مرفوض/)).toBeInTheDocument();
 
     act(() => {
-      (window as Window & { __setNotificationPermission: (value: NotificationPermission) => void })
+      (window as unknown as Window & { __setNotificationPermission: (value: NotificationPermission) => void })
         .__setNotificationPermission("granted");
       fireEvent(document, new Event("visibilitychange"));
     });
