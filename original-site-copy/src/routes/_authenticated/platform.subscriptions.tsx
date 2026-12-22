@@ -2,14 +2,13 @@ import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowRight, CheckCircle2, CreditCard, RefreshCw, Search, XCircle } from "lucide-react";
+import { ArrowRight, CheckCircle2, CreditCard, RefreshCw, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { formatDate } from "@/lib/rules";
-import { Card, EmptyState, ErrorBox, Loading, Pill, Segmented } from "@/components/app/common";
+import { Card, EmptyState, ErrorBox, Loading, Pill, SearchBox, Segmented } from "@/components/app/common";
 import { useAccumulatedPages } from "@/components/app/show-more";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { notifyMerchantOfSubscriptionDecision } from "@/lib/push.functions";
@@ -63,7 +62,6 @@ const requestFilters: {id:RequestFilter;label:string}[] = [
 function PlatformSubscriptions() {
   const qc=useQueryClient();
   const [filter,setFilter]=useState<RequestFilter>("all");
-  const [searchInput,setSearchInput]=useState("");
   const [searchTerm,setSearchTerm]=useState("");
   const [note,setNote]=useState<Record<string,string>>({});
   const [requestPage,setRequestPage]=useState(0);
@@ -341,14 +339,7 @@ function PlatformSubscriptions() {
       <p className="mt-1 text-sm text-muted-foreground">تابع طلبات الاشتراك والتجديد، وراجع التجار داخل مهلة الاحتفاظ بعد انتهاء اشتراكهم.</p>
     </div>
 
-    <form className="flex gap-2" onSubmit={e=>{e.preventDefault();setRequestPage(0);setSearchTerm(searchInput.trim());}}>
-      <div className="relative min-w-0 flex-1">
-        <Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
-        <Input className="pe-9" value={searchInput} onChange={e=>setSearchInput(e.target.value)} placeholder="ابحث باسم التاجر أو رابط النشاط أو المعرّف"/>
-      </div>
-      <Button type="submit" disabled={requests.isFetching}><Search className="ms-1 size-4"/> بحث</Button>
-      {searchTerm&&<Button type="button" variant="outline" onClick={()=>{setSearchInput("");setSearchTerm("");setRequestPage(0);}}>مسح</Button>}
-    </form>
+    <SearchBox value={searchTerm} onChange={(value)=>{setSearchTerm(value);setRequestPage(0);}} placeholder="ابحث باسم التاجر أو رابط النشاط أو المعرّف"/>
 
     <p className="text-xs text-muted-foreground">
       إجمالي الطلبات: <strong className="text-foreground">{requests.data.totalCount}</strong>
@@ -475,5 +466,6 @@ function PlatformSubscriptions() {
     {filter!=="expired" && accumulatedRequests.length < requests.data.count && <ScrollSentinel rearmKey={accumulatedRequests.length} disabled={requests.isFetching} onLoadMore={() => { if (!requests.isFetching && accumulatedRequests.length >= (requestPage + 1) * 20) setRequestPage((value) => value + 1); }} /> }
   </div>;
 }
+
 
 
