@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 export function FamilyLinePicker({ value, onChange, allowNew = true }: { value: string; onChange: (v: string) => void; allowNew?: boolean }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const { data: lines = [], isLoading } = useQuery(familyLineDirectoryQuery());
+  const { data: lines = [], isLoading, error } = useQuery(familyLineDirectoryQuery());
   const selected = lines.find((line) => line.group_number === value);
   const results = useMemo(() => filterFamilyLines(lines, query), [lines, query]);
   const typed = query.trim();
@@ -47,6 +47,9 @@ export function FamilyLinePicker({ value, onChange, allowNew = true }: { value: 
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
+        {error ? (
+          <p className="border-b px-3 py-2 text-xs text-destructive">تعذر تحميل خطوط العائلة المسجلة. أغلق القائمة وحاول مرة أخرى.</p>
+        ) : null}
         <div className="border-b p-2">
           <div className="relative">
             <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />

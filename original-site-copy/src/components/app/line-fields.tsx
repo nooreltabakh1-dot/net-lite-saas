@@ -47,7 +47,7 @@ export function lineFromSub(s: Pick<Subscription, "package_id" | "package_type" 
 }
 
 export function LineFields({ value, onChange, showLabel, showRenewalDay = true, familyRequired = true }: { value: LineInput; onChange: (v: LineInput) => void; showLabel?: boolean; showRenewalDay?: boolean; familyRequired?: boolean }) {
-  const { data: packages = [] } = useQuery(packagesQuery());
+  const { data: packages = [], error: packagesError } = useQuery(packagesQuery());
   const { secondDay } = useRenewalDays();
   const set = (patch: Partial<LineInput>) => onChange({ ...value, ...patch });
   const isAir = value.package_type === "air";
@@ -82,7 +82,10 @@ export function LineFields({ value, onChange, showLabel, showRenewalDay = true, 
               ))}
           </NativeSelect>
         </Field>
-        {!packages.length && (
+        {packagesError ? (
+          <p className="mt-1 text-xs text-destructive">تعذر تحميل الباقات. أغلق النافذة وحاول مرة أخرى.</p>
+        ) : null}
+        {!packagesError && !packages.length && (
           <p className="mt-1 text-xs text-warning">لا توجد باقات بعد — أضف الباقات من صفحة الباقات والأسعار.</p>
         )}
       </div>

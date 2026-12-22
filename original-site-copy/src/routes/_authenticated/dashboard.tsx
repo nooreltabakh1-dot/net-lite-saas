@@ -70,6 +70,8 @@ function Dashboard() {
       </section>
 
       {stats.error && <ErrorBox error={stats.error} onRetry={() => stats.refetch()} />}
+      {renewalCounts.error && <ErrorBox error={renewalCounts.error} onRetry={() => renewalCounts.refetch()} />}
+      {settings.error && <ErrorBox error={settings.error} onRetry={() => settings.refetch()} />}
 
       {needsPaymentNumber && (
         <Card role="status" className="border-warning/35 p-3">
@@ -101,7 +103,7 @@ function Dashboard() {
         {s ? (
           <>
             <Stat icon={Users} label="العملاء النشطون" value={<Num>{s.active_customers}</Num>} to="/customers" />
-            <Stat icon={CalendarPlus} label={`الدورة القادمة (${next.day})`} value={<Num>{nextCount}</Num>} to="/renewals" />
+            <Stat icon={CalendarPlus} label={`الدورة القادمة (${next.day})`} value={renewalCounts.error ? <span className="text-muted-foreground">—</span> : <Num>{nextCount}</Num>} to="/renewals" />
             <Stat icon={BookmarkPlus} label="محجوزون" value={<Num>{s.reserved_customers}</Num>} tone="text-info" to="/bookings" />
             <Stat icon={AlertCircle} label="عملاء غير مسددين" value={<Num>{s.debtors}</Num>} tone="text-warning" to="/debts" />
             <Stat icon={CheckCircle2} label="فواتير مدفوعة هذا الشهر" value={<Num>{s.paid_count_month}</Num>} tone="text-success" to="/invoices" />
@@ -119,7 +121,7 @@ function Dashboard() {
         ) : null}
       </div>
 
-      {renewalOverviewFlag.data === true && !renewalCounts.isLoading && (
+      {renewalOverviewFlag.data === true && !renewalCounts.isLoading && !renewalCounts.error && (
         <Card className="space-y-2 border-primary/30 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>

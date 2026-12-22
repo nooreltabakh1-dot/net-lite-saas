@@ -3,7 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Pencil, Trash2, CalendarClock, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, EmptyState, Loading, Num, Pill } from "@/components/app/common";
+import { Card, EmptyState, ErrorBox, Loading, Num, Pill } from "@/components/app/common";
 import { ConfirmDialog } from "@/components/app/confirm";
 import { FamilyBroadcastDialog } from "@/components/app/family-broadcast-dialog";
 import { WhatsAppIconLink } from "@/components/app/whatsapp";
@@ -35,6 +35,16 @@ function GroupPage() {
   const { days, isWe } = useRenewalDays();
 
   if (gq.isLoading || cq.isLoading) return <Loading />;
+  if (gq.error || cq.error)
+    return (
+      <ErrorBox
+        error={gq.error ?? cq.error}
+        onRetry={() => {
+          void gq.refetch();
+          void cq.refetch();
+        }}
+      />
+    );
   if (!group && members.length === 0) return <EmptyState title="خط العائله غير موجود" action={<Button asChild><Link to="/groups">خطوط العائله</Link></Button>} />;
 
   const quota = familyGroupCapacity(members);
