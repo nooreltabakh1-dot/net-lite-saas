@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowRight, CheckCircle2, CreditCard, RefreshCw, XCircle } from "lucide-react";
+import { CheckCircle2, CreditCard, RefreshCw, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedTenantIds, isPlatformOwner } from "@/lib/platform-access";
 import { formatDate } from "@/lib/rules";
@@ -334,7 +334,6 @@ function PlatformSubscriptions() {
 
   return <div className="space-y-5" dir="rtl">
     <div>
-      <Link to="/platform" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><ArrowRight className="size-3"/> الرجوع للمنصة</Link>
       <h1 className="text-2xl font-bold">طلب اشتراك</h1>
       <p className="mt-1 text-sm text-muted-foreground">تابع طلبات الاشتراك والتجديد، وراجع التجار داخل مهلة الاحتفاظ بعد انتهاء اشتراكهم.</p>
     </div>
