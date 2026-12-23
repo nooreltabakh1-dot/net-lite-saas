@@ -175,6 +175,9 @@ function EtisalatIntro() {
  */
 export function AppReadyOverlay() {
   const [section, setSection] = useState<"we" | "etisalat" | null>(null);
+  // The public price list is a page a customer opens from a link: it must land on
+  // the packages, with no app intro in front of it.
+  const isPublicPriceList = typeof window !== "undefined" && window.location.pathname.startsWith("/list/");
 
   useEffect(() => {
     let cancelled = false;
@@ -226,6 +229,8 @@ export function AppReadyOverlay() {
       window.clearTimeout(timeoutId);
     };
   }, []);
+
+  if (isPublicPriceList) return null;
 
   if (section === null) {
     return (
