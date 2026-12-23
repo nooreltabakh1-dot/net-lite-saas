@@ -17,6 +17,8 @@ export function priceListUrl(token: string): string {
 export type PriceListPackage = {
   id: string;
   name: string;
+  /** "mobile" or "air": the same field the packages screen shows its Home 4G chip from. */
+  type: string;
   price: number;
   size_gb: number;
   minutes: number;
