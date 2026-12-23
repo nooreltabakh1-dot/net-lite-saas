@@ -114,7 +114,7 @@ function PublicPriceList() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
-                          <Smartphone className="size-3.5" /> {pkg.type === "air" ? "باقة راوتر" : "باقة موبايل"}
+                          <Smartphone className="size-3.5" /> {pkg.type === "air" ? "باقة راوتر هوائي" : "باقة موبايل"}
                         </p>
                         <p className="mt-0.5 text-sm font-extrabold text-foreground">{pkg.name}</p>
                       </div>
