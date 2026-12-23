@@ -126,7 +126,7 @@ export function FamilyLinePicker({ value, onChange }: { value: string; onChange:
                 <ExternalLink className="size-3.5" /> افتح خطوط العائلة
               </Link>
             </div>
-          )}
+          ) : null}
         </div>
       </PopoverContent>
       </Popover>
