@@ -49,6 +49,18 @@ export function sectionHeading(key: SectionKey): string {
   return key === "we" ? "باقات وي" : "باقات اتصالات";
 }
 
+/** Cairo day of the month, so the card's renewal line follows the merchant's cycles. */
+export function cairoDayOfMonth(now: Date = new Date()): number {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", day: "numeric" }).formatToParts(now);
+  const value = Number(parts.find((part) => part.type === "day")?.value ?? "1");
+  return Number.isFinite(value) && value > 0 ? value : 1;
+}
+
+/** Day 1 to 15 renews on the 15th; from day 16 to the end of the month, on the 1st. */
+export function renewalLine(now: Date = new Date()): string {
+  return cairoDayOfMonth(now) <= 15 ? "تجديد يوم 15 من كل شهر" : "تجديد يوم 1 من كل شهر";
+}
+
 export function sectionTabLabel(key: SectionKey): string {
   return sectionLabel(key);
 }

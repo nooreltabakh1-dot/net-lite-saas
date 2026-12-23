@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, MessageCircle } from "lucide-react";
+import { Loader2, MessageCircle, Smartphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SectionBrandLogo } from "@/components/app/section-switcher-bar";
 import {
   SECTION_COLORS,
   bookingMessage,
   formatAmount,
+  renewalLine,
   sectionHeading,
   sectionTabLabel,
   whatsappBookingUrl,
@@ -66,12 +67,12 @@ function PublicPriceList() {
   return (
     <div dir="rtl" className="min-h-screen" style={{ background: `linear-gradient(180deg, ${colors.soft} 0%, hsl(var(--background)) 46%)` }}>
       <div className="mx-auto w-full max-w-xl px-4 pb-10 pt-6">
-        <p className="text-xs font-semibold" style={{ color: colors.ink }}>{current?.business || ""}</p>
+        <p className="text-xs font-semibold" style={{ color: colors.ink }}>{current ? sectionTabLabel(current.key) : ""}</p>
         <h1 className="mt-1 text-2xl font-extrabold leading-tight text-foreground">اختر باقتك على حسب راحتك</h1>
         <p className="mt-1 text-sm text-muted-foreground">اضغط على القسم، شوف الباقات والأسعار، واحجز على واتساب في خطوة واحدة.</p>
 
         {sections.length > 1 && (
-          <div className="mt-4 grid grid-cols-2 gap-2">
+          <div role="tablist" aria-label="أقسام التاجر" className="mt-4 flex gap-1 rounded-2xl bg-muted p-1">
             {sections.map((section) => {
               const active = current?.key === section.key;
               const tone = SECTION_COLORS[section.key];
@@ -79,14 +80,13 @@ function PublicPriceList() {
                 <button
                   key={section.key}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setPicked(section.key)}
-                  aria-pressed={active}
-                  className="flex items-center justify-center gap-2 rounded-2xl border bg-card px-3 py-3 text-sm font-extrabold transition-shadow"
-                  style={active
-                    ? { borderColor: tone.main, color: tone.ink, boxShadow: `0 10px 24px -18px ${tone.main}` }
-                    : { borderColor: "hsl(var(--border))", color: "hsl(var(--muted-foreground))" }}
+                  className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-extrabold transition-colors ${active ? "text-white shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                  style={active ? { background: tone.main } : undefined}
                 >
-                  <SectionBrandLogo brand={section.key} className="size-6" />
+                  <SectionBrandLogo brand={section.key} className="size-5" />
                   {sectionTabLabel(section.key)}
                 </button>
               );
@@ -103,19 +103,41 @@ function PublicPriceList() {
 
             <div className="mt-3 space-y-3">
               {current.packages.map((pkg) => {
+                const figures = [
+                  { label: "جيجابايت", value: Number(pkg.size_gb) || 0 },
+                  { label: "دقائق", value: Number(pkg.minutes) || 0 },
+                ].filter((figure) => figure.value > 0);
                 const message = bookingMessage(current.name, pkg);
                 const href = whatsappBookingUrl(current.whatsapp, message);
                 return (
-                  <div key={pkg.id} className="rounded-2xl border bg-card p-4 shadow-[0_10px_28px_-24px_rgba(0,0,0,0.45)]" style={{ borderColor: `${colors.main}33` }}>
+                  <div key={pkg.id} className="rounded-2xl border bg-card p-4" style={{ borderColor: `${colors.main}33`, boxShadow: "0 10px 28px -24px rgba(0,0,0,0.45)" }}>
                     <div className="flex items-start justify-between gap-3">
-                      <h3 className="text-base font-extrabold text-foreground">{pkg.name}</h3>
-                      <p className="shrink-0 text-lg font-extrabold" style={{ color: colors.main }}>{formatAmount(pkg.price)} <span className="text-xs font-bold text-muted-foreground">جنيه</span></p>
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+                          <Smartphone className="size-3.5" /> {pkg.type === "air" ? "باقة راوتر" : "باقة موبايل"}
+                        </p>
+                        <p className="mt-0.5 text-sm font-extrabold text-foreground">{pkg.name}</p>
+                      </div>
+                      <div className="shrink-0 text-end">
+                        <p className="text-xl font-extrabold leading-tight" style={{ color: colors.main }}>
+                          {formatAmount(pkg.price)} <span className="text-xs font-bold text-muted-foreground">جنيه</span>
+                        </p>
+                        <p className="mt-0.5 text-[10px] font-semibold text-muted-foreground">{renewalLine()}</p>
+                      </div>
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                      <span className="rounded-full px-2 py-1" style={{ background: colors.soft, color: colors.ink }}>{formatAmount(pkg.size_gb)} جيجا</span>
-                      {Number(pkg.minutes) > 0 && <span className="rounded-full px-2 py-1" style={{ background: colors.soft, color: colors.ink }}>{formatAmount(pkg.minutes)} دقيقة</span>}
+
+                    {/* Only figures with a real value: a zero minutes figure would be noise. */}
+                    <div className={`mt-3 grid gap-2 rounded-xl bg-muted/60 p-3 text-center ${figures.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+                      {figures.map((figure) => (
+                        <div key={figure.label}>
+                          <p className="text-base font-extrabold leading-tight text-foreground">{formatAmount(figure.value)}</p>
+                          <p className="mt-0.5 text-[10px] font-semibold text-muted-foreground">{figure.label}</p>
+                        </div>
+                      ))}
                     </div>
-                    {pkg.notes && <p className="mt-2 text-xs leading-5 text-muted-foreground">{pkg.notes}</p>}
+
+                    {pkg.notes && <p className="mt-2 rounded-xl bg-muted/60 p-2.5 text-[11px] leading-5 text-muted-foreground">{pkg.notes}</p>}
+
                     {href ? (
                       <a
                         href={href}
