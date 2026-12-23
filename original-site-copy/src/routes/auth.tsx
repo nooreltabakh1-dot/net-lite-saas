@@ -373,7 +373,17 @@ function AuthPage() {
     // immediately resolves to nothing and no token is ever produced. Let it settle,
     // and run it a second time if the first call produced no token.
     if (mountedNow) await new Promise<void>((resolve) => window.setTimeout(resolve, 400));
-    window.turnstile.execute(widget);
+    try {
+      window.turnstile.execute(widget);
+    } catch {
+      // A widget that was removed (expired token, mode switch) leaves a dead id behind.
+      // Remount once and run the fresh widget instead of failing the whole sign-in.
+      turnstileWidgetRef.current = null;
+      const remounted = mountTurnstile();
+      if (!remounted) throw new Error("تعذر تحميل اختبار الحماية. حدّث الصفحة وحاول مرة أخرى.");
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 400));
+      window.turnstile.execute(remounted);
+    }
     const retry = window.setTimeout(() => {
       try {
         if (turnstileWaitersRef.current.length) window.turnstile.execute(widget);
