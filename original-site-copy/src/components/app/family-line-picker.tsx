@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronDown, Plus, Search } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, ChevronDown, Loader2, Plus, Search } from "lucide-react";
+import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Num } from "./common";
 import { FAMILY_GROUP_CAPACITY_GB } from "./group-utils";
 import { familyLineDirectoryQuery } from "@/lib/data";
+import { saveGroup } from "@/lib/actions";
 import { filterFamilyLines } from "@/lib/search";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +15,22 @@ export function FamilyLinePicker({ value, onChange, allowNew = true }: { value: 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const { data: lines = [], isLoading, error } = useQuery(familyLineDirectoryQuery());
+  const qc = useQueryClient();
+  // A merchant adding their first customer has no family lines yet. The empty
+  // state on the lines page promises the line is created when the number is
+  // typed here, so typing a new number registers it instead of refusing it.
+  const createLine = useMutation({
+    mutationFn: (number: string) =>
+      saveGroup(null, { group_number: number, name: "", kind: "family", expiry_date: null, my_etisalat_number: "", notes: "" }),
+    onSuccess: async (_result, number) => {
+      await qc.invalidateQueries({ queryKey: ["family-lines"] });
+      onChange(number);
+      setOpen(false);
+      setQuery("");
+      toast.success(`تم تسجيل خط العيلة ${number}`);
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر تسجيل خط العيلة. حاول مرة أخرى."),
+  });
   const selected = lines.find((line) => line.group_number === value);
   const results = useMemo(() => filterFamilyLines(lines, query), [lines, query]);
   const typed = query.trim();
@@ -22,6 +40,12 @@ export function FamilyLinePicker({ value, onChange, allowNew = true }: { value: 
     onChange(number);
     setOpen(false);
     setQuery("");
+  }
+
+  function useNewNumber() {
+    const number = typed.replace(/\D/g, "");
+    if (!number || createLine.isPending) return;
+    createLine.mutate(number);
   }
 
   return (
@@ -104,17 +128,22 @@ export function FamilyLinePicker({ value, onChange, allowNew = true }: { value: 
             })
           )}
           {canUseNew && (
-            <button type="button" onClick={() => choose(typed)} className="flex w-full items-center gap-2 border-t px-3 py-2 text-start text-sm hover:bg-muted">
-              <Plus className="size-4 shrink-0 text-muted-foreground" />
-              <span>استخدام رقم جديد: <Num>{typed}</Num></span>
+            <button
+              type="button"
+              onClick={useNewNumber}
+              disabled={createLine.isPending}
+              className="flex w-full items-center gap-2 border-t px-3 py-2 text-start text-sm hover:bg-muted disabled:opacity-60"
+            >
+              {createLine.isPending ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <Plus className="size-4 shrink-0 text-muted-foreground" />}
+              <span>{createLine.isPending ? "جارٍ تسجيل الرقم..." : "تسجيل واستخدام رقم جديد:"} <Num>{typed}</Num></span>
             </button>
           )}
         </div>
       </PopoverContent>
       </Popover>
-      {value && !selected && !isLoading ? (
-        <p className="mt-1 text-xs text-destructive">
-          الرقم <Num>{value}</Num> مش مسجل في قسم خطوط العيلة. سجّله هناك الأول، أو اختار رقمًا من القائمة.
+      {value && !selected && !isLoading && !createLine.isPending ? (
+        <p className="mt-1 text-xs text-muted-foreground">
+          الرقم <Num>{value}</Num> هيتسجل في خطوط العيلة أول ما تحفظ.
         </p>
       ) : null}
     </>
