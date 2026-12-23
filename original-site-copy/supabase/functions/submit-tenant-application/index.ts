@@ -256,8 +256,9 @@ Deno.serve(async (req: Request) => {
   if (turnstileResult.success !== true
     || turnstileResult.hostname !== "net.lite1.workers.dev"
     || turnstileResult.action !== "tenant_application") {
-    await recordFailure();
-    return json({ error: "فشل التحقق من اختبار الحماية. أعد المحاولة." }, 403, corsOrigin);
+    // A captcha that did not pass is not a failed submission: the applicant
+    // never got an application in, so nothing is counted against them.
+    return json({ error: "اختبار الحماية مش ناجح. جرب تبعته تاني.", code: "turnstile_failed" }, 403, corsOrigin);
   }
 
   const tokenBytes = crypto.getRandomValues(new Uint8Array(32));

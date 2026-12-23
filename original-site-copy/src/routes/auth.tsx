@@ -499,6 +499,11 @@ function AuthPage() {
               // Keep the generic error when the server response is not JSON.
             }
           }
+          if (serverCode === "turnstile_failed") {
+            refreshTurnstileToken();
+            setJoinErrors({ form: "اختبار الحماية مش ناجح. جربنا نجدده، ابعت الطلب تاني." });
+            break;
+          }
           if (serverCode === "turnstile_not_ready" && attempt < 2) {
             setJoinErrors({ form: "بنتحقق من اختبار الحماية... جرب لوحدنا كمان ثانية." });
             refreshTurnstileToken();
