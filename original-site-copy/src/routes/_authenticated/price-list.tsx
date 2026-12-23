@@ -124,11 +124,15 @@ function PriceListPage() {
 
       <Card className="space-y-2">
         <p className="text-xs font-semibold text-muted-foreground">لينك باقاتك للعملاء</p>
-        <div className="flex items-start gap-2">
-          {/* The whole link stays readable: it wraps instead of being cut off. */}
-          <p dir="ltr" aria-label="لينك الباقات" className="min-w-0 flex-1 select-all break-all rounded-xl border border-input bg-muted/40 px-3 py-2 text-start text-[13px] font-semibold leading-6 text-foreground">
-            {url || "..."}
-          </p>
+        <div className="flex items-center gap-2">
+          <input
+            readOnly
+            dir="ltr"
+            value={url || "..."}
+            onFocus={(event) => event.currentTarget.select()}
+            aria-label="لينك الباقات"
+            className="h-11 min-w-0 flex-1 rounded-xl border border-input bg-muted/40 px-3 text-sm font-semibold text-foreground"
+          />
           <Button
             type="button"
             variant="outline"
