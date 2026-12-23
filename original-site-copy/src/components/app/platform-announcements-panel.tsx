@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Megaphone, Send } from "lucide-react";
+import { Megaphone, RefreshCw, Send } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, EmptyState } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { sendPlatformAnnouncement } from "@/lib/push.functions";
+import { getPlatformAnnouncementWhatsAppProgress, sendPlatformAnnouncement } from "@/lib/push.functions";
 
 const db = supabase as any;
 const PLATFORM_ANNOUNCEMENT_DRAFT_KEY = "net-lite-platform-announcement-draft";
@@ -113,6 +113,7 @@ export function PlatformAnnouncementsPanel() {
     onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر إرسال الإعلان. يمكنك إعادة المحاولة بأمان."),
   });
 
+  const getWhatsAppProgress = useServerFn(getPlatformAnnouncementWhatsAppProgress);
   const latestCampaign = campaigns.data?.[0] as {
     id: string;
     title: string;
@@ -120,6 +121,17 @@ export function PlatformAnnouncementsPanel() {
     recipient_count: number;
     created_at: string;
   } | undefined;
+
+  const whatsappProgress = useQuery({
+    queryKey: ["platform-announcement-whatsapp-progress", latestCampaign?.id],
+    enabled: Boolean(latestCampaign?.id),
+    queryFn: () => getWhatsAppProgress({ data: { announcementId: latestCampaign!.id } }),
+    // While messages are still going out, refresh so the owner sees it moving.
+    refetchInterval: (query) => {
+      const data = query.state.data as { remaining?: number } | undefined;
+      return data && (data.remaining ?? 0) > 0 ? 30_000 : false;
+    },
+  });
 
   return (
     <div className="space-y-4" dir="rtl">
@@ -165,7 +177,7 @@ export function PlatformAnnouncementsPanel() {
           <p className="text-end text-[11px] text-muted-foreground">{announcementBody.length}/3000</p>
         </div>
         <div className="rounded-lg bg-muted/60 p-3 text-xs leading-5 text-muted-foreground">
-          يصل الإعلان إلى مالكي الأنشطة النشطة فقط: يُحفظ في سجل الإشعارات ويُرسل كإشعار منبثق للأجهزة المسجلة والمفعّلة. الأجهزة التي لا تملك اشتراك Push نشطًا لن تستقبل إشعارًا منبثقًا. لا يتم إرسال واتساب أو بريد إلكتروني، ولا يتم استهداف حساب مالك المنصة أو الأنشطة الموقوفة.
+          يصل الإعلان إلى مالكي الأنشطة النشطة فقط: يُحفظ في سجل الإشعارات ويُرسل كإشعار منبثق للأجهزة المسجلة والمفعّلة. الأجهزة التي لا تملك اشتراك Push نشطًا لن تستقبل إشعارًا منبثقًا. يُرسل الإعلان كذلك على واتساب لكل نشاط على رقمه، برسالة كل ٢٠ ثانية حتى لا يتوقف رقم المنصة، وبحد أقصى ٢٠٠ رسالة كل ٢٤ ساعة. لا يتم استهداف حساب مالك المنصة أو الأنشطة الموقوفة.
         </div>
         <div className="flex justify-end">
           <Button
@@ -179,6 +191,47 @@ export function PlatformAnnouncementsPanel() {
           </Button>
         </div>
       </Card>
+
+      {latestCampaign ? (
+        <Card className="space-y-2 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-bold">تقدّم إرسال الواتساب</h2>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={whatsappProgress.isFetching}
+              onClick={() => void whatsappProgress.refetch()}
+            >
+              <RefreshCw className={`ms-2 size-4 ${whatsappProgress.isFetching ? "animate-spin" : ""}`} />
+              تحديث
+            </Button>
+          </div>
+          {whatsappProgress.error ? (
+            <p className="text-xs text-destructive">تعذر تحميل تقدّم الإرسال. حاول التحديث.</p>
+          ) : !whatsappProgress.data ? (
+            <p className="text-xs text-muted-foreground">جارٍ حساب التقدّم...</p>
+          ) : (
+            <div className="space-y-2 text-sm">
+              <p>
+                تم إرسال <span className="font-bold">{whatsappProgress.data.sent.toLocaleString("ar-EG-u-nu-latn")}</span> من{" "}
+                <span className="font-bold">{whatsappProgress.data.recipients.toLocaleString("ar-EG-u-nu-latn")}</span> نشاط
+                {" · "}
+                فشل <span className="font-bold">{whatsappProgress.data.failed.toLocaleString("ar-EG-u-nu-latn")}</span>
+                {" · "}
+                متبقٍ <span className="font-bold">{whatsappProgress.data.remaining.toLocaleString("ar-EG-u-nu-latn")}</span>
+              </p>
+              <p className="text-xs text-muted-foreground">
+                رسالة كل {whatsappProgress.data.gapSeconds} ثانية، وبحد أقصى {whatsappProgress.data.dailyCap} رسالة كل ٢٤ ساعة.
+                {whatsappProgress.data.remaining > 0 && whatsappProgress.data.sent + whatsappProgress.data.failed >= whatsappProgress.data.dailyCap
+                  ? " توقف الإرسال لأن الحد اليومي انتهى؛ الباقي يتم غدًا تلقائيًا."
+                  : whatsappProgress.data.remaining > 0
+                    ? " الإرسال مستمر في الخلفية."
+                    : " اكتمل الإرسال."}
+              </p>
+            </div>
+          )}
+        </Card>
+      ) : null}
 
       <section className="space-y-3">
         <h2 className="text-lg font-bold">آخر إعلان تم إرساله</h2>

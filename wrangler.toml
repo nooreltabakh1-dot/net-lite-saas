@@ -12,7 +12,7 @@ SUPABASE_PUBLISHABLE_KEY = "sb_publishable_DX2Q1mwSfm1V6kVfZl3Lgg_i7GgOlyx"
 enabled = true
 
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["*/1 * * * *", "*/5 * * * *"]
 
 [[queues.producers]]
 binding = "PLATFORM_ANNOUNCEMENT_PUSH_QUEUE"

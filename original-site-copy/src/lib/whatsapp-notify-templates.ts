@@ -64,10 +64,10 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
     title: "طلب انضمام وصل للتاجر",
     audience: "merchant",
     description: "تصل للتاجر على رقمه بعد إرسال طلب الانضمام.",
-    variables: ["اسم_النشاط"],
+    variables: ["القسم"],
     defaultBody: [
       "{التحية} {اسم_التاجر}",
-      "وصلنا طلب انضمام نشاطك «{اسم_النشاط}» لمنصة Net Lite.",
+      "وصلنا طلب انضمامك إلى {القسم} في منصة Net Lite.",
       "هنراجعه ونجهز حسابك، وهيوصلك تأكيد على الواتساب ده أول ما يتم.",
       "— Net Lite",
     ].join("\n"),

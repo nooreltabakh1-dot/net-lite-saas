@@ -171,6 +171,15 @@ describe("rendering", () => {
     expect(rejectedText).toContain("طلب انضمامك إلى قسم اتصالات لم يتم قبوله.");
   });
 
+  it("never names the business in a merchant-facing template", () => {
+    const merchantTemplates = PLATFORM_WHATSAPP_TEMPLATES.filter((template) => template.audience === "merchant");
+    expect(merchantTemplates.length).toBeGreaterThan(0);
+    for (const template of merchantTemplates) {
+      expect(template.variables).not.toContain("اسم_النشاط");
+      expect(template.defaultBody).not.toContain("اسم_النشاط");
+    }
+  });
+
   it("names the requested section on the owner alert", () => {
     const owner = platformWhatsAppTemplate("join_request_owner");
     expect(owner.variables).toContain("القسم");

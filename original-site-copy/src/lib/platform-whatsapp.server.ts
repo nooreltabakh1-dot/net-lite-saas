@@ -135,6 +135,7 @@ async function logSend(row: {
   status: "sent" | "failed" | "skipped";
   error: string;
   providerRef?: string;
+  announcementId?: string | null;
 }) {
   try {
     const { error } = await db().from("platform_whatsapp_sends").insert({
@@ -145,6 +146,7 @@ async function logSend(row: {
       status: row.status,
       error: row.error ? row.error.slice(0, 500) : null,
       provider_ref: row.providerRef || null,
+      announcement_id: row.announcementId || null,
     });
     if (error) console.error("[Platform WhatsApp] could not record send", error.message);
   } catch (error) {
@@ -158,6 +160,8 @@ export type PlatformWhatsAppDispatch = {
   /** Explicit recipient, used before a tenant exists (join request) or for a test send. */
   recipientPhone?: string | null;
   variables?: Record<string, string>;
+  /** Set for bulk announcements so the owner screen can show per-campaign progress. */
+  announcementId?: string | null;
   /** Test sends bypass the per-type switch and never touch business data. */
   force?: boolean;
 };
@@ -180,7 +184,7 @@ export async function dispatchPlatformWhatsApp(input: PlatformWhatsAppDispatch):
     const settings = await readPlatformWhatsAppSettings(store);
 
     if (!input.force && settings?.enabled_types && settings.enabled_types[definition.key] === false) {
-      await logSend({ templateKey, audience, tenantId: input.tenantId ?? null, recipientPhone: "", status: "skipped", error: "النوع موقوف من إعدادات المنصة" });
+      await logSend({ announcementId: input.announcementId ?? null, templateKey, audience, tenantId: input.tenantId ?? null, recipientPhone: "", status: "skipped", error: "النوع موقوف من إعدادات المنصة" });
       return { status: "skipped", error: "النوع موقوف من إعدادات المنصة" };
     }
 
@@ -194,13 +198,13 @@ export async function dispatchPlatformWhatsApp(input: PlatformWhatsAppDispatch):
       const error = definition.audience === "owner"
         ? "لا يوجد رقم لتنبيهات المالك في إعدادات واتساب"
         : "لا يوجد رقم واتساب مسجل للنشاط";
-      await logSend({ templateKey, audience, tenantId: input.tenantId ?? null, recipientPhone: recipient, status: "skipped", error });
+      await logSend({ announcementId: input.announcementId ?? null, templateKey, audience, tenantId: input.tenantId ?? null, recipientPhone: recipient, status: "skipped", error });
       return { status: "skipped", error };
     }
 
     if (!settings?.omdaa_session_id || settings.connection_status !== "connected") {
       const error = "جلسة واتساب المنصة غير متصلة";
-      await logSend({ templateKey, audience, tenantId: input.tenantId ?? null, recipientPhone: recipient, status: "skipped", error });
+      await logSend({ announcementId: input.announcementId ?? null, templateKey, audience, tenantId: input.tenantId ?? null, recipientPhone: recipient, status: "skipped", error });
       return { status: "skipped", error };
     }
 
@@ -242,15 +246,15 @@ export async function dispatchPlatformWhatsApp(input: PlatformWhatsAppDispatch):
 
     const result = await sendPlatformWhatsAppText(settings.omdaa_session_id, recipient, text);
     if (!result.ok) {
-      await logSend({ templateKey, audience, tenantId: input.tenantId ?? null, recipientPhone: recipient, status: "failed", error: result.error });
+      await logSend({ announcementId: input.announcementId ?? null, templateKey, audience, tenantId: input.tenantId ?? null, recipientPhone: recipient, status: "failed", error: result.error });
       return { status: "failed", error: result.error };
     }
-    await logSend({ templateKey, audience, tenantId: input.tenantId ?? null, recipientPhone: recipient, status: "sent", error: "", providerRef: result.providerRef });
+    await logSend({ announcementId: input.announcementId ?? null, templateKey, audience, tenantId: input.tenantId ?? null, recipientPhone: recipient, status: "sent", error: "", providerRef: result.providerRef });
     return { status: "sent", error: "" };
   } catch (error) {
     const message = error instanceof Error ? error.message : "تعذر إرسال رسالة واتساب";
     console.warn("[Platform WhatsApp] dispatch failed", { templateKey, message });
-    await logSend({ templateKey, audience, tenantId: input.tenantId ?? null, recipientPhone: recipient, status: "failed", error: message });
+    await logSend({ announcementId: input.announcementId ?? null, templateKey, audience, tenantId: input.tenantId ?? null, recipientPhone: recipient, status: "failed", error: message });
     return { status: "failed", error: message };
   }
 }
@@ -296,6 +300,7 @@ export async function dispatchNotificationToPlatformWhatsApp(input: {
   audience: "merchant" | "owner";
   tenantId: string | null;
   variables?: Record<string, string>;
+  announcementId?: string | null;
 }): Promise<void> {
   const templateKey = templateKeyForNotification(input.category, input.audience);
   if (!templateKey) return;
@@ -308,7 +313,7 @@ export async function dispatchNotificationToPlatformWhatsApp(input: {
       console.warn("[Platform WhatsApp] could not read tenant name", error);
     }
   }
-  await dispatchPlatformWhatsApp({ templateKey, tenantId: input.tenantId, variables });
+  await dispatchPlatformWhatsApp({ templateKey, tenantId: input.tenantId, variables, announcementId: input.announcementId ?? null });
 }
 
 export async function sendPlatformWhatsAppText(sessionId: string, to: string, message: string): Promise<{

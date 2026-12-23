@@ -118,6 +118,21 @@ export default {
       // Keep daily maintenance at 06:00 UTC (08:00 Cairo); drain the Push queue every 5 minutes.
       const scheduledAt = new Date(controller.scheduledTime);
       const isDailyMaintenance = scheduledAt.getUTCHours() === 6 && scheduledAt.getUTCMinutes() === 0;
+      // Announcements have their own one-minute schedule so they can go out
+      // three a minute with a twenty-second gap between messages.
+      if (controller.cron === "*/1 * * * *") {
+        const { sendPacedAnnouncementBatch } = await import("./lib/push.server");
+        try {
+          const result = await sendPacedAnnouncementBatch();
+          if (result.sent || result.failed || result.stopped) {
+            console.log("[Announcement sender]", result);
+          }
+        } catch (error) {
+          console.error("[Announcement sender] failed", error instanceof Error ? error.name : "UnknownError");
+        }
+        return;
+      }
+
       const jobs: Array<{ name: string; run: () => Promise<unknown> }> = [
         { name: "Push delivery retries", run: retryPendingPushNotifications },
         { name: "merchant family discount reminders", run: processFamilyDiscountPushReminders },
