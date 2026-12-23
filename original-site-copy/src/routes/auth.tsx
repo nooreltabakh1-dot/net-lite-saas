@@ -356,7 +356,7 @@ function AuthPage() {
   // A token prefetched while another mode was on screen is therefore worthless here,
   // and reusing one token across retries is what made the first submit fail twice in
   // a row. Every attempt now takes a brand-new token and waits for it.
-  const takeFreshTurnstileToken = useCallback((timeoutMs = 15_000): Promise<string> => {
+  const takeFreshTurnstileToken = useCallback((timeoutMs = 45_000): Promise<string> => {
     turnstileTokenRef.current = "";
     const widget = mountTurnstile();
     if (!widget || !window.turnstile) {
@@ -406,8 +406,22 @@ function AuthPage() {
     });
   }, [mountTurnstile]);
 
+  // The owner sign-in used to take a single token on a 15-second deadline, so a challenge
+  // that took longer than that locked the owner out of his own panel with a timeout he could
+  // do nothing about. Take a fresh token on a deadline that fits a real connection, try once
+  // more if the first attempt fails, and report the reason that actually stopped it.
   async function ensureTurnstileToken(): Promise<string> {
-    return takeFreshTurnstileToken();
+    try {
+      return await takeFreshTurnstileToken(45_000);
+    } catch (firstError) {
+      try {
+        return await takeFreshTurnstileToken(45_000);
+      } catch (secondError) {
+        const reason = secondError instanceof Error ? secondError.message : "";
+        if (reason) throw new Error(reason);
+        throw firstError instanceof Error ? firstError : new Error("تعذر التحقق من الحماية. جرب تاني.");
+      }
+    }
   }
 
   function refreshTurnstileToken() {
