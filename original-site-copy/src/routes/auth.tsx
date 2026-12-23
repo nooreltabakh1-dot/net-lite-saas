@@ -137,6 +137,9 @@ function AuthPage() {
   const [loginError, setLoginError] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  // Join-form errors stay on screen next to the field they belong to: a toast
+  // that disappears before it is read leaves the person with no explanation.
+  const [joinErrors, setJoinErrors] = useState<{ section?: string; name?: string; business?: string; email?: string; phone?: string; form?: string }>({});
   const [pendingApplicationId, setPendingApplicationId] = useState<string | null>(null);
   const [pendingApplicationToken, setPendingApplicationToken] = useState<string | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
@@ -451,10 +454,18 @@ function AuthPage() {
         try { localStorage.removeItem("nl-account-deleted"); } catch { /* Storage may be unavailable. */ }
         navigate({ href: safeRedirect(redirect), replace: true });
       } else if (mode === "request") {
-        if (!joinSection) return void toast.error("اختار القسم اللي عايز تدخل فيه");
         const contactCheck = validateMerchantContact(contactName, phone);
-        if (!contactCheck.ok) return void toast.error(contactCheck.message);
-        if (businessName.trim().length < 2) return void toast.error("اكتب اسم النشاط");
+        const nextErrors: { section?: string; name?: string; business?: string; email?: string; phone?: string } = {};
+        if (!joinSection) nextErrors.section = "اختار القسم اللي عايز تدخل فيه.";
+        if (!contactCheck.ok && contactCheck.field === "name") nextErrors.name = contactCheck.message;
+        if (!contactCheck.ok && contactCheck.field === "phone") nextErrors.phone = contactCheck.message;
+        if (businessName.trim().length < 2) nextErrors.business = "اكتب اسم النشاط التجاري.";
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) nextErrors.email = "اكتب بريد إلكتروني صحيح.";
+        if (Object.keys(nextErrors).length > 0) {
+          setJoinErrors(nextErrors);
+          return;
+        }
+        setJoinErrors({});
         const { data, error } = await supabase.functions.invoke("submit-tenant-application", {
           body: {
             contactName: contactName.trim(),
@@ -509,19 +520,21 @@ function AuthPage() {
         : "";
       console.error("Authentication flow failed", { mode, code, message });
       if (mode === "request") {
+        let formError = "";
         if (/تجاوز عدد المحاولات|تجاوز الحد المسموح لمحاولات الانضمام|يوجد طلب سابق بهذا البريد|تعذر التحقق من مصدر الطلب|تعذر التحقق من عدد المحاولات/.test(message)) {
-          toast.error(message);
+          formError = message;
         } else if (code === "23505") {
-          toast.error("البريد الإلكتروني ده سبق تقديم طلب انضمام به. مسموح بطلب واحد فقط لكل بريد.");
+          formError = "البريد الإلكتروني ده سبق تقديم طلب انضمام به. مسموح بطلب واحد فقط لكل بريد.";
         } else if (code === "22023") {
-          toast.error(message);
+          formError = message;
         } else if (code === "PGRST202" || /submit_tenant_application/i.test(message)) {
-          toast.error("خدمة طلبات الانضمام بتتحدث. حاول مرة أخرى بعد قليل.");
+          formError = "خدمة طلبات الانضمام بتتحدث. حاول مرة أخرى بعد قليل.";
         } else if (/fetch|network|offline|timeout/i.test(message)) {
-          toast.error("تعذر الاتصال بالخادم. افحص الإنترنت وحاول مرة أخرى.");
+          formError = "تعذر الاتصال بالخادم. افحص الإنترنت وحاول مرة أخرى.";
         } else {
-          toast.error("تعذر إرسال الطلب حاليًا. حاول مرة أخرى، ولو استمرت المشكلة تواصل مع الإدارة.");
+          formError = "تعذر إرسال الطلب حاليًا. حاول مرة أخرى، ولو استمرت المشكلة تواصل مع الإدارة.";
         }
+        setJoinErrors({ form: formError });
       } else if (mode === "forgot" && /تجاوز الحد المسموح|عدد المحاولات|مصدر الطلب/.test(message)) {
         toast.error(message);
       } else {
@@ -735,20 +748,24 @@ function AuthPage() {
                     </button>
                   </div>
                   <Field label="اسمك">
-                    <Input autoComplete="name" value={contactName} onChange={(e) => setContactName(e.target.value)} />
+                    <Input autoComplete="name" value={contactName} onChange={(e) => { setContactName(e.target.value); setJoinErrors((prev) => ({ ...prev, name: undefined })); }} />
+                    {joinErrors.name ? <p className="mt-1 text-xs text-destructive">{joinErrors.name}</p> : null}
                   </Field>
                   <Field label="اسم النشاط التجاري">
-                    <Input value={businessName} onChange={(e) => setBusinessName(e.target.value)} />
+                    <Input value={businessName} onChange={(e) => { setBusinessName(e.target.value); setJoinErrors((prev) => ({ ...prev, business: undefined })); }} />
+                    {joinErrors.business ? <p className="mt-1 text-xs text-destructive">{joinErrors.business}</p> : null}
                   </Field>
                 </>
               )}
               <Field label="البريد الإلكتروني">
-                <Input type="email" dir="ltr" className="text-start" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <Input type="email" dir="ltr" className="text-start" autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); setJoinErrors((prev) => ({ ...prev, email: undefined, form: undefined })); }} />
+                {isRequest && joinErrors.email ? <p className="mt-1 text-xs text-destructive">{joinErrors.email}</p> : null}
               </Field>
               {isRequest && (
                 <>
                   <Field label="رقم الواتساب الخاص بك">
-                    <Input type="tel" dir="ltr" inputMode="tel" autoComplete="tel" className="text-start" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01xxxxxxxxx" />
+                    <Input type="tel" dir="ltr" inputMode="tel" autoComplete="tel" className="text-start" value={phone} onChange={(e) => { setPhone(e.target.value); setJoinErrors((prev) => ({ ...prev, phone: undefined })); }} placeholder="01xxxxxxxxx" />
+                    {joinErrors.phone ? <p className="mt-1 text-xs text-destructive">{joinErrors.phone}</p> : null}
                   </Field>
                   <Field label="ملاحظات إضافية (اختياري)">
                     <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="عرفنا باختصار طبيعة نشاطك..." />
@@ -789,6 +806,9 @@ function AuthPage() {
               {loginError && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{loginError}</p>}
               {/* One stable mount point for the challenge, so switching modes never leaves it unmounted. */}
               <div ref={turnstileContainerRef} className="flex justify-center" />
+              {isRequest && joinErrors.form ? (
+                <p className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">{joinErrors.form}</p>
+              ) : null}
               <Button type="submit" size="lg" className="w-full bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white" disabled={busy}>
                 {busy && <Loader2 className="animate-spin" />}
                 {mode === "login" ? "دخول" : isRequest ? "إرسال طلب الانضمام" : "إرسال رابط الاستعادة"}
