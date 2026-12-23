@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createFileRoute, redirect, useLocation, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute, redirect, useLocation, useNavigate, Link, Outlet } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Upload, RefreshCw } from "lucide-react";
@@ -394,6 +394,9 @@ export function MerchantPlatformSubscription() {
   if (pendingRequest.error) return <ErrorBox error={pendingRequest.error} onRetry={() => void pendingRequest.refetch()} />;
   if (methods.error) return <ErrorBox error={methods.error} onRetry={() => void methods.refetch()} />;
   if (customers.error) return <ErrorBox error={customers.error} onRetry={() => void customers.refetch()} />;
+  // /subscription/request is a child route, so this page is its layout. Without
+  // this the request wizard below would render instead of the child route.
+  if (requestPage) return <Outlet />;
   const pct = active ? Math.min(100, Math.max(0, Math.round((1 - left / totalDays) * 100))) : 0;
   return <div className="space-y-5" dir="rtl">
     {!requestPage && <div className="mb-2 flex justify-start"><Link to="/dashboard" className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">→ الرجوع للرئيسية</Link></div>}
