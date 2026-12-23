@@ -409,7 +409,7 @@ export function SubscriptionPaymentRequest() {
         const annualTotal = Math.round(Number(plan.monthly_price) * Number(plan.annual_paid_months ?? 12) * 100) / 100;
         return <div key={plan.id} className={`flex flex-col rounded-2xl border bg-card p-4 ${selected ? "border-primary ring-1 ring-primary" : popular ? "border-amber-500/70" : "border-input"}`}>
           {popular && <span className="mb-2 self-start rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700">الأكثر اختيارًا</span>}
-          <p className="text-center text-2xl font-extrabold text-primary">{money(Number(plan.monthly_price))}</p>
+          <p className="flex items-baseline justify-center gap-1 text-primary"><span className="text-2xl font-extrabold">{money(Number(plan.monthly_price))}</span><span className="text-xs font-semibold text-muted-foreground">{effectiveTerm === "annual" ? "سنة" : "شهر"}</span></p>
           <p className="mt-1 text-center text-xs text-muted-foreground">{Number(plan.customer_limit)} عميل</p>
           {effectiveTerm === "annual" && <p className="mt-1 text-center text-[11px] font-semibold text-muted-foreground">الإجمالي السنوي {money(annualTotal)}</p>}
           <ul className="mt-3 space-y-1.5 text-xs leading-5">
