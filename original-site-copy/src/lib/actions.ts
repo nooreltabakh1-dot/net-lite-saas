@@ -344,14 +344,19 @@ export type PackageInput = {
   name: string;
   type: "mobile" | "air";
   size_gb: number;
+  minutes: number;
   price: number;
   is_active: boolean;
   notes: string;
 };
 export async function savePackage(id: string | null, p: PackageInput) {
-  const row = { ...p, code: clean(p.code), name: clean(p.name), notes: clean(p.notes), size_gb: Number(p.size_gb) || 0, price: Number(p.price) || 0 };
+  const row = { ...p, code: clean(p.code), name: clean(p.name), notes: clean(p.notes), size_gb: Number(p.size_gb) || 0, minutes: Number(p.minutes) || 0, price: Number(p.price) || 0 };
   if (id) ok(await supabase.from("packages").update(row).eq("id", id));
   else ok(await supabase.from("packages").insert(row));
+}
+/** Show or hide a package on the merchant's public price list. */
+export async function setPackageVisibility(id: string, isPublic: boolean) {
+  ok(await supabase.from("packages").update({ is_public: isPublic }).eq("id", id));
 }
 export async function deletePackage(id: string) {
   ok(await supabase.from("packages").delete().eq("id", id));
