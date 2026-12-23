@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 const db = supabase as any;
 const DRAFT_PREFIX = "net-lite-payment-v2:";
 const money = (n: number) => new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumFractionDigits: 2 }).format(n) + " جنيه";
+const fmtDate = (iso: string) => new Intl.DateTimeFormat("ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric" }).format(new Date(iso));
 const PROOF_DRAFT_DB = "net-lite-subscription-proof-drafts";
 const PROOF_DRAFT_STORE = "proofs";
 function openProofDraftDb(): Promise<IDBDatabase> {
@@ -51,6 +52,7 @@ export function SubscriptionPaymentRequest() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const mode = (location.search as Record<string, string | undefined>).mode ?? "";
+  const isChange = mode === "change";
   const [capacity, setCapacity] = useState("");
   const [planId, setPlanId] = useState("");
   const [term, setTerm] = useState<"monthly" | "annual">("monthly");
@@ -322,6 +324,7 @@ export function SubscriptionPaymentRequest() {
       if (!tenantId || !method?.id) throw new Error("طريقة الدفع غير متاحة حاليًا.");
       if (requestType === "renew" && !graceRenewal) throw new Error("انتهت مهلة التجديد البالغة 30 يومًا. انتظر الرجوع للخطة المجانية ثم قدم طلب اشتراك جديد.");
       if (!capacityValid) throw new Error("راجع عدد العملاء المطلوب.");
+      if (isChange && !selectedPlan) throw new Error("اختار الباقة اللي عايز تنتقل لها.");
       if (pending.data) throw new Error("لديك طلب قيد المراجعة بالفعل.");
       if (!proofPath) throw new Error("ارفع إثبات التحويل الأول وانتظر اكتمال رفعه.");
       if (!transferFrom.trim()) throw new Error(bank ? "اكتب رقم الحساب الذي تم التحويل منه." : "اكتب رقم الهاتف الذي تم التحويل منه.");
@@ -329,6 +332,27 @@ export function SubscriptionPaymentRequest() {
       if (!user.data.user) throw new Error("انتهت الجلسة. سجّل الدخول مرة أخرى.");
       const { data: proofCheck, error: proofError } = await supabase.storage.from("platform-subscription-proofs").createSignedUrl(proofPath, 60);
       if (proofError || !proofCheck?.signedUrl) throw new Error("تعذر التحقق من ملف الإثبات المرفوع. ارفعه مرة أخرى.");
+      if (isChange) {
+        const { data: changed, error: changeError } = await db.from("platform_subscription_changes").insert({
+          tenant_id: tenantId,
+          requested_by: user.data.user.id,
+          target_plan_id: selectedPlan!.id,
+          target_term: effectiveTerm,
+          effective_at: current?.ends_at ?? new Date().toISOString(),
+          payment_method_id: method.id,
+          transfer_from: transferFrom.trim(),
+          proof_path: proofPath,
+          amount,
+          status: "pending",
+        }).select("id").single();
+        if (changeError) {
+          if (changeError.code === "23505") throw new Error("عندك طلب تغيير باقة مفتوح بالفعل. استنى قرار الإدارة أو الغيه الأول.");
+          throw changeError;
+        }
+        try { await notifyOwnerOfSubscriptionRequest({ data: { requestId: changed.id } }); }
+        catch (notificationError) { console.warn("Could not notify the owner about the scheduled change", notificationError); }
+        return changed;
+      }
       const { data, error } = await db.from("platform_subscription_requests").insert({
         tenant_id: tenantId,
         requested_by: user.data.user.id,
@@ -356,7 +380,7 @@ export function SubscriptionPaymentRequest() {
       return data;
     },
     onSuccess: () => {
-      toast.success("وصل طلبك وإثبات التحويل بنجاح. هتقدر تتابع المراجعة من صفحة الاشتراك.");
+      toast.success(isChange ? "وصل طلب تغيير الباقة وإثبات التحويل. الباقة الجديدة هتبدأ أول ما الفترة الحالية تخلص." : "وصل طلبك وإثبات التحويل بنجاح. هتقدر تتابع المراجعة من صفحة الاشتراك.");
       if (draftKey) sessionStorage.removeItem(draftKey);
       setProofPath(""); setProofName(""); setProofUrl("");
       void qc.invalidateQueries({ queryKey: ["merchant-subscription-requests", tenantId] });
@@ -419,7 +443,7 @@ export function SubscriptionPaymentRequest() {
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>إصدار الفواتير تلقائيًا</span></li>
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>كل مميزات النظام</span></li>
           </ul>
-          <Button type="button" className="mt-4 w-full" onClick={() => { setPlanId(plan.id); setStep(2); }}>اشترك</Button>
+          <Button type="button" className="mt-4 w-full" onClick={() => { setPlanId(plan.id); setStep(2); }}>{isChange ? "اختار الباقة" : "اشترك"}</Button>
         </div>;
       })}
       {!planList.length && <p className="text-xs text-destructive">الباقات غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
@@ -466,6 +490,10 @@ export function SubscriptionPaymentRequest() {
         <div className="flex items-center justify-between gap-3"><dt className="text-muted-foreground">إثبات التحويل</dt><dd className="max-w-[55%] break-all font-semibold">{proofName || "—"}</dd></div>
       </dl>
       {notes.trim() && <p className="rounded-lg bg-muted/50 p-2 text-xs text-muted-foreground">ملاحظاتك: {notes.trim()}</p>}
+      {isChange && <div className="rounded-xl border border-primary/30 bg-primary/[0.06] p-3 text-sm">
+        <p className="font-semibold">بتدفع {money(amount)} دلوقتي.</p>
+        <p className="mt-1 text-muted-foreground">الباقة الجديدة تبدأ يوم {current?.ends_at ? fmtDate(current.ends_at) : "نهاية الفترة الحالية"}، وباقتك الحالية وحدودها وسعرها تفضل زي ما هي لحد اليوم ده.</p>
+      </div>}
     </Card>
     <Card className="space-y-3 border-primary/30 p-4 sm:p-6">
       <div className="flex items-start justify-between gap-3"><div><h2 className="font-bold">تأكيد وإرسال الطلب</h2><p className="mt-1 text-xs text-muted-foreground">مش هيتم تفعيل الاشتراك إلا بعد مراجعة الإدارة واعتماد التحويل.</p></div><Pill tone={proofPath ? "success" : "warning"}>{proofPath ? "الإثبات جاهز" : "بانتظار الإثبات"}</Pill></div>
