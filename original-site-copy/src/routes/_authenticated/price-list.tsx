@@ -122,6 +122,17 @@ function PriceListPage() {
       </div>
       <h1 className="text-2xl font-extrabold">لينك الباقات</h1>
 
+          {/* The new-package button sits on its own row, on the left, in the section's colour. */}
+          <div className="flex justify-end">
+            <Button
+              className="h-10 rounded-full px-4 text-white"
+              style={{ background: SECTION_COLORS[activeKey].main }}
+              onClick={() => setDlg({ open: true, pkg: null })}
+            >
+              <Plus className="size-4" /> باقة جديدة
+            </Button>
+          </div>
+
       <Card className="space-y-2">
         <p className="text-xs font-semibold text-muted-foreground">لينك باقاتك للعملاء</p>
         <div className="flex items-center gap-2">
@@ -160,17 +171,6 @@ function PriceListPage() {
         <ErrorBox error={pq.error} onRetry={() => void pq.refetch()} />
       ) : (
         <>
-          {/* The new-package button sits on its own row, on the left, in the section's colour. */}
-          <div className="flex justify-end">
-            <Button
-              className="h-10 rounded-full px-4 text-white"
-              style={{ background: SECTION_COLORS[activeKey].main }}
-              onClick={() => setDlg({ open: true, pkg: null })}
-            >
-              <Plus className="size-4" /> باقة جديدة
-            </Button>
-          </div>
-
           <div role="tablist" aria-label="أقسام الحساب" className="flex w-full items-center gap-1 rounded-xl bg-muted/70 p-1">
             {sections.map((section) => {
               const selected = section.id === activeId;
