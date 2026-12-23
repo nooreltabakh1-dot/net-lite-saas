@@ -86,7 +86,7 @@ function PlatformApplications() {
 
   const manageInvite = useMutation({
     mutationFn: async ({ id, action }: { id: string; action: "resend" | "copy-link" }) => {
-      const { data, error } = await supabase.functions.invoke("manage-tenant-application-invite", {
+      const { data, error } = await supabase.functions.invoke("approve-tenant-application", {
         body: { applicationId: id, action },
       });
       if (error) throw error;
