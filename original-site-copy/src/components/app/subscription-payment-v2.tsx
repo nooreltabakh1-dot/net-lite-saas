@@ -384,10 +384,11 @@ export function SubscriptionPaymentRequest() {
     </div>}
     {topUp ? <Card className="space-y-2 p-4 sm:p-6">
       <Label htmlFor="capacity-v2">عدد العملاء الإضافيين</Label>
-      <Input id="capacity-v2" type="number" inputMode="numeric" min={1} step={1} value={capacity} onChange={event => setCapacity(digitsOnly(event.target.value))} placeholder="1"/>
+      <Input id="capacity-v2" type="number" inputMode="numeric" min={1} step={1} value={capacity} onChange={event => setCapacity(digitsOnly(event.target.value))} placeholder="مثال: 1"/>
       <p className="text-xs text-muted-foreground">{currentPlan ? `سعر العميل الإضافي في باقتك ${money(planRate(currentPlan))} شهريًا، ويُحسب بالتناسب على المدة المتبقية من اشتراكك.` : "يُحسب سعر العميل الإضافي بالتناسب على المدة المتبقية من اشتراكك."}</p>
-      {!extraValid && <p className="text-xs text-destructive">اكتب عددًا صحيحًا يبدأ من عميل واحد.</p>}
-      <div className="flex items-center justify-between gap-3 rounded-xl bg-primary/[0.06] p-3 text-sm"><span className="text-muted-foreground">المبلغ المطلوب</span><strong className="text-lg text-primary">{money(amount)}</strong></div>
+      {capacity.trim() === "" ? <p className="text-xs text-muted-foreground">اكتب عدد العملاء الإضافيين، والحد الأدنى عميل واحد.</p> : !extraValid && <p className="text-xs text-destructive">اكتب عددًا صحيحًا يبدأ من عميل واحد.</p>}
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-primary/[0.06] p-3 text-sm"><span className="text-muted-foreground">المبلغ المطلوب</span><strong className="text-lg text-primary">{extraValid ? money(amount) : "—"}</strong></div>
+      <Button type="button" className="w-full" disabled={!extraValid} onClick={() => setStep(2)}>التالي</Button>
     </Card> : lockedRenewal ? <Card className="space-y-2 p-4 sm:p-6">
       <Label>باقتك</Label>
       <div className="rounded-xl border border-primary/40 bg-primary/[0.06] p-4">
