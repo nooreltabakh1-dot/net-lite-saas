@@ -436,12 +436,12 @@ export function SubscriptionPaymentRequest() {
 
     <Card className="space-y-4 p-4 sm:p-6">
       <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-700"><UploadCloud className="size-5"/></span><div><h2 className="font-bold">إثبات التحويل</h2><p className="text-xs text-muted-foreground">اختار الصورة من المعرض، وهيترفع ويتحفظ قبل إرسال الطلب</p></div></div>
-      <label htmlFor="payment-proof-v2" className="flex min-h-36 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary/40 bg-primary/[0.03] p-5 text-center transition-colors hover:bg-primary/[0.07]">
-        {proofBusy ? <Loader2 className="size-8 animate-spin text-primary"/> : <UploadCloud className="size-8 text-primary"/>}
-        <span className="font-bold">{proofBusy ? "جارٍ رفع الإثبات..." : proofPath ? "ارفع ملفًا آخر لاستبدال الإثبات" : "اضغط لاختيار صورة الإثبات"}</span>
-        <span className="text-xs text-muted-foreground">صور JPG · PNG · WEBP — حتى 5 ميجابايت</span>
-        <input id="payment-proof-v2" type="file" accept="image/*" className="sr-only" disabled={proofBusy || submit.isPending} onChange={event => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void selectProof(file); }}/>
-      </label>
+      <div className="space-y-2">
+        <Label htmlFor="payment-proof-v2">اختار صورة إثبات التحويل من المعرض</Label>
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">{proofBusy ? <Loader2 className="size-4 animate-spin text-primary"/> : <UploadCloud className="size-4 text-primary"/>}<span>{proofBusy ? "جارٍ رفع الإثبات..." : proofPath ? "ارفع صورة أخرى لاستبدال الإثبات" : "صورة من معرض الصور أو الكاميرا"}</span></div>
+        <input id="payment-proof-v2" type="file" accept="image/*" disabled={proofBusy || submit.isPending} onChange={event => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void selectProof(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm"/>
+        <p className="text-xs text-muted-foreground">صور JPG · PNG · WEBP — حتى 5 ميجابايت</p>
+      </div>
       {proofError && <p role="alert" className="text-sm text-destructive">{proofError}</p>}
       {proofPath && <div className="flex items-center gap-3 rounded-xl border bg-muted/30 p-3">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-background">{proofName.toLowerCase().endsWith(".pdf") ? <FileText className="size-5"/> : <FileImage className="size-5"/>}</span>
