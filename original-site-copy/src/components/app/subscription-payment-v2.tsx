@@ -397,12 +397,20 @@ export function SubscriptionPaymentRequest() {
       <div className="flex items-center justify-between gap-3 rounded-xl bg-primary/[0.06] p-3 text-sm"><span className="text-muted-foreground">المبلغ المطلوب</span><strong className="text-lg text-primary">{extraValid ? money(amount) : "—"}</strong></div>
       <Button type="button" className="w-full" disabled={!extraValid} onClick={() => setStep(2)}>التالي</Button>
     </Card> : lockedRenewal ? <Card className="space-y-2 p-4 sm:p-6">
-      <Label>باقتك</Label>
-      <div className="rounded-xl border border-primary/40 bg-primary/[0.06] p-4">
-        <div className="flex items-center justify-between gap-2"><strong>{currentPlan?.name ?? "باقتك الحالية"}</strong><span className="font-bold text-primary">{money(currentPlan ? Number(currentPlan.monthly_price) : currentLimit * legacyUnitPrice)}</span></div>
-        <p className="mt-1 text-sm text-muted-foreground">{chosen} عميل{currentPlan ? ` · سعة الباقة ${Number(currentPlan.customer_limit)} عميل` : ""} · كل المميزات</p>
+      <p className="text-[10px] font-extrabold tracking-wide text-amber-900/75 dark:text-amber-200/75">باقتك الحالية</p>
+      <div className="rounded-2xl border border-amber-200/80 bg-amber-50/70 p-3 dark:border-amber-500/30 dark:bg-amber-500/[0.07]">
+        <div className="flex items-start justify-between gap-2"><strong className="min-w-0 text-base font-extrabold">{currentPlan?.name ?? "باقتك الحالية"}</strong><span className="shrink-0 text-sm font-bold text-primary">{money(currentPlan ? Number(currentPlan.monthly_price) : currentLimit * legacyUnitPrice)}<span className="text-[11px] font-semibold text-muted-foreground"> / {effectiveTerm === "annual" ? "سنة" : "شهر"}</span></span></div>
+        <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+          <div className="rounded-lg bg-white/60 p-2 dark:bg-black/25"><span className="block text-muted-foreground">السعة</span><strong>{Number(currentPlan?.customer_limit ?? currentLimit)} عميل</strong></div>
+          <div className="rounded-lg bg-white/60 p-2 dark:bg-black/25"><span className="block text-muted-foreground">المدة</span><strong>{effectiveTerm === "annual" ? "سنوي" : "شهري"}</strong></div>
+          <div className="rounded-lg bg-white/60 p-2 dark:bg-black/25"><span className="block text-muted-foreground">السعر</span><strong>{money(currentPlan ? Number(currentPlan.monthly_price) : currentLimit * legacyUnitPrice)}</strong></div>
+        </div>
+        <ul className="mt-2 grid grid-cols-2 gap-1 text-[11px] leading-5 text-muted-foreground">
+          <li>المساعد الذكي</li><li>ربط واتساب</li><li>إصدار الفواتير تلقائيًا</li><li>كل مميزات النظام</li>
+        </ul>
       </div>
       <div className="flex items-center justify-between gap-3 rounded-xl bg-primary/[0.06] p-3 text-sm"><span className="text-muted-foreground">المبلغ المطلوب</span><strong className="text-lg text-primary">{money(amount)}</strong></div>
+      <Button type="button" className="w-full" disabled={!capacityValid || !!pending.data} onClick={() => setStep(2)}>التالي</Button>
     </Card> : <div className="grid gap-3 sm:grid-cols-3">
       {orderedPlans.map((plan: any, index: number) => {
         const isCurrent = isChange && currentPlan?.id === plan.id;
