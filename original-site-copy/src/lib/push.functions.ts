@@ -3,6 +3,7 @@ import { canSetNotificationPreference } from "./notification-preferences-policy"
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { firstName, sectionDisplayName } from "./whatsapp-notify-templates";
+import { ANNOUNCEMENT_WHATSAPP_DAILY_CAP, ANNOUNCEMENT_WHATSAPP_GAP_MS } from "./push-policy";
 
 const allowedPushHost = (value: string) => {
   try {
@@ -212,7 +213,7 @@ export const notifyMerchantOfApplicationReceived = createServerFn({ method: "POS
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as unknown as { from: (table: string) => any };
     const { data: application, error } = await db.from("tenant_applications")
-      .select("id,business_name,contact_name,phone,status,created_at").eq("id", data.applicationId).maybeSingle();
+      .select("id,contact_name,phone,status,created_at,requested_section").eq("id", data.applicationId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!application || application.status !== "pending") return { notified: false };
     if (!isRecentNotificationEvent(application.created_at)) return { notified: false };
@@ -221,7 +222,8 @@ export const notifyMerchantOfApplicationReceived = createServerFn({ method: "POS
       templateKey: "join_request_received",
       recipientPhone: application.phone,
       variables: {
-        "اسم_النشاط": application.business_name,
+        // Merchant-facing: the section they asked for, never their business name.
+        "القسم": sectionDisplayName(application.requested_section),
         "اسم_التاجر": firstName(application.contact_name),
       },
     });
@@ -649,6 +651,48 @@ export const notifyMerchantOfSectionRequestApproval = createServerFn({ method: "
   });
 
 /** Save an owner announcement and enqueue immediate Push delivery for active merchants. */
+/**
+ * Per-campaign WhatsApp progress for an announcement the owner just sent.
+ * Counts come from the send log rows tagged with the campaign id, so a message
+ * that failed is visible instead of silently missing.
+ */
+export const getPlatformAnnouncementWhatsAppProgress = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { announcementId: string }) => z.object({
+    announcementId: z.string().uuid(),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const owner = await context.supabase.rpc("is_owner");
+    if (owner.error) throw new Error(owner.error.message);
+    if (owner.data !== true) throw new Error("هذه العملية متاحة لمالك المنصة فقط.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as { from: (table: string) => any };
+    const [{ count: total, error: totalError }, { data: sends, error: sendsError }] = await Promise.all([
+      db.from("user_notifications").select("id", { count: "exact", head: true })
+        .eq("category", "platform_announcement")
+        .eq("audience", "merchant")
+        .contains("payload", { announcementId: data.announcementId }),
+      db.from("platform_whatsapp_sends").select("status")
+        .eq("announcement_id", data.announcementId),
+    ]);
+    if (totalError) throw new Error("تعذر حساب عدد مستلمي الإعلان: " + totalError.message);
+    if (sendsError) throw new Error("تعذر قراءة سجل إرسال الإعلان: " + sendsError.message);
+    const rows = (sends ?? []) as Array<{ status: string }>;
+    const sent = rows.filter((row) => row.status === "sent").length;
+    const failed = rows.filter((row) => row.status === "failed").length;
+    const skipped = rows.filter((row) => row.status === "skipped").length;
+    const recipients = total ?? 0;
+    return {
+      recipients,
+      sent,
+      failed,
+      skipped,
+      remaining: Math.max(0, recipients - sent - failed - skipped),
+      dailyCap: ANNOUNCEMENT_WHATSAPP_DAILY_CAP,
+      gapSeconds: Math.round(ANNOUNCEMENT_WHATSAPP_GAP_MS / 1000),
+    };
+  });
+
 export const sendPlatformAnnouncement = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { title: string; body: string; requestId: string }) =>
