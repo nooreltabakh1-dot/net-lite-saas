@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowRight, CheckCircle2, Copy, FileImage, FileText, Loader2, RefreshCw, UploadCloud, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Copy, FileImage, FileText, Gift, Loader2, RefreshCw, UploadCloud, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { resolveCurrentTenantId } from "@/lib/tenant-context";
 import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
@@ -209,7 +209,9 @@ export function SubscriptionPaymentRequest() {
   const lockedRenewal = (active && mode === "early_renew") || (graceRenewal && mode === "renew");
   const requestType = mode === "subscribe" ? "subscribe" : mode === "early_renew" ? "early_renew" : mode === "renew" ? "renew" : active ? "upgrade" : expired ? "renew" : "subscribe";
   const topUp = active && requestType === "upgrade";
-  const effectiveTerm: "monthly" | "annual" = topUp ? (current?.term === "annual" ? "annual" : "monthly") : term;
+  // A top-up and a renewal both inherit the term of the subscription they act on;
+  // only a fresh subscription lets the merchant pick.
+  const effectiveTerm: "monthly" | "annual" = (topUp || lockedRenewal) ? (current?.term === "annual" ? "annual" : "monthly") : term;
   const planRate = (plan: any) => Number(plan?.customer_limit) > 0 ? Number(plan.monthly_price) / Number(plan.customer_limit) : 0;
   const planMonthlyAmount = (plan: any, seats: number) =>
     Math.round((Number(plan.monthly_price) + Math.max(0, seats - Number(plan.customer_limit)) * planRate(plan)) * 100) / 100;
@@ -404,9 +406,10 @@ export function SubscriptionPaymentRequest() {
         const termPrice = effectiveTerm === "annual"
           ? Math.round(Number(plan.monthly_price) * Number(plan.annual_paid_months ?? 12) * 100) / 100
           : Number(plan.monthly_price);
-        return <div key={plan.id} className={`flex flex-col rounded-2xl border bg-card p-4 ${selected ? "border-primary ring-1 ring-primary" : "border-input"}`}>
+        return <div key={plan.id} className={`relative flex flex-col overflow-hidden rounded-2xl border bg-amber-50/70 p-4 shadow-[0_14px_34px_-22px_rgba(146,110,20,0.55)] dark:bg-amber-500/[0.07] ${selected ? "border-primary ring-1 ring-primary" : "border-amber-200/80 dark:border-amber-500/30"}`}>
+          {effectiveTerm === "annual" && <span className="absolute left-0 top-4 inline-flex items-center gap-1 rounded-e-md bg-primary px-2 py-1 text-[11px] font-bold text-primary-foreground shadow-sm"><Gift className="size-3.5"/>شهر هدية</span>}
           {popular && <span className="mb-2 self-start text-[11px] font-bold text-amber-700">الأكثر اختيارًا</span>}
-          {effectiveTerm === "annual" && <span className="mb-2 inline-flex items-center gap-1 self-start rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary ring-1 ring-primary/30">+ شهر هدية</span>}
+
           <p className="flex items-baseline justify-center gap-1 text-primary"><span className="text-2xl font-extrabold">{money(termPrice)}</span><span className="text-xs font-semibold text-muted-foreground">{effectiveTerm === "annual" ? "سنة" : "شهر"}</span></p>
           <p className="mt-1 text-center text-xs text-muted-foreground">{Number(plan.customer_limit)} عميل</p>
           <ul className="mt-3 space-y-1.5 text-xs leading-5">
