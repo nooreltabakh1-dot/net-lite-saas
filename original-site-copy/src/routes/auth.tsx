@@ -466,30 +466,49 @@ function AuthPage() {
           return;
         }
         setJoinErrors({});
-        const { data, error } = await supabase.functions.invoke("submit-tenant-application", {
-          body: {
-            contactName: contactName.trim(),
-            businessName: businessName.trim(),
-            email: em,
-            phone: contactCheck.phone,
-            notes: notes.trim(),
-            requestedSection: joinSection,
-            turnstileToken: await ensureTurnstileToken(),
-          },
-        });
-        if (error) {
+        // A token that is still being verified is not a failed attempt: wait and
+        // try again on our own instead of showing the applicant an error.
+        let data: { applicationId?: unknown; pushRegistrationToken?: unknown; error?: unknown } | null = null;
+        let lastError: Error | null = null;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          const { data: result, error } = await supabase.functions.invoke("submit-tenant-application", {
+            body: {
+              contactName: contactName.trim(),
+              businessName: businessName.trim(),
+              email: em,
+              phone: contactCheck.phone,
+              notes: notes.trim(),
+              requestedSection: joinSection,
+              turnstileToken: await ensureTurnstileToken(),
+            },
+          });
+          if (!error) {
+            data = result;
+            lastError = null;
+            break;
+          }
           const response = (error as { context?: Response }).context;
           let serverMessage = "";
+          let serverCode = "";
           if (response && typeof response.clone === "function") {
             try {
-              const details = await response.clone().json() as { error?: unknown };
+              const details = await response.clone().json() as { error?: unknown; code?: unknown };
               if (typeof details.error === "string") serverMessage = details.error;
+              if (typeof details.code === "string") serverCode = details.code;
             } catch {
               // Keep the generic error when the server response is not JSON.
             }
           }
-          throw new Error(serverMessage || error.message);
+          if (serverCode === "turnstile_not_ready" && attempt < 2) {
+            setJoinErrors({ form: "بنتحقق من اختبار الحماية... جرب لوحدنا كمان ثانية." });
+            refreshTurnstileToken();
+            await new Promise((resolve) => window.setTimeout(resolve, 1200));
+            continue;
+          }
+          lastError = new Error(serverMessage || error.message);
+          break;
         }
+        if (lastError) throw lastError;
         const applicationId = data?.applicationId;
         const pushRegistrationToken = data?.pushRegistrationToken;
         if (data?.error) throw new Error(String(data.error));
