@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate, Link } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, CheckCircle2, Copy, FileImage, FileText, Gift, Loader2, RefreshCw, UploadCloud, X } from "lucide-react";
@@ -27,16 +27,6 @@ function openProofDraftDb(): Promise<IDBDatabase> {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("تعذر فتح التخزين المحلي"));
   });
-}
-async function saveProofDraft(key: string, file: File): Promise<void> {
-  const database = await openProofDraftDb();
-  try { await new Promise<void>((resolve, reject) => { const tx = database.transaction(PROOF_DRAFT_STORE, "readwrite"); tx.objectStore(PROOF_DRAFT_STORE).put({ key, file }); tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error); }); }
-  finally { database.close(); }
-}
-async function readProofDraft(key: string): Promise<File | null> {
-  const database = await openProofDraftDb();
-  try { return await new Promise<File | null>((resolve, reject) => { const tx = database.transaction(PROOF_DRAFT_STORE, "readonly"); const request = tx.objectStore(PROOF_DRAFT_STORE).get(key); request.onsuccess = () => { const file = request.result?.file; resolve(file instanceof Blob ? new File([file], file instanceof File ? file.name : "payment-proof", { type: file.type }) : null); }; request.onerror = () => reject(request.error); }); }
-  finally { database.close(); }
 }
 async function removeProofDraft(key: string): Promise<void> {
   const database = await openProofDraftDb();
@@ -160,35 +150,16 @@ export function SubscriptionPaymentRequest() {
   });
 
   useEffect(() => {
-    if (!draftKey) return;
-    let cancelled = false;
-    const restoreDraft = async () => {
-      let existingPath = "";
-      try {
-        const raw = sessionStorage.getItem(draftKey);
-        if (raw) {
-          const draft = JSON.parse(raw) as { capacity?: string; transferFrom?: string; notes?: string; proofPath?: string; proofName?: string };
-          if (typeof draft.capacity === "string") setCapacity(draft.capacity);
-          if (typeof draft.transferFrom === "string") setTransferFrom(draft.transferFrom);
-          if (typeof draft.notes === "string") setNotes(draft.notes);
-          if (typeof draft.proofPath === "string") { setProofPath(draft.proofPath); existingPath = draft.proofPath; }
-          if (typeof draft.proofName === "string") setProofName(draft.proofName);
-        }
-        const legacyKey = "net-lite-subscription-request:" + tenantId;
-        if (!existingPath) { const savedFile = await readProofDraft(legacyKey); if (!cancelled && savedFile) void selectProof(savedFile); }
-        else await removeProofDraft(legacyKey).catch(() => undefined);
-      } catch (error) { console.warn("Could not restore payment draft", error); }
-      finally { if (!cancelled) setDraftReady(true); }
+    // Nothing waits for him here: if he leaves without sending the request, the
+    // sender number, the notes and the proof go with the screen. No draft survives
+    // a reload or a return visit.
+    setDraftReady(true);
+    return () => {
+      if (!draftKey) return;
+      try { sessionStorage.removeItem(draftKey); } catch { /* storage may be unavailable */ }
+      void removeProofDraft("net-lite-subscription-request:" + (tenantId ?? "")).catch(() => undefined);
     };
-    void restoreDraft();
-    return () => { cancelled = true; };
-  }, [draftKey]);
-
-  useEffect(() => {
-    if (!draftKey || !draftReady) return;
-    try { sessionStorage.setItem(draftKey, JSON.stringify({ capacity, transferFrom, notes, proofPath, proofName })); }
-    catch (error) { console.warn("Could not persist payment draft", error); }
-  }, [draftKey, draftReady, capacity, transferFrom, notes, proofPath, proofName]);
+  }, [draftKey, tenantId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -262,12 +233,6 @@ export function SubscriptionPaymentRequest() {
   const method = methods.data?.[0] ?? null;
   const bank = method?.method_type === "bank";
 
-  function persistDraft(next: Partial<{ proofPath: string; proofName: string }>) {
-    if (!draftKey) return;
-    try { sessionStorage.setItem(draftKey, JSON.stringify({ capacity, transferFrom, notes, proofPath, proofName, ...next })); }
-    catch (error) { console.warn("Could not persist payment draft", error); }
-  }
-
   async function selectProof(file: File | null) {
     if (!file) return;
     setProofError("");
@@ -281,7 +246,6 @@ export function SubscriptionPaymentRequest() {
     try {
       const legacyKey = "net-lite-subscription-request:" + tenantId;
       try {
-        await saveProofDraft(legacyKey, file);
       } catch (backupError) {
         console.warn("Could not save local payment proof backup; continuing with direct upload", backupError);
       }
@@ -291,13 +255,12 @@ export function SubscriptionPaymentRequest() {
       const previous = proofPath;
       setProofPath(path);
       setProofName(file.name);
-      persistDraft({ proofPath: path, proofName: file.name });
       await removeProofDraft("net-lite-subscription-request:" + tenantId).catch((error) => console.warn("Could not clear local proof backup", error));
       if (previous && previous !== path) {
         const removed = await supabase.storage.from("platform-subscription-proofs").remove([previous]);
         if (removed.error) console.warn("Could not remove replaced payment proof", removed.error);
       }
-      toast.success("تم رفع الإثبات وحفظه. تقدر تكمل طلبك بأمان.");
+      toast.success("تم رفع إثبات التحويل.");
     } catch (error) {
       setProofError(error instanceof Error ? error.message : "تعذر رفع إثبات التحويل");
     } finally { setProofBusy(false); }
@@ -313,7 +276,6 @@ export function SubscriptionPaymentRequest() {
       setProofName("");
       setProofUrl("");
       await removeProofDraft("net-lite-subscription-request:" + tenantId).catch(() => undefined);
-      persistDraft({ proofPath: "", proofName: "" });
       toast.success("تمت إزالة الإثبات");
     } catch (error) { toast.error(error instanceof Error ? error.message : "تعذر إزالة الإثبات"); }
     finally { setProofBusy(false); }
@@ -400,11 +362,11 @@ export function SubscriptionPaymentRequest() {
 
   return <div dir="rtl" className="mx-auto max-w-3xl space-y-5 pb-8">
     <div className="flex items-center justify-between gap-3">
-      <Link to="/subscription" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowRight className="size-4"/> رجوع للاشتراك</Link>
+      <button type="button" onClick={() => { if (step === 1) void navigate({ to: "/subscription" }); else setStep(step - 1); }} className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"><ArrowRight className="size-4"/> رجوع</button>
       <Pill tone="info">دفع آمن ومراجعة يدوية</Pill>
     </div>
-    <header className="space-y-1"><h1 className="text-2xl font-extrabold">إتمام طلب الاشتراك</h1><p className="text-sm text-muted-foreground">ثلاث خطوات قصيرة، ومفيش أي طلب بيتبعت قبل الخطوة الأخيرة.</p></header>
-    <p className="text-sm font-semibold text-muted-foreground">الخطوة {step} من 3</p>
+    <header className="space-y-1"><h1 className="text-2xl font-extrabold">إتمام طلب الاشتراك</h1><p className="text-sm text-muted-foreground">خطوتين قصيرتين، ومفيش أي طلب بيتبعت قبل ما تدوس إرسال الطلب.</p></header>
+    <p className="text-sm font-semibold text-muted-foreground">الخطوة {step} من 2</p>
     {step === 1 && <>
     {!topUp && !lockedRenewal && <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted/70 p-1">
       <button type="button" onClick={() => setTerm("monthly")} className={`rounded-lg px-3 py-2 text-sm font-bold transition-colors ${effectiveTerm === "monthly" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>شهري</button>
@@ -455,10 +417,10 @@ export function SubscriptionPaymentRequest() {
       <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-sky-500/10 text-sky-700"><Copy className="size-5"/></span><div><h2 className="font-bold">بيانات التحويل</h2><p className="text-xs text-muted-foreground">حوّل المبلغ الموضح بالأعلى إلى الحساب التالي</p></div></div>
       <div className="rounded-xl border bg-muted/30 p-4"><p className="text-xs text-muted-foreground">{method.name}</p><div className="mt-2 flex items-center justify-between gap-3"><strong dir="ltr" className="break-all text-xl font-extrabold">{method.account_number || "بيانات التحويل غير متاحة"}</strong><Button type="button" size="sm" variant="outline" disabled={!method.account_number} onClick={async () => { try { await navigator.clipboard.writeText(method.account_number); toast.success("تم نسخ بيانات التحويل"); } catch { toast.error("تعذر النسخ. انسخ الرقم يدويًا."); } }}>نسخ</Button></div>{method.instructions && <p className="mt-3 whitespace-pre-wrap border-t pt-3 text-sm text-muted-foreground">{method.instructions}</p>}</div>
       <div className="flex items-center justify-between gap-3 rounded-xl bg-primary/[0.06] p-3 text-sm"><span className="text-muted-foreground">المبلغ المطلوب تحويله</span><strong className="text-lg text-primary">{money(amount)}</strong></div>
-      <div className="space-y-2"><Label htmlFor="transfer-from-v2">{bank ? "رقم الحساب البنكي المحوّل منه" : "رقم الهاتف المحوّل منه"}</Label><Input id="transfer-from-v2" dir="ltr" inputMode={bank ? "text" : "tel"} value={transferFrom} onChange={event => setTransferFrom(bank ? event.target.value : digitsOnly(event.target.value))} placeholder={bank ? "رقم الحساب" : "01xxxxxxxxx"}/></div>
     </Card>
     <Card className="space-y-4 p-4 sm:p-6">
       <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-700"><UploadCloud className="size-5"/></span><div><h2 className="font-bold">إثبات التحويل</h2><p className="text-xs text-muted-foreground">اختار الصورة من المعرض، وهيترفع ويتحفظ قبل إرسال الطلب</p></div></div>
+      <div className="space-y-2"><Label htmlFor="transfer-from-v2">{bank ? "رقم الحساب البنكي المحوّل منه" : "رقم الهاتف المحوّل منه"}</Label><Input id="transfer-from-v2" dir="ltr" inputMode={bank ? "text" : "tel"} value={transferFrom} onChange={event => setTransferFrom(bank ? event.target.value : digitsOnly(event.target.value))} placeholder={bank ? "رقم الحساب" : "01xxxxxxxxx"}/></div>
       <div className="space-y-2">
         <Label htmlFor="payment-proof-v2">اختار صورة إثبات التحويل من المعرض</Label>
         <div className="flex items-center gap-2 text-sm text-muted-foreground">{proofBusy ? <Loader2 className="size-4 animate-spin text-primary"/> : <UploadCloud className="size-4 text-primary"/>}<span>{proofBusy ? "جارٍ رفع الإثبات..." : proofPath ? "ارفع صورة أخرى لاستبدال الإثبات" : "صورة من معرض الصور أو الكاميرا"}</span></div>
@@ -475,33 +437,14 @@ export function SubscriptionPaymentRequest() {
       {proofUrl && proofName.toLowerCase().endsWith(".pdf") && <a href={proofUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary underline">معاينة ملف PDF</a>}
       <div className="space-y-2"><Label htmlFor="payment-note-v2">ملاحظات إضافية (اختياري)</Label><Textarea id="payment-note-v2" rows={3} value={notes} onChange={event => setNotes(event.target.value)} placeholder="أي تفاصيل تساعدنا في مراجعة التحويل..."/></div>
     </Card>
-      <div className="grid gap-2 sm:grid-cols-2"><Button type="button" variant="outline" onClick={() => setStep(1)}>رجوع</Button><Button type="button" disabled={!proofPath || !transferFrom.trim() || proofBusy} onClick={() => setStep(3)}>التالي: مراجعة الطلب</Button></div>
-    </>}
-    {step === 3 && <>
     <Card className="space-y-3 border-primary/30 p-4 sm:p-6">
-      <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><CheckCircle2 className="size-5"/></span><div><h2 className="font-bold">راجع طلبك قبل الإرسال</h2><p className="text-xs text-muted-foreground">مفيش أي حاجة اتبعتت للإدارة لسه.</p></div></div>
-      <dl className="space-y-2 text-sm">
-        <div className="flex items-center justify-between gap-3 border-b pb-2"><dt className="text-muted-foreground">نوع الطلب</dt><dd className="font-semibold">{requestType === "upgrade" ? "زيادة السعة" : requestType === "early_renew" ? "تجديد مبكر" : requestType === "renew" ? "تجديد" : "اشتراك جديد"}</dd></div>
-        <div className="flex items-center justify-between gap-3 border-b pb-2"><dt className="text-muted-foreground">الباقة</dt><dd className="font-semibold">{pricingPlan?.name ?? "باقتك الحالية"}</dd></div>
-        <div className="flex items-center justify-between gap-3 border-b pb-2"><dt className="text-muted-foreground">عدد العملاء</dt><dd className="font-semibold">{chosen}</dd></div>
-        <div className="flex items-center justify-between gap-3 border-b pb-2"><dt className="text-muted-foreground">المدة</dt><dd className="font-semibold">{topUp ? "حسب المدة المتبقية" : effectiveTerm === "annual" ? "ثانوي · 13 شهر" : "شهري"}</dd></div>
-        <div className="flex items-center justify-between gap-3 border-b pb-2"><dt className="text-muted-foreground">المبلغ</dt><dd className="font-bold text-primary">{money(amount)}</dd></div>
-        <div className="flex items-center justify-between gap-3 border-b pb-2"><dt className="text-muted-foreground">{bank ? "الحساب المحوّل منه" : "الهاتف المحوّل منه"}</dt><dd dir="ltr" className="font-semibold">{transferFrom || "—"}</dd></div>
-        <div className="flex items-center justify-between gap-3"><dt className="text-muted-foreground">إثبات التحويل</dt><dd className="max-w-[55%] break-all font-semibold">{proofName || "—"}</dd></div>
-      </dl>
-      {notes.trim() && <p className="rounded-lg bg-muted/50 p-2 text-xs text-muted-foreground">ملاحظاتك: {notes.trim()}</p>}
-      {isChange && <div className="rounded-xl border border-primary/30 bg-primary/[0.06] p-3 text-sm">
-        <p className="font-semibold">بتدفع {money(amount)} دلوقتي.</p>
-        <p className="mt-1 text-muted-foreground">الباقة الجديدة تبدأ يوم {current?.ends_at ? fmtDate(current.ends_at) : "نهاية الفترة الحالية"}، وباقتك الحالية وحدودها وسعرها تفضل زي ما هي لحد اليوم ده.</p>
-      </div>}
-    </Card>
-    <Card className="space-y-3 border-primary/30 p-4 sm:p-6">
-      <div className="flex items-start justify-between gap-3"><div><h2 className="font-bold">تأكيد وإرسال الطلب</h2><p className="mt-1 text-xs text-muted-foreground">مش هيتم تفعيل الاشتراك إلا بعد مراجعة الإدارة واعتماد التحويل.</p></div><Pill tone={proofPath ? "success" : "warning"}>{proofPath ? "الإثبات جاهز" : "بانتظار الإثبات"}</Pill></div>
+      <div className="rounded-xl border border-primary/30 bg-primary/[0.06] p-3 text-sm">
+        <p className="font-semibold">{isChange ? `بتدفع ${money(amount)} دلوقتي.` : `المبلغ المطلوب ${money(amount)}.`}</p>
+        <p className="mt-1 text-muted-foreground">{pricingPlan ? `${pricingPlan.name} · ` : ""}{topUp ? "حسب المدة المتبقية" : effectiveTerm === "annual" ? "اشتراك سنوي" : "اشتراك شهري"} · {chosen} عميل{isChange ? ` · الباقة الجديدة تبدأ يوم ${current?.ends_at ? fmtDate(current.ends_at) : "نهاية الفترة الحالية"}` : ""}</p>
+      </div>
       {pending.data && <p className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-800">عندك بالفعل طلب قيد المراجعة. مش هينفع تبعت طلب تاني قبل قرار الإدارة.</p>}
       <Button className="w-full" size="lg" disabled={submit.isPending || proofBusy || !capacityValid || !proofPath || !transferFrom.trim() || !!pending.data || !method.account_number} onClick={() => submit.mutate()}>{submit.isPending ? <><RefreshCw className="ms-2 size-4 animate-spin"/> جارٍ إرسال الطلب...</> : "إرسال طلب الاشتراك"}</Button>
-      <p className="text-center text-xs text-muted-foreground">ملف الإثبات محفوظ بالفعل؛ لو الصفحة اتقفلت تقدر ترجع تكمل من نفس المكان.</p>
     </Card>
-      <Button type="button" variant="outline" className="w-full" onClick={() => setStep(2)}>رجوع لتعديل البيانات</Button>
     </>}
   </div>;
 }
