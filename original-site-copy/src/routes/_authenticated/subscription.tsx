@@ -190,6 +190,13 @@ export function MerchantPlatformSubscription() {
     if (error) throw error;
     return data === true;
   }, staleTime: 5 * 60_000 });
+  const plans = useQuery({ queryKey: ["merchant-platform-plans"], enabled: !!tenant.data, queryFn: async () => {
+    const { data, error } = await db.from("platform_plans")
+      .select("id,name,customer_limit,monthly_price,annual_paid_months")
+      .eq("is_active", true).order("sort_order");
+    if (error) throw error;
+    return (data ?? []) as any[];
+  }, staleTime: 5 * 60_000 });
   const platformBillingSettings = useQuery({ queryKey: ["platform-billing-settings"], enabled: !!tenant.data, queryFn: async () => {
     const { data, error } = await db.from("platform_billing_settings")
       .select("price_per_customer,discount_percent,discount_audience,discount_started_at,free_mode")
@@ -246,7 +253,7 @@ export function MerchantPlatformSubscription() {
   const trialHoursLeft = trialActive ? Math.max(1, Math.ceil((new Date(current!.trial_ends_at!).getTime() - Date.now()) / 3600000)) : 0;
   const graceDaysLeft = expired && current?.ends_at ? Math.max(0, Math.ceil((new Date(current.ends_at).getTime() + 30 * 86400000 - Date.now()) / 86400000)) : 0;
   const graceRenewal = expired && graceDaysLeft > 0;
-  const limit = expired ? Number(current?.customer_limit ?? 10) : active ? Number(current.customer_limit) : trialActive ? 100 : 10;
+  const limit = expired ? Number(current?.customer_limit ?? 10) : active ? Number(current.customer_limit) : 10;
   const unitPrice = Number(platformBillingSettings.data?.price_per_customer ?? 1);
   const configuredDiscount = Number(platformBillingSettings.data?.discount_percent ?? 0);
   const audience = platformBillingSettings.data?.discount_audience ?? "none";
@@ -257,7 +264,13 @@ export function MerchantPlatformSubscription() {
   );
   const effectiveDiscount = discountApplies ? configuredDiscount : 0;
   const discountFactor = 1 - effectiveDiscount / 100;
-  const currentMonthlyPrice = active || expired ? Math.round(limit * unitPrice * discountFactor * 100) / 100 : 0;
+  const currentPlan = (plans.data ?? []).find((plan: any) => plan.id === current?.plan_id) ?? null;
+  const currentPlanRate = currentPlan && Number(currentPlan.customer_limit) > 0 ? Number(currentPlan.monthly_price) / Number(currentPlan.customer_limit) : 0;
+  const currentMonthlyPrice = active || expired
+    ? Math.round((currentPlan
+      ? Number(currentPlan.monthly_price) + Math.max(0, limit - Number(currentPlan.customer_limit)) * currentPlanRate
+      : limit * unitPrice) * discountFactor * 100) / 100
+    : 0;
   const left = active ? daysLeft(current.ends_at) : 0;
   const pending = pendingRequest.data === true;
   const minimumCapacity = Math.max(10, customers.data ?? 0, active ? limit : 10);
@@ -388,16 +401,16 @@ export function MerchantPlatformSubscription() {
     {!requestPage && <Card className={`space-y-4 border p-4 sm:p-5 ${active ? "border-emerald-500/40 bg-emerald-500/[0.03]" : expired ? "border-destructive/40 bg-destructive/[0.03]" : trialActive ? "border-primary/40 bg-primary/[0.03]" : trialEnded ? "border-amber-500/40 bg-amber-500/[0.03]" : "border-muted-foreground/20 bg-muted/20"}`}>
       <div className="flex items-center justify-between gap-2"><h2 className="font-bold">حالة اشتراكك</h2><Pill tone={active ? "success" : expired ? "destructive" : "warning"}>{active ? "اشتراك مدفوع نشط" : expired ? "اشتراك منتهي" : trialActive ? "تجربة مجانية نشطة" : trialEnded ? "انتهت التجربة المجانية" : "الخطة المجانية"}</Pill></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">نوع الباقة</p><p className="mt-1 text-lg font-bold">{active ? "مدفوعة" : expired ? "منتهية" : trialActive ? "تجربة مجانية" : "مجانية"}</p></div>
+        <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">نوع الباقة</p><p className="mt-1 text-lg font-bold">{active ? (currentPlan?.name ?? "مدفوعة") : expired ? "منتهية" : trialActive ? "تجربة مجانية" : "مجانية"}</p></div>
         <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">الحد المسموح للعملاء</p><p className="mt-1 text-2xl font-bold">{limit}</p></div>
         <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">العملاء الذين أضفتهم</p><p className="mt-1 text-2xl font-bold">{customers.data ?? 0}</p></div>
-        <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">سعر اشتراكك شهريًا</p><p className="mt-1 text-2xl font-bold">{money(currentMonthlyPrice)}</p><p className="mt-1 text-xs text-muted-foreground">{active || expired ? `${limit} عميل × ${money(unitPrice)}${effectiveDiscount ? ` بعد خصم ${effectiveDiscount}%` : ""}` : "الخطة المجانية"}</p></div>
+        <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">سعر اشتراكك شهريًا</p><p className="mt-1 text-2xl font-bold">{money(currentMonthlyPrice)}</p><p className="text-xs text-muted-foreground">{active || expired ? (currentPlan ? `${currentPlan.name} · ${limit} عميل` : `${limit} عميل × ${money(unitPrice)}`) + (effectiveDiscount ? ` بعد خصم ${effectiveDiscount}%` : "") : "الخطة المجانية"}</p></div>
       </div>
       {active ? <>
         <div className="flex items-center justify-between"><span className="text-sm font-semibold">الوقت المتبقي</span><strong className={left <= 5 ? "text-destructive" : "text-primary"}>{left} يوم</strong></div>
         <div className="h-3 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: pct + "%" }} /></div>
         <div className="flex justify-between text-xs text-muted-foreground"><span>البداية: {date(current.starts_at)}</span><span>الانتهاء: {date(current.ends_at)}</span></div>
-      </> : trialActive ? <div className="rounded-xl border border-primary/20 bg-primary/10 p-3 text-sm"><p className="font-semibold">كل المزايا المتقدمة مفتوحة لك خلال التجربة المجانية لمدة 30 يومًا.</p><p className="mt-1">متبقي تقريبًا {trialHoursLeft} ساعة على انتهاء التجربة. خلال الفترة دي تقدر تستخدم جميع مزايا النظام، مع حد أقصى 100 عميل ورصيدك المجاني 10 عملات محفوظ.</p></div> : trialEnded ? <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-sm"><p className="font-semibold text-amber-800 dark:text-amber-300">انتهت تجربتك المجانية لمدة 30 يومًا، وانتقلت تلقائيًا إلى الخطة المجانية.</p><p className="mt-1 text-muted-foreground">هتفضل المزايا الأساسية متاحة لك، بحد أقصى 10 عملاء. ولو عندك أكتر من 10 عملاء، بياناتهم هتفضل محفوظة ومش هتتحذف؛ لكن مش هتقدر تضيف عملاء جدد لحد ما ترجع للحد المجاني. المساعد الذكي وربط واتساب وإصدار الفواتير تلقائيًا والمزايا المتقدمة هتتوقف بعد انتهاء التجربة، وتقدر ترجع تستخدمها عند الاشتراك في الخطة المدفوعة. مش هيتم خصم أي مبلغ تلقائيًا.</p></div> : <p className="text-sm text-muted-foreground">الخطة المجانية تسمح بإضافة 10 عملاء، وتشمل المزايا الأساسية. المزايا المتقدمة مثل المساعد الذكي وربط واتساب تحتاج تجربة سارية أو اشتراكًا مدفوعًا.</p>}
+      </> : trialActive ? <div className="rounded-xl border border-primary/20 bg-primary/10 p-3 text-sm"><p className="font-semibold">كل المزايا المتقدمة مفتوحة لك خلال التجربة المجانية لمدة 5 أيام.</p><p className="mt-1">متبقي تقريبًا {trialHoursLeft} ساعة على انتهاء التجربة. خلال الفترة دي تقدر تستخدم جميع مزايا النظام، مع حد أقصى 10 عملاء ورصيدك المجاني 10 عملات محفوظ.</p></div> : trialEnded ? <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-sm"><p className="font-semibold text-amber-800 dark:text-amber-300">انتهت تجربتك المجانية لمدة 5 أيام، وانتقلت تلقائيًا إلى الخطة المجانية.</p><p className="mt-1 text-muted-foreground">هتفضل المزايا الأساسية متاحة لك، بحد أقصى 10 عملاء. ولو عندك أكتر من 10 عملاء، بياناتهم هتفضل محفوظة ومش هتتحذف؛ لكن مش هتقدر تضيف عملاء جدد لحد ما ترجع للحد المجاني. المساعد الذكي وربط واتساب وإصدار الفواتير تلقائيًا والمزايا المتقدمة هتتوقف بعد انتهاء التجربة، وتقدر ترجع تستخدمها عند الاشتراك في الخطة المدفوعة. مش هيتم خصم أي مبلغ تلقائيًا.</p></div> : <p className="text-sm text-muted-foreground">الخطة المجانية تسمح بإضافة 10 عملاء، وتشمل المزايا الأساسية. المزايا المتقدمة مثل المساعد الذكي وربط واتساب تحتاج تجربة سارية أو اشتراكًا مدفوعًا.</p>}
       {active && left <= 5 && <p className="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-700">اشتراكك على وشك الانتهاء. يمكنك التجديد الآن دون فقدان الأيام المتبقية.</p>}
       {expired && <div className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive"><p>اشتراكك منتهي. بياناتك متاحة للعرض فقط، وجميع المزايا المدفوعة متوقفة.</p><p className="mt-1 font-semibold">{graceDaysLeft > 0 ? `بياناتك محفوظة بالكامل، ومتَبقّي ${graceDaysLeft} يوم على انتهاء مهلة التجديد.` : "انتهت مهلة الاحتفاظ؛ سيتم الرجوع للخطة المجانية والاحتفاظ بأقدم 10 عملاء فقط."}</p></div>}
     </Card>}

@@ -52,6 +52,8 @@ export function SubscriptionPaymentRequest() {
   const qc = useQueryClient();
   const mode = (location.search as Record<string, string | undefined>).mode ?? "";
   const [capacity, setCapacity] = useState("");
+  const [planId, setPlanId] = useState("");
+  const [term, setTerm] = useState<"monthly" | "annual">("monthly");
   const [transferFrom, setTransferFrom] = useState("");
   const [notes, setNotes] = useState("");
   const [proofPath, setProofPath] = useState("");
@@ -93,6 +95,18 @@ export function SubscriptionPaymentRequest() {
       return data;
     },
     staleTime: 15_000,
+  });
+  const plans = useQuery({
+    queryKey: ["payment-v2-plans"],
+    enabled: !!tenantId,
+    queryFn: async () => {
+      const { data, error } = await db.from("platform_plans")
+        .select("id,code,name,customer_limit,monthly_price,annual_paid_months,annual_bonus_months,sort_order")
+        .eq("is_active", true).order("sort_order");
+      if (error) throw error;
+      return (data ?? []) as any[];
+    },
+    staleTime: 5 * 60_000,
   });
   const merchantCreatedAt = useQuery({
     queryKey: ["payment-v2-merchant-created-at", tenantId],
@@ -187,15 +201,32 @@ export function SubscriptionPaymentRequest() {
   const expired = current?.status === "expired" || (current?.status === "active" && !!current?.ends_at && new Date(current.ends_at).getTime() <= Date.now());
   const graceRenewal = expired && !!current?.ends_at && Date.now() < new Date(current.ends_at).getTime() + 30 * 86400000;
   const currentLimit = Number(current?.customer_limit ?? 10);
-  const minCapacity = Math.max(10, customers.data ?? 0, active ? currentLimit : 10);
+  const customerCount = customers.data ?? 0;
+  const planList: any[] = plans.data ?? [];
+  const currentPlan = planList.find((plan) => plan.id === current?.plan_id) ?? null;
+  const selectedPlan = planList.find((plan) => plan.id === planId) ?? null;
   const lockedRenewal = (active && mode === "early_renew") || (graceRenewal && mode === "renew");
-  const inputCapacity = lockedRenewal ? String(currentLimit) : capacity;
-  const parsed = inputCapacity.trim() === "" ? null : Number(inputCapacity);
-  const capacityValid = lockedRenewal || (parsed !== null && Number.isInteger(parsed) && parsed >= minCapacity);
-  const chosen = capacityValid && parsed !== null ? parsed : minCapacity;
+  const requestType = mode === "subscribe" ? "subscribe" : mode === "early_renew" ? "early_renew" : mode === "renew" ? "renew" : active ? "upgrade" : expired ? "renew" : "subscribe";
+  const topUp = active && requestType === "upgrade";
+  const effectiveTerm: "monthly" | "annual" = topUp ? (current?.term === "annual" ? "annual" : "monthly") : term;
+  const planRate = (plan: any) => Number(plan?.customer_limit) > 0 ? Number(plan.monthly_price) / Number(plan.customer_limit) : 0;
+  const planMonthlyAmount = (plan: any, seats: number) =>
+    Math.round((Number(plan.monthly_price) + Math.max(0, seats - Number(plan.customer_limit)) * planRate(plan)) * 100) / 100;
+  const extraParsed = capacity.trim() === "" ? null : Number(capacity);
+  const extraValid = extraParsed !== null && Number.isInteger(extraParsed) && extraParsed >= 1;
+  // A merchant is never pushed below the customers he already has: the plan's
+  // capacity is the floor, and anything above it is billed at the plan's rate.
+  const chosen = topUp
+    ? currentLimit + (extraValid ? Number(extraParsed) : 0)
+    : lockedRenewal
+      ? currentLimit
+      : selectedPlan ? Math.max(Number(selectedPlan.customer_limit), customerCount) : currentLimit;
+  const pricingPlan = topUp || lockedRenewal ? currentPlan : selectedPlan;
+  const capacityValid = topUp ? extraValid : lockedRenewal || !!selectedPlan || !!currentPlan;
   const totalDays = active && current?.starts_at && current?.ends_at ? Math.max(1, (new Date(current.ends_at).getTime() - new Date(current.starts_at).getTime()) / 86400000) : 30;
   const daysLeft = active && current?.ends_at ? Math.max(0, (new Date(current.ends_at).getTime() - Date.now()) / 86400000) : 0;
-  const unitPrice = Number(billingSettings.data?.price_per_customer ?? 1);
+  // Subscriptions created before the plans keep their per-customer price.
+  const legacyUnitPrice = Number(billingSettings.data?.price_per_customer ?? 1);
   const configuredDiscount = Number(billingSettings.data?.discount_percent ?? 0);
   const audience = billingSettings.data?.discount_audience ?? "none";
   const merchantIsNew = !!merchantCreatedAt.data && !!billingSettings.data?.discount_started_at &&
@@ -205,16 +236,31 @@ export function SubscriptionPaymentRequest() {
   );
   const effectiveDiscount = discountApplies ? configuredDiscount : 0;
   const discountFactor = 1 - effectiveDiscount / 100;
-  const baseAmount = useMemo(() => active && chosen > currentLimit
-    ? Math.round((chosen - currentLimit) * daysLeft / totalDays * 100) / 100
-    : chosen, [active, chosen, currentLimit, daysLeft, totalDays]);
+  const currentTermPaidMonths = current?.term === "annual" ? Number(currentPlan?.annual_paid_months ?? 12) : 1;
+  const baseAmount = (() => {
+    if (topUp) {
+      const extra = extraValid ? Number(extraParsed) : 0;
+      const rate = currentPlan ? planRate(currentPlan) : legacyUnitPrice;
+      const months = currentPlan ? currentTermPaidMonths : 1;
+      return Math.round(extra * rate * months * daysLeft / totalDays * 100) / 100;
+    }
+    if (pricingPlan) {
+      const months = effectiveTerm === "annual" ? Number(pricingPlan.annual_paid_months ?? 12) : 1;
+      return Math.round(planMonthlyAmount(pricingPlan, chosen) * months * 100) / 100;
+    }
+    return Math.round(chosen * legacyUnitPrice * (effectiveTerm === "annual" ? 12 : 1) * 100) / 100;
+  })();
   const amount = useMemo(
-    () => Math.round(baseAmount * unitPrice * discountFactor * 100) / 100,
-    [baseAmount, unitPrice, discountFactor],
+    () => Math.round(baseAmount * discountFactor * 100) / 100,
+    [baseAmount, discountFactor],
   );
-  const requestType = mode === "subscribe" ? "subscribe" : mode === "early_renew" ? "early_renew" : mode === "renew" ? "renew" : active ? (chosen > currentLimit ? "upgrade" : "early_renew") : expired ? "renew" : "subscribe";
   const method = methods.data?.[0] ?? null;
   const bank = method?.method_type === "bank";
+
+  useEffect(() => {
+    if (planId || !planList.length) return;
+    setPlanId(currentPlan?.id ?? planList[0].id);
+  }, [planId, planList, currentPlan]);
 
   function persistDraft(next: Partial<{ proofPath: string; proofName: string }>) {
     if (!draftKey) return;
@@ -290,6 +336,8 @@ export function SubscriptionPaymentRequest() {
         requested_by: user.data.user.id,
         request_type: requestType,
         requested_customer_limit: chosen,
+        plan_id: pricingPlan?.id ?? null,
+        term: effectiveTerm,
         payment_method_id: method.id,
         transfer_from: transferFrom.trim(),
         is_bank_transfer: bank,
@@ -323,8 +371,8 @@ export function SubscriptionPaymentRequest() {
   });
 
   if (testTenant.data === true) return <div dir="rtl" className="space-y-4"><Card className="p-5"><h1 className="font-bold">حساب الاختبار</h1><p className="mt-2 text-sm text-muted-foreground">حساب الاختبار لا يحتاج إلى طلب دفع أو رفع إثبات تحويل.</p><Button className="mt-4" onClick={() => navigate({ to: "/subscription" })}>العودة للاشتراك</Button></Card></div>;
-  if (tenant.isLoading || testTenant.isLoading || billingSettings.isLoading || merchantCreatedAt.isLoading || subscription.isLoading || methods.isLoading || customers.isLoading || pending.isLoading || !draftReady) return <Loading label="بنجهز صفحة الدفع..." />;
-  for (const query of [tenant, testTenant, billingSettings, merchantCreatedAt, subscription, methods, customers, pending]) if (query.error) return <ErrorBox error={query.error} onRetry={() => void query.refetch()} />;
+  if (tenant.isLoading || testTenant.isLoading || billingSettings.isLoading || merchantCreatedAt.isLoading || subscription.isLoading || methods.isLoading || customers.isLoading || pending.isLoading || plans.isLoading || !draftReady) return <Loading label="بنجهز صفحة الدفع..." />;
+  for (const query of [tenant, testTenant, billingSettings, merchantCreatedAt, subscription, methods, customers, pending, plans]) if (query.error) return <ErrorBox error={query.error} onRetry={() => void query.refetch()} />;
   if (billingSettings.data?.free_mode === true) return <div dir="rtl" className="space-y-4"><Card className="space-y-3 border-emerald-500/40 p-5"><Pill tone="success">المنصة مجانية بالكامل</Pill><h1 className="font-bold">مش محتاج تقدم طلب دفع</h1><p className="text-sm text-muted-foreground">كل المميزات مفتوحة لحسابك بدون رسوم أو حد أقصى للعملاء. مدد اشتراكك السابقة محفوظة ومتوقفة مؤقتًا، ومش هيتم حذف أي بيانات.</p><Button className="mt-2" onClick={() => navigate({ to: "/subscription" })}>العودة لصفحة الاشتراك</Button></Card></div>;
   if (!method) return <div dir="rtl"><Card className="p-5"><h1 className="font-bold">الدفع غير متاح حاليًا</h1><p className="mt-2 text-sm text-muted-foreground">مفيش طريقة دفع مفعّلة دلوقتي. تواصل مع إدارة المنصة.</p><Button className="mt-4" onClick={() => navigate({ to: "/subscription" })}>رجوع</Button></Card></div>;
 
@@ -342,7 +390,42 @@ export function SubscriptionPaymentRequest() {
         <div className="rounded-xl bg-muted/60 p-3"><p className="text-xs text-muted-foreground">المبلغ المطلوب</p><p className="mt-1 text-xl font-bold text-primary">{money(amount)}</p></div>
         <div className="col-span-2 rounded-xl bg-muted/60 p-3 sm:col-span-1"><p className="text-xs text-muted-foreground">نوع الطلب</p><p className="mt-1 font-bold">{requestType === "upgrade" ? "زيادة السعة" : requestType === "early_renew" ? "تجديد مبكر" : requestType === "renew" ? "تجديد الاشتراك" : "اشتراك جديد"}</p></div>
       </div>
-      <div className="space-y-2"><Label htmlFor="capacity-v2">عدد العملاء المطلوب</Label><Input id="capacity-v2" type="number" inputMode="numeric" min={minCapacity} step={1} disabled={lockedRenewal} value={inputCapacity} onChange={event => setCapacity(digitsOnly(event.target.value))} placeholder={String(minCapacity)}/><p className="text-xs text-muted-foreground">الحد الأدنى {minCapacity} عميل. سعر العميل {money(unitPrice)} شهريًا{effectiveDiscount ? ` بعد خصم ${effectiveDiscount}%` : ""}. {active ? "زيادة السعة الحالية تُحسب نسبيًا حتى نهاية الاشتراك." : "الاشتراك يبدأ بعد موافقة الإدارة."}</p>{!capacityValid && <p className="text-xs text-destructive">اكتب عددًا صحيحًا لا يقل عن {minCapacity}.</p>}</div>
+      {topUp ? <div className="space-y-2">
+        <Label htmlFor="capacity-v2">عدد العملاء الإضافيين</Label>
+        <Input id="capacity-v2" type="number" inputMode="numeric" min={1} step={1} value={capacity} onChange={event => setCapacity(digitsOnly(event.target.value))} placeholder="1"/>
+        <p className="text-xs text-muted-foreground">{currentPlan ? `سعر العميل الإضافي في باقتك ${money(planRate(currentPlan))} شهريًا، ويُحسب بالتناسب على المدة المتبقية من اشتراكك.` : `سعر العميل الإضافي ${money(legacyUnitPrice)} شهريًا، ويُحسب بالتناسب على المدة المتبقية من اشتراكك.`}</p>
+        {!extraValid && <p className="text-xs text-destructive">اكتب عددًا صحيحًا يبدأ من عميل واحد.</p>}
+      </div> : <>
+        {lockedRenewal ? <div className="space-y-2">
+          <Label>باقتك</Label>
+          <div className="rounded-xl border border-primary/40 bg-primary/[0.06] p-4">
+            <div className="flex items-center justify-between gap-2"><strong>{currentPlan?.name ?? "باقتك الحالية"}</strong><span className="font-bold text-primary">{money(currentPlan ? Number(currentPlan.monthly_price) : currentLimit * legacyUnitPrice)} / شهر</span></div>
+            <p className="mt-1 text-sm text-muted-foreground">{chosen} عميل{currentPlan ? ` · سعة الباقة ${Number(currentPlan.customer_limit)} عميل` : ""} · كل المميزات</p>
+          </div>
+        </div> : <div className="space-y-2">
+          <Label>اختر الباقة</Label>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {planList.map((plan: any) => {
+              const selected = planId === plan.id;
+              return <button key={plan.id} type="button" onClick={() => setPlanId(plan.id)} className={`rounded-xl border p-3 text-start transition-colors ${selected ? "border-primary bg-primary/10" : "border-input bg-card hover:border-primary/40"}`}>
+                <span className="block font-bold">{plan.name}</span>
+                <span className="mt-1 block text-xl font-extrabold text-primary">{money(Number(plan.monthly_price))}</span>
+                <span className="block text-xs text-muted-foreground">شهريًا · {Number(plan.customer_limit)} عميل</span>
+                <span className="mt-1 block text-xs font-semibold">كل المميزات</span>
+              </button>;
+            })}
+          </div>
+          {!planList.length && <p className="text-xs text-destructive">الباقات غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
+          {selectedPlan && Number(selectedPlan.customer_limit) < customerCount && <p className="text-xs text-muted-foreground">عندك {customerCount} عميلًا غير مؤرشف، أكثر من سعة هذه الباقة. ستبقى سعتك {chosen} عميل، ويُحسب الفرق بسعر عميل الباقة.</p>}
+        </div>}
+        <div className="space-y-2">
+          <Label>مدة الاشتراك</Label>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setTerm("monthly")} className={`rounded-xl border p-3 text-start transition-colors ${effectiveTerm === "monthly" ? "border-primary bg-primary/10" : "border-input bg-card"}`}><span className="block font-bold">شهري</span><span className="block text-xs text-muted-foreground">شهر واحد</span></button>
+            <button type="button" onClick={() => setTerm("annual")} className={`rounded-xl border p-3 text-start transition-colors ${effectiveTerm === "annual" ? "border-primary bg-primary/10" : "border-input bg-card"}`}><span className="block font-bold">سنوي</span><span className="block text-xs font-semibold text-emerald-700 dark:text-emerald-300">12 شهر + شهر زيادة</span></button>
+          </div>
+        </div>
+      </>}
     </Card>
 
     <Card className="space-y-3 p-4 sm:p-6">

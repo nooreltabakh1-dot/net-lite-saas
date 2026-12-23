@@ -23,6 +23,7 @@ import { MerchantLegalSection } from "@/components/app/merchant-legal-section";
 import { MerchantBackupSection } from "@/components/app/merchant-backup-section";
 import { PlatformWhatsAppPanel } from "@/components/app/platform-whatsapp-panel";
 import { PlatformTemplatesPanel } from "@/components/app/platform-templates-panel";
+import { PlatformPlansPanel } from "@/components/app/platform-plans-panel";
 import { MerchantContactCard } from "@/components/app/merchant-contact-card";
 import { formatDate, formatDateTime } from "@/lib/rules";
 import { tenantContextQuery } from "@/lib/tenant-context";
@@ -727,6 +728,7 @@ function SettingsPage() {
               حفظ إعدادات السعر والخصم
             </Button>
           </form>
+          <PlatformPlansPanel />
           <div className="rounded-xl border p-3 text-sm">
             <p className="font-semibold">حالة اشتراك المنصة</p>
             <p className="mt-1 text-muted-foreground">{platformBillingSettings.data?.free_mode ? "المجانية الشاملة مفعّلة حاليًا؛ كل المميزات مفتوحة لكل التجار." : "نظام الاشتراكات يعمل وفق أسعار وخصومات المنصة."}</p>

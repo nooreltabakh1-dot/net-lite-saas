@@ -110,20 +110,23 @@ function PlatformSubscriptions() {
 
       const rows=pageResult.data??[];
       const ids=[...new Set(rows.map((r:any)=>r.tenant_id))];
-      const [tenantsResult,subsResult,customerCountRowsResult,methodsResult]=await Promise.all([
+      const planIds=[...new Set(rows.map((r:any)=>r.plan_id).filter(Boolean))];
+      const [tenantsResult,subsResult,customerCountRowsResult,methodsResult,plansResult]=await Promise.all([
         ids.length?db.from("tenants").select("id,name,slug").in("id",ids):Promise.resolve({data:[],error:null}),
         ids.length?db.from("platform_subscriptions").select("tenant_id,customer_limit,starts_at,ends_at,status").in("tenant_id",ids):Promise.resolve({data:[],error:null}),
         // One owner-only aggregate replaces one exact count per row: the same
         // exact numbers, without a request per merchant card.
         ids.length?(db as any).rpc("platform_tenant_customer_counts"):Promise.resolve({data:[],error:null}),
         rows.length?db.from("platform_payment_methods").select("id,name").in("id",[...new Set(rows.map((r:any)=>r.payment_method_id).filter(Boolean))]):Promise.resolve({data:[],error:null}),
+        planIds.length?db.from("platform_plans").select("id,name,customer_limit,monthly_price").in("id",planIds):Promise.resolve({data:[],error:null}),
       ]);
-      for(const result of [tenantsResult,subsResult,methodsResult,customerCountRowsResult]) if(result.error) throw result.error;
+      for(const result of [tenantsResult,subsResult,methodsResult,customerCountRowsResult,plansResult]) if(result.error) throw result.error;
 
       const tenantMap=new Map((tenantsResult.data??[]).map((x:any)=>[x.id,x]));
       const subscriptionMap=new Map((subsResult.data??[]).map((x:any)=>[x.tenant_id,x]));
       const customerCounts=new Map<string,number>((customerCountRowsResult.data??[]).map((row:any)=>[row.tenant_id as string,Number(row.customer_count??0)]));
       const methodMap=new Map((methodsResult.data??[]).map((x:any)=>[x.id,x.name]));
+      const planMap=new Map((plansResult.data??[]).map((x:any)=>[x.id,x]));
 
       return {
         rows:rows.map((r:any)=>({
@@ -132,6 +135,7 @@ function PlatformSubscriptions() {
           subscription:subscriptionMap.get(r.tenant_id),
           customerCount:customerCounts.get(r.tenant_id)??0,
           paymentMethodName:r.payment_method_name_snapshot??methodMap.get(r.payment_method_id)??"بيانات غير متاحة",
+          plan:planMap.get(r.plan_id)??null,
         })),
         count:pageResult.count??0,
         totalCount:totalResult.count??0,
@@ -408,6 +412,8 @@ function PlatformSubscriptions() {
               <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">العملاء المستخدمون</span><strong>{r.customerCount} عميل</strong></div>
               <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">المبلغ</span><strong>{money(Number(r.amount))}</strong></div>
               <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">طريقة الدفع</span><strong>{r.paymentMethodName}</strong></div>
+              <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">الباقة</span><strong>{r.plan?.name??"باقة قديمة"}</strong></div>
+              <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">المدة</span><strong>{r.term==="annual"?"سنوي · 12 شهر + شهر زيادة":"شهري"}</strong></div>
             </div>
 
             <p className="text-xs text-muted-foreground">
