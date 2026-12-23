@@ -346,7 +346,7 @@ export function SubscriptionPaymentRequest() {
           status: "pending",
         }).select("id").single();
         if (changeError) {
-          if (changeError.code === "23505") throw new Error("عندك طلب تغيير باقة مفتوح بالفعل. استنى قرار الإدارة أو الغيه الأول.");
+          if (changeError.code === "23505") throw new Error("عندك طلب تغيير باقة مفتوح بالفعل. استنى قرار الإدارة.");
           throw changeError;
         }
         try { await notifyOwnerOfSubscriptionRequest({ data: { requestId: changed.id } }); }
