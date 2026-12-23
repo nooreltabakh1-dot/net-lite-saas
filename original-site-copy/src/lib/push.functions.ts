@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { canSetNotificationPreference } from "./notification-preferences-policy";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { firstName } from "./whatsapp-notify-templates";
+import { firstName, sectionDisplayName } from "./whatsapp-notify-templates";
 
 const allowedPushHost = (value: string) => {
   try {
@@ -182,7 +182,7 @@ export const notifyOwnerOfNewApplication = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as unknown as { from: (table: string) => any };
     const { data: application, error } = await db.from("tenant_applications")
-      .select("id,business_name,status,created_at").eq("id", data.applicationId).maybeSingle();
+      .select("id,business_name,status,created_at,requested_section").eq("id", data.applicationId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!application || application.status !== "pending") return { notified: false };
     if (!isRecentNotificationEvent(application.created_at)) return { notified: false };
@@ -193,7 +193,10 @@ export const notifyOwnerOfNewApplication = createServerFn({ method: "POST" })
       "وصل طلب انضمام جديد من نشاط " + application.business_name + ".",
       "/platform/applications",
       application.id,
-      { "اسم_النشاط": application.business_name },
+      {
+        "اسم_النشاط": application.business_name,
+        "القسم": sectionDisplayName(application.requested_section),
+      },
     );
     return { notified: true };
   });
@@ -244,7 +247,7 @@ export const notifyMerchantOfApplicationDecision = createServerFn({ method: "POS
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as unknown as { from: (table: string) => any };
     const { data: application, error } = await db.from("tenant_applications")
-      .select("id,business_name,contact_name,phone,status,rejection_reason").eq("id", data.applicationId).maybeSingle();
+      .select("id,business_name,contact_name,phone,status,rejection_reason,requested_section").eq("id", data.applicationId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!application) throw new Error("الطلب غير موجود");
     const { dispatchPlatformWhatsApp } = await import("./platform-whatsapp.server");
@@ -254,7 +257,9 @@ export const notifyMerchantOfApplicationDecision = createServerFn({ method: "POS
       templateKey: approved ? "join_approved" : "join_rejected",
       recipientPhone: application.phone,
       variables: {
-        "اسم_النشاط": application.business_name,
+        // The merchant reads the section they picked, never the business name
+        // and never an internal id or slug.
+        "القسم": sectionDisplayName(application.requested_section),
         "اسم_التاجر": firstName(application.contact_name),
         ...(reason ? { "السبب": reason } : {}),
       },
@@ -275,13 +280,19 @@ export const notifyOwnerOfSectionRequest = createServerFn({ method: "POST" })
       .eq("source_tenant_id", tenantId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!request || request.status !== "pending" || !isRecentNotificationEvent(request.created_at)) return { notified: false };
+    const { data: sourceTenant } = await db.from("tenants").select("name").eq("id", request.source_tenant_id).maybeSingle();
     const { notifyPlatformOwner } = await import("./push.server");
     await notifyPlatformOwner(
       "merchant_application",
       "طلب إضافة قسم جديد",
-      "طلب أحد التجار إضافة قسم " + (request.requested_section === "we" ? "WE" : "اتصالات") + " إلى حسابه.",
+      "طلب أحد التجار إضافة " + sectionDisplayName(request.requested_section) + " إلى حسابه.",
       "/platform/applications",
       request.id,
+      {
+        // The owner reads the section being requested, never the merchant's current one.
+        "اسم_النشاط": String(sourceTenant?.name ?? "").trim() || "نشاط تاجر",
+        "القسم": sectionDisplayName(request.requested_section),
+      },
     );
     return { notified: true };
   });
