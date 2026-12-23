@@ -189,6 +189,11 @@ export function SubscriptionPaymentRequest() {
   const planList: any[] = plans.data ?? [];
   const currentPlan = planList.find((plan) => plan.id === current?.plan_id) ?? null;
   const selectedPlan = planList.find((plan) => plan.id === planId) ?? null;
+  // In a plan change he sees where he stands first, then only the plans he can move to.
+  const orderedPlans = isChange && currentPlan ? [currentPlan, ...planList.filter((plan) => plan.id !== currentPlan.id)] : planList;
+  // One tap target per card: the whole card selects the plan and moves on, and the
+  // button inside does the same without bubbling back to the card.
+  const selectPlan = (plan: any) => { setPlanId(plan.id); setStep(2); };
   const lockedRenewal = (active && mode === "early_renew") || (graceRenewal && mode === "renew");
   // "change" must be its own type: without this it fell through to "upgrade" on an
   // active subscription, so the plan-change entry point opened the top-up screen.
@@ -399,18 +404,26 @@ export function SubscriptionPaymentRequest() {
       </div>
       <div className="flex items-center justify-between gap-3 rounded-xl bg-primary/[0.06] p-3 text-sm"><span className="text-muted-foreground">المبلغ المطلوب</span><strong className="text-lg text-primary">{money(amount)}</strong></div>
     </Card> : <div className="grid gap-3 sm:grid-cols-3">
-      {planList.map((plan: any, index: number) => {
+      {orderedPlans.map((plan: any, index: number) => {
+        const isCurrent = isChange && currentPlan?.id === plan.id;
+        // The database refuses a plan below his customer count; the card says so first.
+        const tooSmall = Number(plan.customer_limit) < customerCount;
+        const blocked = isCurrent || tooSmall;
         const selected = planId === plan.id;
-        const popular = index === 1;
+        // "most chosen" belongs to the middle plan of the full list, not to whatever
+        // position it lands in once the current plan is filtered out.
+        const popular = planList.length > 1 && planList[1]?.id === plan.id;
         const termPrice = effectiveTerm === "annual"
           ? Math.round(Number(plan.monthly_price) * Number(plan.annual_paid_months ?? 12) * 100) / 100
           : Number(plan.monthly_price);
-        return <div key={plan.id} className={`relative flex flex-col overflow-hidden rounded-2xl border bg-amber-50/70 p-4 shadow-[0_14px_34px_-22px_rgba(146,110,20,0.55)] dark:bg-amber-500/[0.07] ${selected ? "border-primary ring-1 ring-primary" : "border-amber-200/80 dark:border-amber-500/30"}`}>
+        return <div key={plan.id} role={blocked ? undefined : "button"} tabIndex={blocked ? -1 : 0} onClick={blocked ? undefined : () => selectPlan(plan)} onKeyDown={blocked ? undefined : (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectPlan(plan); } }} aria-disabled={blocked || undefined} className={`relative flex flex-col overflow-hidden rounded-2xl border p-4 text-start ${blocked ? "border-dashed border-muted-foreground/40 bg-muted/40 opacity-80" : "cursor-pointer bg-amber-50/70 shadow-[0_14px_34px_-22px_rgba(146,110,20,0.55)] transition-shadow hover:shadow-[0_18px_38px_-20px_rgba(146,110,20,0.6)] dark:bg-amber-500/[0.07]"} ${!blocked && selected ? "border-primary ring-1 ring-primary" : !blocked ? "border-amber-200/80 dark:border-amber-500/30" : ""}`}>
           {effectiveTerm === "annual" && <span className="absolute left-0 top-4 inline-flex items-center gap-1 rounded-e-md bg-primary px-2 py-1 text-[11px] font-bold text-primary-foreground shadow-sm"><Gift className="size-3.5"/>شهر هدية</span>}
+          {isCurrent && <span className="mb-2 self-start rounded-full bg-muted px-2 py-0.5 text-[11px] font-bold text-muted-foreground">باقتك الحالية</span>}
           {popular && <span className="mb-2 self-start text-[11px] font-bold text-amber-700">الأكثر اختيارًا</span>}
 
           <p className="relative flex items-baseline justify-center gap-1 text-primary"><span className="absolute start-0 top-0 text-[10px] font-extrabold tracking-wide text-amber-900 dark:text-amber-200">{plan.name}</span><span className="text-2xl font-extrabold">{money(termPrice)}</span><span className="text-xs font-semibold text-muted-foreground">{effectiveTerm === "annual" ? "سنة" : "شهر"}</span></p>
           <p className="mt-1 text-center text-xs text-muted-foreground">{Number(plan.customer_limit)} عميل</p>
+          {tooSmall && <p className="mt-1 text-center text-[11px] font-semibold text-destructive">عندك {customerCount} عميل، أكبر من سعة الباقة</p>}
           <ul className="mt-3 space-y-1.5 text-xs leading-5">
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>تضيف عملاء كمان في أي وقت بسعر {money(planRate(plan))} للعميل شهريًا</span></li>
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>المساعد الذكي</span></li>
@@ -418,10 +431,10 @@ export function SubscriptionPaymentRequest() {
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>إصدار الفواتير تلقائيًا</span></li>
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>كل مميزات النظام</span></li>
           </ul>
-          <Button type="button" className="mt-4 w-full" onClick={() => { setPlanId(plan.id); setStep(2); }}>{isChange ? "اختار الباقة" : "اشترك"}</Button>
+          {!blocked && <Button type="button" className="mt-4 w-full" onClick={(event) => { event.stopPropagation(); selectPlan(plan); }}>{isChange ? "اختار الباقة" : "اشترك"}</Button>}
         </div>;
       })}
-      {!planList.length && <p className="text-xs text-destructive">الباقات غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
+      {!orderedPlans.length && <p className="text-xs text-destructive">الباقات غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
     </div>}
     {!topUp && !lockedRenewal && selectedPlan && Number(selectedPlan.customer_limit) < customerCount && <p className="text-xs text-muted-foreground">عندك {customerCount} عميلًا غير مؤرشف، أكثر من سعة هذه الباقة. ستبقى سعتك {chosen} عميلًا.</p>}
     </>}
