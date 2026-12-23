@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
 import { formatDate } from "@/lib/rules";
 import { isPlatformOwner } from "@/lib/platform-access";
+import { UploadField } from "@/components/app/upload-field";
 
 export const Route = createFileRoute("/_authenticated/subscription")({
   beforeLoad: async () => {
@@ -444,7 +445,7 @@ export function MerchantPlatformSubscription() {
           <h3 className="font-extrabold text-emerald-800 dark:text-emerald-200">إثبات الدفع</h3>
           <div className="space-y-2"><Label htmlFor="transfer-from">{bankTransfer ? "رقم الحساب البنكي الذي تم التحويل منه" : "رقم الهاتف الذي تم التحويل منه"}</Label><Input id="transfer-from" inputMode={bankTransfer ? "text" : "tel"} dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder={bankTransfer ? "اكتب رقم الحساب البنكي" : "01xxxxxxxxx"} /></div>
           <div className="space-y-3"><Label htmlFor="proof">اختار صورة إثبات التحويل من المعرض</Label>
-            <input id="proof" type="file" accept="image/*" disabled={proofUploading || request.isPending} onChange={e => { const input=e.currentTarget; const file=input.files?.item(0) ?? null; input.value=""; handleProofSelection(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
+            <UploadField id="proof" label="اختار صورة إثبات التحويل" hint="صور JPG · PNG · WEBP — حتى 5 ميجابايت" busy={proofUploading} busyLabel="جارٍ رفع الإثبات..." disabled={request.isPending} onFile={(file) => handleProofSelection(file)} />
             {proofUploadError && <p role="alert" className="text-xs text-destructive">{proofUploadError}</p>}
             {proofFile && <div className="space-y-2 rounded-lg border bg-background p-3">{proofPreviewUrl && /^image\//.test(proofFile.type) && <img src={proofPreviewUrl} alt="معاينة إثبات التحويل" className="mx-auto max-h-56 max-w-full rounded-lg object-contain" />}<p className="break-all text-center text-sm font-semibold">{proofFile.name}</p><p className="text-center text-xs text-muted-foreground">تم اختيار الملف. هيتم رفعه عند إرسال الطلب.</p><Button type="button" size="sm" variant="outline" disabled={proofUploading || request.isPending} onClick={removeSelectedProof}>إزالة الملف المختار</Button></div>}
           </div>
@@ -478,7 +479,7 @@ export function MerchantPlatformSubscription() {
       </section>
       <section className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4"><h3 className="font-extrabold text-emerald-800 dark:text-emerald-200">إثبات التحويل</h3>
         <div className="space-y-2"><Label htmlFor="transfer-from">{bankTransfer ? "رقم الحساب البنكي الذي تم التحويل منه" : "رقم الهاتف الذي تم التحويل منه"}</Label><Input id="transfer-from" inputMode={bankTransfer ? "text" : "tel"} dir="ltr" value={transferFrom} onChange={e=>setTransferFrom(e.target.value)} placeholder={bankTransfer ? "اكتب رقم الحساب البنكي" : "01xxxxxxxxx"} /></div>
-        <div className="space-y-3"><Label htmlFor="proof">اختار صورة إثبات التحويل من المعرض</Label><input id="proof" type="file" accept="image/*" disabled={proofUploading || request.isPending} onChange={e => { const input=e.currentTarget; const file=input.files?.item(0) ?? null; input.value=""; handleProofSelection(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
+        <div className="space-y-3"><Label htmlFor="proof">اختار صورة إثبات التحويل من المعرض</Label><UploadField id="proof" label="اختار صورة إثبات التحويل" hint="صور JPG · PNG · WEBP — حتى 5 ميجابايت" busy={proofUploading} busyLabel="جارٍ رفع الإثبات..." disabled={request.isPending} onFile={(file) => handleProofSelection(file)} />
           {proofUploadError && <p role="alert" className="text-xs text-destructive">{proofUploadError}</p>}
           {proofFile && <div className="space-y-2 rounded-lg border bg-background p-3">{proofPreviewUrl && /^image\//.test(proofFile.type) && <img src={proofPreviewUrl} alt="معاينة إثبات التحويل" className="mx-auto max-h-56 max-w-full rounded-lg object-contain" />}<p className="break-all text-center text-sm font-semibold">{proofFile.name}</p><p className="text-center text-xs text-muted-foreground">تم اختيار الملف. هيتم رفعه عند إرسال الطلب.</p><Button type="button" size="sm" variant="outline" disabled={proofUploading || request.isPending} onClick={removeSelectedProof}>إزالة الملف المختار</Button></div>}
         </div>
