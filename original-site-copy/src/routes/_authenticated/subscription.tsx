@@ -411,13 +411,15 @@ export function MerchantPlatformSubscription() {
   // /subscription/request is a child route, so this page is its layout. Without
   // this the request wizard below would render instead of the child route.
   if (requestPage) return <Outlet />;
-  if (actionChoice) return <div dir="rtl" className="mx-auto flex min-h-[65vh] max-w-md flex-col justify-center gap-3 px-1">
-    <button type="button" onClick={() => setActionChoice(false)} className="mb-1 inline-flex items-center gap-2 self-start text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"><ArrowRight className="size-4"/> رجوع</button>
-    <h1 className="text-center text-xl font-extrabold">إيه اللي عايز تعمله؟</h1>
-    <Button type="button" size="lg" className="w-full" onClick={() => { setActionChoice(false); navigate({ to: "/subscription/request", search: { mode: "change" } as any }); }}>تغيير الباقة</Button>
-    <p className="text-center text-xs leading-5 text-muted-foreground">تنتقل لباقة أو مدة تانية، وتبدأ أول ما الفترة الحالية تخلص.</p>
-    <Button type="button" size="lg" variant="outline" className="w-full" onClick={() => { setActionChoice(false); openRequestPage("early_renew"); }}>تجديد مبكر</Button>
-    <p className="text-center text-xs leading-5 text-muted-foreground">تجدد باقتك الحالية بنفس السعة قبل ما الفترة الحالية تخلص.</p>
+  if (actionChoice) return <div dir="rtl" className="mx-auto max-w-md px-1">
+    <button type="button" onClick={() => setActionChoice(false)} className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"><ArrowRight className="size-4"/> رجوع</button>
+    <h1 className="mt-1 text-center text-xl font-extrabold">إيه اللي عايز تعمله؟</h1>
+    <div className="mt-4 flex min-h-[55vh] flex-col justify-center gap-3">
+      <Button type="button" size="lg" className="w-full" onClick={() => { setActionChoice(false); navigate({ to: "/subscription/request", search: { mode: "change" } as any }); }}>تغيير الباقة</Button>
+      <p className="text-center text-xs leading-5 text-muted-foreground">تنتقل لباقة أو مدة تانية، وتبدأ أول ما الفترة الحالية تخلص.</p>
+      <Button type="button" size="lg" className="w-full" onClick={() => { setActionChoice(false); openRequestPage("early_renew"); }}>تجديد مبكر</Button>
+      <p className="text-center text-xs leading-5 text-muted-foreground">تجدد باقتك الحالية بنفس السعة قبل ما الفترة الحالية تخلص.</p>
+    </div>
   </div>;
   const pct = active ? Math.min(100, Math.max(0, Math.round((1 - left / totalDays) * 100))) : 0;
   return <div className="space-y-2.5" dir="rtl">
