@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, MessageCircle } from "lucide-react";
+import { Loader2, MessageCircle, Smartphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SectionBrandLogo } from "@/components/app/section-switcher-bar";
 import {
   SECTION_COLORS,
   bookingMessage,
   formatAmount,
+  renewalLine,
   sectionHeading,
   sectionTabLabel,
   whatsappBookingUrl,
@@ -106,16 +107,35 @@ function PublicPriceList() {
                 const message = bookingMessage(current.name, pkg);
                 const href = whatsappBookingUrl(current.whatsapp, message);
                 return (
-                  <div key={pkg.id} className="rounded-2xl border bg-card p-4 shadow-[0_10px_28px_-24px_rgba(0,0,0,0.45)]" style={{ borderColor: `${colors.main}33` }}>
+                  <div key={pkg.id} className="rounded-2xl border bg-card p-4" style={{ borderColor: `${colors.main}33`, boxShadow: "0 10px 28px -24px rgba(0,0,0,0.45)" }}>
                     <div className="flex items-start justify-between gap-3">
-                      <h3 className="text-base font-extrabold text-foreground">{pkg.name}</h3>
-                      <p className="shrink-0 text-lg font-extrabold" style={{ color: colors.main }}>{formatAmount(pkg.price)} <span className="text-xs font-bold text-muted-foreground">جنيه</span></p>
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+                          <Smartphone className="size-3.5" /> {pkg.type === "air" ? "باقة راوتر" : "باقة موبايل"}
+                        </p>
+                        <p className="mt-0.5 text-sm font-extrabold text-foreground">{sectionTabLabel(current.key)}</p>
+                      </div>
+                      <div className="shrink-0 text-end">
+                        <p className="text-xl font-extrabold leading-tight" style={{ color: colors.main }}>
+                          {formatAmount(pkg.price)} <span className="text-xs font-bold text-muted-foreground">جنيه</span>
+                        </p>
+                        <p className="mt-0.5 text-[10px] font-semibold text-muted-foreground">{renewalLine()}</p>
+                      </div>
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                      <span className="rounded-full px-2 py-1" style={{ background: colors.soft, color: colors.ink }}>{formatAmount(pkg.size_gb)} جيجا</span>
-                      {Number(pkg.minutes) > 0 && <span className="rounded-full px-2 py-1" style={{ background: colors.soft, color: colors.ink }}>{formatAmount(pkg.minutes)} دقيقة</span>}
+
+                    <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-muted/60 p-3 text-center">
+                      <div>
+                        <p className="text-base font-extrabold leading-tight text-foreground">{formatAmount(pkg.size_gb)}</p>
+                        <p className="mt-0.5 text-[10px] font-semibold text-muted-foreground">الجيجابايت</p>
+                      </div>
+                      <div>
+                        <p className="text-base font-extrabold leading-tight text-foreground">{formatAmount(pkg.minutes)}</p>
+                        <p className="mt-0.5 text-[10px] font-semibold text-muted-foreground">الدقائق</p>
+                      </div>
                     </div>
-                    {pkg.notes && <p className="mt-2 text-xs leading-5 text-muted-foreground">{pkg.notes}</p>}
+
+                    {pkg.notes && <p className="mt-2 rounded-xl bg-muted/60 p-2.5 text-[11px] leading-5 text-muted-foreground">{pkg.notes}</p>}
+
                     {href ? (
                       <a
                         href={href}
