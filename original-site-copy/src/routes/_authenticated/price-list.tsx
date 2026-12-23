@@ -110,7 +110,7 @@ function PriceListPage() {
   return (
     <div className="space-y-4">
       {/* Small back control at the top right, then the title on its own line. */}
-      <div className="flex justify-end">
+      <div className="flex justify-start">
         <button
           type="button"
           onClick={() => void navigate({ to: "/packages" })}
