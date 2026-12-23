@@ -245,6 +245,54 @@ function PlatformSubscriptions() {
     onError:e=>toast.error(e instanceof Error?e.message:"تعذر حذف بطاقات الطلبات المراجعة"),
   });
 
+  // Scheduled plan/term changes: the merchant pays when he requests the change and the
+  // new plan starts when the current paid period ends. The owner approves here; the
+  // approval only records the decision, the apply job starts the plan on its date. A
+  // change that is never approved does not apply: the subscription follows its normal
+  // expiry path and the card stays here for a decision.
+  const scheduledChanges=useQuery({
+    queryKey:["platform-scheduled-changes"],
+    queryFn:async()=>{
+      const {data,error}=await db.from("platform_subscription_changes")
+        .select("*")
+        .in("status",["pending","approved"])
+        .order("created_at",{ascending:false});
+      if(error)throw error;
+      const rows=(data??[]) as any[];
+      const tenantIds=[...new Set(rows.map((row)=>row.tenant_id))];
+      const planIds=[...new Set(rows.flatMap((row)=>[row.target_plan_id,row.current_plan_id]).filter(Boolean))];
+      const [tenantsResult,plansResult]=await Promise.all([
+        tenantIds.length?db.from("tenants").select("id,name,slug").in("id",tenantIds):Promise.resolve({data:[],error:null}),
+        planIds.length?db.from("platform_plans").select("id,name,customer_limit,monthly_price").in("id",planIds):Promise.resolve({data:[],error:null}),
+      ]);
+      if(tenantsResult.error)throw tenantsResult.error;
+      if(plansResult.error)throw plansResult.error;
+      const tenantMap=new Map((tenantsResult.data??[]).map((x:any)=>[x.id,x]));
+      const planMap=new Map((plansResult.data??[]).map((x:any)=>[x.id,x]));
+      return rows.map((row)=>({...row,tenant:tenantMap.get(row.tenant_id),targetPlan:planMap.get(row.target_plan_id),currentPlan:planMap.get(row.current_plan_id)}));
+    },
+    staleTime:30_000,
+  });
+
+  const reviewChange=useMutation({
+    mutationFn:async({id,status}:{id:string;status:"approved"|"rejected"})=>{
+      const decisionNote=(note[id]??"").trim();
+      if(status==="rejected"&&!decisionNote)throw new Error("اكتب سبب رفض طلب التغيير قبل تأكيد الرفض.");
+      const user=await supabase.auth.getUser();
+      const {data,error}=await db.from("platform_subscription_changes")
+        .update({status,admin_note:decisionNote,reviewed_by:user.data.user?.id??null,reviewed_at:new Date().toISOString()})
+        .eq("id",id).eq("status","pending").select("id").maybeSingle();
+      if(error)throw error;
+      if(!data)throw new Error("الطلب لم يعد معلقًا. حدّث القائمة وحاول مرة أخرى.");
+      return {status};
+    },
+    onSuccess:(result)=>{
+      toast.success(result.status==="approved"?"تم اعتماد التغيير. هيتطبق تلقائيًا في تاريخ بداية الباقة الجديدة.":"تم رفض طلب التغيير.");
+      void qc.invalidateQueries({queryKey:["platform-scheduled-changes"]});
+    },
+    onError:e=>toast.error(e instanceof Error?e.message:"تعذر تسجيل قرار طلب التغيير"),
+  });
+
   const review=useMutation({
     mutationFn:async({id,status}: {id:string;status:"approved"|"rejected"})=>{
       const decisionNote=(note[id]??"").trim();
@@ -331,6 +379,47 @@ function PlatformSubscriptions() {
       <h1 className="text-2xl font-bold">طلب اشتراك</h1>
       <p className="mt-1 text-sm text-muted-foreground">تابع طلبات الاشتراك والتجديد، وراجع التجار داخل مهلة الاحتفاظ بعد انتهاء اشتراكهم.</p>
     </div>
+
+    {!!scheduledChanges.data?.length&&<Card className="space-y-3 p-3">
+      <div>
+        <h2 className="font-bold">تغييرات الباقة المجدولة</h2>
+        <p className="mt-1 text-xs leading-6 text-muted-foreground">التاجر دفع قيمة الباقة الجديدة مقدمًا. الباقة الحالية شغالة لحد نهاية الفترة المدفوعة، والتغيير بيبدأ بعدها. الطلب اللي مش معتمد مش بيتطبق تلقائيًا.</p>
+      </div>
+      <div className="grid gap-3">
+        {scheduledChanges.data.map((c:any)=>{
+          const isPending=c.status==="pending";
+          return <div key={c.id} className="space-y-2 rounded-lg border p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="font-bold"><a href={`/platform/tenants/${c.tenant_id}`} className="rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{c.tenant?.name??"تاجر غير معروف"}</a></h3>
+                <p className="mt-1 break-all text-xs text-muted-foreground">{c.tenant?.slug??c.tenant_id}</p>
+              </div>
+              <Pill tone={isPending?"warning":"success"}>{isPending?"طلب تغيير قيد المراجعة":"معتمد — مستني تاريخه"}</Pill>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+              <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">الباقة الحالية</span><strong>{c.currentPlan?.name??"—"}</strong></div>
+              <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">الباقة الجديدة</span><strong>{c.targetPlan?.name??"—"}</strong></div>
+              <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">نوع الاشتراك الجديد</span><strong>{c.target_term==="annual"?"سنوي":"شهري"}</strong></div>
+              <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">الباقة الجديدة تبدأ في</span><strong>{date(c.effective_at)}</strong></div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+              <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">المبلغ المدفوع</span><strong>{money(Number(c.amount??0))}</strong></div>
+              <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">تم التحويل من</span><strong className="break-all">{c.transfer_from||"—"}</strong></div>
+              <div className="rounded-lg bg-muted/60 p-2"><span className="block text-xs text-muted-foreground">تاريخ الطلب</span><strong>{date(c.created_at)}</strong></div>
+            </div>
+            <Button type="button" variant="outline" className="w-full" disabled={!c.proof_path} onClick={()=>void openProof(c.proof_path)}>عرض إثبات التحويل</Button>
+            {isPending&&<>
+              <Textarea value={note[c.id]??""} onChange={(event)=>setNote(prev=>({...prev,[c.id]:event.target.value}))} placeholder="سبب الرفض (مطلوب عند الرفض)" rows={2}/>
+              <div className="grid grid-cols-2 gap-2">
+                <Button type="button" disabled={reviewChange.isPending} onClick={()=>{const message=`هل تأكدت من التحويل؟ هيتم اعتماد التغيير، والباقة الجديدة تبدأ في ${date(c.effective_at)}.`;if(window.confirm(message))reviewChange.mutate({id:c.id,status:"approved"});}}><CheckCircle2 className="ms-1 size-4"/> اعتماد التغيير</Button>
+                <Button type="button" disabled={reviewChange.isPending||!(note[c.id]??"").trim()} variant="destructive" onClick={()=>{if(window.confirm("هل أنت متأكد من رفض طلب التغيير؟"))reviewChange.mutate({id:c.id,status:"rejected"});}}><XCircle className="ms-1 size-4"/> رفض الطلب</Button>
+              </div>
+            </>}
+            {c.admin_note&&<p className="text-xs text-muted-foreground">ملاحظة القرار: {c.admin_note}</p>}
+          </div>;
+        })}
+      </div>
+    </Card>}
 
     <SearchBox value={searchTerm} onChange={(value)=>{setSearchTerm(value);setRequestPage(0);}} placeholder="ابحث باسم التاجر أو رابط النشاط أو المعرّف"/>
 
