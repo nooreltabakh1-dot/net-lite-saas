@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { notifyOwnerOfSectionRequest } from "@/lib/push.functions";
+import { notifyMerchantOfSectionRequestReceived, notifyOwnerOfSectionRequest } from "@/lib/push.functions";
 import { resolveCurrentTenantId } from "@/lib/tenant-context";
 import { invalidateOfflineCustomerScopeResolution, lockOfflineProtection } from "@/lib/offline-customer-cache";
 import { hasPendingRequest, sectionLabel, sectionRequestTitle, type SectionKey } from "@/lib/section-requests";
@@ -12,6 +12,7 @@ import { SectionBrandLogo } from "@/components/app/section-switcher-bar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 
 type Section = { id: string; name: string; slug: string };
 type SectionRequestRow = { id: string; status: string; created_at: string; created_tenant_id: string | null; requested_section: string };
@@ -33,6 +34,8 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
   const [menuPosition, setMenuPosition] = useState<{ left: number; top: number } | null>(null);
   const [requestFor, setRequestFor] = useState<SectionKey | null>(null);
   const [note, setNote] = useState("");
+  const [contactName, setContactName] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
   const qc = useQueryClient();
 
   useEffect(() => {
@@ -103,6 +106,31 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
     enabled,
   });
 
+  // The new section reuses the merchant's own name and WhatsApp number from the
+  // section he is in now, prefilled and still editable before he sends.
+  const contact = useQuery({
+    queryKey: ["tenant-section-contact", sections.data?.activeId],
+    enabled: !!sections.data?.activeId,
+    queryFn: async () => {
+      const { data: tenant, error } = await (supabase as any).from("tenants").select("name").eq("id", sections.data!.activeId).maybeSingle();
+      if (error) throw error;
+      const { data: settings, error: settingsError } = await (supabase as any).from("tenant_settings")
+        .select("business_name,business_phone").eq("tenant_id", sections.data!.activeId).maybeSingle();
+      if (settingsError) throw settingsError;
+      return {
+        name: String(settings?.business_name || tenant?.name || ""),
+        phone: String(settings?.business_phone || ""),
+      };
+    },
+    staleTime: 30_000,
+  });
+
+  useEffect(() => {
+    if (!requestFor || !contact.data) return;
+    setContactName(contact.data.name);
+    setContactPhone(contact.data.phone);
+  }, [requestFor, contact.data]);
+
   if (!enabled) {
     return (
       <>
@@ -121,6 +149,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
   }
 
   const data = sections.data;
+
   const other = data?.sections.find((item) => item.id !== data.activeId);
   const hasWe = data?.sections.some((item) => item.slug.startsWith("we-")) ?? false;
   // The section this account is missing: a WE-only merchant asks for Etisalat, everyone else asks for WE.
@@ -152,13 +181,17 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
     if (busy || !data) return;
     setBusy(true);
     try {
+      if (!contactName.trim()) throw new Error("اكتب اسم التاجر اللي هيظهر على القسم الجديد.");
+      if (!contactPhone.trim()) throw new Error("اكتب رقم واتساب للتواصل قبل إرسال الطلب.");
       const { data: userResult, error: userError } = await supabase.auth.getUser();
-      if (userError || !userResult.user) throw userError ?? new Error("انتهت جلسة الدخول");
+      if (userError || !userResult.user) throw userError ?? new Error("انتهت الجلسة");
       const { data: inserted, error } = await (supabase as any).from("tenant_section_requests").insert({
         user_id: userResult.user.id,
         source_tenant_id: data.activeId,
         requested_section: key,
         merchant_note: merchantNote.trim(),
+        contact_name: contactName.trim(),
+        contact_phone: contactPhone.trim(),
       }).select("id").maybeSingle();
       // A pending request already covers this section; the unique index refuses a second one.
       if (error && error.code !== "23505") throw error;
@@ -167,6 +200,11 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
           await notifyOwnerOfSectionRequest({ data: { requestId: inserted.id } });
         } catch (notifyError) {
           console.warn("Section request saved but the owner notification could not be sent", notifyError);
+        }
+        try {
+          await notifyMerchantOfSectionRequestReceived({ data: { requestId: inserted.id } });
+        } catch (notifyError) {
+          console.warn("Section request saved but the merchant confirmation could not be sent", notifyError);
         }
       }
       await qc.invalidateQueries({ queryKey: ["tenant-activity-sections"] });
@@ -251,6 +289,15 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
             <p className="text-sm text-muted-foreground">طلبك قيد المراجعة عند الإدارة. القسم هيتفتح بعد الموافقة.</p>
           ) : (
             <>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold" htmlFor="section-contact-name">اسم التاجر على القسم الجديد</label>
+                <Input id="section-contact-name" value={contactName} onChange={(event) => setContactName(event.target.value)} placeholder="اسمك كما يظهر للعملاء" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold" htmlFor="section-contact-phone">رقم الواتساب للتواصل</label>
+                <Input id="section-contact-phone" dir="ltr" inputMode="tel" value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} placeholder="01xxxxxxxxx" />
+                {!contactPhone.trim() && <p className="text-xs text-muted-foreground">مفيش رقم محفوظ في قسمك الحالي، اكتبه هنا عشان نقدر نكلمك.</p>}
+              </div>
               <p className="text-sm text-muted-foreground">تقدر تكتب ملاحظة توضح سبب الطلب، وهي اختيارية.</p>
               <Textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="ملاحظة للإدارة (اختياري)" />
             </>
@@ -260,7 +307,7 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
               إلغاء
             </Button>
             {requestFor && !pending && (
-              <Button type="button" disabled={busy} onClick={() => void sendRequest(requestFor, note)}>
+              <Button type="button" disabled={busy || !contactName.trim() || !contactPhone.trim()} onClick={() => void sendRequest(requestFor, note)}>
                 إرسال الطلب
               </Button>
             )}
