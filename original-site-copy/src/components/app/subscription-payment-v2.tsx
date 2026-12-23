@@ -271,7 +271,7 @@ export function SubscriptionPaymentRequest() {
       if (data?.mode === "test" && data?.paymentId) {
         const simulated = await supabase.functions.invoke("paymob-simulate", { body: { paymentId: data.paymentId } });
         if (simulated.error) throw simulated.error;
-        toast.success("تم الدفع (وضع التجربة) والاشتراك اتفعّل.");
+        toast.success("تم تفعيل الاشتراك (وضع التجربة).");
         void qc.invalidateQueries({ queryKey: ["payment-v2-pending", tenantId] });
         void qc.invalidateQueries({ queryKey: ["merchant-pending-subscription-request", tenantId] });
         navigate({ to: "/subscription" });
@@ -302,7 +302,7 @@ export function SubscriptionPaymentRequest() {
       const data = result?.data as { status?: string } | null;
       if (!alive || !data) return;
       if (data.status === "paid") {
-        toast.success("تم الدفع والاشتراك اتفعّل.");
+        toast.success("تم الدفع وتم تفعيل الاشتراك.");
         navigate({ to: "/subscription" });
       } else if (data.status === "failed") toast.error("الدفع لم يكتمل. تقدر تحاول تاني.");
     });
@@ -439,7 +439,7 @@ export function SubscriptionPaymentRequest() {
   return <div dir="rtl" className="mx-auto max-w-3xl space-y-5 pb-8">
     <div className="flex items-center justify-between gap-3">
       <button type="button" onClick={() => { if (step === 1) void navigate({ to: "/subscription" }); else setStep(step - 1); }} className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"><ArrowRight className="size-4"/> رجوع</button>
-      <Pill tone="info">دفع آمن ومراجعة يدوية</Pill>
+      <Pill tone="info">{payMethod === "card" && step === 2 ? "دفع آمن" : "دفع آمن ومراجعة يدوية"}</Pill>
     </div>
     <header className="space-y-1"><h1 className="text-2xl font-extrabold">إتمام طلب الاشتراك</h1><p className="text-sm text-muted-foreground">خطوتين قصيرتين، ومفيش أي طلب بيتبعت قبل ما تدوس إرسال الطلب.</p></header>
     <p className="text-sm font-semibold text-muted-foreground">الخطوة {step} من 2</p>
