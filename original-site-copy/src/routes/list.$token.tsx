@@ -72,7 +72,7 @@ function PublicPriceList() {
         <p className="mt-1 text-sm text-muted-foreground">اضغط على القسم، شوف الباقات والأسعار، واحجز على واتساب في خطوة واحدة.</p>
 
         {sections.length > 1 && (
-          <div className="mt-4 grid grid-cols-2 gap-2">
+          <div role="tablist" aria-label="أقسام التاجر" className="mt-4 flex gap-1 rounded-2xl bg-muted p-1">
             {sections.map((section) => {
               const active = current?.key === section.key;
               const tone = SECTION_COLORS[section.key];
@@ -80,14 +80,13 @@ function PublicPriceList() {
                 <button
                   key={section.key}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setPicked(section.key)}
-                  aria-pressed={active}
-                  className="flex items-center justify-center gap-2 rounded-2xl border bg-card px-3 py-3 text-sm font-extrabold transition-shadow"
-                  style={active
-                    ? { borderColor: tone.main, color: tone.ink, boxShadow: `0 10px 24px -18px ${tone.main}` }
-                    : { borderColor: "hsl(var(--border))", color: "hsl(var(--muted-foreground))" }}
+                  className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-extrabold transition-colors ${active ? "text-white shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                  style={active ? { background: tone.main } : undefined}
                 >
-                  <SectionBrandLogo brand={section.key} className="size-6" />
+                  <SectionBrandLogo brand={section.key} className="size-5" />
                   {sectionTabLabel(section.key)}
                 </button>
               );
