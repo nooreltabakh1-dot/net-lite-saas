@@ -476,10 +476,13 @@ function AuthPage() {
           return;
         }
         setJoinErrors({});
-        // A token that is still being verified is not a failed attempt: wait and
-        // try again on our own instead of showing the applicant an error.
+        // A captcha token that is still being verified, or one the verifier rejects,
+        // is not a failed submission: both are retried here so the applicant never
+        // sees a captcha error on their first try. A duplicate means an earlier
+        // attempt already saved the application, so it is reported as received.
         let data: { applicationId?: unknown; pushRegistrationToken?: unknown; error?: unknown } | null = null;
         let lastError: Error | null = null;
+        let handledMessage = "";
         for (let attempt = 0; attempt < 3; attempt += 1) {
           const { data: result, error } = await supabase.functions.invoke("submit-tenant-application", {
             body: {
@@ -509,33 +512,50 @@ function AuthPage() {
               // Keep the generic error when the server response is not JSON.
             }
           }
-          if (serverCode === "turnstile_failed") {
+          if (serverCode === "turnstile_failed" || serverCode === "turnstile_not_ready") {
+            // Only a fresh widget run issues a usable token: reset it and retry on
+            // our own before telling the applicant anything.
             refreshTurnstileToken();
-            setJoinErrors({ form: "اختبار الحماية مش ناجح. جربنا نجدده، ابعت الطلب تاني." });
+            if (attempt < 2) {
+              await new Promise((resolve) => window.setTimeout(resolve, 1200));
+              continue;
+            }
+            handledMessage = "اختبار الحماية مش ناجح. جربنا نجدده، ابعت الطلب تاني.";
             break;
           }
-          if (serverCode === "turnstile_not_ready" && attempt < 2) {
-            setJoinErrors({ form: "بنتحقق من اختبار الحماية... جرب لوحدنا كمان ثانية." });
-            refreshTurnstileToken();
-            await new Promise((resolve) => window.setTimeout(resolve, 1200));
-            continue;
+          if (response?.status === 409 || /يوجد طلب سابق/.test(serverMessage)) {
+            // The application is already saved from an earlier attempt: say so instead
+            // of an error, so the same applicant does not submit it twice.
+            handledMessage = "طلبك مسجل عندنا بالفعل بنفس البريد الإلكتروني. مش محتاج تبعته تاني، وهنراجع بياناتك ونتواصل معاك.";
+            break;
           }
           lastError = new Error(serverMessage || error.message);
           break;
+        }
+        if (handledMessage) {
+          // A message the loop already prepared is the whole answer; falling through
+          // to the missing-application throw replaced it with a generic failure.
+          setJoinErrors({ form: handledMessage });
+          return;
         }
         if (lastError) throw lastError;
         const applicationId = data?.applicationId;
         const pushRegistrationToken = data?.pushRegistrationToken;
         if (data?.error) throw new Error(String(data.error));
         if (typeof applicationId !== "string" || typeof pushRegistrationToken !== "string") throw new Error("لم يتم استلام بيانات الطلب من الخادم.");
-        try { await notifyOwnerOfNewApplication({ data: { applicationId } }); }
-        catch (notificationError) { console.warn("Could not notify platform owner about application", notificationError); }
-        try { await notifyMerchantOfApplicationReceived({ data: { applicationId } }); }
-        catch (notificationError) { console.warn("Could not send the WhatsApp confirmation to the applicant", notificationError); }
+        // The application row exists from here on, so the receipt is shown before
+        // anything else. The two notifications used to be awaited first, and a slow
+        // WhatsApp send left a saved submission looking like nothing happened.
         setPendingApplicationId(applicationId);
         setPendingApplicationToken(pushRegistrationToken);
         setPushEnabled(false);
         setSent("وصل طلبك بنجاح. هنراجع بياناتك، ولو تمت الموافقة هنتواصل معاك على البريد الإلكتروني.");
+        void (async () => {
+          try { await notifyOwnerOfNewApplication({ data: { applicationId } }); }
+          catch (notificationError) { console.warn("Could not notify platform owner about application", notificationError); }
+          try { await notifyMerchantOfApplicationReceived({ data: { applicationId } }); }
+          catch (notificationError) { console.warn("Could not send the WhatsApp confirmation to the applicant", notificationError); }
+        })();
       } else {
         const recoveryToken = await ensureTurnstileToken();
         const { error } = await supabase.functions.invoke("request-password-recovery", {
