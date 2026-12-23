@@ -439,7 +439,13 @@ export function SubscriptionPaymentRequest() {
       <div className="space-y-2">
         <Label htmlFor="payment-proof-v2">اختار صورة إثبات التحويل من المعرض</Label>
         <div className="flex items-center gap-2 text-sm text-muted-foreground">{proofBusy ? <Loader2 className="size-4 animate-spin text-primary"/> : <UploadCloud className="size-4 text-primary"/>}<span>{proofBusy ? "جارٍ رفع الإثبات..." : proofPath ? "ارفع صورة أخرى لاستبدال الإثبات" : "صورة من معرض الصور أو الكاميرا"}</span></div>
-        <input id="payment-proof-v2" type="file" accept="image/*" disabled={proofBusy || submit.isPending} onChange={event => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void selectProof(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm"/>
+        <div className="relative">
+          <div className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-input bg-card px-3 text-sm font-semibold shadow-sm ${proofBusy || submit.isPending ? "opacity-60" : ""}`}>
+            {proofBusy ? <Loader2 className="size-4 animate-spin text-primary"/> : <UploadCloud className="size-4 text-primary"/>}
+            <span>{proofBusy ? "جارٍ رفع الإثبات..." : proofPath ? "اختار صورة أخرى للاستبدال" : "اختار صورة إثبات التحويل"}</span>
+          </div>
+          <input id="payment-proof-v2" type="file" accept="image/*" disabled={proofBusy || submit.isPending} onChange={event => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void selectProof(file); }} className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed" aria-label="اختار صورة إثبات التحويل"/>
+        </div>
         <p className="text-xs text-muted-foreground">صور JPG · PNG · WEBP — حتى 5 ميجابايت</p>
       </div>
       {proofError && <p role="alert" className="text-sm text-destructive">{proofError}</p>}
