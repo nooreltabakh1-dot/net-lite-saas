@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Search, Mail, Phone, CircleCheck, CircleX, RefreshCw, ScanSearch } from "lucide-react";
+import { Search, Mail, Phone, CircleCheck, CircleX, RefreshCw, ScanSearch, Send, Copy } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlatformExcludedApplicationIds, isPlatformOwner } from "@/lib/platform-access";
 import { formatDateTime } from "@/lib/rules";
@@ -60,6 +60,7 @@ function PlatformApplications() {
   const [inspected, setInspected] = useState<{ id: string; data: any } | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [copiedInviteLink, setCopiedInviteLink] = useState<{ id: string; url: string } | null>(null);
 
   const assessmentLabels: Record<string, string> = {
     consistent_completed: "العملية مكتملة ومتسقة",
@@ -81,6 +82,36 @@ function PlatformApplications() {
     },
     onSuccess: (data, id) => setInspected({ id, data }),
     onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر فحص حالة التجهيز."),
+  });
+
+  const manageInvite = useMutation({
+    mutationFn: async ({ id, action }: { id: string; action: "resend" | "copy-link" }) => {
+      const { data, error } = await supabase.functions.invoke("approve-tenant-application", {
+        body: { applicationId: id, action },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      return data;
+    },
+    onSuccess: async (data, variables) => {
+      if (variables.action === "resend") {
+        toast.success(data?.message ?? "تم إرسال الدعوة مرة أخرى.");
+        return;
+      }
+      const url = typeof data?.actionLink === "string" ? data.actionLink : "";
+      if (!url) {
+        toast.error("تعذر إنشاء رابط الدعوة.");
+        return;
+      }
+      setCopiedInviteLink({ id: variables.id, url });
+      try {
+        await navigator.clipboard.writeText(url);
+        toast.success("تم نسخ رابط الدعوة.");
+      } catch {
+        toast.error("الرابط جاهز. انسخه من الحقل الظاهر.");
+      }
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "تعذر تنفيذ إجراء الدعوة."),
   });
 
   const applications = useQuery({
@@ -394,6 +425,40 @@ function PlatformApplications() {
               </div>
 
               {a.notes ? <p className="rounded-xl bg-muted/70 p-3 text-sm leading-6">{a.notes}</p> : null}
+
+              {a.status === "approved" && (
+                <div className="space-y-2 border-t pt-3">
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={manageInvite.isPending}
+                      onClick={() => manageInvite.mutate({ id: a.id, action: "resend" })}
+                    >
+                      <Send className="ms-1 size-4" />
+                      {manageInvite.isPending ? "جارٍ الإرسال..." : "إعادة إرسال الدعوة"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={manageInvite.isPending}
+                      onClick={() => manageInvite.mutate({ id: a.id, action: "copy-link" })}
+                    >
+                      <Copy className="ms-1 size-4" />
+                      {manageInvite.isPending ? "جارٍ تجهيز الرابط..." : "نسخ رابط الدعوة"}
+                    </Button>
+                  </div>
+                  {copiedInviteLink?.id === a.id && (
+                    <Input
+                      aria-label="رابط الدعوة"
+                      readOnly
+                      dir="ltr"
+                      value={copiedInviteLink.url}
+                      onFocus={(event) => event.currentTarget.select()}
+                    />
+                  )}
+                </div>
+              )}
 
               {a.status === "rejected" && a.rejection_reason ? (
                 <p className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm leading-6">

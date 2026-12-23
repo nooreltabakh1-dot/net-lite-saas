@@ -75,7 +75,7 @@ Deno.serve(async (req: Request) => {
     .maybeSingle();
   if (roleError || !role) return respond({ error: "هذه العملية متاحة لمالك المنصة فقط." }, 403);
 
-  let body: { applicationId?: string };
+  let body: { applicationId?: string; action?: string };
   try {
     const declaredLength = Number(req.headers.get("content-length"));
     if (Number.isFinite(declaredLength) && declaredLength > 4096) return respond({ error: "حجم الطلب أكبر من المسموح." }, 413);
@@ -107,6 +107,98 @@ Deno.serve(async (req: Request) => {
   }
   if (!body.applicationId || !/^[0-9a-f-]{36}$/i.test(body.applicationId)) {
     return respond({ error: "رقم الطلب غير صحيح." }, 400);
+  }
+
+  if (body.action !== undefined && body.action !== "approve" &&
+    body.action !== "resend" && body.action !== "copy-link") {
+    return respond({ error: "إجراء الدعوة غير صحيح." }, 400);
+  }
+
+  if (body.action === "resend" || body.action === "copy-link") {
+    const { data: application, error: applicationError } = await admin.from("tenant_applications")
+      .select("id,contact_name,business_name,email,status")
+      .eq("id", body.applicationId)
+      .maybeSingle();
+    if (applicationError) return respond({ error: "تعذر قراءة طلب الانضمام." }, 500);
+    if (!application || application.status !== "approved") {
+      return respond({ error: "الدعوة متاحة للطلبات المقبولة فقط." }, 409);
+    }
+
+    const { data: operation, error: operationError } = await admin.from("tenant_application_onboarding")
+      .select("state,invited_user_id,tenant_id,membership_id")
+      .eq("application_id", application.id)
+      .maybeSingle();
+    if (operationError) return respond({ error: "تعذر التحقق من سجل تجهيز الحساب." }, 500);
+    if (!operation || operation.state !== "completed" || !operation.invited_user_id || !operation.tenant_id || !operation.membership_id) {
+      return respond({ error: "لا يوجد حساب دعوة مكتمل مرتبط بهذا الطلب." }, 409);
+    }
+
+    const { data: membership, error: membershipError } = await admin.from("tenant_memberships")
+      .select("id")
+      .eq("id", operation.membership_id)
+      .eq("tenant_id", operation.tenant_id)
+      .eq("user_id", operation.invited_user_id)
+      .eq("role", "owner")
+      .eq("status", "active")
+      .maybeSingle();
+    if (membershipError) return respond({ error: "تعذر التحقق من ارتباط الحساب بمساحة النشاط." }, 500);
+    if (!membership) return respond({ error: "ارتباط الحساب غير مطابق لطلب الانضمام." }, 409);
+
+    const { data: invitedUserResult, error: invitedUserError } = await admin.auth.admin.getUserById(operation.invited_user_id);
+    const invitedUser = invitedUserResult?.user;
+    if (invitedUserError || !invitedUser) return respond({ error: "تعذر العثور على حساب الدعوة المرتبط بالطلب." }, 409);
+    if ((invitedUser.email ?? "").trim().toLowerCase() !== application.email.trim().toLowerCase() ||
+      invitedUser.user_metadata?.tenant_application_id !== application.id) {
+      return respond({ error: "بيانات الحساب لا تطابق طلب الانضمام." }, 409);
+    }
+    if (invitedUser.email_confirmed_at) {
+      return respond({ error: "تم تفعيل هذا الحساب بالفعل؛ لا يحتاج إلى دعوة جديدة." }, 409);
+    }
+
+    const redirectTo = "https://net.lite1.workers.dev/reset-password?flow=invite";
+    if (body.action === "resend") {
+      const { data: inviteAllowed, error: inviteLimitError } = await admin.rpc(
+        "consume_owner_email_invite_rate_limit",
+        { p_owner_id: userData.user.id },
+      );
+      if (inviteLimitError) {
+        console.error("Owner invitation rate-limit check failed", inviteLimitError.code ?? "unknown");
+        return respond({ error: "تعذر التحقق من حد إرسال الدعوات. حاول مرة أخرى." }, 503);
+      }
+      if (inviteAllowed !== true) return respond({ error: "تم الوصول إلى الحد المسموح لدعوات البريد: 5 دعوات في الساعة." }, 429);
+
+      const { error: inviteError } = await admin.auth.admin.inviteUserByEmail(application.email, {
+        data: {
+          contact_name: application.contact_name,
+          business_name: application.business_name,
+          tenant_application_id: application.id,
+        },
+        redirectTo,
+      });
+      if (inviteError) {
+        console.error("Failed to resend merchant invite", inviteError.code ?? "unknown");
+        return respond({ error: "تعذر إعادة إرسال الدعوة. حاول مرة أخرى أو انسخ رابط الدعوة." }, 502);
+      }
+      return respond({ success: true, message: "تم إرسال الدعوة مرة أخرى." });
+    }
+
+    const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
+      type: "invite",
+      email: application.email,
+      options: {
+        data: {
+          contact_name: application.contact_name,
+          business_name: application.business_name,
+          tenant_application_id: application.id,
+        },
+        redirectTo,
+      },
+    });
+    if (linkError || !linkData?.properties?.action_link) {
+      console.error("Failed to generate merchant invite link", linkError?.code ?? "unknown");
+      return respond({ error: "تعذر إنشاء رابط الدعوة. حاول إعادة إرسال الدعوة." }, 502);
+    }
+    return respond({ success: true, actionLink: linkData.properties.action_link });
   }
 
   const { data: priorOperation, error: priorOperationError } = await admin
