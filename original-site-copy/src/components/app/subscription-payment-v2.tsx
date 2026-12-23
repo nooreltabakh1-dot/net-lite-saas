@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowRight, CheckCircle2, Copy, CreditCard, FileImage, FileText, Gift, Loader2, RefreshCw, UploadCloud, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Copy, FileImage, FileText, Gift, Loader2, RefreshCw, UploadCloud, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { resolveCurrentTenantId } from "@/lib/tenant-context";
 import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
@@ -65,11 +65,6 @@ export function SubscriptionPaymentRequest() {
   const [proofError, setProofError] = useState("");
   const [draftReady, setDraftReady] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  // Card is the default way to pay; the transfer stays as the second choice.
-  const [payMethod, setPayMethod] = useState<"card" | "transfer">("card");
-  const [cardBusy, setCardBusy] = useState(false);
-  const [cardError, setCardError] = useState("");
-  const [cardMode, setCardMode] = useState<"test" | "live" | null>(null);
 
   const tenant = useQuery({
     queryKey: ["payment-v2-tenant"],
@@ -255,60 +250,6 @@ export function SubscriptionPaymentRequest() {
   const method = methods.data?.[0] ?? null;
   const bank = method?.method_type === "bank";
 
-  // Paymob decides the amount, not this screen: the function recomputes it from the
-  // plan row before it creates anything. Here we only say what he wants to buy.
-  async function startCardPayment() {
-    setCardError("");
-    if (!tenantId) { setCardError("لسه بنحدد حسابك. حاول تاني بعد لحظات."); return; }
-    if (pending.data) { setCardError("عندك بالفعل طلب قيد المراجعة."); return; }
-    setCardBusy(true);
-    try {
-      const { data, error } = await supabase.functions.invoke("paymob-checkout", {
-        body: { tenantId, purpose: requestType, planId: pricingPlan?.id ?? null, term: effectiveTerm, customerLimit: chosen },
-      });
-      if (error) throw error;
-      if (data?.mode === "live" && data?.checkoutUrl) { window.location.href = data.checkoutUrl; return; }
-      if (data?.mode === "test" && data?.paymentId) {
-        const simulated = await supabase.functions.invoke("paymob-simulate", { body: { paymentId: data.paymentId } });
-        if (simulated.error) throw simulated.error;
-        toast.success("تم تفعيل الاشتراك (وضع التجربة).");
-        void qc.invalidateQueries({ queryKey: ["payment-v2-pending", tenantId] });
-        void qc.invalidateQueries({ queryKey: ["merchant-pending-subscription-request", tenantId] });
-        navigate({ to: "/subscription" });
-        return;
-      }
-      throw new Error("رد غير متوقع من بوابة الدفع. حاول تاني.");
-    } catch (error) {
-      setCardError(error instanceof Error ? error.message : "تعذر بدء الدفع بالبطاقة. حاول تاني.");
-    } finally { setCardBusy(false); }
-  }
-
-  // The card path is only visible as "test" when the server has no live Paymob keys.
-  useEffect(() => {
-    let alive = true;
-    void supabase.functions.invoke("paymob-checkout", { body: { probe: true } }).then(({ data }) => {
-      if (alive && (data?.mode === "test" || data?.mode === "live")) setCardMode(data.mode);
-    }).catch(() => undefined);
-    return () => { alive = false; };
-  }, []);
-
-  // Back from Paymob: the redirect only tells us where to look. The status that counts
-  // is the row the webhook updated, so we read it and never trust the URL.
-  const returnedPaymentId = (location.search as Record<string, string | undefined>).payment ?? "";
-  useEffect(() => {
-    if (!returnedPaymentId) return;
-    let alive = true;
-    void db.from("platform_card_payments").select("status").eq("id", returnedPaymentId).maybeSingle().then((result: any) => {
-      const data = result?.data as { status?: string } | null;
-      if (!alive || !data) return;
-      if (data.status === "paid") {
-        toast.success("تم الدفع وتم تفعيل الاشتراك.");
-        navigate({ to: "/subscription" });
-      } else if (data.status === "failed") toast.error("الدفع لم يكتمل. تقدر تحاول تاني.");
-    });
-    return () => { alive = false; };
-  }, [returnedPaymentId]);
-
   async function selectProof(file: File | null) {
     if (!file) return;
     setProofError("");
@@ -439,7 +380,7 @@ export function SubscriptionPaymentRequest() {
   return <div dir="rtl" className="mx-auto max-w-3xl space-y-5 pb-8">
     <div className="flex items-center justify-between gap-3">
       <button type="button" onClick={() => { if (step === 1) void navigate({ to: "/subscription" }); else setStep(step - 1); }} className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"><ArrowRight className="size-4"/> رجوع</button>
-      <Pill tone="info">{payMethod === "card" && step === 2 ? "دفع آمن" : "دفع آمن ومراجعة يدوية"}</Pill>
+      <Pill tone="info">دفع آمن ومراجعة يدوية</Pill>
     </div>
     <header className="space-y-1"><h1 className="text-2xl font-extrabold">إتمام طلب الاشتراك</h1><p className="text-sm text-muted-foreground">خطوتين قصيرتين، ومفيش أي طلب بيتبعت قبل ما تدوس إرسال الطلب.</p></header>
     <p className="text-sm font-semibold text-muted-foreground">الخطوة {step} من 2</p>
@@ -506,18 +447,6 @@ export function SubscriptionPaymentRequest() {
     {!topUp && !lockedRenewal && selectedPlan && Number(selectedPlan.customer_limit) < customerCount && <p className="text-xs text-muted-foreground">عندك {customerCount} عميلًا غير مؤرشف، أكثر من سعة هذه الباقة. ستبقى سعتك {chosen} عميلًا.</p>}
     </>}
     {step === 2 && <>
-    <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted/70 p-1">
-      <button type="button" onClick={() => setPayMethod("card")} className={`rounded-lg px-3 py-2 text-sm font-bold transition-colors ${payMethod === "card" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>بطاقة</button>
-      <button type="button" onClick={() => setPayMethod("transfer")} className={`rounded-lg px-3 py-2 text-sm font-bold transition-colors ${payMethod === "transfer" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>تحويل بنكي</button>
-    </div>
-    {payMethod === "card" ? <Card className="space-y-3 border-primary/30 p-4 sm:p-6">
-      <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><CreditCard className="size-5"/></span><div><h2 className="font-bold">الدفع بالبطاقة</h2><p className="text-xs text-muted-foreground">هتتحول لصفحة دفع آمنة، والاشتراك يتفعّل أول ما الدفع ينجح.</p></div></div>
-      <div className="flex items-center justify-between gap-3 rounded-xl bg-primary/[0.06] p-3 text-sm"><span className="text-muted-foreground">المبلغ المطلوب</span><strong className="text-lg text-primary">{money(amount)}</strong></div>
-      {isChange && <p className="text-xs text-muted-foreground">الباقة الجديدة تبدأ يوم {current?.ends_at ? fmtDate(current.ends_at) : "نهاية الفترة الحالية"}.</p>}
-      {cardMode === "test" && <p className="rounded-lg bg-amber-500/10 p-3 text-xs font-semibold text-amber-800">وضع التجربة: مفيش حساب Paymob مربوط لسه، فالدفع بيتحاكى والاشتراك بيتفعّل من غير خصم حقيقي.</p>}
-      {cardError && <p role="alert" className="text-sm text-destructive">{cardError}</p>}
-      <Button className="w-full" size="lg" disabled={cardBusy || !capacityValid || !!pending.data} onClick={() => void startCardPayment()}>{cardBusy ? <><RefreshCw className="ms-2 size-4 animate-spin"/> جارٍ تحويلك لصفحة الدفع...</> : "ادفع بالبطاقة"}</Button>
-    </Card> : <>
     <Card className="space-y-3 p-4 sm:p-6">
       <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-sky-500/10 text-sky-700"><Copy className="size-5"/></span><div><h2 className="font-bold">بيانات التحويل</h2><p className="text-xs text-muted-foreground">حوّل المبلغ الموضح بالأعلى إلى الحساب التالي</p></div></div>
       <div className="rounded-xl border bg-muted/30 p-4"><p className="text-xs text-muted-foreground">{method.name}</p><div className="mt-2 flex items-center justify-between gap-3"><strong dir="ltr" className="break-all text-xl font-extrabold">{method.account_number || "بيانات التحويل غير متاحة"}</strong><Button type="button" size="sm" variant="outline" disabled={!method.account_number} onClick={async () => { try { await navigator.clipboard.writeText(method.account_number); toast.success("تم نسخ بيانات التحويل"); } catch { toast.error("تعذر النسخ. انسخ الرقم يدويًا."); } }}>نسخ</Button></div>{method.instructions && <p className="mt-3 whitespace-pre-wrap border-t pt-3 text-sm text-muted-foreground">{method.instructions}</p>}</div>
@@ -547,7 +476,6 @@ export function SubscriptionPaymentRequest() {
       {pending.data && <p className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-800">عندك بالفعل طلب قيد المراجعة. مش هينفع تبعت طلب تاني قبل قرار الإدارة.</p>}
       <Button className="w-full" size="lg" disabled={submit.isPending || proofBusy || !capacityValid || !proofPath || !transferFrom.trim() || !!pending.data || !method.account_number} onClick={() => submit.mutate()}>{submit.isPending ? <><RefreshCw className="ms-2 size-4 animate-spin"/> جارٍ إرسال الطلب...</> : "إرسال طلب الاشتراك"}</Button>
     </Card>
-    </>}
     </>}
   </div>;
 }
