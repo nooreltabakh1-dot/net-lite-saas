@@ -149,7 +149,7 @@ function PublicPriceList() {
                         target="_blank"
                         rel="noreferrer"
                         className="mt-5 flex h-11 items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white"
-                        style={{ background: colors.main }}
+                        style={{ background: "#25D366" }}
                       >
                         <MessageCircle className="size-4" /> احجز
                       </a>
