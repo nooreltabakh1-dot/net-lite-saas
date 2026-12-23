@@ -54,7 +54,7 @@ function PlatformOverview() {
       const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
       const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
 
-      let merchantsQuery = supabase.from("tenants").select("id", { count: "exact", head: true });
+      let merchantsQuery = supabase.from("tenants").select("id").limit(5000);
       let paidMerchantsQuery = (supabase as any).from("platform_subscriptions")
         .select("tenant_id", { count: "exact", head: true })
         .eq("status", "active")
@@ -92,6 +92,26 @@ function PlatformOverview() {
         if (result.error) throw result.error;
       }
 
+      // One merchant is one owner account, exactly how إدارة التجار groups the same
+      // rows: several sections of one owner count once, and a tenant with no owner
+      // record counts on its own. Counting tenant rows here made this card disagree
+      // with the merchant list as soon as an owner had a second section.
+      const merchantTenantIds = (merchants.data ?? []).map((tenant: { id: string }) => tenant.id);
+      const { data: merchantOwners, error: merchantOwnersError } = merchantTenantIds.length
+        ? await supabase.from("tenant_memberships")
+            .select("tenant_id,user_id")
+            .in("tenant_id", merchantTenantIds)
+            .eq("role", "owner")
+        : { data: [], error: null };
+      if (merchantOwnersError) throw merchantOwnersError;
+      const ownerByTenant = new Map<string, string>();
+      for (const row of merchantOwners ?? []) {
+        if (!ownerByTenant.has(row.tenant_id)) ownerByTenant.set(row.tenant_id, row.user_id);
+      }
+      const merchantAccountCount = new Set(
+        merchantTenantIds.map((tenantId: string) => ownerByTenant.get(tenantId) ?? `tenant:${tenantId}`),
+      ).size;
+
       // Count merchants who have a fresh workspace heartbeat, not everyone
       // whose subscription/status is active. The heartbeat is sent every 45s
       // while a merchant workspace is visible; the shared online window is 2m.
@@ -115,7 +135,7 @@ function PlatformOverview() {
       );
 
       return {
-        merchants: merchants.count ?? 0,
+        merchants: merchantAccountCount,
         paidMerchants: paidMerchants.count ?? 0,
         activeMerchants: onlineMerchants,
         subscriptionRequests: requests.count ?? 0,
