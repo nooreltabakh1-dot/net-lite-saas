@@ -446,12 +446,9 @@ export function SubscriptionPaymentRequest() {
       </div>}
       {proofUrl && proofName && !proofName.toLowerCase().endsWith(".pdf") && <img src={proofUrl} alt="معاينة إثبات التحويل" className="mx-auto max-h-64 max-w-full rounded-xl border object-contain"/>}
       {proofUrl && proofName.toLowerCase().endsWith(".pdf") && <a href={proofUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary underline">معاينة ملف PDF</a>}
-      <div className="space-y-2"><Label htmlFor="payment-note-v2">ملاحظات إضافية (اختياري)</Label><Textarea ref={notesRef} id="payment-note-v2" rows={1} value={notes} onChange={event => { setNotes(event.target.value); growNotes(); }} onFocus={growNotes} onBlur={growNotes} className="min-h-10 resize-none overflow-hidden" placeholder="أي تفاصيل تساعدنا في مراجعة التحويل..."/></div>
+      <div className="space-y-1"><Label htmlFor="payment-note-v2">ملاحظات إضافية (اختياري)</Label><Textarea ref={notesRef} id="payment-note-v2" rows={1} maxLength={100} value={notes} onChange={event => { setNotes(event.target.value); growNotes(); }} onFocus={growNotes} onBlur={growNotes} className="min-h-10 resize-none overflow-hidden" placeholder="أي تفاصيل تساعدنا في مراجعة التحويل..."/>{notes.length > 0 && <p className="text-start text-[11px] text-muted-foreground">متبقي {100 - notes.length} حرف</p>}</div>
     </Card>
     <Card className="space-y-3 border-primary/30 p-4 sm:p-6">
-      <div className="rounded-xl border border-primary/30 bg-primary/[0.06] p-3 text-sm">
-        <p className="font-semibold">{isChange ? `بتدفع ${money(amount)} دلوقتي.` : `المبلغ المطلوب ${money(amount)}.`}</p>
-      </div>
       {pending.data && <p className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-800">عندك بالفعل طلب قيد المراجعة. مش هينفع تبعت طلب تاني قبل قرار الإدارة.</p>}
       <Button className="w-full" size="lg" disabled={submit.isPending || proofBusy || !capacityValid || !proofPath || !transferFrom.trim() || !!pending.data || !method.account_number} onClick={() => submit.mutate()}>{submit.isPending ? <><RefreshCw className="ms-2 size-4 animate-spin"/> جارٍ إرسال الطلب...</> : "إرسال طلب الاشتراك"}</Button>
     </Card>
