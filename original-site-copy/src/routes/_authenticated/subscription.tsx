@@ -248,21 +248,6 @@ export function MerchantPlatformSubscription() {
     if (error) throw error;
     return data;
   }, staleTime: 60_000 });
-  const cancelScheduledChange = useMutation({
-    mutationFn: async () => {
-      const id = scheduledChange.data?.id;
-      if (!id) throw new Error("لا يوجد طلب تغيير مجدول.");
-      const { data, error } = await db.from("platform_subscription_changes").update({ status: "cancelled" }).eq("id", id).select("id").maybeSingle();
-      if (error) throw error;
-      if (!data) throw new Error("تعذر إلغاء الطلب. حدّث الصفحة وحاول مرة أخرى.");
-    },
-    onSuccess: () => {
-      toast.success("تم إلغاء طلب تغيير الباقة.");
-      void qc.invalidateQueries({ queryKey: ["merchant-scheduled-change"] });
-      void qc.invalidateQueries({ queryKey: ["merchant-platform-subscription"] });
-    },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر إلغاء طلب تغيير الباقة"),
-  });
   const customers = useQuery({ queryKey: ["merchant-customer-count", tenant.data], enabled: !!tenant.data && testTenant.data !== true, queryFn: async () => {
     const { count, error } = await supabase.from("customers").select("id", { count: "exact", head: true }).neq("status", "archived");
     if (error) throw error;
@@ -474,7 +459,6 @@ export function MerchantPlatformSubscription() {
           : `دفعت ${money(Number(scheduledChange.data.amount ?? 0))}، وطلبك مستني موافقة الإدارة. الباقة الجديدة مش هتبدأ غير بعد الموافقة، وفي ${date(scheduledChange.data.effective_at)}.`}
       </p>
       <p className="text-xs text-muted-foreground">لو الطلب ما اتعتمدش قبل التاريخ ده، التغيير مش هيتطبق تلقائيًا.</p>
-      <Button type="button" variant="outline" className="w-full" disabled={cancelScheduledChange.isPending} onClick={() => { if (window.confirm("هل تريد إلغاء طلب تغيير الباقة؟ هيتلغى الطلب ومش هيتطبق أي تغيير.")) cancelScheduledChange.mutate(); }}>إلغاء طلب التغيير</Button>
     </Card>}
     {step === 1 && <Card className="space-y-4 p-4 sm:p-5">
       
