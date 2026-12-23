@@ -1079,5 +1079,9 @@ export const statsQuery = () =>
   });
 
 export function refreshData(qc: QueryClient, keys: string[] = ["customers", "invoices", "stats", "groups", "history", "packages"]) {
-  return Promise.all(keys.map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  // The dashboard counters come from the dashboard_stats RPC and can take a long time on
+  // a busy tenant. They are not needed to show the row the person just saved, so they
+  // refresh in the background instead of holding the dialog's busy state open.
+  if (keys.includes("stats")) void qc.invalidateQueries({ queryKey: ["stats"] });
+  return Promise.all(keys.filter((k) => k !== "stats").map((k) => qc.invalidateQueries({ queryKey: [k] })));
 }
