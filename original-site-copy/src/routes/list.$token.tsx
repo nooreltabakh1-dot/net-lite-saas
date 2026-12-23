@@ -26,9 +26,9 @@ export const Route = createFileRoute("/list/$token")({
   component: PublicPriceList,
 });
 
-/** The customer sees "وي", never the letters WE. */
+/** The toggle keeps the section's own label: WE in English, اتصالات in Arabic. */
 function customerSectionLabel(key: SectionKey): string {
-  return key === "we" ? "وي" : "اتصالات";
+  return key === "we" ? "WE" : "اتصالات";
 }
 
 function PublicPriceList() {
