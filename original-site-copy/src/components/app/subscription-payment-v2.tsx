@@ -62,6 +62,7 @@ export function SubscriptionPaymentRequest() {
   const [proofBusy, setProofBusy] = useState(false);
   const [proofError, setProofError] = useState("");
   const [draftReady, setDraftReady] = useState(false);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
 
   const tenant = useQuery({
     queryKey: ["payment-v2-tenant"],
@@ -381,8 +382,11 @@ export function SubscriptionPaymentRequest() {
       <Link to="/subscription" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowRight className="size-4"/> رجوع للاشتراك</Link>
       <Pill tone="info">دفع آمن ومراجعة يدوية</Pill>
     </div>
-    <header className="space-y-1"><h1 className="text-2xl font-extrabold">إتمام طلب الاشتراك</h1><p className="text-sm text-muted-foreground">هنمشي معاك خطوة بخطوة، وإثبات التحويل بيتحفظ بمجرد رفعه.</p></header>
-
+    <header className="space-y-1"><h1 className="text-2xl font-extrabold">إتمام طلب الاشتراك</h1><p className="text-sm text-muted-foreground">ثلاث خطوات قصيرة، ومفيش أي طلب بيتبعت قبل الخطوة الأخيرة.</p></header>
+    <div className="flex items-center gap-2">
+      {([1, 2, 3] as const).map((n) => <div key={n} className={`flex flex-1 items-center gap-2 rounded-xl border p-2 ${step === n ? "border-primary bg-primary/10" : "border-input bg-card"}`}><span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${step >= n ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>{n}</span><span className="truncate text-xs font-semibold">{n === 1 ? "الباقة" : n === 2 ? "التحويل والإثبات" : "المراجعة والإرسال"}</span></div>)}
+    </div>
+    {step === 1 && <>
     <Card className="space-y-4 p-4 sm:p-6">
       <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><CheckCircle2 className="size-5"/></span><div><h2 className="font-bold">ملخص طلبك</h2><p className="text-xs text-muted-foreground">راجع التفاصيل قبل التحويل</p></div></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -427,13 +431,15 @@ export function SubscriptionPaymentRequest() {
         </div>
       </>}
     </Card>
-
+      <Button className="w-full" size="lg" disabled={!capacityValid} onClick={() => setStep(2)}>التالي: بيانات التحويل</Button>
+    </>}
+    {step === 2 && <>
     <Card className="space-y-3 p-4 sm:p-6">
       <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-sky-500/10 text-sky-700"><Copy className="size-5"/></span><div><h2 className="font-bold">بيانات التحويل</h2><p className="text-xs text-muted-foreground">حوّل المبلغ الموضح بالأعلى إلى الحساب التالي</p></div></div>
       <div className="rounded-xl border bg-muted/30 p-4"><p className="text-xs text-muted-foreground">{method.name}</p><div className="mt-2 flex items-center justify-between gap-3"><strong dir="ltr" className="break-all text-xl font-extrabold">{method.account_number || "بيانات التحويل غير متاحة"}</strong><Button type="button" size="sm" variant="outline" disabled={!method.account_number} onClick={async () => { try { await navigator.clipboard.writeText(method.account_number); toast.success("تم نسخ بيانات التحويل"); } catch { toast.error("تعذر النسخ. انسخ الرقم يدويًا."); } }}>نسخ</Button></div>{method.instructions && <p className="mt-3 whitespace-pre-wrap border-t pt-3 text-sm text-muted-foreground">{method.instructions}</p>}</div>
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-primary/[0.06] p-3 text-sm"><span className="text-muted-foreground">المبلغ المطلوب تحويله</span><strong className="text-lg text-primary">{money(amount)}</strong></div>
       <div className="space-y-2"><Label htmlFor="transfer-from-v2">{bank ? "رقم الحساب البنكي المحوّل منه" : "رقم الهاتف المحوّل منه"}</Label><Input id="transfer-from-v2" dir="ltr" inputMode={bank ? "text" : "tel"} value={transferFrom} onChange={event => setTransferFrom(bank ? event.target.value : digitsOnly(event.target.value))} placeholder={bank ? "رقم الحساب" : "01xxxxxxxxx"}/></div>
     </Card>
-
     <Card className="space-y-4 p-4 sm:p-6">
       <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-700"><UploadCloud className="size-5"/></span><div><h2 className="font-bold">إثبات التحويل</h2><p className="text-xs text-muted-foreground">اختار الصورة من المعرض، وهيترفع ويتحفظ قبل إرسال الطلب</p></div></div>
       <div className="space-y-2">
@@ -452,12 +458,29 @@ export function SubscriptionPaymentRequest() {
       {proofUrl && proofName.toLowerCase().endsWith(".pdf") && <a href={proofUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary underline">معاينة ملف PDF</a>}
       <div className="space-y-2"><Label htmlFor="payment-note-v2">ملاحظات إضافية (اختياري)</Label><Textarea id="payment-note-v2" rows={3} value={notes} onChange={event => setNotes(event.target.value)} placeholder="أي تفاصيل تساعدنا في مراجعة التحويل..."/></div>
     </Card>
-
+      <div className="grid gap-2 sm:grid-cols-2"><Button type="button" variant="outline" onClick={() => setStep(1)}>رجوع</Button><Button type="button" disabled={!proofPath || !transferFrom.trim() || proofBusy} onClick={() => setStep(3)}>التالي: مراجعة الطلب</Button></div>
+    </>}
+    {step === 3 && <>
+    <Card className="space-y-3 border-primary/30 p-4 sm:p-6">
+      <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><CheckCircle2 className="size-5"/></span><div><h2 className="font-bold">راجع طلبك قبل الإرسال</h2><p className="text-xs text-muted-foreground">مفيش أي حاجة اتبعتت للإدارة لسه.</p></div></div>
+      <dl className="space-y-2 text-sm">
+        <div className="flex items-center justify-between gap-3 border-b pb-2"><dt className="text-muted-foreground">نوع الطلب</dt><dd className="font-semibold">{requestType === "upgrade" ? "زيادة السعة" : requestType === "early_renew" ? "تجديد مبكر" : requestType === "renew" ? "تجديد" : "اشتراك جديد"}</dd></div>
+        <div className="flex items-center justify-between gap-3 border-b pb-2"><dt className="text-muted-foreground">الباقة</dt><dd className="font-semibold">{pricingPlan?.name ?? "باقتك الحالية"}</dd></div>
+        <div className="flex items-center justify-between gap-3 border-b pb-2"><dt className="text-muted-foreground">عدد العملاء</dt><dd className="font-semibold">{chosen}</dd></div>
+        <div className="flex items-center justify-between gap-3 border-b pb-2"><dt className="text-muted-foreground">المدة</dt><dd className="font-semibold">{topUp ? "حسب المدة المتبقية" : effectiveTerm === "annual" ? "سنوي · 12 شهر + شهر زيادة" : "شهري"}</dd></div>
+        <div className="flex items-center justify-between gap-3 border-b pb-2"><dt className="text-muted-foreground">المبلغ</dt><dd className="font-bold text-primary">{money(amount)}</dd></div>
+        <div className="flex items-center justify-between gap-3 border-b pb-2"><dt className="text-muted-foreground">{bank ? "الحساب المحوّل منه" : "الهاتف المحوّل منه"}</dt><dd dir="ltr" className="font-semibold">{transferFrom || "—"}</dd></div>
+        <div className="flex items-center justify-between gap-3"><dt className="text-muted-foreground">إثبات التحويل</dt><dd className="max-w-[55%] break-all font-semibold">{proofName || "—"}</dd></div>
+      </dl>
+      {notes.trim() && <p className="rounded-lg bg-muted/50 p-2 text-xs text-muted-foreground">ملاحظاتك: {notes.trim()}</p>}
+    </Card>
     <Card className="space-y-3 border-primary/30 p-4 sm:p-6">
       <div className="flex items-start justify-between gap-3"><div><h2 className="font-bold">تأكيد وإرسال الطلب</h2><p className="mt-1 text-xs text-muted-foreground">مش هيتم تفعيل الاشتراك إلا بعد مراجعة الإدارة واعتماد التحويل.</p></div><Pill tone={proofPath ? "success" : "warning"}>{proofPath ? "الإثبات جاهز" : "بانتظار الإثبات"}</Pill></div>
       {pending.data && <p className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-800">عندك بالفعل طلب قيد المراجعة. مش هينفع تبعت طلب تاني قبل قرار الإدارة.</p>}
       <Button className="w-full" size="lg" disabled={submit.isPending || proofBusy || !capacityValid || !proofPath || !transferFrom.trim() || !!pending.data || !method.account_number} onClick={() => submit.mutate()}>{submit.isPending ? <><RefreshCw className="ms-2 size-4 animate-spin"/> جارٍ إرسال الطلب...</> : "إرسال طلب الاشتراك"}</Button>
       <p className="text-center text-xs text-muted-foreground">ملف الإثبات محفوظ بالفعل؛ لو الصفحة اتقفلت تقدر ترجع تكمل من نفس المكان.</p>
     </Card>
+      <Button type="button" variant="outline" className="w-full" onClick={() => setStep(2)}>رجوع لتعديل البيانات</Button>
+    </>}
   </div>;
 }
