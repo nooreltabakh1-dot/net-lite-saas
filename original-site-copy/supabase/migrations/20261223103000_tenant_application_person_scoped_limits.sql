@@ -1,6 +1,6 @@
 -- A join attempt is limited per person (hashed email + hashed phone), not per
 -- IP: one Egyptian carrier IP can carry hundreds of merchants. The IP limit
--- stays as a backstop, but only a genuine flood (50 failed attempts in 30
+-- stays as a backstop, but only a genuine flood (20 failed attempts in 30
 -- minutes from one address) reaches it.
 -- Only failed submissions are recorded; a successful application never counts.
 
@@ -101,7 +101,7 @@ BEGIN
     AND (blocked_until IS NULL OR blocked_until <= v_now)
     AND (
       SELECT count(*) FROM unnest(attempt_timestamps) AS f(at) WHERE f.at > v_now - interval '30 minutes'
-    ) >= 50
+    ) >= 20
   RETURNING attempts INTO v_ip_failures;
 
   v_blocked := public.tenant_application_blocked_seconds(p_subject_key, p_ip_fingerprint);
