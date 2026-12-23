@@ -417,6 +417,7 @@ export function SubscriptionPaymentRequest() {
       <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-sky-500/10 text-sky-700"><Copy className="size-5"/></span><div><h2 className="font-bold">بيانات التحويل</h2><p className="text-xs text-muted-foreground">حوّل المبلغ الموضح بالأعلى إلى الحساب التالي</p></div></div>
       <div className="rounded-xl border bg-muted/30 p-4"><p className="text-xs text-muted-foreground">{method.name}</p><div className="mt-2 flex items-center justify-between gap-3"><strong dir="ltr" className="break-all text-xl font-extrabold">{method.account_number || "بيانات التحويل غير متاحة"}</strong><Button type="button" size="sm" variant="outline" disabled={!method.account_number} onClick={async () => { try { await navigator.clipboard.writeText(method.account_number); toast.success("تم نسخ بيانات التحويل"); } catch { toast.error("تعذر النسخ. انسخ الرقم يدويًا."); } }}>نسخ</Button></div>{method.instructions && <p className="mt-3 whitespace-pre-wrap border-t pt-3 text-sm text-muted-foreground">{method.instructions}</p>}</div>
       <div className="flex items-center justify-between gap-3 rounded-xl bg-primary/[0.06] p-3 text-sm"><span className="text-muted-foreground">المبلغ المطلوب تحويله</span><strong className="text-lg text-primary">{money(amount)}</strong></div>
+      {isChange && <p className="text-xs text-muted-foreground">الباقة الجديدة تبدأ يوم {current?.ends_at ? fmtDate(current.ends_at) : "نهاية الفترة الحالية"}.</p>}
     </Card>
     <Card className="space-y-4 p-4 sm:p-6">
       <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-700"><UploadCloud className="size-5"/></span><div><h2 className="font-bold">إثبات التحويل</h2><p className="text-xs text-muted-foreground">اختار الصورة من المعرض، وهيترفع ويتحفظ قبل إرسال الطلب</p></div></div>
@@ -440,7 +441,6 @@ export function SubscriptionPaymentRequest() {
     <Card className="space-y-3 border-primary/30 p-4 sm:p-6">
       <div className="rounded-xl border border-primary/30 bg-primary/[0.06] p-3 text-sm">
         <p className="font-semibold">{isChange ? `بتدفع ${money(amount)} دلوقتي.` : `المبلغ المطلوب ${money(amount)}.`}</p>
-        <p className="mt-1 text-muted-foreground">{pricingPlan ? `${pricingPlan.name} · ` : ""}{topUp ? "حسب المدة المتبقية" : effectiveTerm === "annual" ? "اشتراك سنوي" : "اشتراك شهري"} · {chosen} عميل{isChange ? ` · الباقة الجديدة تبدأ يوم ${current?.ends_at ? fmtDate(current.ends_at) : "نهاية الفترة الحالية"}` : ""}</p>
       </div>
       {pending.data && <p className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-800">عندك بالفعل طلب قيد المراجعة. مش هينفع تبعت طلب تاني قبل قرار الإدارة.</p>}
       <Button className="w-full" size="lg" disabled={submit.isPending || proofBusy || !capacityValid || !proofPath || !transferFrom.trim() || !!pending.data || !method.account_number} onClick={() => submit.mutate()}>{submit.isPending ? <><RefreshCw className="ms-2 size-4 animate-spin"/> جارٍ إرسال الطلب...</> : "إرسال طلب الاشتراك"}</Button>
