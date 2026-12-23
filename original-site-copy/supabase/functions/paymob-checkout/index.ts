@@ -66,6 +66,10 @@ Deno.serve(async (req) => {
     return json({ error: "bad_request" }, 400, origin);
   }
 
+  // A probe only reports which mode this server is in, so the screen can label the card
+  // path honestly. It creates nothing.
+  if (body.probe === true) return json({ mode: paymobConfig().live ? "live" : "test" }, 200, origin);
+
   const tenantId = String(body.tenantId ?? "");
   const purpose = String(body.purpose ?? "");
   const term = String(body.term ?? "");
