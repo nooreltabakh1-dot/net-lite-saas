@@ -61,6 +61,12 @@ function getClientIp(req: Request): string | null {
   return candidate.toLowerCase();
 }
 
+/** Hash the applicant (email + phone) so the limit follows the person, not the connection. */
+async function hashSubject(email: string, phone: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${email}|${phone}`));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function fingerprintIp(ip: string, secret: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw",
@@ -145,19 +151,6 @@ Deno.serve(async (req: Request) => {
   const notes = typeof body.notes === "string" ? body.notes.trim() : "";
   const requestedSection = body.requestedSection === "we" || body.requestedSection === "etisalat" ? body.requestedSection : "";
   const turnstileToken = typeof body.turnstileToken === "string" ? body.turnstileToken.trim() : "";
-  if (contactName.length < 2 || contactName.length > 120
-    || businessName.length < 2 || businessName.length > 160
-    || email.length < 5 || email.length > 254
-    || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)
-    || phone.length > 40 || notes.length > 2000) {
-    return json({ error: "راجع البيانات المدخلة وحاول مرة أخرى." }, 400, corsOrigin);
-  }
-  if (!isValidEgyptMobile(phone)) {
-    return json({ error: "اكتب رقم موبايل مصري صحيح، مثل 01012345678." }, 400, corsOrigin);
-  }
-  if (!requestedSection) {
-    return json({ error: "اختار القسم اللي عايز تدخل فيه." }, 400, corsOrigin);
-  }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const secretKey = readConfiguredKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
@@ -174,6 +167,33 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(supabaseUrl, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const fingerprint = await fingerprintIp(ip, secretKey);
+  const subjectKey = await hashSubject(email, phone);
+
+  // Only a failed submission is recorded against the applicant. A successful
+  // application, or a captcha that is still being verified, never counts.
+  const recordFailure = async (): Promise<void> => {
+    try {
+      await admin.rpc("record_tenant_application_failure", {
+        p_subject_key: subjectKey,
+        p_ip_fingerprint: fingerprint,
+      });
+    } catch (error) {
+      console.error("[Tenant application] could not record failed attempt", error);
+    }
+  };
+
+  const { data: blockedSeconds } = await admin.rpc("tenant_application_blocked_seconds", {
+    p_subject_key: subjectKey,
+    p_ip_fingerprint: fingerprint,
+  });
+  if (Number(blockedSeconds ?? 0) > 0) {
+    const minutes = Math.max(1, Math.ceil(Number(blockedSeconds) / 60));
+    return json({
+      error: `تم إيقاف استقبال الطلبات منك مؤقتًا بعد عدة محاولات فاشلة. حاول تاني بعد ${minutes} دقيقة.`,
+    }, 429, corsOrigin);
+  }
+
   const { data: maintenanceStatus, error: maintenanceStatusError } =
     await admin.rpc("get_platform_maintenance_status");
   const maintenanceRow = Array.isArray(maintenanceStatus)
@@ -187,6 +207,23 @@ Deno.serve(async (req: Request) => {
     return json({ error: "الموقع تحت التحديث. حاول مرة أخرى لاحقًا." }, 503, corsOrigin);
   }
 
+  if (contactName.length < 2 || contactName.length > 120
+    || businessName.length < 2 || businessName.length > 160
+    || email.length < 5 || email.length > 254
+    || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)
+    || phone.length > 40 || notes.length > 2000) {
+    await recordFailure();
+    return json({ error: "راجع البيانات المدخلة وحاول مرة أخرى." }, 400, corsOrigin);
+  }
+  if (!isValidEgyptMobile(phone)) {
+    await recordFailure();
+    return json({ error: "اكتب رقم موبايل مصري صحيح، مثل 01012345678." }, 400, corsOrigin);
+  }
+  if (!requestedSection) {
+    await recordFailure();
+    return json({ error: "اختار القسم اللي عايز تدخل فيه." }, 400, corsOrigin);
+  }
+
   const turnstileSecret = Deno.env.get("TURNSTILE_SECRET_KEY");
   if (!turnstileSecret) {
     console.error("[Tenant application] Turnstile secret is not configured");
@@ -194,28 +231,6 @@ Deno.serve(async (req: Request) => {
   }
   if (!turnstileToken || turnstileToken.length > 2_048) {
     return json({ error: "بنراجع اختبار الحماية لسه. ثانية واحدة ونجرب تاني لوحدنا.", code: "turnstile_not_ready" }, 400, corsOrigin);
-  }
-
-  // Count the attempt only once the submission is real enough to reach the
-  // database: a token that is still being verified must not burn an attempt.
-  const fingerprint = await fingerprintIp(ip, secretKey);
-  const { data: allowed, error: limitError } = await admin.rpc(
-    "consume_tenant_application_rate_limit",
-    { p_ip_fingerprint: fingerprint },
-  );
-  if (limitError) {
-    console.error("[Tenant application] rate-limit check failed", limitError.message);
-    return json({ error: "تعذر التحقق من عدد المحاولات. حاول مرة أخرى بعد قليل." }, 503, corsOrigin);
-  }
-  if (allowed !== true) {
-    const { data: lockoutSeconds } = await admin.rpc(
-      "tenant_application_lockout_seconds",
-      { p_ip_fingerprint: fingerprint },
-    );
-    const minutes = Math.max(1, Math.ceil(Number(lockoutSeconds ?? 0) / 60));
-    return json({
-      error: `تم إيقاف استقبال الطلبات من اتصالك مؤقتًا بعد عدة محاولات فاشلة. حاول تاني بعد ${minutes} دقيقة.`,
-    }, 429, corsOrigin);
   }
 
   let turnstileResult: { success?: boolean; hostname?: string; action?: string };
@@ -241,6 +256,7 @@ Deno.serve(async (req: Request) => {
   if (turnstileResult.success !== true
     || turnstileResult.hostname !== "net.lite1.workers.dev"
     || turnstileResult.action !== "tenant_application") {
+    await recordFailure();
     return json({ error: "فشل التحقق من اختبار الحماية. أعد المحاولة." }, 403, corsOrigin);
   }
 
@@ -271,12 +287,15 @@ Deno.serve(async (req: Request) => {
   });
   if (submitError) {
     if (submitError.code === "23505") {
+      await recordFailure();
       return json({ error: "يوجد طلب سابق بهذا البريد الإلكتروني." }, 409, corsOrigin);
     }
     if (submitError.code === "22023" || submitError.code === "23514") {
+      await recordFailure();
       return json({ error: submitError.message }, 400, corsOrigin);
     }
     console.error("[Tenant application] submission failed", submitError.message);
+    await recordFailure();
     return json({ error: "تعذر إرسال الطلب حاليًا. حاول مرة أخرى." }, 500, corsOrigin);
   }
   if (typeof applicationId !== "string") {
