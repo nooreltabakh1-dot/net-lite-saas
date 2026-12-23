@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Upload, User, Info, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck, Megaphone, Rocket, CreditCard } from "lucide-react";
+import { Download, User, Info, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck, Megaphone, Rocket, CreditCard } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus, whatsappConnect, whatsappDisconnect, listWhatsappConnections, assignWhatsappConnection } from "@/lib/whatsapp.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification, getAppNotificationsEnabled, setAppNotificationsEnabled } from "@/lib/push.functions";
@@ -24,6 +24,7 @@ import { MerchantBackupSection } from "@/components/app/merchant-backup-section"
 import { PlatformWhatsAppPanel } from "@/components/app/platform-whatsapp-panel";
 import { PlatformTemplatesPanel } from "@/components/app/platform-templates-panel";
 import { PlatformPlansPanel } from "@/components/app/platform-plans-panel";
+import { UploadField } from "@/components/app/upload-field";
 import { MerchantContactCard } from "@/components/app/merchant-contact-card";
 import { formatDate, formatDateTime } from "@/lib/rules";
 import { tenantContextQuery } from "@/lib/tenant-context";
@@ -259,7 +260,6 @@ function SettingsPage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteProgressMessage, setDeleteProgressMessage] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (platformBillingSettings.data) {
@@ -901,10 +901,7 @@ function SettingsPage() {
         )}
         <div className="space-y-2 border-t pt-4">
           <p className="text-sm text-muted-foreground">{platformOwner.data ? "استيراد بيانات قديمة إلى مساحة المنصة." : "يمكن استيراد نسخة JSON أو ملف باقات CSV. ستُضاف السجلات الجديدة فقط، وتُتخطى السجلات الموجودة دون حذفها أو استبدالها."}</p>
-          <input ref={fileRef} type="file" accept=".json,.csv,application/json,text/csv" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void onFile(file); }} />
-          <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={importing}>
-            {importing ? <Loader2 className="animate-spin" /> : <Upload />} اختيار ملف للاستيراد
-          </Button>
+          <UploadField id="backup-import-file" label="اختار ملف النسخة الاحتياطية للاستيراد" hint="ملفات JSON أو CSV" accept=".json,.csv,application/json,text/csv" busy={importing} busyLabel="جارٍ استيراد الملف..." onFile={(file) => void onFile(file)} />
           {importError && <p role="alert" className="text-sm text-destructive">{importError}</p>}
         </div>
         {result && (
