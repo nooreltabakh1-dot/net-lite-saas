@@ -115,7 +115,7 @@ function PublicPriceList() {
                 const message = bookingMessage(current.name, pkg);
                 const href = whatsappBookingUrl(current.whatsapp, message);
                 return (
-                  <div key={pkg.id} className="rounded-2xl border bg-card p-5 shadow-[0_14px_32px_-20px_rgba(15,23,42,0.28)]">
+                  <div key={pkg.id} className="rounded-2xl border border-black/[0.08] bg-card p-5 shadow-[0_14px_32px_-20px_rgba(15,23,42,0.28)] dark:border-white/10">
                     <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0">
                         <p className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
