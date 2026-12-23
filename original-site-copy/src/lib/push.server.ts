@@ -78,6 +78,10 @@ async function mirrorNotificationToWhatsApp(
       audience: input.audience,
       tenantId: input.tenantId,
       variables: { "نص_الرسالة": input.body, ...(input.whatsappVariables ?? {}) },
+      // Bulk announcements carry their campaign id so the owner screen can show progress.
+      ...(input.category === "platform_announcement" && typeof payload["announcementId"] === "string"
+        ? { announcementId: payload["announcementId"] }
+        : {}),
     });
   } catch (whatsappError) {
     console.warn("Platform WhatsApp mirror failed", whatsappError);
@@ -581,11 +585,10 @@ export async function retryPendingPushNotifications(now = new Date()) {
   let sent = 0;
   let pendingCount = 0;
   let failed = 0;
-  const allRows = pending ?? [];
-  // Announcements go out one at a time with a gap; everything else keeps the
-  // existing bounded-concurrency path.
-  const rows = allRows.filter((row: { category: string }) => row.category !== "platform_announcement");
-  const announcementRows = allRows.filter((row: { category: string }) => row.category === "platform_announcement");
+  // Announcements never ride this sweep: they are paced one at a time by
+  // sendPacedAnnouncementBatch on its own one-minute schedule.
+  const allRows = (pending ?? []).filter((row: { category: string }) => row.category !== "platform_announcement");
+  const rows = allRows;
   // Keep concurrent provider traffic bounded; each notification itself sends
   // to its endpoints sequentially and persists each endpoint result.
   for (let offset = 0; offset < rows.length; offset += 5) {
@@ -626,53 +629,13 @@ export async function retryPendingPushNotifications(now = new Date()) {
     }
   }
 
-  let announcementSent = 0;
-  let announcementFailed = 0;
-  let announcementStopped: "daily_cap" | null = null;
-  if (announcementRows.length) {
-    const since = new Date(now.getTime() - 24 * 60 * 60_000).toISOString();
-    const { count: sentToday, error: capError } = await db.from("platform_whatsapp_sends")
-      .select("id", { count: "exact", head: true })
-      .eq("template_key", "platform_announcement")
-      .gte("created_at", since);
-    if (capError) throw new Error("تعذر حساب عدد رسائل الإعلانات المرسلة اليوم: " + capError.message);
-    const budget = announcementBudget(sentToday ?? 0, ANNOUNCEMENT_WHATSAPP_DAILY_CAP);
-    const batchSize = announcementBatchSize(announcementRows.length, budget);
-    if (announcementRows.length > 0 && batchSize === 0 && budget === 0) announcementStopped = "daily_cap";
-    for (let index = 0; index < batchSize; index += 1) {
-      if (index > 0) await new Promise((resolve) => setTimeout(resolve, ANNOUNCEMENT_WHATSAPP_GAP_MS));
-      const row = announcementRows[index];
-      const payload = row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
-        ? row.payload as Record<string, unknown> : {};
-      try {
-        const result = await createAndSendUserNotification({
-          notificationId: row.id,
-          recipientUserId: row.recipient_user_id,
-          tenantId: row.tenant_id,
-          audience: row.audience,
-          category: row.category,
-          title: row.title,
-          body: row.body,
-          url: typeof payload.url === "string" ? payload.url : "/",
-          ...(typeof payload.eventId === "string" ? { eventId: payload.eventId } : {}),
-        });
-        announcementSent += 1;
-        if ("pending" in result && result.pending) pendingCount += 1;
-      } catch (announcementError) {
-        announcementFailed += 1;
-        console.error("[Scheduled Push retry] announcement failed", announcementError);
-      }
-    }
-  }
-
   return {
     scanned: allRows.length,
-    attempted: attempted + announcementSent + announcementFailed,
-    sent: sent + announcementSent,
+    attempted,
+    sent,
     pending: pendingCount,
-    failed: failed + announcementFailed,
+    failed,
     recovered,
-    announcements: { sent: announcementSent, failed: announcementFailed, stopped: announcementStopped },
     hasMore: allRows.length === 50,
   };
 }
@@ -983,4 +946,66 @@ export async function sendPushTestToUser(recipientUserId: string, tenantId: stri
     sent += 1;
   }
   return { sent };
+}
+
+/**
+ * Sends the next few platform announcement messages, one at a time with a gap.
+ * Runs on its own one-minute schedule: a QR-linked WhatsApp number that blasts
+ * a batch gets banned, which would stop every other message too.
+ */
+export async function sendPacedAnnouncementBatch() {
+  const db = supabaseAdmin as unknown as { from: (table: string) => any };
+  const now = new Date();
+  const { data: pending, error } = await db.from("user_notifications")
+    .select("id,recipient_user_id,tenant_id,audience,category,title,body,payload")
+    .is("push_sent_at", null)
+    .eq("category", "platform_announcement")
+    .eq("audience", "merchant")
+    .gt("created_at", new Date(now.getTime() - 24 * 60 * 60_000).toISOString())
+    .order("created_at", { ascending: true })
+    .limit(50);
+  if (error) throw new Error("تعذر تحميل إعلانات المنصة المعلقة: " + error.message);
+  const rows = (pending ?? []).filter((row: { payload: unknown }) => {
+    const payload = row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
+      ? row.payload as Record<string, unknown> : {};
+    return !payload["whatsappSentAt"];
+  });
+  if (!rows.length) return { sent: 0, failed: 0, stopped: null, pending: 0 };
+
+  const since = new Date(now.getTime() - 24 * 60 * 60_000).toISOString();
+  const { count: sentToday, error: capError } = await db.from("platform_whatsapp_sends")
+    .select("id", { count: "exact", head: true })
+    .eq("template_key", "platform_announcement")
+    .gte("created_at", since);
+  if (capError) throw new Error("تعذر حساب عدد رسائل الإعلانات المرسلة اليوم: " + capError.message);
+  const budget = announcementBudget(sentToday ?? 0, ANNOUNCEMENT_WHATSAPP_DAILY_CAP);
+  const batchSize = announcementBatchSize(rows.length, budget);
+  if (batchSize === 0) return { sent: 0, failed: 0, stopped: "daily_cap" as const, pending: rows.length };
+
+  let sent = 0;
+  let failed = 0;
+  for (let index = 0; index < batchSize; index += 1) {
+    if (index > 0) await new Promise((resolve) => setTimeout(resolve, ANNOUNCEMENT_WHATSAPP_GAP_MS));
+    const row = rows[index];
+    const payload = row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
+      ? row.payload as Record<string, unknown> : {};
+    try {
+      await createAndSendUserNotification({
+        notificationId: row.id,
+        recipientUserId: row.recipient_user_id,
+        tenantId: row.tenant_id,
+        audience: row.audience,
+        category: row.category,
+        title: row.title,
+        body: row.body,
+        url: typeof payload.url === "string" ? payload.url : "/",
+        ...(typeof payload.eventId === "string" ? { eventId: payload.eventId } : {}),
+      });
+      sent += 1;
+    } catch (announcementError) {
+      failed += 1;
+      console.error("[Announcement sender] failed", announcementError);
+    }
+  }
+  return { sent, failed, stopped: null, pending: rows.length - sent - failed };
 }
