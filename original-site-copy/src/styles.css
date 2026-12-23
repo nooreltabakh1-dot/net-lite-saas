@@ -206,7 +206,11 @@ html, body {
     color: var(--color-foreground);
     font-family: var(--font-sans);
     font-variant-numeric: lining-nums tabular-nums;
-    font-feature-settings: "tnum" 1, "lnum" 1;
+    /* IBM Plex Sans Arabic swaps ASCII digits for Arabic-Indic glyphs under
+       <html lang="ar"> through the font's locl feature. The owner wants
+       Western digits everywhere, so the localized forms are turned off here
+       once instead of patching every screen. */
+    font-feature-settings: "tnum" 1, "lnum" 1, "locl" 0;
   }
 
   .num {
