@@ -100,6 +100,7 @@ export function MerchantPlatformSubscription() {
   const qc = useQueryClient();
   const [capacity, setCapacity] = useState("");
   const [step, setStep] = useState<1 | 2 | 3>(requestPage ? 2 : 1);
+  const [actionChoice, setActionChoice] = useState(false);
   // Both routes intentionally share this component. Reset the wizard whenever
   // navigation crosses between the overview and request routes so stale steps
   // cannot leak back into the overview after Back navigation.
@@ -397,6 +398,17 @@ export function MerchantPlatformSubscription() {
   // /subscription/request is a child route, so this page is its layout. Without
   // this the request wizard below would render instead of the child route.
   if (requestPage) return <Outlet />;
+  if (actionChoice) return <div dir="rtl" className="mx-auto max-w-xl space-y-4 py-6">
+    <div className="flex items-center justify-between gap-3"><h1 className="text-xl font-extrabold">إيه اللي عايز تعمله؟</h1><Button type="button" variant="ghost" size="sm" onClick={() => setActionChoice(false)}>رجوع</Button></div>
+    <button type="button" className="w-full rounded-2xl border border-input bg-card p-4 text-start shadow-sm transition-colors hover:border-primary/40" onClick={() => { setActionChoice(false); navigate({ to: "/subscription/request", search: { mode: "change" } as any }); }}>
+      <span className="block font-bold">تغيير الباقة</span>
+      <span className="mt-1 block text-sm text-muted-foreground">تنتقل لباقة أو مدة تانية، وتبدأ أول ما الفترة الحالية تخلص. بتدفع دلوقتي، وباقتك الحالية تفضل زي ما هي لحد الميعاد.</span>
+    </button>
+    <button type="button" className="w-full rounded-2xl border border-input bg-card p-4 text-start shadow-sm transition-colors hover:border-primary/40" onClick={() => { setActionChoice(false); openRequestPage("early_renew"); }}>
+      <span className="block font-bold">تجديد مبكر</span>
+      <span className="mt-1 block text-sm text-muted-foreground">تجدد باقتك الحالية بنفس السعة قبل ما الفترة الحالية تخلص.</span>
+    </button>
+  </div>;
   const pct = active ? Math.min(100, Math.max(0, Math.round((1 - left / totalDays) * 100))) : 0;
   return <div className="space-y-5" dir="rtl">
     {!requestPage && <div className="mb-2 flex justify-start"><Link to="/dashboard" className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">→ الرجوع للرئيسية</Link></div>}
@@ -422,7 +434,7 @@ export function MerchantPlatformSubscription() {
       
       <div><h2 className="font-bold">ماذا تريد أن تفعل؟</h2><p className="mt-1 text-sm text-muted-foreground">اختر الخطوة المناسبة، وستظهر لك التفاصيل المطلوبة فقط.</p></div>
       {!active && <Button className="w-full" disabled={pending || (expired && !graceRenewal)} onClick={() => openRequestPage(expired ? "renew" : "subscribe")}>{expired ? (graceRenewal ? "جدد خلال مهلة الاحتفاظ" : "انتهت مهلة التجديد") : "اشترك في الخطة المدفوعة"}</Button>}
-      {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" disabled={pending} onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button><Button className="w-full" variant="outline" disabled={pending} onClick={() => openRequestPage("early_renew")}>تجديد مبكر</Button></div>}
+      {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" disabled={pending} onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button><Button className="w-full" variant="outline" disabled={pending} onClick={() => setActionChoice(true)}>تغيير الباقة أو التجديد المبكر</Button></div>}
       {pending && <p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
       {!methods.data.length && <p className="text-center text-xs text-muted-foreground">طريقة الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
     </Card>}
