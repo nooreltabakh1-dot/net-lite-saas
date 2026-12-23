@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { createFileRoute, redirect, useLocation, useNavigate, Link, Outlet } from "@tanstack/react-router";
+import { createFileRoute, redirect, useLocation, useNavigate, Outlet } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Upload, RefreshCw } from "lucide-react";
+import { ArrowRight, Upload, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { resolveCurrentTenantId } from "@/lib/tenant-context";
 import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
@@ -411,20 +411,16 @@ export function MerchantPlatformSubscription() {
   // /subscription/request is a child route, so this page is its layout. Without
   // this the request wizard below would render instead of the child route.
   if (requestPage) return <Outlet />;
-  if (actionChoice) return <div dir="rtl" className="mx-auto max-w-xl space-y-4 py-6">
-    <div className="flex items-center justify-between gap-3"><h1 className="text-xl font-extrabold">إيه اللي عايز تعمله؟</h1><Button type="button" variant="ghost" size="sm" onClick={() => setActionChoice(false)}>رجوع</Button></div>
-    <button type="button" className="w-full rounded-2xl border border-input bg-card p-4 text-start shadow-sm transition-colors hover:border-primary/40" onClick={() => { setActionChoice(false); navigate({ to: "/subscription/request", search: { mode: "change" } as any }); }}>
-      <span className="block font-bold">تغيير الباقة</span>
-      <span className="mt-1 block text-sm text-muted-foreground">تنتقل لباقة أو مدة تانية، وتبدأ أول ما الفترة الحالية تخلص. بتدفع دلوقتي، وباقتك الحالية تفضل زي ما هي لحد الميعاد.</span>
-    </button>
-    <button type="button" className="w-full rounded-2xl border border-input bg-card p-4 text-start shadow-sm transition-colors hover:border-primary/40" onClick={() => { setActionChoice(false); openRequestPage("early_renew"); }}>
-      <span className="block font-bold">تجديد مبكر</span>
-      <span className="mt-1 block text-sm text-muted-foreground">تجدد باقتك الحالية بنفس السعة قبل ما الفترة الحالية تخلص.</span>
-    </button>
+  if (actionChoice) return <div dir="rtl" className="mx-auto flex min-h-[65vh] max-w-md flex-col justify-center gap-3 px-1">
+    <button type="button" onClick={() => setActionChoice(false)} className="mb-1 inline-flex items-center gap-2 self-start text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"><ArrowRight className="size-4"/> رجوع</button>
+    <h1 className="text-center text-xl font-extrabold">إيه اللي عايز تعمله؟</h1>
+    <Button type="button" size="lg" className="w-full" onClick={() => { setActionChoice(false); navigate({ to: "/subscription/request", search: { mode: "change" } as any }); }}>تغيير الباقة</Button>
+    <p className="text-center text-xs leading-5 text-muted-foreground">تنتقل لباقة أو مدة تانية، وتبدأ أول ما الفترة الحالية تخلص.</p>
+    <Button type="button" size="lg" variant="outline" className="w-full" onClick={() => { setActionChoice(false); openRequestPage("early_renew"); }}>تجديد مبكر</Button>
+    <p className="text-center text-xs leading-5 text-muted-foreground">تجدد باقتك الحالية بنفس السعة قبل ما الفترة الحالية تخلص.</p>
   </div>;
   const pct = active ? Math.min(100, Math.max(0, Math.round((1 - left / totalDays) * 100))) : 0;
   return <div className="space-y-2.5" dir="rtl">
-    {!requestPage && <div className="mb-1 flex justify-start"><Link to="/dashboard" className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">→ الرجوع للرئيسية</Link></div>}
     <div><h1 className="text-xl font-bold leading-tight">اشتراك المنصة</h1><p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">عدد العملاء المسموح به، وموعد انتهاء اشتراكك، وطلبات الدفع.</p></div>
     {!requestPage && <section className="space-y-2 rounded-lg border border-amber-400/55 bg-gradient-to-r from-amber-100/85 via-yellow-50/80 to-amber-100/85 p-3 shadow-[0_4px_14px_rgba(180,130,20,0.12),inset_0_1px_0_rgba(255,255,255,0.65)] backdrop-blur-xl dark:border-amber-300/25 dark:from-amber-500/15 dark:via-yellow-400/10 dark:to-amber-500/15">
       <div className="flex items-start justify-between gap-2">
