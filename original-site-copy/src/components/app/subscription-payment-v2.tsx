@@ -434,7 +434,7 @@ export function SubscriptionPaymentRequest() {
           {effectiveTerm === "annual" && <span className="absolute left-0 top-4 inline-flex items-center gap-1 rounded-e-md bg-primary px-2 py-1 text-[11px] font-bold text-primary-foreground shadow-sm"><Gift className="size-3.5"/>شهر هدية</span>}
           {popular && <span className="mb-2 self-start text-[11px] font-bold text-amber-700">الأكثر اختيارًا</span>}
 
-          <p className="flex items-baseline justify-center gap-1 text-primary"><span className="text-2xl font-extrabold">{money(termPrice)}</span><span className="text-xs font-semibold text-muted-foreground">{effectiveTerm === "annual" ? "سنة" : "شهر"}</span></p>
+          <p className="relative flex items-baseline justify-center gap-1 text-primary"><span className="absolute start-0 top-0 text-[10px] font-extrabold tracking-wide text-amber-900 dark:text-amber-200">{plan.name}</span><span className="text-2xl font-extrabold">{money(termPrice)}</span><span className="text-xs font-semibold text-muted-foreground">{effectiveTerm === "annual" ? "سنة" : "شهر"}</span></p>
           <p className="mt-1 text-center text-xs text-muted-foreground">{Number(plan.customer_limit)} عميل</p>
           <ul className="mt-3 space-y-1.5 text-xs leading-5">
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>تضيف عملاء كمان في أي وقت بسعر {money(planRate(plan))} للعميل شهريًا</span></li>
