@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Field, Loading } from "@/components/app/common";
+import { Card, Field, Loading } from "@/components/app/common";
 import { getMerchantContact, saveMerchantContact } from "@/lib/merchant-contact.functions";
 import { isValidEgyptMobile, normalizeEgyptMobile } from "@/lib/merchant-contact";
 
@@ -54,9 +54,9 @@ export function MerchantContactCard() {
   const phoneLooksWrong = phone.trim().length > 0 && !isValidEgyptMobile(phone);
 
   return (
-    <div className="space-y-3 rounded-xl border p-3">
-      <div>
-        <p className="font-bold">اسمك ورقم الواتساب</p>
+    <Card className="space-y-3">
+      <div className="space-y-1">
+        <h2 className="text-lg font-bold">اسمك ورقم الواتساب</h2>
         <p className="text-xs text-muted-foreground">
           الرقم ده هو اللي المنصة بتبعتك عليه رسائل الواتساب، وأي تعديل هنا بيسري على الرسائل الجاية.
         </p>
@@ -79,11 +79,12 @@ export function MerchantContactCard() {
       {!!error && <p className="rounded-lg bg-destructive/10 p-2 text-xs text-destructive">{error}</p>}
       <Button
         type="button"
+        className="w-full sm:w-auto"
         disabled={save.isPending || !name.trim() || !phone.trim() || phoneLooksWrong}
         onClick={() => save.mutate()}
       >
         {save.isPending ? <Loader2 className="animate-spin" /> : <Save />} حفظ البيانات
       </Button>
-    </div>
+    </Card>
   );
 }
