@@ -113,7 +113,7 @@ function PublicPriceList() {
                         <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
                           <Smartphone className="size-3.5" /> {pkg.type === "air" ? "باقة راوتر" : "باقة موبايل"}
                         </p>
-                        <p className="mt-0.5 text-sm font-extrabold text-foreground">{sectionTabLabel(current.key)}</p>
+                        <p className="mt-0.5 text-sm font-extrabold text-foreground">{pkg.name}</p>
                       </div>
                       <div className="shrink-0 text-end">
                         <p className="text-xl font-extrabold leading-tight" style={{ color: colors.main }}>
