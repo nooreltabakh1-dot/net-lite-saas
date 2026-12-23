@@ -120,20 +120,18 @@ function PriceListPage() {
           <ArrowRight className="size-3.5" /> رجوع
         </button>
       </div>
-      <h1 className="text-2xl font-extrabold">لينك الباقات</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-extrabold">لينك الباقات</h1>
+        <Button
+          className="h-10 rounded-full px-4 text-white"
+          style={{ background: SECTION_COLORS[activeKey].main }}
+          onClick={() => setDlg({ open: true, pkg: null })}
+        >
+          <Plus className="size-4" /> باقة جديدة
+        </Button>
+      </div>
 
-          {/* The new-package button sits on its own row, on the left, in the section's colour. */}
-          <div className="flex justify-end">
-            <Button
-              className="h-10 rounded-full px-4 text-white"
-              style={{ background: SECTION_COLORS[activeKey].main }}
-              onClick={() => setDlg({ open: true, pkg: null })}
-            >
-              <Plus className="size-4" /> باقة جديدة
-            </Button>
-          </div>
-
-      <Card className="space-y-2">
+          <Card className="space-y-2">
         <p className="text-xs font-semibold text-muted-foreground">لينك باقاتك للعملاء</p>
         <div className="flex items-center gap-2">
           <input
