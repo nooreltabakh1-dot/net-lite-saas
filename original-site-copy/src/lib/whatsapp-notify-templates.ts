@@ -77,10 +77,10 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
     title: "طلب انضمام جديد للمالك",
     audience: "owner",
     description: "تنبيه لمالك المنصة عند وصول طلب انضمام تاجر جديد.",
-    variables: ["اسم_النشاط", "رقم_الهاتف"],
+    variables: ["اسم_النشاط", "القسم", "رقم_الهاتف"],
     defaultBody: [
       "{التحية} مع حضرتك {اسم_التاجر}",
-      "وصل طلب انضمام تاجر جديد: {اسم_النشاط}",
+      "وصل طلب انضمام تاجر جديد إلى {القسم}: {اسم_النشاط}",
       "رقم الهاتف: {رقم_الهاتف}",
       "راجعه من لوحة المنصة.",
       "— Net Lite",
@@ -91,10 +91,10 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
     title: "الموافقة على طلب الانضمام",
     audience: "merchant",
     description: "تصل للتاجر بعد الموافقة على طلبه وإنشاء حسابه.",
-    variables: ["اسم_النشاط"],
+    variables: ["القسم"],
     defaultBody: [
-      "{التحية} {اسم_التاجر}",
-      "تمت الموافقة على نشاط «{اسم_النشاط}» وتم إنشاء حسابك في Net Lite.",
+      "{التحية} {اسم_التاجر}،",
+      "تمت الموافقة على طلب انضمامك إلى {القسم}.",
       "وصلك رابط تفعيل على بريدك الإلكتروني، فعّله وابدأ.",
       "— Net Lite",
     ].join("\n"),
@@ -104,10 +104,10 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
     title: "رفض طلب الانضمام",
     audience: "merchant",
     description: "تصل للتاجر عند رفض الطلب، ويظهر سبب الرفض إن كتبه المالك.",
-    variables: ["اسم_النشاط", "السبب"],
+    variables: ["القسم", "السبب"],
     defaultBody: [
-      "{التحية} {اسم_التاجر}",
-      "نأسف، طلب انضمام نشاط «{اسم_النشاط}» لم يتم قبوله.",
+      "{التحية} {اسم_التاجر}،",
+      "نأسف، طلب انضمامك إلى {القسم} لم يتم قبوله.",
       "السبب: {السبب}",
       "— Net Lite",
     ].join("\n"),
@@ -333,9 +333,18 @@ export function renderTemplate(body: string, variables: Record<string, string | 
 }
 
 /** Sample values used only by the preview in the owner settings page. */
+/** The section name exactly as the merchant picked it when applying. */
+export function sectionDisplayName(section: string | null | undefined): string {
+  const key = String(section ?? "").trim().toLowerCase();
+  if (key === "we") return "قسم وي";
+  if (key === "etisalat") return "قسم اتصالات";
+  return "قسم منصة Net Lite";
+}
+
 export const PLATFORM_WHATSAPP_PREVIEW_VALUES: Record<string, string> = {
   اسم_التاجر: "محمد",
   اسم_النشاط: "نور نت",
+  القسم: "قسم اتصالات",
   رقم_الهاتف: "01000000000",
   السبب: "بيانات النشاط غير مكتملة",
   مكان_المشكلة: "قسم العملاء ← إضافة عميل جديد",
@@ -354,6 +363,11 @@ export function tidyMessage(text: string, options: { dropHonorific?: boolean; gr
       let cleaned = line.replace(/[ \t]{2,}/g, " ").trim();
       if (options.dropHonorific && greeting && cleaned.startsWith(greeting)) {
         cleaned = cleaned.replace(/\s*مع حضرتك\s*$/u, "").trim();
+      }
+      if (greeting && cleaned.startsWith(greeting)) {
+        // "مساء الخير ،" with no name left must read as a plain greeting.
+        const rest = cleaned.slice(greeting.length).replace(/^[\s،]+/u, "").replace(/^[\s،]+$/u, "");
+        if (!rest) cleaned = greeting;
       }
       return cleaned;
     })
