@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useRouterState } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { resolveCurrentTenantId } from "@/lib/tenant-context";
 
@@ -178,7 +177,7 @@ export function AppReadyOverlay() {
   const [section, setSection] = useState<"we" | "etisalat" | null>(null);
   // The public price list is a page a customer opens from a link: it must land on
   // the packages, with no app intro in front of it.
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const isPublicPriceList = typeof window !== "undefined" && window.location.pathname.startsWith("/list/");
 
   useEffect(() => {
     let cancelled = false;
@@ -231,7 +230,7 @@ export function AppReadyOverlay() {
     };
   }, []);
 
-  if (pathname.startsWith("/list/")) return null;
+  if (isPublicPriceList) return null;
 
   if (section === null) {
     return (
