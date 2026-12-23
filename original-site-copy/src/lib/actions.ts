@@ -274,7 +274,10 @@ export async function createInvoice(i: InvoiceInput) {
   } else {
     throw new Error(arabicError(inserted.error));
   }
-  await notifyMerchantOfInvoiceCreated({ data: { invoiceId: id } })
+  // The invoice row is already committed, so the merchant notification must not hold
+  // the save open: it is a server-function round trip plus a push send, and the person
+  // in front of the form is waiting on the invoice, not on the notification.
+  void notifyMerchantOfInvoiceCreated({ data: { invoiceId: id } })
     .catch((error) => console.warn("Could not notify merchant about invoice creation", error));
   return id;
 }

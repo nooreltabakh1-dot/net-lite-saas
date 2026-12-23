@@ -51,6 +51,18 @@ export function InvoiceFormDialog({
   const [notes, setNotes] = useState("");
   const fallbackRequestIds = useRef<Record<string, string>>({});
   const { run, busy } = useRun();
+  // A save that takes tens of seconds looks frozen unless it counts. The button stays
+  // disabled the whole time, and the count shows the save is still working.
+  const [busySeconds, setBusySeconds] = useState(0);
+  useEffect(() => {
+    if (!busy) {
+      setBusySeconds(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => setBusySeconds(Math.floor((Date.now() - startedAt) / 1000)), 500);
+    return () => window.clearInterval(timer);
+  }, [busy]);
   const { days } = useRenewalDays();
   // Issuing an invoice for a merchant with no InstaPay or wallet number gives the
   // customer nothing to pay with, so the dialog warns first. It never blocks.
@@ -217,9 +229,14 @@ export function InvoiceFormDialog({
               إلغاء
             </Button>
             <Button type="submit" disabled={busy}>
-              {busy ? "جارٍ الحفظ..." : "حفظ"}
+              {busy ? (busySeconds >= 1 ? `جارٍ الحفظ... ${busySeconds} ثانية` : "جارٍ الحفظ...") : "حفظ"}
             </Button>
           </DialogFooter>
+          {busy && busySeconds >= 15 && (
+            <p role="status" className="text-xs text-muted-foreground">
+              الحفظ بياخد وقت أطول من المعتاد، متقفلش الصفحة. لو عدّى دقيقة، افتح قائمة الفواتير وتأكد قبل ما تحاول تاني — إعادة المحاولة مش بتنشئ فاتورة مكررة.
+            </p>
+          )}
         </form>
       </DialogContent>
     </Dialog>
