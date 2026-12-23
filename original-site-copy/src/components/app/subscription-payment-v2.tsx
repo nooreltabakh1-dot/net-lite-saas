@@ -11,7 +11,6 @@ import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { UploadField } from "@/components/app/upload-field";
 import { Textarea } from "@/components/ui/textarea";
 
 const db = supabase as any;
@@ -440,15 +439,7 @@ export function SubscriptionPaymentRequest() {
       <div className="space-y-2">
         <Label htmlFor="payment-proof-v2">اختار صورة إثبات التحويل من المعرض</Label>
         <div className="flex items-center gap-2 text-sm text-muted-foreground">{proofBusy ? <Loader2 className="size-4 animate-spin text-primary"/> : <UploadCloud className="size-4 text-primary"/>}<span>{proofBusy ? "جارٍ رفع الإثبات..." : proofPath ? "ارفع صورة أخرى لاستبدال الإثبات" : "صورة من معرض الصور أو الكاميرا"}</span></div>
-        <UploadField
-          id="payment-proof-v2"
-          label={proofPath ? "اختار صورة أخرى للاستبدال" : "اختار صورة إثبات التحويل"}
-          hint="صور JPG · PNG · WEBP — حتى 5 ميجابايت"
-          busy={proofBusy}
-          busyLabel="جارٍ رفع الإثبات..."
-          disabled={submit.isPending}
-          onFile={(file) => void selectProof(file)}
-        />
+        <input id="payment-proof-v2" type="file" accept="image/*" disabled={proofBusy || submit.isPending} onChange={event => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void selectProof(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" aria-label="اختار صورة إثبات التحويل" />
         <p className="text-xs text-muted-foreground">صور JPG · PNG · WEBP — حتى 5 ميجابايت</p>
       </div>
       {proofError && <p role="alert" className="text-sm text-destructive">{proofError}</p>}

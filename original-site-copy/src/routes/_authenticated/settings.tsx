@@ -24,7 +24,6 @@ import { MerchantBackupSection } from "@/components/app/merchant-backup-section"
 import { PlatformWhatsAppPanel } from "@/components/app/platform-whatsapp-panel";
 import { PlatformTemplatesPanel } from "@/components/app/platform-templates-panel";
 import { PlatformPlansPanel } from "@/components/app/platform-plans-panel";
-import { UploadField } from "@/components/app/upload-field";
 import { MerchantContactCard } from "@/components/app/merchant-contact-card";
 import { formatDate, formatDateTime } from "@/lib/rules";
 import { tenantContextQuery } from "@/lib/tenant-context";
@@ -847,14 +846,14 @@ function SettingsPage() {
             <label className="flex items-center justify-between gap-3 rounded-xl border p-3 sm:col-span-2">
               <span className="text-sm">
                 <span className="flex items-center gap-1.5 font-medium">إصدار الفواتير تلقائيًا يوم 12 ويوم 28 <InfoHint text="عند التفعيل، ينشئ النظام فواتير العملاء تلقائيًا يومي 12 و28 من كل شهر دون الحاجة لفتح التطبيق." label="إصدار الفواتير تلقائيًا" /></span>
-                <span className="block text-xs text-muted-foreground">ميزة متاحة أثناء الاشتراك المدفوع أو التجربة المجانية لمدة 5 أيام. تصدر الفواتير حتى مع إغلاق التطبيق، بدون تكرار، وتشمل المحجوزين.</span>
+                <span className="block text-xs text-muted-foreground">ميزة متاحة أثناء الاشتراك المدفوع أو التجربة المجانية لمدة 3 أيام. تصدر الفواتير حتى مع إغلاق التطبيق، بدون تكرار، وتشمل المحجوزين.</span>
               </span>
               <Switch checked={f.auto_generate_invoices} onCheckedChange={(v) => setF({ ...f, auto_generate_invoices: v })} />
             </label>
           ) : (
             <div className="rounded-xl border border-dashed p-3 text-sm sm:col-span-2">
               <p className="font-semibold">إصدار الفواتير تلقائيًا يوم 12 ويوم 28</p>
-              <p className="mt-1 text-xs text-muted-foreground">{invoiceFeatureCheckFailed ? "تعذر التحقق من صلاحية الاشتراك؛ الميزة متوقفة مؤقتًا حفاظًا على صلاحية الخطة." : "الميزة متاحة في الخطة المدفوعة، ومجانًا خلال فترة التجربة لمدة 5 أيام."}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{invoiceFeatureCheckFailed ? "تعذر التحقق من صلاحية الاشتراك؛ الميزة متوقفة مؤقتًا حفاظًا على صلاحية الخطة." : "الميزة متاحة في الخطة المدفوعة، ومجانًا خلال فترة التجربة لمدة 3 أيام."}</p>
             </div>
           )}
         </div>
@@ -901,7 +900,7 @@ function SettingsPage() {
         )}
         <div className="space-y-2 border-t pt-4">
           <p className="text-sm text-muted-foreground">{platformOwner.data ? "استيراد بيانات قديمة إلى مساحة المنصة." : "يمكن استيراد نسخة JSON أو ملف باقات CSV. ستُضاف السجلات الجديدة فقط، وتُتخطى السجلات الموجودة دون حذفها أو استبدالها."}</p>
-          <UploadField id="backup-import-file" label="اختار ملف النسخة الاحتياطية للاستيراد" hint="ملفات JSON أو CSV" accept=".json,.csv,application/json,text/csv" busy={importing} busyLabel="جارٍ استيراد الملف..." onFile={(file) => void onFile(file)} />
+          <input id="backup-import-file" type="file" accept=".json,.csv,application/json,text/csv" disabled={importing} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void onFile(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
           {importError && <p role="alert" className="text-sm text-destructive">{importError}</p>}
         </div>
         {result && (
