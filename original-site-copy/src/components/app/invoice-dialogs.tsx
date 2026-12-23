@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { settingsQuery } from '@/lib/data';
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
