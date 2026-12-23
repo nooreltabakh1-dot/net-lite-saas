@@ -16,6 +16,28 @@ import { createCustomer, updateCustomer, type CustomerInput, type LineInput } fr
 import type { Customer } from "@/lib/data";
 import { digitsOnly } from "@/lib/numeric-input";
 
+// A merchant who has to leave this form to create their first package or
+// family line must not lose what they typed. The draft is kept per tab.
+const DRAFT_KEY = "nl-customer-draft";
+
+type CustomerDraft = { form: CustomerInput; line: LineInput };
+
+function readDraft(): CustomerDraft | null {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CustomerDraft;
+    if (!parsed || typeof parsed !== "object" || !parsed.form || !parsed.line) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function clearDraft() {
+  try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* storage may be unavailable */ }
+}
+
 function blank(status: "active" | "reserved"): CustomerInput {
   return { name: "", whatsapp_number: "", renewal_number: "", notes: "", status, is_vip: false, auto_invoice: true };
 }
@@ -57,10 +79,16 @@ export function CustomerDialog({
         auto_invoice: true,
       });
     } else {
-      setForm(blank(defaultStatus));
-      setLine(emptyLine());
+      const draft = readDraft();
+      setForm(draft?.form ?? blank(defaultStatus));
+      setLine(draft?.line ?? emptyLine());
     }
   }, [open, customer, defaultStatus]);
+
+  useEffect(() => {
+    if (!open || editing) return;
+    try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ form, line })); } catch { /* storage may be unavailable */ }
+  }, [open, editing, form, line]);
 
   const set = (p: Partial<CustomerInput>) => setForm((f) => ({ ...f, ...p }));
 
@@ -80,6 +108,7 @@ export function CustomerDialog({
     } else {
       const created = await run(() => createCustomer(form, line), form.status === "reserved" ? "تم تسجيل الحجز" : "تمت إضافة العميل", ["customers", "invoices", "stats"]);
       if (created) {
+        clearDraft();
         onOpenChange(false);
         const phone = created.whatsapp_number.trim();
         if (created.status === "reserved" && wa.settings?.whatsapp_auto_booking) {
@@ -150,7 +179,14 @@ export function CustomerDialog({
           )}
 
           <DialogFooter className="nl-customer-dialog-footer">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                clearDraft();
+                onOpenChange(false);
+              }}
+            >
               إلغاء
             </Button>
             <Button type="submit" disabled={busy}>
