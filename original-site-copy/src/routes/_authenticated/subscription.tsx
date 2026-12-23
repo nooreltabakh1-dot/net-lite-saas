@@ -465,7 +465,7 @@ export function MerchantPlatformSubscription() {
     {step === 1 && <Card className="space-y-2 p-3">
       <h2 className="text-sm font-extrabold">ماذا تريد أن تفعل؟</h2>
       {!active && <Button className="w-full" disabled={pending || (expired && !graceRenewal)} onClick={() => openRequestPage(expired ? "renew" : "subscribe")}>{expired ? (graceRenewal ? "جدد خلال مهلة الاحتفاظ" : "انتهت مهلة التجديد") : "اشترك في الخطة المدفوعة"}</Button>}
-      {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" disabled={pending} onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button><Button className="w-full" variant="outline" disabled={pending} onClick={() => setActionChoice(true)}>تغيير الباقة أو التجديد المبكر</Button></div>}
+      {active && <div className="grid gap-2 sm:grid-cols-2"><Button className="w-full" disabled={pending} onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button><Button className="w-full" disabled={pending} onClick={() => setActionChoice(true)}>تغيير الباقة أو التجديد المبكر</Button></div>}
       {pending && <p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
       {!methods.data.length && <p className="text-center text-xs text-muted-foreground">طريقة الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
     </Card>}
