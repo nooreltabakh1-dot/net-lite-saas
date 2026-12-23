@@ -235,6 +235,34 @@ export function MerchantPlatformSubscription() {
     if (error) throw error;
     return (count ?? 0) > 0;
   }, staleTime: 15_000 });
+  // A scheduled plan/term change: the merchant pays when he requests it, and the new
+  // plan starts when the current paid period ends. This card must always say paid and
+  // waiting for its date, never that the new plan is already active.
+  const scheduledChange = useQuery({ queryKey: ["merchant-scheduled-change", tenant.data], enabled: !!tenant.data && testTenant.data !== true, queryFn: async () => {
+    const { data, error } = await db.from("platform_subscription_changes").select("*").eq("tenant_id", tenant.data).in("status", ["pending", "approved"]).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (error) throw error;
+    return data;
+  }, staleTime: 15_000 });
+  const scheduledPlan = useQuery({ queryKey: ["merchant-scheduled-change-plan", scheduledChange.data?.target_plan_id], enabled: !!scheduledChange.data?.target_plan_id, queryFn: async () => {
+    const { data, error } = await db.from("platform_plans").select("id,name,customer_limit").eq("id", scheduledChange.data!.target_plan_id).maybeSingle();
+    if (error) throw error;
+    return data;
+  }, staleTime: 60_000 });
+  const cancelScheduledChange = useMutation({
+    mutationFn: async () => {
+      const id = scheduledChange.data?.id;
+      if (!id) throw new Error("لا يوجد طلب تغيير مجدول.");
+      const { data, error } = await db.from("platform_subscription_changes").update({ status: "cancelled" }).eq("id", id).select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("تعذر إلغاء الطلب. حدّث الصفحة وحاول مرة أخرى.");
+    },
+    onSuccess: () => {
+      toast.success("تم إلغاء طلب تغيير الباقة.");
+      void qc.invalidateQueries({ queryKey: ["merchant-scheduled-change"] });
+      void qc.invalidateQueries({ queryKey: ["merchant-platform-subscription"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر إلغاء طلب تغيير الباقة"),
+  });
   const customers = useQuery({ queryKey: ["merchant-customer-count", tenant.data], enabled: !!tenant.data && testTenant.data !== true, queryFn: async () => {
     const { count, error } = await supabase.from("customers").select("id", { count: "exact", head: true }).neq("status", "archived");
     if (error) throw error;
@@ -430,6 +458,24 @@ export function MerchantPlatformSubscription() {
       {expired && <div className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive"><p>اشتراكك منتهي. بياناتك متاحة للعرض فقط، وجميع المزايا المدفوعة متوقفة.</p><p className="mt-1 font-semibold">{graceDaysLeft > 0 ? `بياناتك محفوظة بالكامل، ومتَبقّي ${graceDaysLeft} يوم على انتهاء مهلة التجديد.` : "انتهت مهلة الاحتفاظ؛ سيتم الرجوع للخطة المجانية والاحتفاظ بأقدم 10 عملاء فقط."}</p></div>}
     </Card>}
 
+    {!requestPage && !!scheduledChange.data && <Card className="space-y-3 border-sky-500/40 bg-sky-500/5 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-bold">تغيير باقة مجدول</h2>
+        <Pill tone={scheduledChange.data.status === "approved" ? "success" : "warning"}>{scheduledChange.data.status === "approved" ? "مدفوع ومعتمد" : "مدفوع وقيد المراجعة"}</Pill>
+      </div>
+      <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+        <div className="rounded-lg bg-background/70 p-2"><span className="block text-xs text-muted-foreground">الباقة الجديدة</span><strong>{scheduledPlan.data?.name ?? "باقة جديدة"}</strong></div>
+        <div className="rounded-lg bg-background/70 p-2"><span className="block text-xs text-muted-foreground">نوع الاشتراك</span><strong>{scheduledChange.data.target_term === "annual" ? "سنوي" : "شهري"}</strong></div>
+        <div className="rounded-lg bg-background/70 p-2"><span className="block text-xs text-muted-foreground">الباقة الجديدة تبدأ في</span><strong>{date(scheduledChange.data.effective_at)}</strong></div>
+      </div>
+      <p className="text-sm leading-7">
+        {scheduledChange.data.status === "approved"
+          ? `دفعت ${money(Number(scheduledChange.data.amount ?? 0))}، والتغيير معتمد. الباقة الحالية شغالة لحد ${date(current?.ends_at)}، والباقة الجديدة تبدأ في ${date(scheduledChange.data.effective_at)}.`
+          : `دفعت ${money(Number(scheduledChange.data.amount ?? 0))}، وطلبك مستني موافقة الإدارة. الباقة الجديدة مش هتبدأ غير بعد الموافقة، وفي ${date(scheduledChange.data.effective_at)}.`}
+      </p>
+      <p className="text-xs text-muted-foreground">لو الطلب ما اتعتمدش قبل التاريخ ده، التغيير مش هيتطبق تلقائيًا.</p>
+      <Button type="button" variant="outline" className="w-full" disabled={cancelScheduledChange.isPending} onClick={() => { if (window.confirm("هل تريد إلغاء طلب تغيير الباقة؟ هيتلغى الطلب ومش هيتطبق أي تغيير.")) cancelScheduledChange.mutate(); }}>إلغاء طلب التغيير</Button>
+    </Card>}
     {step === 1 && <Card className="space-y-4 p-4 sm:p-5">
       
       <div><h2 className="font-bold">ماذا تريد أن تفعل؟</h2><p className="mt-1 text-sm text-muted-foreground">اختر الخطوة المناسبة، وستظهر لك التفاصيل المطلوبة فقط.</p></div>
