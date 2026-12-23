@@ -50,6 +50,10 @@ export function InvoiceFormDialog({
   const fallbackRequestIds = useRef<Record<string, string>>({});
   const { run, busy } = useRun();
   const { days } = useRenewalDays();
+  // Issuing an invoice for a merchant with no InstaPay or wallet number gives the
+  // customer nothing to pay with, so the dialog warns first. It never blocks.
+  const settings = useQuery(settingsQuery());
+  const missingPaymentNumber = Boolean(settings.data) && !settings.data?.payment_numbers?.trim();
 
   function invoiceRequestId(payload: ReturnType<typeof normalizeInvoiceCreationPayload>) {
     const signature = invoiceCreationSignature(payload);
@@ -146,6 +150,17 @@ export function InvoiceFormDialog({
           <DialogTitle>{invoice ? "تعديل الفاتورة" : "فاتورة جديدة"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-3">
+          {!invoice && missingPaymentNumber && (
+            <div role="status" className="rounded-xl border border-warning/40 bg-warning/10 p-3">
+              <p className="text-sm font-semibold">مفيش رقم دفع محفوظ في الإعدادات</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                الفاتورة دي هتوصل للعميل من غير رقم InstaPay أو محفظة يحوّل عليها، ومش هيعرف يدفع إزاي. تقدر تصدرها برضه، لكن الأفضل تضيف رقم الدفع الأول.
+              </p>
+              <Button type="button" size="sm" variant="outline" className="mt-2" asChild>
+                <Link to="/settings">افتح الإعدادات وأضف رقم الدفع</Link>
+              </Button>
+            </div>
+          )}
           <Field label="الخط">
             <NativeSelect
               value={subId}
