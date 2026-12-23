@@ -72,7 +72,7 @@ function PublicPriceList() {
   }
 
   return (
-    <div dir="rtl" className="min-h-screen bg-background">
+    <div dir="rtl" className="min-h-screen" style={{ background: `linear-gradient(180deg, ${colors.soft} 0%, hsl(var(--background)) 42%)` }}>
       <div className="mx-auto w-full max-w-xl px-4 pb-12 pt-7">
         <p className="text-xs font-semibold text-muted-foreground">{current ? customerSectionLabel(current.key) : ""}</p>
         <h1 className="mt-1.5 text-2xl font-extrabold leading-tight text-foreground">اختر باقتك على حسب راحتك</h1>
@@ -109,7 +109,7 @@ function PublicPriceList() {
                 const message = bookingMessage(current.name, pkg);
                 const href = whatsappBookingUrl(current.whatsapp, message);
                 return (
-                  <div key={pkg.id} className="rounded-2xl border bg-card p-5 shadow-[0_10px_28px_-26px_rgba(0,0,0,0.4)]">
+                  <div key={pkg.id} className="rounded-2xl border bg-card p-5 shadow-[0_14px_32px_-20px_rgba(15,23,42,0.28)]">
                     <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0">
                         <p className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
