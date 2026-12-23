@@ -37,8 +37,8 @@ export type PriceListPayload = { sections: PriceListSection[] };
 
 /** Etisalat red, WE purple: the customer's page takes the colour of the section it shows. */
 export const SECTION_COLORS: Record<SectionKey, { main: string; soft: string; ink: string }> = {
-  etisalat: { main: "#E4002B", soft: "#FDECEE", ink: "#8C0019" },
-  we: { main: "#5C2D91", soft: "#F2ECFA", ink: "#3B1D63" },
+  etisalat: { main: "#E4002B", soft: "#FBE1E5", ink: "#8C0019" },
+  we: { main: "#5C2D91", soft: "#EDE5F8", ink: "#3B1D63" },
 };
 
 /** The order the merchant's tabs and the customer's buttons use: Etisalat, then WE. */
