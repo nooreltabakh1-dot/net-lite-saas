@@ -1,5 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "./common";
 import { NativeSelect } from "./native-select";
@@ -52,6 +56,46 @@ export function LineFields({ value, onChange, showLabel, showRenewalDay = true, 
   const set = (patch: Partial<LineInput>) => onChange({ ...value, ...patch });
   const isAir = value.package_type === "air";
 
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState({ name: "", size_gb: "", price: "" });
+  // A merchant who was just approved has no packages, and the package is
+  // required. Let them create the first one here instead of sending them to
+  // another page and losing everything they typed in this form.
+  const createFirstPackage = useMutation({
+    mutationFn: async () => {
+      const name = draft.name.trim();
+      if (!name) throw new Error("اكتب اسم الباقة");
+      const { data, error } = await supabase
+        .from("packages")
+        .insert({
+          code: "",
+          name,
+          type: "mobile",
+          size_gb: Number(draft.size_gb) || 0,
+          price: Number(draft.price) || 0,
+          is_active: true,
+          notes: "",
+        })
+        .select("id,name,type,size_gb,price")
+        .single();
+      if (error) throw new Error(error.message);
+      return data as { id: string; name: string; type: string; size_gb: number; price: number };
+    },
+    onSuccess: async (created) => {
+      await qc.invalidateQueries({ queryKey: ["packages"] });
+      set({
+        package_id: created.id,
+        package_type: created.type as "mobile" | "air",
+        package_name: created.name,
+        size_gb: Number(created.size_gb),
+        price: Number(created.price),
+      });
+      setDraft({ name: "", size_gb: "", price: "" });
+      toast.success("تمت إضافة الباقة واختيارها");
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر إضافة الباقة"),
+  });
+
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="sm:col-span-2">
@@ -86,7 +130,17 @@ export function LineFields({ value, onChange, showLabel, showRenewalDay = true, 
           <p className="mt-1 text-xs text-destructive">تعذر تحميل الباقات. أغلق النافذة وحاول مرة أخرى.</p>
         ) : null}
         {!packagesError && !packages.length && (
-          <p className="mt-1 text-xs text-warning">لا توجد باقات بعد — أضف الباقات من صفحة الباقات والأسعار.</p>
+          <div className="mt-2 space-y-2 rounded-xl border border-dashed p-2">
+            <p className="text-xs text-muted-foreground">مفيش باقات لسه — اعمل أول باقة هنا وهتتختار لوحدها:</p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Input placeholder="اسم الباقة" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+              <Input placeholder="الجيجا" inputMode="numeric" value={draft.size_gb} onChange={(e) => setDraft({ ...draft, size_gb: digitsOnly(e.target.value) })} />
+              <Input placeholder="السعر (جنيه)" inputMode="numeric" value={draft.price} onChange={(e) => setDraft({ ...draft, price: digitsOnly(e.target.value) })} />
+            </div>
+            <Button type="button" size="sm" variant="outline" disabled={createFirstPackage.isPending} onClick={() => createFirstPackage.mutate()}>
+              {createFirstPackage.isPending ? "جارٍ الإضافة..." : "أضف الباقة واستخدمها"}
+            </Button>
+          </div>
         )}
       </div>
       {showRenewalDay && <Field label="موعد التجديد *">
