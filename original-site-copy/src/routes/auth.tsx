@@ -148,10 +148,14 @@ function AuthPage() {
   const [ownerMfaCode, setOwnerMfaCode] = useState("");
   const [ownerMfaBusy, setOwnerMfaBusy] = useState(false);
   const [ownerMfaError, setOwnerMfaError] = useState("");
-  const [turnstileToken, setTurnstileToken] = useState("");
   const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
   const turnstileWidgetRef = useRef<string | null>(null);
   const turnstileWaitersRef = useRef<((token: string) => void)[]>([]);
+  // The token lives in a ref, not in state: submit() is a closure created in one render,
+  // so a state variable read inside it returns the value from that render for the whole
+  // submission, even after a retry produced a new token. That is what made every retry
+  // resend the same stale token.
+  const turnstileTokenRef = useRef("");
 
 
   const beginOwnerMfa = useCallback(async () => {
@@ -288,12 +292,16 @@ function AuthPage() {
         appearance: "interaction-only",
         execution: "execute",
         callback: (token) => {
-          setTurnstileToken(token);
+          turnstileTokenRef.current = token;
           const waiters = turnstileWaitersRef.current.splice(0);
           for (const resolve of waiters) resolve(token);
         },
-        "expired-callback": () => setTurnstileToken(""),
-        "error-callback": () => setTurnstileToken(""),
+        "expired-callback": () => {
+          turnstileTokenRef.current = "";
+        },
+        "error-callback": () => {
+          turnstileTokenRef.current = "";
+        },
       });
     } catch {
       turnstileWidgetRef.current = null;
@@ -305,7 +313,6 @@ function AuthPage() {
   // taps دخول straight away does not wait for the challenge on submit.
   useEffect(() => {
     if (mode !== "request" && mode !== "forgot" && mode !== "login") {
-      setTurnstileToken("");
       return;
     }
     let cancelled = false;
@@ -344,57 +351,73 @@ function AuthPage() {
     };
   }, [mode, mountTurnstile]);
 
-  // A failed attempt resets the widget; fetch a fresh token in the background
-  // so the next tap is not the one that waits.
-  const refreshTurnstileToken = useCallback(() => {
-    setTurnstileToken("");
+  // Turnstile tokens are single-use and are stamped with the action the widget was
+  // rendered for, and the server only accepts "tenant_application" for the join form.
+  // A token prefetched while another mode was on screen is therefore worthless here,
+  // and reusing one token across retries is what made the first submit fail twice in
+  // a row. Every attempt now takes a brand-new token and waits for it.
+  const takeFreshTurnstileToken = useCallback((timeoutMs = 15_000): Promise<string> => {
+    turnstileTokenRef.current = "";
+    const widget = mountTurnstile();
+    if (!widget || !window.turnstile) {
+      return Promise.reject(new Error("تعذر تحميل اختبار الحماية. حدّث الصفحة وحاول مرة أخرى."));
+    }
+    return new Promise<string>((resolve, reject) => {
+      let settled = false;
+      let retryTimer = 0;
+      const finish = (token: string) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(retryTimer);
+        window.clearTimeout(deadline);
+        resolve(token);
+      };
+      const deadline = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(retryTimer);
+        turnstileWaitersRef.current = turnstileWaitersRef.current.filter((waiter) => waiter !== finish);
+        reject(new Error("انتهت مهلة اختبار الحماية. اتأكد من الاتصال بالإنترنت وجرب تاني."));
+      }, timeoutMs);
+      turnstileWaitersRef.current.push(finish);
+      const run = () => {
+        if (!window.turnstile) return;
+        const live = turnstileWidgetRef.current;
+        if (!live) return;
+        try {
+          window.turnstile.reset(live);
+        } catch {
+          // A widget that was already reset still accepts execute below.
+        }
+        try {
+          window.turnstile.execute(live);
+        } catch {
+          // A dead widget id leaves no token; the retry below remounts and runs it.
+          turnstileWidgetRef.current = null;
+          const remounted = mountTurnstile();
+          if (remounted) {
+            try { window.turnstile.execute(remounted); } catch { /* the deadline reports it */ }
+          }
+        }
+      };
+      run();
+      // A widget that was rendered in this same tick ignores the first execute call.
+      retryTimer = window.setTimeout(() => { if (!settled) run(); }, 4_000);
+    });
+  }, [mountTurnstile]);
+
+  async function ensureTurnstileToken(): Promise<string> {
+    return takeFreshTurnstileToken();
+  }
+
+  function refreshTurnstileToken() {
+    turnstileTokenRef.current = "";
     if (!turnstileWidgetRef.current || !window.turnstile) return;
     try {
       window.turnstile.reset(turnstileWidgetRef.current);
       window.turnstile.execute(turnstileWidgetRef.current);
     } catch {
-      // Nothing to do; the next submit retries.
-    }
-  }, []);
-
-  async function ensureTurnstileToken(): Promise<string> {
-    if (turnstileToken) return turnstileToken;
-    const mountedNow = !turnstileWidgetRef.current;
-    if (mountedNow) mountTurnstile();
-    const widget = turnstileWidgetRef.current;
-    if (!widget || !window.turnstile) {
-      throw new Error("تعذر تحميل اختبار الحماية. حدّث الصفحة وحاول مرة أخرى.");
-    }
-    const ready = new Promise<string>((resolve, reject) => {
-      turnstileWaitersRef.current.push(resolve);
-      window.setTimeout(() => reject(new Error("انتهت مهلة اختبار الحماية. حاول مرة أخرى.")), 20_000);
-    });
-    // A widget rendered in this same tick is not ready to run yet: executing it
-    // immediately resolves to nothing and no token is ever produced. Let it settle,
-    // and run it a second time if the first call produced no token.
-    if (mountedNow) await new Promise<void>((resolve) => window.setTimeout(resolve, 400));
-    try {
-      window.turnstile.execute(widget);
-    } catch {
-      // A widget that was removed (expired token, mode switch) leaves a dead id behind.
-      // Remount once and run the fresh widget instead of failing the whole sign-in.
-      turnstileWidgetRef.current = null;
-      const remounted = mountTurnstile();
-      if (!remounted) throw new Error("تعذر تحميل اختبار الحماية. حدّث الصفحة وحاول مرة أخرى.");
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 400));
-      window.turnstile.execute(remounted);
-    }
-    const retry = window.setTimeout(() => {
-      try {
-        if (turnstileWaitersRef.current.length) window.turnstile.execute(widget);
-      } catch {
-        // The 20s timeout still reports the failure to the caller.
-      }
-    }, 5_000);
-    try {
-      return await ready;
-    } finally {
-      window.clearTimeout(retry);
+      // Nothing to do; the next submit takes a fresh token anyway.
     }
   }
 
@@ -484,6 +507,13 @@ function AuthPage() {
         let lastError: Error | null = null;
         let handledMessage = "";
         for (let attempt = 0; attempt < 3; attempt += 1) {
+          let captchaToken = "";
+          try {
+            captchaToken = await takeFreshTurnstileToken();
+          } catch (captchaError) {
+            handledMessage = captchaError instanceof Error ? captchaError.message : "تعذر التحقق من الحماية.";
+            break;
+          }
           const { data: result, error } = await supabase.functions.invoke("submit-tenant-application", {
             body: {
               contactName: contactName.trim(),
@@ -492,7 +522,7 @@ function AuthPage() {
               phone: contactCheck.phone,
               notes: notes.trim(),
               requestedSection: joinSection,
-              turnstileToken: await ensureTurnstileToken(),
+              turnstileToken: captchaToken,
             },
           });
           if (!error) {
@@ -513,14 +543,16 @@ function AuthPage() {
             }
           }
           if (serverCode === "turnstile_failed" || serverCode === "turnstile_not_ready") {
-            // Only a fresh widget run issues a usable token: reset it and retry on
-            // our own before telling the applicant anything.
-            refreshTurnstileToken();
+            // Each pass above already took a brand-new token, so this is the verifier
+            // itself saying no. Retry a couple of times with a short backoff and only
+            // then tell the applicant, naming the real reason.
             if (attempt < 2) {
-              await new Promise((resolve) => window.setTimeout(resolve, 1200));
+              await new Promise((resolve) => window.setTimeout(resolve, 800 + attempt * 900));
               continue;
             }
-            handledMessage = "اختبار الحماية مش ناجح. جربنا نجدده، ابعت الطلب تاني.";
+            handledMessage = serverCode === "turnstile_not_ready"
+              ? "اختبار الحماية لسه بيتأكد عند Cloudflare. استنى لحظة واضغط إرسال تاني."
+              : "Cloudflare رفض اختبار الحماية (turnstile_failed). اضغط إرسال تاني، ولو اتكرر حدّث الصفحة وجرب.";
             break;
           }
           if (response?.status === 409 || /يوجد طلب سابق/.test(serverMessage)) {
