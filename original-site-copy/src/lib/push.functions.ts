@@ -427,6 +427,31 @@ export const notifyMerchantOfInvoiceCreated = createServerFn({ method: "POST" })
     return { notified: true };
   });
 
+/** Notify the merchant that his new-section request arrived. */
+export const notifyMerchantOfSectionRequestReceived = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { requestId: string }) => z.object({ requestId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const tenantId = await resolvePushScope(context as unknown as PushContext);
+    if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
+    const db = context.supabase as unknown as { from: (table: string) => any };
+    const { data: request, error } = await db.from("tenant_section_requests")
+      .select("id,requested_section,status,created_at,source_tenant_id").eq("id", data.requestId).eq("source_tenant_id", tenantId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!request || request.status !== "pending") return { notified: false };
+    if (!isRecentNotificationEvent(request.created_at)) return { notified: false };
+    const { notifyMerchantTenantOwner } = await import("./push.server");
+    await notifyMerchantTenantOwner(
+      tenantId,
+      "customer_activity",
+      "وصل طلبك",
+      "وصل طلب إضافة قسم " + sectionDisplayName(request.requested_section) + " للإدارة، وهنبلغك أول ما يتمت مراجعته.",
+      "/subscription",
+      request.id,
+    );
+    return { notified: true };
+  });
+
 /** Notify the merchant account owner when a customer is added. */
 export const notifyMerchantOfCustomerCreated = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
