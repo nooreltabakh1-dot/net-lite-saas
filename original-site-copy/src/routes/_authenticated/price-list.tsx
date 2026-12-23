@@ -14,7 +14,7 @@ import { useRun } from "@/components/app/use-run";
 import { deletePackage, setPackageVisibility } from "@/lib/actions";
 import { packageSubscriberCountsQuery, packagesQuery, type Package } from "@/lib/data";
 import { money } from "@/lib/rules";
-import { priceListUrl, sectionKeyForSlug, sectionTabLabel, sortSections } from "@/lib/price-list";
+import { SECTION_COLORS, priceListUrl, sectionKeyForSlug, sectionTabLabel, sortSections } from "@/lib/price-list";
 
 export const Route = createFileRoute("/_authenticated/price-list")({
   head: () => ({
@@ -160,31 +160,35 @@ function PriceListPage() {
         <ErrorBox error={pq.error} onRetry={() => void pq.refetch()} />
       ) : (
         <>
-          <div className="flex items-center justify-between gap-2">
-            {sections.length > 1 ? (
-              <div role="tablist" aria-label="أقسام الحساب" className="flex items-center gap-1 rounded-xl bg-muted/70 p-1">
-                {sections.map((section) => {
-                  const selected = section.id === activeId;
-                  return (
-                    <button
-                      key={section.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      disabled={switching}
-                      onClick={() => void switchSection(section)}
-                      className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold transition-colors ${selected ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
-                    >
-                      <SectionBrandLogo brand={sectionKeyForSlug(section.slug)} className="size-5" />
-                      {sectionTabLabel(sectionKeyForSlug(section.slug))}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : <span />}
-            <Button className="h-10 rounded-full px-4" onClick={() => setDlg({ open: true, pkg: null })}>
+          {/* The new-package button sits on its own row, on the left, in the section's colour. */}
+          <div className="flex justify-end">
+            <Button
+              className="h-10 rounded-full px-4 text-white"
+              style={{ background: SECTION_COLORS[activeKey].main }}
+              onClick={() => setDlg({ open: true, pkg: null })}
+            >
               <Plus className="size-4" /> باقة جديدة
             </Button>
+          </div>
+
+          <div role="tablist" aria-label="أقسام الحساب" className="flex w-full items-center gap-1 rounded-xl bg-muted/70 p-1">
+            {sections.map((section) => {
+              const selected = section.id === activeId;
+              return (
+                <button
+                  key={section.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  disabled={switching}
+                  onClick={() => void switchSection(section)}
+                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-bold transition-colors ${selected ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+                >
+                  <SectionBrandLogo brand={sectionKeyForSlug(section.slug)} className="size-5" />
+                  {sectionTabLabel(sectionKeyForSlug(section.slug))}
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex items-center justify-between gap-2">
