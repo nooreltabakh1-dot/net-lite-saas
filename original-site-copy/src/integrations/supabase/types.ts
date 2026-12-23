@@ -618,7 +618,9 @@ export type Database = {
           created_at: string
           id: string
           is_active: boolean
+          is_public: boolean
           legacy_id: string | null
+          minutes: number
           name: string
           notes: string
           price: number
@@ -633,7 +635,9 @@ export type Database = {
           created_at?: string
           id?: string
           is_active?: boolean
+          is_public?: boolean
           legacy_id?: string | null
+          minutes?: number
           name: string
           notes?: string
           price?: number
@@ -647,7 +651,9 @@ export type Database = {
           created_at?: string
           id?: string
           is_active?: boolean
+          is_public?: boolean
           legacy_id?: string | null
+          minutes?: number
           name?: string
           notes?: string
           price?: number
@@ -1203,6 +1209,8 @@ export type Database = {
         Returns: string
       }
       set_current_tenant: { Args: { p_tenant_id: string }; Returns: string }
+      merchant_price_link: { Args: Record<PropertyKey, never>; Returns: string }
+      public_price_list: { Args: { p_token: string }; Returns: Json }
       issue_scheduled_renewal_invoices: {
         Args: Record<PropertyKey, never>
         Returns: number
