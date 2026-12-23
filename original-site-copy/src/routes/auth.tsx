@@ -356,7 +356,7 @@ function AuthPage() {
   // A token prefetched while another mode was on screen is therefore worthless here,
   // and reusing one token across retries is what made the first submit fail twice in
   // a row. Every attempt now takes a brand-new token and waits for it.
-  const takeFreshTurnstileToken = useCallback((timeoutMs = 15_000): Promise<string> => {
+  const takeFreshTurnstileToken = useCallback((timeoutMs = 45_000): Promise<string> => {
     turnstileTokenRef.current = "";
     const widget = mountTurnstile();
     if (!widget || !window.turnstile) {
@@ -406,8 +406,23 @@ function AuthPage() {
     });
   }, [mountTurnstile]);
 
+  // Login and password recovery used to take a single token on a 15-second deadline, so a
+  // challenge that took longer than that locked the account holder out with a timeout they
+  // could do nothing about - and on mobile data a challenge routinely takes longer. Take a
+  // fresh token on a deadline that fits a real connection, try once more if the first attempt
+  // fails, and report the reason that actually stopped it.
   async function ensureTurnstileToken(): Promise<string> {
-    return takeFreshTurnstileToken();
+    try {
+      return await takeFreshTurnstileToken(45_000);
+    } catch (firstError) {
+      try {
+        return await takeFreshTurnstileToken(45_000);
+      } catch (secondError) {
+        const reason = secondError instanceof Error ? secondError.message : "";
+        if (reason) throw new Error(reason);
+        throw firstError instanceof Error ? firstError : new Error("تعذر التحقق من الحماية. جرب تاني.");
+      }
+    }
   }
 
   function refreshTurnstileToken() {
@@ -589,7 +604,12 @@ function AuthPage() {
           catch (notificationError) { console.warn("Could not send the WhatsApp confirmation to the applicant", notificationError); }
         })();
       } else {
-        const recoveryToken = await ensureTurnstileToken();
+        let recoveryToken = "";
+        try {
+          recoveryToken = await ensureTurnstileToken();
+        } catch (captchaError) {
+          return void toast.error(captchaError instanceof Error ? captchaError.message : "تعذر التحقق من الحماية.");
+        }
         const { error } = await supabase.functions.invoke("request-password-recovery", {
           body: { email: em, turnstileToken: recoveryToken },
         });
