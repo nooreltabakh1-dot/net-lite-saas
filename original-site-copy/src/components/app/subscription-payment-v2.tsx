@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -48,6 +48,16 @@ export function SubscriptionPaymentRequest() {
   const [term, setTerm] = useState<"monthly" | "annual">("monthly");
   const [transferFrom, setTransferFrom] = useState("");
   const [notes, setNotes] = useState("");
+  const notesRef = useRef<HTMLTextAreaElement | null>(null);
+  // One line while it is untouched, taller as soon as he uses it, back to one line
+  // when he empties it and leaves.
+  const growNotes = () => {
+    const el = notesRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.max(el.scrollHeight, 40)}px`;
+  };
+  useEffect(() => { growNotes(); }, [notes]);
   const [proofPath, setProofPath] = useState("");
   const [proofName, setProofName] = useState("");
   const [proofUrl, setProofUrl] = useState("");
@@ -436,7 +446,7 @@ export function SubscriptionPaymentRequest() {
       </div>}
       {proofUrl && proofName && !proofName.toLowerCase().endsWith(".pdf") && <img src={proofUrl} alt="معاينة إثبات التحويل" className="mx-auto max-h-64 max-w-full rounded-xl border object-contain"/>}
       {proofUrl && proofName.toLowerCase().endsWith(".pdf") && <a href={proofUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary underline">معاينة ملف PDF</a>}
-      <div className="space-y-2"><Label htmlFor="payment-note-v2">ملاحظات إضافية (اختياري)</Label><Textarea id="payment-note-v2" rows={3} value={notes} onChange={event => setNotes(event.target.value)} placeholder="أي تفاصيل تساعدنا في مراجعة التحويل..."/></div>
+      <div className="space-y-2"><Label htmlFor="payment-note-v2">ملاحظات إضافية (اختياري)</Label><Textarea ref={notesRef} id="payment-note-v2" rows={1} value={notes} onChange={event => { setNotes(event.target.value); growNotes(); }} onFocus={growNotes} onBlur={growNotes} className="min-h-10 resize-none overflow-hidden" placeholder="أي تفاصيل تساعدنا في مراجعة التحويل..."/></div>
     </Card>
     <Card className="space-y-3 border-primary/30 p-4 sm:p-6">
       <div className="rounded-xl border border-primary/30 bg-primary/[0.06] p-3 text-sm">
