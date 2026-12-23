@@ -100,6 +100,12 @@ function PublicPriceList() {
               <h2 className="text-lg font-extrabold text-foreground">{sectionHeading(current.key)}</h2>
             </div>
 
+            {current.packages.length === 0 && (
+              <p className="mt-4 rounded-2xl border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">
+                مفيش باقات معروضة في القسم ده حاليًا. جرّب القسم التاني أو كلّم التاجر.
+              </p>
+            )}
+
             <div className="mt-3 space-y-4">
               {current.packages.map((pkg) => {
                 const figures = [
