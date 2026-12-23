@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2, MessageCircle, Smartphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SectionBrandLogo } from "@/components/app/section-switcher-bar";
+import { Segmented } from "@/components/app/common";
 import {
   SECTION_COLORS,
   bookingMessage,
@@ -78,23 +79,17 @@ function PublicPriceList() {
         <p className="mt-1.5 text-sm leading-6 text-muted-foreground">اضغط على القسم، شوف الباقات والأسعار، واحجز على واتساب في خطوة واحدة.</p>
 
         {sections.length > 1 && (
-          <div role="tablist" aria-label="أقسام التاجر" className="mt-5 flex gap-1 rounded-2xl bg-muted p-1">
-            {sections.map((section) => {
-              const active = current?.key === section.key;
-              return (
-                <button
-                  key={section.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setPicked(section.key)}
-                  className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-extrabold transition-colors ${active ? "bg-foreground text-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-                >
-                  <SectionBrandLogo brand={section.key} className="size-5" />
-                  {customerSectionLabel(section.key)}
-                </button>
-              );
-            })}
+          <div className="mt-5">
+            {/* The app's own switcher, so the indicator slides to the tapped section. */}
+            <Segmented
+              value={current?.key ?? sections[0].key}
+              onChange={(next) => setPicked(next)}
+              options={sections.map((section) => ({
+                value: section.key,
+                label: customerSectionLabel(section.key),
+                icon: <SectionBrandLogo brand={section.key} className="size-5" />,
+              }))}
+            />
           </div>
         )}
 
