@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PUSH_RETRY_CATEGORIES, shouldSendPush } from "./push-policy";
+import { PUSH_RETRY_CATEGORIES, shouldSendPush, announcementBudget, announcementBatchSize } from "./push-policy";
 
 const pushCategories = [
   "subscription_status",
@@ -35,5 +35,23 @@ describe("Push notification policy", () => {
 describe("scheduled Push retry categories", () => {
   it("retries only categories allowed to use Push", () => {
     expect(PUSH_RETRY_CATEGORIES).toEqual(pushCategories);
+  });
+});
+
+describe("announcement pacing", () => {
+  it("never exceeds the daily cap", () => {
+    expect(announcementBudget(0)).toBe(200);
+    expect(announcementBudget(199)).toBe(1);
+    expect(announcementBudget(200)).toBe(0);
+    expect(announcementBudget(250)).toBe(0);
+    expect(announcementBudget(-5)).toBe(200);
+  });
+
+  it("sends no more than the budget, the per-pass limit and the pending count", () => {
+    expect(announcementBatchSize(100, 200)).toBe(3);
+    expect(announcementBatchSize(2, 200)).toBe(2);
+    expect(announcementBatchSize(100, 1)).toBe(1);
+    expect(announcementBatchSize(100, 0)).toBe(0);
+    expect(announcementBatchSize(0, 200)).toBe(0);
   });
 });
