@@ -221,7 +221,7 @@ export function Segmented<T extends string>({
 }: {
   value: T;
   onChange: (v: T) => void;
-  options: { value: T; label: string; count?: number }[];
+  options: { value: T; label: string; count?: number; icon?: ReactNode }[];
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const activeButtonRef = useRef<HTMLButtonElement>(null);
@@ -284,6 +284,7 @@ export function Segmented<T extends string>({
             value === o.value ? "text-foreground" : "text-muted-foreground hover:text-foreground",
           )}
         >
+          {o.icon && <span className="me-1.5 inline-flex shrink-0 items-center">{o.icon}</span>}
           {o.label}
           {o.count !== undefined && <span className="ms-1 text-xs opacity-70">({o.count})</span>}
         </button>

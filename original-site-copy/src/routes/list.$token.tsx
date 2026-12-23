@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2, MessageCircle, Smartphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SectionBrandLogo } from "@/components/app/section-switcher-bar";
+import { Segmented } from "@/components/app/common";
 import {
   SECTION_COLORS,
   bookingMessage,
@@ -71,30 +72,24 @@ function PublicPriceList() {
   }
 
   return (
-    <div dir="rtl" className="min-h-screen bg-background">
+    <div dir="rtl" className="min-h-screen" style={{ background: `linear-gradient(180deg, ${colors.soft} 0%, hsl(var(--background)) 42%)` }}>
       <div className="mx-auto w-full max-w-xl px-4 pb-12 pt-7">
         <p className="text-xs font-semibold text-muted-foreground">{current ? customerSectionLabel(current.key) : ""}</p>
         <h1 className="mt-1.5 text-2xl font-extrabold leading-tight text-foreground">اختر باقتك على حسب راحتك</h1>
         <p className="mt-1.5 text-sm leading-6 text-muted-foreground">اضغط على القسم، شوف الباقات والأسعار، واحجز على واتساب في خطوة واحدة.</p>
 
         {sections.length > 1 && (
-          <div role="tablist" aria-label="أقسام التاجر" className="mt-5 flex gap-1 rounded-2xl bg-muted p-1">
-            {sections.map((section) => {
-              const active = current?.key === section.key;
-              return (
-                <button
-                  key={section.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setPicked(section.key)}
-                  className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-extrabold transition-colors ${active ? "bg-foreground text-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-                >
-                  <SectionBrandLogo brand={section.key} className="size-5" />
-                  {customerSectionLabel(section.key)}
-                </button>
-              );
-            })}
+          <div className="mt-5">
+            {/* The app's own switcher, so the indicator slides to the tapped section. */}
+            <Segmented
+              value={current?.key ?? sections[0].key}
+              onChange={(next) => setPicked(next)}
+              options={sections.map((section) => ({
+                value: section.key,
+                label: customerSectionLabel(section.key),
+                icon: <SectionBrandLogo brand={section.key} className="size-5" />,
+              }))}
+            />
           </div>
         )}
 
@@ -114,7 +109,7 @@ function PublicPriceList() {
                 const message = bookingMessage(current.name, pkg);
                 const href = whatsappBookingUrl(current.whatsapp, message);
                 return (
-                  <div key={pkg.id} className="rounded-2xl border bg-card p-5 shadow-[0_10px_28px_-26px_rgba(0,0,0,0.4)]">
+                  <div key={pkg.id} className="rounded-2xl border bg-card p-5 shadow-[0_14px_32px_-20px_rgba(15,23,42,0.28)]">
                     <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0">
                         <p className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">

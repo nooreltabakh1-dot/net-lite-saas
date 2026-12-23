@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { resolveCurrentTenantId } from "@/lib/tenant-context";
 import { Button } from "@/components/ui/button";
-import { Card, EmptyState, ErrorBox, Loading, Pill } from "@/components/app/common";
+import { Card, EmptyState, ErrorBox, Loading, Pill, Segmented } from "@/components/app/common";
 import { ConfirmDialog } from "@/components/app/confirm";
 import { PackageDialog } from "@/components/app/package-dialog";
 import { SectionBrandLogo } from "@/components/app/section-switcher-bar";
@@ -120,9 +120,18 @@ function PriceListPage() {
           <ArrowRight className="size-3.5" /> رجوع
         </button>
       </div>
-      <h1 className="text-2xl font-extrabold">لينك الباقات</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-extrabold">لينك الباقات</h1>
+        <Button
+          className="h-10 rounded-full px-4 text-white"
+          style={{ background: SECTION_COLORS[activeKey].main }}
+          onClick={() => setDlg({ open: true, pkg: null })}
+        >
+          <Plus className="size-4" /> باقة جديدة
+        </Button>
+      </div>
 
-      <Card className="space-y-2">
+          <Card className="space-y-2">
         <p className="text-xs font-semibold text-muted-foreground">لينك باقاتك للعملاء</p>
         <div className="flex items-center gap-2">
           <input
@@ -160,36 +169,19 @@ function PriceListPage() {
         <ErrorBox error={pq.error} onRetry={() => void pq.refetch()} />
       ) : (
         <>
-          {/* The new-package button sits on its own row, on the left, in the section's colour. */}
-          <div className="flex justify-end">
-            <Button
-              className="h-10 rounded-full px-4 text-white"
-              style={{ background: SECTION_COLORS[activeKey].main }}
-              onClick={() => setDlg({ open: true, pkg: null })}
-            >
-              <Plus className="size-4" /> باقة جديدة
-            </Button>
-          </div>
-
-          <div role="tablist" aria-label="أقسام الحساب" className="flex w-full items-center gap-1 rounded-xl bg-muted/70 p-1">
-            {sections.map((section) => {
-              const selected = section.id === activeId;
-              return (
-                <button
-                  key={section.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  disabled={switching}
-                  onClick={() => void switchSection(section)}
-                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-bold transition-colors ${selected ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
-                >
-                  <SectionBrandLogo brand={sectionKeyForSlug(section.slug)} className="size-5" />
-                  {sectionTabLabel(sectionKeyForSlug(section.slug))}
-                </button>
-              );
-            })}
-          </div>
+          {/* The same switcher the packages screen uses, so the indicator slides. */}
+          <Segmented
+            value={activeId}
+            onChange={(next) => {
+              const section = sections.find((item) => item.id === next);
+              if (section) void switchSection(section);
+            }}
+            options={sections.map((section) => ({
+              value: section.id,
+              label: sectionTabLabel(sectionKeyForSlug(section.slug)),
+              icon: <SectionBrandLogo brand={sectionKeyForSlug(section.slug)} className="size-5" />,
+            }))}
+          />
 
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-semibold text-muted-foreground">{list.length} باقة في {sectionTabLabel(activeKey)}</p>
