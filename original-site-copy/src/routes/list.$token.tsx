@@ -72,7 +72,7 @@ function PublicPriceList() {
   }
 
   return (
-    <div dir="rtl" className="min-h-screen" style={{ background: `linear-gradient(180deg, ${colors.soft} 0%, hsl(var(--background)) 42%)` }}>
+    <div dir="rtl" className="min-h-screen bg-background" style={{ backgroundImage: `linear-gradient(180deg, ${colors.soft} 0%, transparent 42%)` }}>
       <div className="mx-auto w-full max-w-xl px-4 pb-12 pt-7">
         <p className="text-xs font-semibold text-muted-foreground">{current ? customerSectionLabel(current.key) : ""}</p>
         <h1 className="mt-1.5 text-2xl font-extrabold leading-tight text-foreground">اختر باقتك على حسب راحتك</h1>
