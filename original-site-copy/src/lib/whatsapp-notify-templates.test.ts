@@ -6,8 +6,10 @@ import {
   PLATFORM_WHATSAPP_TEMPLATES,
   cairoGreeting,
   cairoHour,
+  platformWhatsAppTemplate,
   previewTemplate,
   renderTemplate,
+  sectionDisplayName,
   templateVariables,
   validateTemplateBody,
 } from "./whatsapp-notify-templates";
@@ -148,6 +150,43 @@ describe("rendering", () => {
 
   it("finds the variables a body uses without duplicates", () => {
     expect(templateVariables("{التحية} {اسم_النشاط} {اسم_النشاط}")).toEqual(["التحية", "اسم_النشاط"]);
+  });
+
+  it("names the section the merchant applied to, not the business", () => {
+    expect(sectionDisplayName("we")).toBe("قسم وي");
+    expect(sectionDisplayName("etisalat")).toBe("قسم اتصالات");
+    expect(sectionDisplayName(null)).toBe("قسم منصة Net Lite");
+    expect(sectionDisplayName("something-else")).toBe("قسم منصة Net Lite");
+
+    const approved = platformWhatsAppTemplate("join_approved");
+    expect(approved.variables).toContain("القسم");
+    expect(approved.defaultBody).not.toContain("اسم_النشاط");
+    const approvedText = previewTemplate("join_approved", approved.defaultBody, cairoNoon);
+    expect(approvedText).toContain("تمت الموافقة على طلب انضمامك إلى قسم اتصالات.");
+
+    const rejected = platformWhatsAppTemplate("join_rejected");
+    expect(rejected.variables).toEqual(expect.arrayContaining(["القسم", "السبب"]));
+    expect(rejected.defaultBody).not.toContain("اسم_النشاط");
+    const rejectedText = previewTemplate("join_rejected", rejected.defaultBody, cairoNoon);
+    expect(rejectedText).toContain("طلب انضمامك إلى قسم اتصالات لم يتم قبوله.");
+  });
+
+  it("names the requested section on the owner alert", () => {
+    const owner = platformWhatsAppTemplate("join_request_owner");
+    expect(owner.variables).toContain("القسم");
+    const text = renderTemplate(owner.defaultBody, {
+      التحية: "مساء الخير",
+      اسم_التاجر: "محمود",
+      اسم_النشاط: "نور نت",
+      القسم: sectionDisplayName("we"),
+      رقم_الهاتف: "01000000000",
+    });
+    expect(text).toContain("إلى قسم وي");
+  });
+
+  it("keeps a plain greeting when the merchant has no name", () => {
+    const text = tidyMessage("مساء الخير ،", { greeting: "مساء الخير" });
+    expect(text).toBe("مساء الخير");
   });
 
   it("renders a preview with the greeting of the moment", () => {
