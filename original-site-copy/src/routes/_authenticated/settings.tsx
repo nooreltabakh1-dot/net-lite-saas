@@ -847,14 +847,14 @@ function SettingsPage() {
             <label className="flex items-center justify-between gap-3 rounded-xl border p-3 sm:col-span-2">
               <span className="text-sm">
                 <span className="flex items-center gap-1.5 font-medium">إصدار الفواتير تلقائيًا يوم 12 ويوم 28 <InfoHint text="عند التفعيل، ينشئ النظام فواتير العملاء تلقائيًا يومي 12 و28 من كل شهر دون الحاجة لفتح التطبيق." label="إصدار الفواتير تلقائيًا" /></span>
-                <span className="block text-xs text-muted-foreground">ميزة متاحة أثناء الاشتراك المدفوع أو التجربة المجانية لمدة 3 أيام. تصدر الفواتير حتى مع إغلاق التطبيق، بدون تكرار، وتشمل المحجوزين.</span>
+                <span className="block text-xs text-muted-foreground">ميزة متاحة أثناء الاشتراك المدفوع أو التجربة المجانية لمدة 5 أيام. تصدر الفواتير حتى مع إغلاق التطبيق، بدون تكرار، وتشمل المحجوزين.</span>
               </span>
               <Switch checked={f.auto_generate_invoices} onCheckedChange={(v) => setF({ ...f, auto_generate_invoices: v })} />
             </label>
           ) : (
             <div className="rounded-xl border border-dashed p-3 text-sm sm:col-span-2">
               <p className="font-semibold">إصدار الفواتير تلقائيًا يوم 12 ويوم 28</p>
-              <p className="mt-1 text-xs text-muted-foreground">{invoiceFeatureCheckFailed ? "تعذر التحقق من صلاحية الاشتراك؛ الميزة متوقفة مؤقتًا حفاظًا على صلاحية الخطة." : "الميزة متاحة في الخطة المدفوعة، ومجانًا خلال فترة التجربة لمدة 3 أيام."}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{invoiceFeatureCheckFailed ? "تعذر التحقق من صلاحية الاشتراك؛ الميزة متوقفة مؤقتًا حفاظًا على صلاحية الخطة." : "الميزة متاحة في الخطة المدفوعة، ومجانًا خلال فترة التجربة لمدة 5 أيام."}</p>
             </div>
           )}
         </div>

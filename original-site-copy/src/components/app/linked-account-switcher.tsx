@@ -324,7 +324,7 @@ export function LinkedAccountSwitcher({ tenantSectionsEnabled = true }: { tenant
             )}
             {canUseFeature === false && (
               <div className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-5">
-                <p className="font-semibold">ميزة ربط الحسابات متاحة في الخطة المدفوعة أو خلال التجربة المجانية لأول 3 أيام.</p>
+                <p className="font-semibold">ميزة ربط الحسابات متاحة في الخطة المدفوعة أو خلال التجربة المجانية لأول 5 أيام.</p>
                 <p className="text-muted-foreground">انتهت صلاحية الميزة لهذا الحساب. الحسابات المرتبطة وبياناتها محفوظة، ويمكنك الاشتراك لاستعادة الاستخدام.</p>
                 <Link to="/subscription" className="inline-flex font-semibold text-primary underline underline-offset-4">عرض الاشتراك</Link>
               </div>
