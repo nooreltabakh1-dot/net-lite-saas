@@ -187,6 +187,17 @@ Deno.serve(async (req: Request) => {
     return json({ error: "الموقع تحت التحديث. حاول مرة أخرى لاحقًا." }, 503, corsOrigin);
   }
 
+  const turnstileSecret = Deno.env.get("TURNSTILE_SECRET_KEY");
+  if (!turnstileSecret) {
+    console.error("[Tenant application] Turnstile secret is not configured");
+    return json({ error: "خدمة التحقق من الحماية غير جاهزة حاليًا. حاول مرة أخرى لاحقًا." }, 503, corsOrigin);
+  }
+  if (!turnstileToken || turnstileToken.length > 2_048) {
+    return json({ error: "بنراجع اختبار الحماية لسه. ثانية واحدة ونجرب تاني لوحدنا.", code: "turnstile_not_ready" }, 400, corsOrigin);
+  }
+
+  // Count the attempt only once the submission is real enough to reach the
+  // database: a token that is still being verified must not burn an attempt.
   const fingerprint = await fingerprintIp(ip, secretKey);
   const { data: allowed, error: limitError } = await admin.rpc(
     "consume_tenant_application_rate_limit",
@@ -197,16 +208,14 @@ Deno.serve(async (req: Request) => {
     return json({ error: "تعذر التحقق من عدد المحاولات. حاول مرة أخرى بعد قليل." }, 503, corsOrigin);
   }
   if (allowed !== true) {
-    return json({ error: "تم تجاوز الحد المسموح لمحاولات الانضمام. تم تفعيل حظر مؤقت لمدة ساعة، وقد يستمر منع الطلبات حتى انتهاء حد الـ24 ساعة." }, 429, corsOrigin);
-  }
-
-  const turnstileSecret = Deno.env.get("TURNSTILE_SECRET_KEY");
-  if (!turnstileSecret) {
-    console.error("[Tenant application] Turnstile secret is not configured");
-    return json({ error: "خدمة التحقق من الحماية غير جاهزة حاليًا. حاول مرة أخرى لاحقًا." }, 503, corsOrigin);
-  }
-  if (!turnstileToken || turnstileToken.length > 2_048) {
-    return json({ error: "أكمل اختبار الحماية قبل إرسال طلب الانضمام." }, 400, corsOrigin);
+    const { data: lockoutSeconds } = await admin.rpc(
+      "tenant_application_lockout_seconds",
+      { p_ip_fingerprint: fingerprint },
+    );
+    const minutes = Math.max(1, Math.ceil(Number(lockoutSeconds ?? 0) / 60));
+    return json({
+      error: `تم إيقاف استقبال الطلبات من اتصالك مؤقتًا بعد عدة محاولات فاشلة. حاول تاني بعد ${minutes} دقيقة.`,
+    }, 429, corsOrigin);
   }
 
   let turnstileResult: { success?: boolean; hostname?: string; action?: string };
