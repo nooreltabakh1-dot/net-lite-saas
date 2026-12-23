@@ -1,9 +1,8 @@
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ExternalLink } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "./common";
 import { NativeSelect } from "./native-select";
@@ -51,50 +50,24 @@ export function lineFromSub(s: Pick<Subscription, "package_id" | "package_type" 
 }
 
 export function LineFields({ value, onChange, showLabel, showRenewalDay = true, familyRequired = true }: { value: LineInput; onChange: (v: LineInput) => void; showLabel?: boolean; showRenewalDay?: boolean; familyRequired?: boolean }) {
-  const { data: packages = [], error: packagesError } = useQuery(packagesQuery());
+  const { data: packages = [], error: packagesError, refetch: refetchPackages } = useQuery(packagesQuery());
   const { secondDay } = useRenewalDays();
   const set = (patch: Partial<LineInput>) => onChange({ ...value, ...patch });
   const isAir = value.package_type === "air";
 
-  const qc = useQueryClient();
-  const [draft, setDraft] = useState({ name: "", size_gb: "", price: "" });
-  // A merchant who was just approved has no packages, and the package is
-  // required. Let them create the first one here instead of sending them to
-  // another page and losing everything they typed in this form.
-  const createFirstPackage = useMutation({
-    mutationFn: async () => {
-      const name = draft.name.trim();
-      if (!name) throw new Error("اكتب اسم الباقة");
-      const { data, error } = await supabase
-        .from("packages")
-        .insert({
-          code: "",
-          name,
-          type: "mobile",
-          size_gb: Number(draft.size_gb) || 0,
-          price: Number(draft.price) || 0,
-          is_active: true,
-          notes: "",
-        })
-        .select("id,name,type,size_gb,price")
-        .single();
-      if (error) throw new Error(error.message);
-      return data as { id: string; name: string; type: string; size_gb: number; price: number };
-    },
-    onSuccess: async (created) => {
-      await qc.invalidateQueries({ queryKey: ["packages"] });
-      set({
-        package_id: created.id,
-        package_type: created.type as "mobile" | "air",
-        package_name: created.name,
-        size_gb: Number(created.size_gb),
-        price: Number(created.price),
-      });
-      setDraft({ name: "", size_gb: "", price: "" });
-      toast.success("تمت إضافة الباقة واختيارها");
-    },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر إضافة الباقة"),
-  });
+  // Packages are created on the الباقات page. Refresh when the merchant comes
+  // back from there in another tab, so the new package shows up immediately.
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === "visible") void refetchPackages(); };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [refetchPackages]);
+
+
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -130,16 +103,18 @@ export function LineFields({ value, onChange, showLabel, showRenewalDay = true, 
           <p className="mt-1 text-xs text-destructive">تعذر تحميل الباقات. أغلق النافذة وحاول مرة أخرى.</p>
         ) : null}
         {!packagesError && !packages.length && (
-          <div className="mt-2 space-y-2 rounded-xl border border-dashed p-2">
-            <p className="text-xs text-muted-foreground">مفيش باقات لسه — اعمل أول باقة هنا وهتتختار لوحدها:</p>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <Input placeholder="اسم الباقة" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-              <Input placeholder="الجيجا" inputMode="numeric" value={draft.size_gb} onChange={(e) => setDraft({ ...draft, size_gb: digitsOnly(e.target.value) })} />
-              <Input placeholder="السعر (جنيه)" inputMode="numeric" value={draft.price} onChange={(e) => setDraft({ ...draft, price: digitsOnly(e.target.value) })} />
-            </div>
-            <Button type="button" size="sm" variant="outline" disabled={createFirstPackage.isPending} onClick={() => createFirstPackage.mutate()}>
-              {createFirstPackage.isPending ? "جارٍ الإضافة..." : "أضف الباقة واستخدمها"}
-            </Button>
+          <div className="mt-2 rounded-xl border border-dashed p-2">
+            <p className="text-xs text-muted-foreground">
+              مفيش باقات لسه. اعمل الباقة الأول من صفحة الباقات والأسعار، وارجع للتاب ده وهتلاقيها هنا.
+            </p>
+            <Link
+              to="/packages"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium hover:bg-muted"
+            >
+              <ExternalLink className="size-3.5" /> افتح الباقات والأسعار
+            </Link>
           </div>
         )}
       </div>
