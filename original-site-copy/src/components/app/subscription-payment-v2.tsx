@@ -258,11 +258,6 @@ export function SubscriptionPaymentRequest() {
   const method = methods.data?.[0] ?? null;
   const bank = method?.method_type === "bank";
 
-  useEffect(() => {
-    if (planId || !planList.length) return;
-    setPlanId(currentPlan?.id ?? planList[0].id);
-  }, [planId, planList, currentPlan]);
-
   function persistDraft(next: Partial<{ proofPath: string; proofName: string }>) {
     if (!draftKey) return;
     try { sessionStorage.setItem(draftKey, JSON.stringify({ capacity, transferFrom, notes, proofPath, proofName, ...next })); }
@@ -387,7 +382,7 @@ export function SubscriptionPaymentRequest() {
     {step === 1 && <>
     {!topUp && !lockedRenewal && <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted/70 p-1">
       <button type="button" onClick={() => setTerm("monthly")} className={`rounded-lg px-3 py-2 text-sm font-bold transition-colors ${effectiveTerm === "monthly" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>شهري</button>
-      <button type="button" onClick={() => setTerm("annual")} className={`rounded-lg px-3 py-2 text-sm font-bold transition-colors ${effectiveTerm === "annual" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>سنوي · 12 شهر + شهر زيادة</button>
+      <button type="button" onClick={() => setTerm("annual")} className={`rounded-lg px-3 py-2 text-sm font-bold transition-colors ${effectiveTerm === "annual" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>ثانوي</button>
     </div>}
     {topUp ? <Card className="space-y-2 p-4 sm:p-6">
       <Label htmlFor="capacity-v2">عدد العملاء الإضافيين</Label>
@@ -406,12 +401,14 @@ export function SubscriptionPaymentRequest() {
       {planList.map((plan: any, index: number) => {
         const selected = planId === plan.id;
         const popular = index === 1;
-        const annualTotal = Math.round(Number(plan.monthly_price) * Number(plan.annual_paid_months ?? 12) * 100) / 100;
-        return <div key={plan.id} className={`flex flex-col rounded-2xl border bg-card p-4 ${selected ? "border-primary ring-1 ring-primary" : popular ? "border-amber-500/70" : "border-input"}`}>
-          {popular && <span className="mb-2 self-start rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700">الأكثر اختيارًا</span>}
-          <p className="flex items-baseline justify-center gap-1 text-primary"><span className="text-2xl font-extrabold">{money(Number(plan.monthly_price))}</span><span className="text-xs font-semibold text-muted-foreground">{effectiveTerm === "annual" ? "سنة" : "شهر"}</span></p>
+        const termPrice = effectiveTerm === "annual"
+          ? Math.round(Number(plan.monthly_price) * Number(plan.annual_paid_months ?? 12) * 100) / 100
+          : Number(plan.monthly_price);
+        return <div key={plan.id} className={`flex flex-col rounded-2xl border bg-card p-4 ${selected ? "border-primary ring-1 ring-primary" : "border-input"}`}>
+          {popular && <span className="mb-2 self-start text-[11px] font-bold text-amber-700">الأكثر اختيارًا</span>}
+          {effectiveTerm === "annual" && <span className="mb-2 inline-flex items-center gap-1 self-start rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary ring-1 ring-primary/30">+ شهر هدية</span>}
+          <p className="flex items-baseline justify-center gap-1 text-primary"><span className="text-2xl font-extrabold">{money(termPrice)}</span><span className="text-xs font-semibold text-muted-foreground">{effectiveTerm === "annual" ? "سنة" : "شهر"}</span></p>
           <p className="mt-1 text-center text-xs text-muted-foreground">{Number(plan.customer_limit)} عميل</p>
-          {effectiveTerm === "annual" && <p className="mt-1 text-center text-[11px] font-semibold text-muted-foreground">الإجمالي السنوي {money(annualTotal)}</p>}
           <ul className="mt-3 space-y-1.5 text-xs leading-5">
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>تضيف عملاء كمان في أي وقت بسعر {money(planRate(plan))} للعميل شهريًا</span></li>
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>المساعد الذكي</span></li>
@@ -419,13 +416,12 @@ export function SubscriptionPaymentRequest() {
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>إصدار الفواتير تلقائيًا</span></li>
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>كل مميزات النظام</span></li>
           </ul>
-          <Button type="button" className="mt-4 w-full" variant={selected ? "default" : "outline"} onClick={() => { setPlanId(plan.id); setStep(2); }}>اشترك</Button>
+          <Button type="button" className="mt-4 w-full" onClick={() => { setPlanId(plan.id); setStep(2); }}>اشترك</Button>
         </div>;
       })}
       {!planList.length && <p className="text-xs text-destructive">الباقات غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
     </div>}
     {!topUp && !lockedRenewal && selectedPlan && Number(selectedPlan.customer_limit) < customerCount && <p className="text-xs text-muted-foreground">عندك {customerCount} عميلًا غير مؤرشف، أكثر من سعة هذه الباقة. ستبقى سعتك {chosen} عميلًا.</p>}
-    <Button className="w-full" size="lg" disabled={!capacityValid} onClick={() => setStep(2)}>التالي: بيانات التحويل</Button>
     </>}
     {step === 2 && <>
     <Card className="space-y-3 p-4 sm:p-6">
