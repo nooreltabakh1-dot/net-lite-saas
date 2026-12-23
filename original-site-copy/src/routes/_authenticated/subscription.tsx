@@ -413,8 +413,8 @@ export function MerchantPlatformSubscription() {
   if (requestPage) return <Outlet />;
   if (actionChoice) return <div dir="rtl" className="mx-auto max-w-md px-1">
     <button type="button" onClick={() => setActionChoice(false)} className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"><ArrowRight className="size-4"/> رجوع</button>
-    <h1 className="mt-1 text-center text-xl font-extrabold">إيه اللي عايز تعمله؟</h1>
-    <div className="mt-4 flex min-h-[55vh] flex-col justify-center gap-3">
+    <div className="mt-10 flex min-h-[55vh] flex-col justify-center gap-3">
+      <h1 className="mb-8 text-center text-xl font-extrabold">إيه اللي عايز تعمله؟</h1>
       <Button type="button" size="lg" className="w-full" onClick={() => { setActionChoice(false); navigate({ to: "/subscription/request", search: { mode: "change" } as any }); }}>تغيير الباقة</Button>
       <p className="text-center text-xs leading-5 text-muted-foreground">تنتقل لباقة أو مدة تانية، وتبدأ أول ما الفترة الحالية تخلص.</p>
       <Button type="button" size="lg" className="w-full" onClick={() => { setActionChoice(false); openRequestPage("early_renew"); }}>تجديد مبكر</Button>

@@ -190,7 +190,9 @@ export function SubscriptionPaymentRequest() {
   const currentPlan = planList.find((plan) => plan.id === current?.plan_id) ?? null;
   const selectedPlan = planList.find((plan) => plan.id === planId) ?? null;
   const lockedRenewal = (active && mode === "early_renew") || (graceRenewal && mode === "renew");
-  const requestType = mode === "subscribe" ? "subscribe" : mode === "early_renew" ? "early_renew" : mode === "renew" ? "renew" : active ? "upgrade" : expired ? "renew" : "subscribe";
+  // "change" must be its own type: without this it fell through to "upgrade" on an
+  // active subscription, so the plan-change entry point opened the top-up screen.
+  const requestType = isChange ? "change" : mode === "subscribe" ? "subscribe" : mode === "early_renew" ? "early_renew" : mode === "renew" ? "renew" : active ? "upgrade" : expired ? "renew" : "subscribe";
   const topUp = active && requestType === "upgrade";
   // A top-up and a renewal both inherit the term of the subscription they act on;
   // only a fresh subscription lets the merchant pick.
