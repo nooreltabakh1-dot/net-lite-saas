@@ -58,7 +58,7 @@ export function cairoDayOfMonth(now: Date = new Date()): number {
 
 /** Day 1 to 15 renews on the 15th; from day 16 to the end of the month, on the 1st. */
 export function renewalLine(now: Date = new Date()): string {
-  return cairoDayOfMonth(now) <= 15 ? "تجديد يوم 15 من كل شهر" : "تجديد يوم واحد من كل شهر";
+  return cairoDayOfMonth(now) <= 15 ? "تجديد يوم 15 من كل شهر" : "تجديد يوم 1 من كل شهر";
 }
 
 export function sectionTabLabel(key: SectionKey): string {
