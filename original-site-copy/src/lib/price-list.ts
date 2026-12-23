@@ -3,6 +3,10 @@
 
 import { sectionKeyForSlug, sectionLabel, type SectionKey } from "@/lib/section-requests";
 
+// Re-exported so the pages can take the section key from one module.
+export { sectionKeyForSlug };
+export type { SectionKey };
+
 export const PRICE_LIST_ORIGIN = "https://net.lite1.workers.dev";
 
 /** The link a merchant shares. The token belongs to the account, so it never changes. */
