@@ -406,11 +406,10 @@ function AuthPage() {
     });
   }, [mountTurnstile]);
 
-  // Login and password recovery used to take a single token on a 15-second deadline, so a
-  // challenge that took longer than that locked the account holder out with a timeout they
-  // could do nothing about - and on mobile data a challenge routinely takes longer. Take a
-  // fresh token on a deadline that fits a real connection, try once more if the first attempt
-  // fails, and report the reason that actually stopped it.
+  // The owner sign-in used to take a single token on a 15-second deadline, so a challenge
+  // that took longer than that locked the owner out of his own panel with a timeout he could
+  // do nothing about. Take a fresh token on a deadline that fits a real connection, try once
+  // more if the first attempt fails, and report the reason that actually stopped it.
   async function ensureTurnstileToken(): Promise<string> {
     try {
       return await takeFreshTurnstileToken(45_000);
@@ -604,12 +603,7 @@ function AuthPage() {
           catch (notificationError) { console.warn("Could not send the WhatsApp confirmation to the applicant", notificationError); }
         })();
       } else {
-        let recoveryToken = "";
-        try {
-          recoveryToken = await ensureTurnstileToken();
-        } catch (captchaError) {
-          return void toast.error(captchaError instanceof Error ? captchaError.message : "تعذر التحقق من الحماية.");
-        }
+        const recoveryToken = await ensureTurnstileToken();
         const { error } = await supabase.functions.invoke("request-password-recovery", {
           body: { email: em, turnstileToken: recoveryToken },
         });
