@@ -1,6 +1,13 @@
 import { buildPushPayload, type PushSubscription, type VapidKeys } from "@block65/webcrypto-web-push";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { PUSH_RETRY_CATEGORIES, shouldSendPush } from "./push-policy";
+import {
+  PUSH_RETRY_CATEGORIES,
+  shouldSendPush,
+  ANNOUNCEMENT_WHATSAPP_GAP_MS,
+  ANNOUNCEMENT_WHATSAPP_DAILY_CAP,
+  announcementBudget,
+  announcementBatchSize,
+} from "./push-policy";
 import { scheduledInvoicePeriod } from "./rules";
 import { isNotificationAudienceScopeValid } from "./notification-audience-policy";
 import { MAX_PUSH_DELIVERY_ATTEMPTS, nextPushRetryAt } from "./push-retry-policy";
@@ -574,7 +581,11 @@ export async function retryPendingPushNotifications(now = new Date()) {
   let sent = 0;
   let pendingCount = 0;
   let failed = 0;
-  const rows = pending ?? [];
+  const allRows = pending ?? [];
+  // Announcements go out one at a time with a gap; everything else keeps the
+  // existing bounded-concurrency path.
+  const rows = allRows.filter((row: { category: string }) => row.category !== "platform_announcement");
+  const announcementRows = allRows.filter((row: { category: string }) => row.category === "platform_announcement");
   // Keep concurrent provider traffic bounded; each notification itself sends
   // to its endpoints sequentially and persists each endpoint result.
   for (let offset = 0; offset < rows.length; offset += 5) {
@@ -615,7 +626,55 @@ export async function retryPendingPushNotifications(now = new Date()) {
     }
   }
 
-  return { scanned: rows.length, attempted, sent, pending: pendingCount, failed, recovered, hasMore: rows.length === 50 };
+  let announcementSent = 0;
+  let announcementFailed = 0;
+  let announcementStopped: "daily_cap" | null = null;
+  if (announcementRows.length) {
+    const since = new Date(now.getTime() - 24 * 60 * 60_000).toISOString();
+    const { count: sentToday, error: capError } = await db.from("platform_whatsapp_sends")
+      .select("id", { count: "exact", head: true })
+      .eq("template_key", "platform_announcement")
+      .gte("created_at", since);
+    if (capError) throw new Error("تعذر حساب عدد رسائل الإعلانات المرسلة اليوم: " + capError.message);
+    const budget = announcementBudget(sentToday ?? 0, ANNOUNCEMENT_WHATSAPP_DAILY_CAP);
+    const batchSize = announcementBatchSize(announcementRows.length, budget);
+    if (announcementRows.length > 0 && batchSize === 0 && budget === 0) announcementStopped = "daily_cap";
+    for (let index = 0; index < batchSize; index += 1) {
+      if (index > 0) await new Promise((resolve) => setTimeout(resolve, ANNOUNCEMENT_WHATSAPP_GAP_MS));
+      const row = announcementRows[index];
+      const payload = row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
+        ? row.payload as Record<string, unknown> : {};
+      try {
+        const result = await createAndSendUserNotification({
+          notificationId: row.id,
+          recipientUserId: row.recipient_user_id,
+          tenantId: row.tenant_id,
+          audience: row.audience,
+          category: row.category,
+          title: row.title,
+          body: row.body,
+          url: typeof payload.url === "string" ? payload.url : "/",
+          ...(typeof payload.eventId === "string" ? { eventId: payload.eventId } : {}),
+        });
+        announcementSent += 1;
+        if ("pending" in result && result.pending) pendingCount += 1;
+      } catch (announcementError) {
+        announcementFailed += 1;
+        console.error("[Scheduled Push retry] announcement failed", announcementError);
+      }
+    }
+  }
+
+  return {
+    scanned: allRows.length,
+    attempted: attempted + announcementSent + announcementFailed,
+    sent: sent + announcementSent,
+    pending: pendingCount,
+    failed: failed + announcementFailed,
+    recovered,
+    announcements: { sent: announcementSent, failed: announcementFailed, stopped: announcementStopped },
+    hasMore: allRows.length === 50,
+  };
 }
 
 /** Deliver one queued platform announcement by its existing in-app notification row. */
