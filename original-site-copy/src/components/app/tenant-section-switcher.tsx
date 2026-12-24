@@ -5,7 +5,7 @@ import { Plus, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { notifyMerchantOfSectionRequestReceived, notifyOwnerOfSectionRequest } from "@/lib/push.functions";
-import { resolveCurrentTenantId } from "@/lib/tenant-context";
+import { resetCurrentTenantIdCache, resolveCurrentTenantId } from "@/lib/tenant-context";
 import { invalidateOfflineCustomerScopeResolution, lockOfflineProtection } from "@/lib/offline-customer-cache";
 import { hasPendingRequest, sectionLabel, sectionRequestTitle, type SectionKey } from "@/lib/section-requests";
 import { SectionBrandLogo } from "@/components/app/section-switcher-bar";
@@ -166,8 +166,14 @@ export function TenantSectionSwitcher({ trigger, buttonClassName, onOpenLinkedAc
     try {
       const { error } = await supabase.rpc("set_current_tenant", { p_tenant_id: section.id });
       if (error) throw error;
+      resetCurrentTenantIdCache();
       invalidateOfflineCustomerScopeResolution();
       lockOfflineProtection();
+      // The access token carries the section id. The switch makes that claim stale
+      // server-side; refreshing the session mints a token that names the new section
+      // instead of leaving every read on the slow derivation until it expires.
+      const { error: refreshError } = await supabase.auth.refreshSession();
+      if (refreshError) console.warn("Section switched but the session token was not refreshed", refreshError);
       await qc.invalidateQueries({ queryKey: ["tenant-context"], refetchType: "none" });
       qc.clear();
       window.location.assign("/dashboard");

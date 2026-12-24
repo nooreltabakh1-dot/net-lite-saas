@@ -129,4 +129,34 @@ begin
   end if;
 end $$;
 
+-- 7. Switching section moves the merchant even while the browser still holds a
+--    token naming the previous section. set_current_tenant bumps the epoch, so
+--    that token's claim stops being trusted and the row it just wrote wins.
+insert into public.tenant_memberships (id, tenant_id, user_id, role, status, created_at) values
+  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', '22222222-2222-4222-8222-222222222222', 'a0000000-0000-4000-8000-00000000000a', 'admin', 'active', now())
+on conflict do nothing;
+
+select set_config('request.jwt.claim.sub', 'a0000000-0000-4000-8000-00000000000a', false);
+select set_config('request.jwt.claims', jsonb_build_object(
+  'sub', 'a0000000-0000-4000-8000-00000000000a',
+  'app_tenant_id', '11111111-1111-4111-8111-111111111111',
+  'app_tenant_epoch', public.tenant_access_epoch_of('a0000000-0000-4000-8000-00000000000a')
+)::text, false);
+
+do $$
+begin
+  if public.current_tenant_id() is distinct from '11111111-1111-4111-8111-111111111111'::uuid then
+    raise exception 'before the switch the token resolved to %', public.current_tenant_id();
+  end if;
+end $$;
+
+select public.set_current_tenant('22222222-2222-4222-8222-222222222222');
+
+do $$
+begin
+  if public.current_tenant_id() is distinct from '22222222-2222-4222-8222-222222222222'::uuid then
+    raise exception 'after switching section the same token still resolved to %', public.current_tenant_id();
+  end if;
+end $$;
+
 select 'tenant identity claim assertions passed' as result;

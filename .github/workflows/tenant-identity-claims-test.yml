@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "original-site-copy/supabase/migrations/*tenant_identity_claims.sql"
+      - "original-site-copy/supabase/migrations/*section_switch_bumps_access_epoch.sql"
       - "tests/tenant-identity-claims-test.sql"
       - ".github/workflows/tenant-identity-claims-test.yml"
 
@@ -53,5 +54,7 @@ jobs:
           psql --set ON_ERROR_STOP=1 --command "insert into auth.users (id, email) values ('a0000000-0000-4000-8000-00000000000a', 'merchant-a@example.com'), ('b0000000-0000-4000-8000-00000000000b', 'merchant-b@example.com') on conflict do nothing"
       - name: Apply the tenant identity claims migration
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261224050000_tenant_identity_claims.sql
+      - name: Apply the section switch epoch migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261224150000_section_switch_bumps_access_epoch.sql
       - name: Load two merchants and assert isolation, staleness and revocation
         run: psql --set ON_ERROR_STOP=1 --file tests/tenant-identity-claims-test.sql

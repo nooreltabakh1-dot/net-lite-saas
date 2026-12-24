@@ -137,6 +137,11 @@ function PriceListPage() {
       resetCurrentTenantIdCache();
       invalidateOfflineCustomerScopeResolution();
       lockOfflineProtection();
+      // The access token carries the section id, and the switch made that claim stale
+      // server-side. Refresh the session first, otherwise every refetch below still
+      // resolves the section the merchant came from.
+      const { error: refreshError } = await supabase.auth.refreshSession();
+      if (refreshError) console.warn("Section switched but the session token was not refreshed", refreshError);
       await qc.invalidateQueries();
       await Promise.all([sectionsQuery.refetch(), pq.refetch(), cq.refetch()]);
       await introMinimum;
