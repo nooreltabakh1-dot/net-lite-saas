@@ -212,6 +212,15 @@ export function MerchantBackupSection() {
       if (settings.error) throw new Error(arabicError(settings.error));
       const businessName = settings.data?.business_name || "نشاطي";
 
+      // Archived customers are out of the backup: their card is not drawn, and their
+      // lines and invoices are dropped with them so the counts at the top of the file
+      // match what the file actually shows. The rows themselves are not touched - they
+      // stay in the database exactly as they are.
+      const keptCustomers = customers.filter((row) => row.status !== "archived");
+      const keptIds = new Set(keptCustomers.map((row) => String(row.id)));
+      const keptLines = subscriptions.filter((row) => keptIds.has(String(row.customer_id)));
+      const keptInvoices = invoices.filter((row) => keptIds.has(String(row.customer_id)));
+
       const generatedAt = new Date();
       const blob = await buildBackupPdf({
         title: "النسخة الاحتياطية لبيانات النشاط",
@@ -219,9 +228,9 @@ export function MerchantBackupSection() {
         businessPhone: String(settings.data?.business_phone ?? ""),
         paymentNumbers: String(settings.data?.payment_numbers ?? ""),
         generatedAt,
-        customers,
-        lines: subscriptions,
-        invoices,
+        customers: keptCustomers,
+        lines: keptLines,
+        invoices: keptInvoices,
         packages,
         familyLines: familyGroups,
         footer: "تم إنشاء الملف على جهازك من Net Lite. احتفظ بيه في مكان آمن لاحتوائه على بيانات العملاء.",
