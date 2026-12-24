@@ -827,6 +827,24 @@ export async function issueScheduledRenewalInvoicesAndDispatchPush() {
 }
 
 /** Runs from the Cloudflare daily cron; no browser or merchant session is required. */
+/** The calendar date in Cairo, as yyyy-mm-dd, for a moment in time. */
+function cairoDateKey(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Cairo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+/** Whole days from one Cairo date to another: 0 means the same day. */
+function cairoDayDifference(later: Date, earlier: Date): number {
+  const a = Date.parse(cairoDateKey(later));
+  const b = Date.parse(cairoDateKey(earlier));
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return Number.NaN;
+  return Math.round((a - b) / 86_400_000);
+}
+
 export async function sendDailySubscriptionReminders() {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
 
@@ -866,7 +884,10 @@ export async function sendDailySubscriptionReminders() {
     for (const subscription of subscriptions ?? []) {
       const endTime = new Date(subscription.ends_at).getTime();
       if (!Number.isFinite(endTime)) continue;
-      const daysLeft = Math.ceil((endTime - now) / 86_400_000);
+      // Whole days between the two Cairo dates, not hours rounded up: a
+      // subscription ending at 11 tonight is "tomorrow", not "today", and the
+      // day-of reminder lands on the day it ends rather than the morning after.
+      const daysLeft = cairoDayDifference(new Date(endTime), new Date(now));
       if (![7, 1, 0].includes(daysLeft)) continue;
       const body = daysLeft === 0
         ? "اشتراك نشاطك ينتهي اليوم. جدّده من قسم الاشتراك قبل ما التعديلات تتوقف."
