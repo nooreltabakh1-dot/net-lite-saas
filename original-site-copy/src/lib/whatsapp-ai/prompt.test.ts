@@ -122,7 +122,10 @@ describe("packages never cross sections", () => {
 
   it("explains the business from the published facts, never from invention", () => {
     const withPackages = buildSystemPrompt({
-      sections: [{ name: "باقة العيله", phone: "", payments: "" }],
+      sections: [
+        { name: "باقة العيله", phone: "", payments: "", network: "اتصالات" },
+        { name: "قسم وي", phone: "", payments: "", network: "WE" },
+      ],
       packages: visiblePackages([
         { name: "العيله", type: "mobile", size_gb: 20, minutes: 0, price: 260, is_active: true, is_public: true },
         { name: "راوتر هوائي", type: "air", size_gb: 225, minutes: 0, price: 550, is_active: true, is_public: true },
@@ -130,9 +133,13 @@ describe("packages never cross sections", () => {
       renewal: "تجديد يوم 1 من كل شهر",
     });
     expect(withPackages).toContain("النشاط بيقدّم إيه");
-    expect(withPackages).toContain("أنواع الباقات الموجودة (موبايل، Air)");
-    expect(withPackages).toContain("الاشتراك شهري");
-    expect(withPackages).toContain("متضيفش أي حاجة مش مكتوبة");
+    expect(withPackages).toContain("باقات إنترنت شهرية");
+    expect(withPackages).toContain("باقات الموبايل بتيجي بجيجا ودقايق بسعر شهري");
+    expect(withPackages).toContain("باقات Air راوتر لاسلكي للبيت");
+    expect(withPackages).toContain("والتجديد يوم كذا");
+    expect(withPackages).toContain("سمّي الشبكة زي ما هي مكتوبة");
+    expect(withPackages).toContain("الشبكات اللي بيخدمها النشاط: اتصالات، WE");
+    expect(withPackages).toContain("شبكة WE");
     expect(withPackages).toContain("من غير ما يبقى إعلان");
     const without = buildSystemPrompt({ sections: [{ name: "باقة العيله", phone: "", payments: "" }], packages: [] });
     expect(without).toContain("متقولش إن فيه باقات");
