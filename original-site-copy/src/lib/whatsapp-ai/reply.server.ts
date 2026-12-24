@@ -182,8 +182,18 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
     return { replied: false, reason: "already_claimed" };
   }
 
-  const premium = await getTenantPremiumAccess(db, tenantId);
-  if (!premium.allowed) {
+  // A number serving several of the merchant's sections is allowed when any of
+  // them is paid, so a shared number never goes silent over which section the
+  // conversation row happens to sit under.
+  let premiumAllowed = false;
+  for (const sectionId of scope) {
+    const premium = await getTenantPremiumAccess(db, sectionId);
+    if (premium.allowed) {
+      premiumAllowed = true;
+      break;
+    }
+  }
+  if (!premiumAllowed) {
     await finishRow(db, tenantId, providerMessageId, { status: "failed", error: "subscription_not_allowed" });
     return { replied: false, reason: "subscription_not_allowed" };
   }

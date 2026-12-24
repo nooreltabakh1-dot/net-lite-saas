@@ -200,7 +200,18 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         });
         const context = getWorkerExecutionContext();
         if (context?.waitUntil) {
-          context.waitUntil(work.catch(() => undefined));
+          // The answer is written after the provider has its response, so its
+          // outcome has to be logged here: without this a failed AI call or a
+          // rejected send leaves no trace beyond the row.
+          context.waitUntil(
+            work
+              .then((outcome) => {
+                console.info("[WhatsApp webhook] reply finished", outcome.replied ? "sent" : outcome.reason);
+              })
+              .catch((error: unknown) => {
+                console.error("[WhatsApp webhook] reply threw", error instanceof Error ? error.name : "unknown");
+              }),
+          );
           return json({ ok: true, queued: true });
         }
         // No execution context (local dev): finish inline rather than drop it.
