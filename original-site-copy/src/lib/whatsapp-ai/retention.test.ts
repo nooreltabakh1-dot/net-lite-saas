@@ -20,6 +20,9 @@ function fakeDb(seed: { retention?: number; messages: Row[]; handovers?: Row[] }
     table: string;
     op: "select" | "delete" = "select";
     filters: Array<[string, unknown]> = [];
+    excluded: Array<[string, unknown]> = [];
+    orderBy: [string, boolean] | null = null;
+    limitN: number | null = null;
     constructor(table: string) {
       this.table = table;
     }
@@ -33,6 +36,18 @@ function fakeDb(seed: { retention?: number; messages: Row[]; handovers?: Row[] }
       this.filters.push([column, value]);
       return this;
     }
+    neq(column: string, value: unknown) {
+      this.excluded.push([column, value]);
+      return this;
+    }
+    order(column: string, options?: { ascending?: boolean }) {
+      this.orderBy = [column, options?.ascending !== false];
+      return this;
+    }
+    limit(count: number) {
+      this.limitN = count;
+      return this;
+    }
     delete() {
       this.op = "delete";
       return this;
@@ -43,9 +58,15 @@ function fakeDb(seed: { retention?: number; messages: Row[]; handovers?: Row[] }
     private rows(): Row[] {
       const key = this.table === "whatsapp_incoming_messages" ? "messages" : "handovers";
       const list = state[key] as Row[];
-      return list.filter((row) =>
-        this.filters.every(([column, value]) => String(row[column] ?? "") < String(value)),
+      const kept = list.filter(
+        (row) =>
+          this.filters.every(([column, value]) => String(row[column] ?? "") < String(value)) &&
+          this.excluded.every(([column, value]) => String(row[column] ?? "") !== String(value)),
       );
+      if (!this.orderBy) return kept;
+      const [column, ascending] = this.orderBy;
+      const sorted = [...kept].sort((a, b) => String(a[column] ?? "").localeCompare(String(b[column] ?? "")));
+      return ascending ? sorted : sorted.reverse();
     }
     private run() {
       if (this.op === "delete") {
@@ -54,6 +75,9 @@ function fakeDb(seed: { retention?: number; messages: Row[]; handovers?: Row[] }
         const ids = new Set(doomed.map((row) => row.id));
         (state[key] as Row[]) = (state[key] as Row[]).filter((row) => !ids.has(row.id));
         return { data: doomed.map((row) => ({ id: row.id })), error: null, count: null };
+      }
+      if (this.limitN !== null) {
+        return { data: this.rows().slice(0, this.limitN), error: null, count: null };
       }
       return { data: null, error: null, count: (state.messages as Row[]).length };
     }
@@ -140,5 +164,17 @@ describe("pruneWhatsappMessages", () => {
     const result = await pruneWhatsappMessages(db.client, now);
     expect(result.removed).toBe(0);
     expect(db.state.messages.map((row) => row.id)).toEqual(["only"]);
+  });
+
+  it("keeps the newest message even when the merchant has been quiet past the window", async () => {
+    const db = fakeDb({
+      messages: [
+        { id: "old", created_at: hoursAgo(72) },
+        { id: "newest", created_at: hoursAgo(48) },
+      ],
+    });
+    const result = await pruneWhatsappMessages(db.client, now);
+    expect(result.removed).toBe(1);
+    expect(db.state.messages.map((row) => row.id)).toEqual(["newest"]);
   });
 });
