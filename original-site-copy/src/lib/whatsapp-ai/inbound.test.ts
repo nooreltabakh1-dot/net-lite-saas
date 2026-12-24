@@ -68,6 +68,25 @@ describe("parseOmdaaEvent", () => {
     expect(broadcast?.isBroadcast).toBe(true);
   });
 
+  it("reads a dashboard MESSAGES_UPSERT delivery", () => {
+    const parsed = parseOmdaaEvent({
+      event: "MESSAGES_UPSERT",
+      sessionId: "sess_3",
+      data: {
+        key: { id: "3EB0", remoteJid: "201112223334@s.whatsapp.net", fromMe: false },
+        message: { conversation: "عندكم توصيل؟" },
+      },
+    });
+    expect(parsed).toMatchObject({
+      event: "message.incoming",
+      sessionId: "sess_3",
+      messageId: "3EB0",
+      from: "201112223334",
+      text: "عندكم توصيل؟",
+      fromMe: false,
+    });
+  });
+
   it("returns null for events the bot never handles", () => {
     expect(parseOmdaaEvent({ event: "session.connected", sessionId: "s" })).toBeNull();
     expect(parseOmdaaEvent(null)).toBeNull();

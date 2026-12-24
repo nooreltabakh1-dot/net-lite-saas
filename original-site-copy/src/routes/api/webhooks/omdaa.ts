@@ -106,8 +106,23 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         if (decision.action === "ignore") return json({ ok: true, ignored: decision.reason });
 
         if (decision.action === "handover") {
-          // Stage 3 owns the merchant handover; until it lands, acknowledge only.
-          return json({ ok: true, action: "handover", applied: false });
+          // The merchant is handling this customer: pause the bot for that one
+          // conversation until 30 minutes after the merchant's last message.
+          const { handoverExpiry } = await import("@/lib/whatsapp-ai/limits");
+          const saved = await db.from("whatsapp_ai_handovers").upsert(
+            {
+              tenant_id: tenantId,
+              customer_number: message.from,
+              paused_until: handoverExpiry().toISOString(),
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "tenant_id,customer_number" },
+          );
+          if (saved.error) {
+            console.error("[WhatsApp webhook] handover record failed");
+            return json({ error: "handover_failed" }, 500);
+          }
+          return json({ ok: true, action: "handover", applied: true });
         }
 
         // The dedupe row is written before any AI call, so a retried webhook

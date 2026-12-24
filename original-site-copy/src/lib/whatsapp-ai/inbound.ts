@@ -15,6 +15,12 @@ const OUTGOING_EVENTS = new Set(["message.sent", "message.send"]);
 
 /** Legacy `namespace:action` aliases Omdaa has used for the same events. */
 const EVENT_ALIASES: Record<string, string> = {
+  // The dashboard's event picker uses these Evolution-style names; the API's
+  // /webhooks/set documents the message.* names. Both must land on the same
+  // rules, so the aliases map them onto the canonical ones.
+  "messages.upsert": "message.incoming",
+  "messages_upsert": "message.incoming",
+  "send_message": "message.sent",
   "message:received": "message.received",
   "message:incoming": "message.incoming",
   "message:send": "message.sent",
@@ -117,7 +123,8 @@ export function parseOmdaaEvent(raw: unknown): ParsedOmdaaMessage | null {
 
   const data = asRecord(body["data"]);
   const message = asRecord(data["message"] ?? body["message"]);
-  const key = asRecord(message["key"]);
+  // Evolution-style payloads put the key beside the message, not inside it.
+  const key = asRecord(data["key"] ?? message["key"]);
   const content = asRecord(message["content"]);
   const wire = asRecord(message["message"]);
 
