@@ -1,0 +1,45 @@
+name: Public uptime check
+
+# Looks at the site from outside Cloudflare, on the real public address, so an
+# outage in DNS, routing or the edge is seen even while the Worker still answers
+# internally through a service binding. A failed run notifies the repository
+# owner. No secrets are used, and it never touches the application.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-uptime-check
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch the public site
+        shell: bash
+        run: |
+          set -uo pipefail
+          url="https://net.lite1.workers.dev/"
+          code=$(curl -sS -o /tmp/page.html -w "%{http_code}" --max-time 25 "$url" || echo 000)
+          bytes=$(wc -c < /tmp/page.html 2>/dev/null || echo 0)
+          echo "status=$code bytes=$bytes"
+          if [ "$code" != "200" ]; then
+            echo "::error::The public site answered HTTP $code instead of 200."
+            exit 1
+          fi
+          if [ "$bytes" -lt 500 ]; then
+            echo "::error::The public site returned only $bytes bytes."
+            exit 1
+          fi
+          if ! grep -q "Net Lite" /tmp/page.html; then
+            echo "::error::The public site did not return the Net Lite app."
+            exit 1
+          fi
+          echo "The public site is up."
