@@ -51,4 +51,8 @@ describe("the typing indicator", () => {
     expect(typingJid("201112722809")).toBe("201112722809@s.whatsapp.net");
     expect(typingJid("")).toBe("");
   });
+
+  it("leaves a chat id alone instead of rebuilding it as a phone", () => {
+    expect(typingJid("68187186061488@lid")).toBe("68187186061488@lid");
+  });
 });

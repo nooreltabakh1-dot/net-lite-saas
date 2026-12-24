@@ -62,6 +62,8 @@ type Deps = {
   chatId?: string;
   sessionId: string;
   customer: string;
+  /** Where the answer is addressed when the chat carries no phone number. */
+  replyTo?: string;
   text: string;
   providerMessageId: string;
 };
@@ -339,6 +341,9 @@ async function finishRow(
 
 export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   const { db, tenantId, sessionId, customer, text, providerMessageId } = deps;
+  // One address for everything that leaves the bot: the chat id when the
+  // message had no phone in it, the number otherwise.
+  const replyTarget = String(deps.replyTo ?? "").trim() || customer;
   // The number decides the section: one answer covers every section it serves.
   const scope = deps.tenantIds?.length ? deps.tenantIds : [tenantId];
 
@@ -515,7 +520,7 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   // with. config.apiKey is the merchant's model key, and Omdaa answers it with
   // 401 "Invalid token": that is how the first deploy lost the indicator while
   // every reply still arrived.
-  const typingDeps = { apiKey: omdaaKey, sessionId, customer, onFailure: notePresenceFailure };
+  const typingDeps = { apiKey: omdaaKey, sessionId, customer: replyTarget, onFailure: notePresenceFailure };
   let typingRefresh: ReturnType<typeof setTimeout> | null = null;
   if (presence.typing) {
     await showTyping(typingDeps);
@@ -539,7 +544,7 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
     console.error("[WhatsApp AI] ai call failed", generated.detail);
     // A customer waiting in silence is the worst outcome we can produce, so a
     // short holding line goes out even when the model never answered.
-    const held = await sendText(omdaaKey, sessionId, customer, HOLDING_REPLY);
+    const held = await sendText(omdaaKey, sessionId, replyTarget, HOLDING_REPLY);
     await finishRow(db, tenantId, providerMessageId, {
       status: "failed",
       error: generated.detail,
@@ -549,7 +554,7 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   }
 
   const reply = generated.reply.slice(0, MAX_REPLY_CHARS);
-  const sent = await sendText(omdaaKey, sessionId, customer, reply);
+  const sent = await sendText(omdaaKey, sessionId, replyTarget, reply);
   if (!sent.ok) {
     await finishRow(db, tenantId, providerMessageId, { status: "failed", error: sent.error });
     return { replied: false, reason: sent.error === "send_uncertain" ? "send_uncertain" : "send_rejected" };
@@ -579,8 +584,24 @@ async function sendText(
     console.error("[WhatsApp AI] send outcome uncertain", safeError(error));
     return { ok: false, error: "send_uncertain" };
   }
-  const body = (await response.json().catch(() => null)) as { success?: boolean } | null;
-  if (!response.ok || body?.success === false) return { ok: false, error: `send_rejected_${response.status}` };
+  // The provider's own answer, kept whole: a rejected send used to leave the
+  // status behind in the database and nothing in the log, which is no way to
+  // find out why a customer never received an answer.
+  const raw = await response.text().catch(() => "");
+  let body: { success?: boolean } | null = null;
+  try {
+    body = raw ? (JSON.parse(raw) as { success?: boolean }) : null;
+  } catch {
+    body = null;
+  }
+  if (!response.ok || body?.success === false) {
+    console.error(
+      "[WhatsApp AI] send rejected",
+      response.status,
+      raw.replace(/\s+/g, " ").trim().slice(0, 200),
+    );
+    return { ok: false, error: `send_rejected_${response.status}` };
+  }
   return { ok: true, error: "" };
 }
 
