@@ -3,6 +3,7 @@ import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 import { buildSystemPrompt, visiblePackages, type PromptPackage, type PromptSection } from "./prompt";
 import { renewalLine } from "@/lib/price-list";
 import { isWeTenantSlug } from "@/lib/rules";
+import { buildPrefixNote, checkNumberAgainstSections, readNetworkPrefixes } from "./prefixes";
 import {
   burstWindowStart,
   customerBurstReached,
@@ -307,7 +308,7 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   // conversation. Only a bot answering itself can reach them.
   const limitsRow = await db
     .from("whatsapp_ai_limits")
-    .select("daily_reply_limit,customer_burst_limit,customer_burst_window_minutes,reply_models")
+    .select("daily_reply_limit,customer_burst_limit,customer_burst_window_minutes,reply_models,network_prefixes")
     .eq("id", true)
     .maybeSingle();
   const limits = readLimits(limitsRow.data);
@@ -379,8 +380,19 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   const chain = Array.isArray(limitsRow.data?.reply_models)
     ? (limitsRow.data.reply_models as unknown[]).map((item) => String(item ?? "").trim()).filter(Boolean)
     : [];
+  // A number from another network is the one case the bot must not quietly
+  // accept: the words it needs are built here, not left to the model.
+  const prefixes = readNetworkPrefixes(limitsRow.data);
+  const sectionNetworks = config.sections.map((section) => section.network ?? "").filter(Boolean);
+  const offeredNetworks = [...new Set(config.packages.map((item) => item.network ?? "").filter(Boolean))];
+  const note = buildPrefixNote({
+    check: checkNumberAgainstSections(text, sectionNetworks, prefixes),
+    prefixes,
+    offeredNetworks,
+  });
+
   const generated = await generateReply(
-    { ...config, chain },
+    { ...config, chain, note },
     conversation,
     text.slice(0, MESSAGE_CHARS),
   );
@@ -440,7 +452,7 @@ async function sendText(
  * than three seconds left are skipped, so the holding message still goes out.
  */
 export async function generateReply(
-  config: { apiKey: string; model: string; chain?: string[]; sections: SectionInfo[]; packages: PackageInfo[] },
+  config: { apiKey: string; model: string; chain?: string[]; note?: string; sections: SectionInfo[]; packages: PackageInfo[] },
   conversation: Array<{ role: string; parts: { text: string }[] }>,
   text: string,
 ): Promise<{ ok: true; reply: string } | { ok: false; detail: string }> {
@@ -472,7 +484,7 @@ export async function generateReply(
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": config.apiKey },
           body: JSON.stringify({
-            systemInstruction: { parts: [{ text: buildSystemPrompt({ ...config, renewal: renewalLine() }) }] },
+            systemInstruction: { parts: [{ text: buildSystemPrompt({ ...config, renewal: renewalLine(), note: config.note }) }] },
             contents: [...conversation, { role: "user", parts: [{ text }] }],
             generationConfig: { temperature: 0.35, maxOutputTokens: 350 },
           }),

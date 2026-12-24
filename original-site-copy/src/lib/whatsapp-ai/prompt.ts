@@ -36,6 +36,8 @@ export type PromptConfig = {
   packages: PromptPackage[];
   /** The renewal line the public price list prints under every package. */
   renewal?: string;
+  /** One turn's instruction from the reply path, e.g. a number on the wrong network. */
+  note?: string;
 };
 
 /** Names and addresses that must never reach a customer. */
@@ -215,9 +217,11 @@ export function buildSystemPrompt(config: PromptConfig): string {
           "لما يبقى معاك الباقة والاسم والرقمين، اعرض ملخص الحجز في سطور لوحده: الباقة، السعر، يوم التجديد، الاسم، رقم الواتساب، رقم التفعيل، واسأله يقول تمام.",
           "بعد ما يأكد، قول له إن صاحب النشاط هيراجع الحجز وهيبعتله تأكيد. متقولش إن الاشتراك اتفعّل، ومتقولش إن فيه دفع، ومتسجّلش أي حاجة، ومتطلبش منه بيانات تانية.",
           "لو غيّر رأيه أو طلب حاجة تانية في نص الحجز، امشي ورا طلبه الجديد من غير ما تضيّع اللي قاله قبل كده.",
+          "متعملش حجز على رقم مش على شبكة القسم قبل ما تسأل سؤال التحويل، ولو الرقم مش على الشبكة ومش اتحوّل، متاخدش الحجز خالص.",
         ].join("\n")
       : "",
     "إذا طلب العميل موظفًا بشريًا أو بدا غاضبًا، اعتذر وأخبره أن صاحب النشاط سيتابع معه.",
+    config.note ? config.note.trim() : "",
     "اكتب ردًا واحدًا قصيرًا جاهزًا للإرسال، بدون مقدمات وبدون علامات اقتباس.",
   ]
     .filter(Boolean)
