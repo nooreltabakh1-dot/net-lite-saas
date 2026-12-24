@@ -27,15 +27,16 @@ const HISTORY_LIMIT = 8;
 const HISTORY_CHARS = 600;
 /** Characters kept from the customer's new message. */
 const MESSAGE_CHARS = 1_000;
-const GEMINI_TIMEOUT_MS = 14_000;
-const GEMINI_MAX_ATTEMPTS = 3;
-const GEMINI_BACKOFF_MS = [400, 900];
-/** Used when the merchant's own model answers 503 or times out. */
-const DEFAULT_FALLBACK_MODEL = "gemini-2.5-flash";
+/** One model's own time limit. A short answer usually lands in two or three seconds. */
+const GEMINI_TIMEOUT_MS = 7_000;
+/** How many models one reply may try, counting the merchant's own model first. */
+const GEMINI_MAX_ATTEMPTS = 4;
+/** Wait before repeating a model that already failed; a new model is tried at once. */
+const GEMINI_BACKOFF_MS = [300, 300, 300];
 // The worker keeps work that runs after the provider's answer alive for about
-// thirty seconds, so the attempts share one budget and the holding message
-// still has time to leave. A longer single call is what a slow model needs;
-// the retry only runs when the first attempt failed with room to spare.
+// thirty seconds, so every attempt shares one budget and the holding message
+// still has time to leave. Each attempt is capped by what is left of it, so the
+// chain always ends inside the budget however slow the models are.
 const REPLY_BUDGET_MS = 27_000;
 const SEND_TIMEOUT_MS = 20_000;
 const MAX_REPLY_CHARS = 900;
@@ -241,7 +242,7 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   // conversation. Only a bot answering itself can reach them.
   const limitsRow = await db
     .from("whatsapp_ai_limits")
-    .select("daily_reply_limit,customer_burst_limit,customer_burst_window_minutes,fallback_model")
+    .select("daily_reply_limit,customer_burst_limit,customer_burst_window_minutes,reply_models")
     .eq("id", true)
     .maybeSingle();
   const limits = readLimits(limitsRow.data);
@@ -313,9 +314,13 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
     return { replied: false, reason: "omdaa_key_missing" };
   }
 
-  const fallbackModel = String(limitsRow.data?.fallback_model ?? "").trim() || DEFAULT_FALLBACK_MODEL;
+  // The chain lives in settings so a dead model name is a data change, not a
+  // deploy. An empty or missing chain falls back to the app's own model.
+  const chain = Array.isArray(limitsRow.data?.reply_models)
+    ? (limitsRow.data.reply_models as unknown[]).map((item) => String(item ?? "").trim()).filter(Boolean)
+    : [];
   const generated = await generateReply(
-    { ...config, fallbackModel },
+    { ...config, chain },
     conversation,
     text.slice(0, MESSAGE_CHARS),
   );
@@ -370,24 +375,25 @@ async function sendText(
 }
 
 /**
- * Asks the model for one short reply, with one retry when there is budget left.
- * A timeout that already used the whole budget skips the retry so the holding
- * message still goes out.
+ * Asks for one short reply, walking the model chain in order until a model
+ * answers or the shared budget runs out. Attempts that would start with less
+ * than three seconds left are skipped, so the holding message still goes out.
  */
 export async function generateReply(
-  config: { apiKey: string; model: string; fallbackModel?: string; sections: SectionInfo[]; packages: PackageInfo[] },
+  config: { apiKey: string; model: string; chain?: string[]; sections: SectionInfo[]; packages: PackageInfo[] },
   conversation: Array<{ role: string; parts: { text: string }[] }>,
   text: string,
 ): Promise<{ ok: true; reply: string } | { ok: false; detail: string }> {
   const started = Date.now();
   let detail = "gemini_failed";
-  // The merchant's own model first, then the lighter fallback straight away:
-  // an outage on one model should not cost the customer an answer. Only a
-  // second try on the same model waits.
-  const plan: string[] = [config.model];
-  for (let index = 0; index < GEMINI_MAX_ATTEMPTS - 1; index += 1) {
-    plan.push(config.fallbackModel?.trim() || config.model);
-  }
+  // The chain from settings is the order, tried one model per attempt until one
+  // answers or the budget runs out. A dead name or a busy model costs one
+  // attempt, not the customer's answer. With no chain stored, the merchant's own
+  // model is tried again rather than leaving the customer unanswered.
+  const configured = (config.chain ?? []).map((item) => item.trim()).filter(Boolean);
+  const plan = configured.length
+    ? configured.slice(0, GEMINI_MAX_ATTEMPTS)
+    : Array.from({ length: GEMINI_MAX_ATTEMPTS }, () => config.model);
   let previous = "";
   for (let attempt = 0; attempt < plan.length; attempt += 1) {
     const model = plan[attempt] ?? config.model;
