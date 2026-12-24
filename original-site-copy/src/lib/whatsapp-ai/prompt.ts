@@ -116,15 +116,25 @@ export function packageBlock(packages: PromptPackage[], renewal = ""): string[] 
     groups.set(key, group);
   }
 
+  // A reply carries three marks at most, so the budget is spent here rather
+  // than left to the model: one per heading for the network, a calendar mark
+  // only while every heading can have one, and the money mark only when there
+  // is a single price to point at. Over budget, the marks go and the bold
+  // heading stays.
+  const list = [...groups.values()];
+  const marks = list.length <= 3;
+  const calendar = marks && list.length * 2 + (packages.length === 1 ? 1 : 0) <= 3;
+  const money = packages.length === 1;
+
   const lines: string[] = [];
-  for (const group of groups.values()) {
-    const headingParts = [group.section ? `باقات ${group.section}` : "باقات"];
-    if (group.day) headingParts.push(group.day);
-    // The heading always names the section and the day, even for one group: the
-    // customer should never have to guess which packages and which renewal the
-    // list below is about.
-    lines.push(`${headingParts.join(" — ")}:`);
-    lines.push(...packageLines(group.items, { sections: 1 }));
+  for (const group of list) {
+    // The heading names the section and the renewal day on its own line, in
+    // WhatsApp bold. A package list is copied to the customer as it is, so the
+    // shape is built here rather than left to the model.
+    const name = `*${group.section || "الباقات"}*`;
+    const head = marks ? `📶 ${name}` : name;
+    lines.push(group.day ? `${head} — ${calendar ? "📅 " : ""}${group.day}` : head);
+    lines.push(...packageLines(group.items, { sections: 1, single: money }));
   }
   return lines;
 }
@@ -169,7 +179,7 @@ export function buildSystemPrompt(config: PromptConfig): string {
     ...sectionLines(config.sections),
     packages.length
       ? [
-          "الباقات والأسعار (الجيجا · الدقايق · السعر):",
+          "قائمة الباقات جاهزة للعميل (لو سأل عن الباقات أو الأسعار، انسخها زي ما هي بالنجوم والرموز، وحط قبلها أو بعدها جملة قصيرة):",
           ...packages,
           sectionsWithPackages.size > 1
             ? "إذا سأل العميل عن الباقات، اعرضها معًا في رد واحد، وكل باقة تحت القسم اللي مكتوب فوقها بالظبط. متحطش باقة تحت قسم تاني ومتنسبش باقة لقسم مش مكتوب تحته."
@@ -183,6 +193,10 @@ export function buildSystemPrompt(config: PromptConfig): string {
     packages.length
       ? `لو سأل العميل النشاط بيقدّم إيه، اشرح له من الحقائق المكتوبة فوق بس إن النشاط بيبيع باقات إنترنت شهرية: ${kindSentences.join("، ")}${hasRenewal ? "، والتجديد يوم كذا زي ما هو مكتوب في عنوان كل قسم" : ""}${networks.length ? `، على ${networks.length > 1 ? "شبكات" : "شبكة"} ${networks.join(" و")}` : ""}. سمّي الشبكة زي ما هي مكتوبة فوق بالظبط ومتسميهاش باسم تاني، ومتقولش إن فيه خدمات تانية مش مكتوبة. متذكرش أي منصة. اختم بجملة قصيرة تقول له يقدر يسأل عن إيه، من غير ما يبقى إعلان.`
       : "لو سأل العميل النشاط بيقدّم إيه، قول له الأقسام اللي الرقم بيخدمها بس، ومتقولش إن فيه باقات ولا تخترع خدمات.",
+    "شكل عرض الباقات: العنوان في سطر لوحده، وكل باقة في سطر لوحدها بنفس الترتيب (جيجا · دقايق · سعر)، ومفيش باقة متقسمة على سطرين ولا فقرة طويلة.",
+    packages.length
+      ? "الإيموجي: استخدم الرموز اللي في قائمة الباقات بس، ومتضيفش أي إيموجي من عندك، ومتزودش عن ٣ رموز في الرسالة كلها؛ لو هتزود، شيلهم."
+      : "متستخدمش إيموجي في الرد.",
     "إذا طلب العميل موظفًا بشريًا أو بدا غاضبًا، اعتذر وأخبره أن صاحب النشاط سيتابع معه.",
     "اكتب ردًا واحدًا قصيرًا جاهزًا للإرسال، بدون مقدمات وبدون علامات اقتباس.",
   ]

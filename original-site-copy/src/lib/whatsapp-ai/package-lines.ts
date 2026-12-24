@@ -26,11 +26,10 @@ function label(type: string): string {
 
 export function packageLines(
   packages: PromptPackage[],
-  options: { sections: number } = { sections: 1 },
+  options: { sections?: number; single?: boolean } = {},
 ): string[] {
   if (!packages.length) return [];
   const names = new Set(packages.map((item) => item.name.trim()).filter(Boolean));
-  const types = new Set(packages.map((item) => item.type));
   const sections = new Set(packages.map((item) => (item.section ?? "").trim()).filter(Boolean));
 
   return packages.map((item) => {
@@ -44,15 +43,21 @@ export function packageLines(
       // carry minutes, so there it would be noise.
       facts.push("بدون دقايق");
     }
-    facts.push(`${item.price} جنيه`);
+    const price = `${item.price} جنيه`;
+    // One price in the whole list: the money mark points at it. With two or
+    // more it would have to sit on every line, which is exactly what the emoji
+    // rule forbids, and marking only the first price reads like a special case.
+    facts.push(options.single ? `💰 ${price}` : price);
 
-    const qualifiers: string[] = [];
-    if (types.size > 1) qualifiers.push(label(item.type));
-    if (names.size > 1 && item.name.trim()) qualifiers.push(item.name.trim());
-    if (options.sections > 1 && sections.size > 1 && (item.section ?? "").trim()) {
-      qualifiers.push(item.section!.trim());
+    const tail: string[] = [];
+    // The type marker appears where it tells two lines apart: an Air package is
+    // a router for the home, a mobile package needs no label to be understood.
+    if (item.type === "air") tail.push("راوتر Air");
+    else if (names.size > 1 && item.name.trim()) tail.push(item.name.trim());
+    if ((options.sections ?? 1) > 1 && sections.size > 1 && (item.section ?? "").trim()) {
+      tail.push(item.section!.trim());
     }
 
-    return `- ${facts.join(" · ")}${qualifiers.length ? ` (${qualifiers.join("، ")})` : ""}`;
+    return `• ${facts.join(" · ")}${tail.length ? ` · ${tail.join(" · ")}` : ""}`;
   });
 }
