@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SectionBrandLogo } from "@/components/app/section-switcher-bar";
+import { Segmented } from "@/components/app/common";
 import {
   SECTION_COLORS,
   bookingMessage,
@@ -37,6 +38,29 @@ const PAGE_BG = "#F7F7F8";
 const PAGE_INK = "#111827";
 const PAGE_MUTED = "#6B7280";
 const PAGE_LINE = "rgba(17,24,39,0.10)";
+
+/**
+ * The app's section switcher is built from the app's theme tokens, so on this
+ * public page they are pinned to their light values on the page container. The
+ * switcher then keeps its own shape and colour whatever theme the app is in,
+ * without the switcher itself being changed.
+ */
+const LIGHT_THEME = {
+  "--background": "oklch(0.985 0.003 95)",
+  "--foreground": "oklch(0.17 0.005 260)",
+  "--card": "oklch(1 0 0)",
+  "--card-foreground": "oklch(0.17 0.005 260)",
+  "--secondary": "oklch(0.955 0.003 95)",
+  "--secondary-foreground": "oklch(0.2 0.005 260)",
+  "--muted": "oklch(0.955 0.003 95)",
+  "--muted-foreground": "oklch(0.5 0.01 260)",
+  "--accent": "oklch(0.94 0.004 95)",
+  "--accent-foreground": "oklch(0.18 0.004 260)",
+  "--border": "oklch(0.91 0.004 95)",
+  "--input": "oklch(0.89 0.004 95)",
+  "--ring": "oklch(0.45 0.01 260)",
+  colorScheme: "light",
+} as unknown as CSSProperties;
 
 /** The card's own light: a border, a soft drop shadow and an inner highlight. */
 const cardShell = {
@@ -105,33 +129,28 @@ function PublicPriceList() {
   const metaLine = [kindLine, renewalLine()].filter(Boolean).join(" · ");
 
   return (
-    <div dir="rtl" className="min-h-screen" style={{ backgroundColor: PAGE_BG, color: PAGE_INK, backgroundImage: `linear-gradient(180deg, ${colors.main}14 0%, transparent 22%)` }}>
+    <div
+      dir="rtl"
+      className="nl-public-page min-h-screen"
+      style={{ ...LIGHT_THEME, backgroundColor: PAGE_BG, color: PAGE_INK, backgroundImage: `linear-gradient(180deg, ${colors.main}14 0%, transparent 22%)` }}
+    >
       <div className="mx-auto w-full max-w-xl px-4 pb-12 pt-7">
         <p className="text-xs font-semibold" style={{ color: PAGE_MUTED }}>{current ? customerSectionLabel(current.key) : ""}</p>
         <h1 className="mt-1.5 text-2xl font-extrabold leading-tight" style={{ color: PAGE_INK }}>اختر باقتك على حسب راحتك</h1>
         <p className="mt-1.5 text-sm leading-6" style={{ color: PAGE_MUTED }}>الأسعار شاملة، والتجديد أول كل شهر. الحجز في خطوة واحدة على واتساب.</p>
 
         {sections.length > 1 && (
-          <div className="mt-5 flex w-fit gap-1.5 rounded-full p-1" style={{ backgroundColor: "rgba(255,255,255,0.8)", border: `1px solid ${PAGE_LINE}` }}>
-            {sections.map((section) => {
-              const active = (current?.key ?? sections[0].key) === section.key;
-              return (
-                <button
-                  key={section.key}
-                  type="button"
-                  onClick={() => setPicked(section.key)}
-                  className="flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold"
-                  style={
-                    active
-                      ? { backgroundColor: "#fff", color: SECTION_COLORS[section.key].ink, boxShadow: "0 2px 6px rgba(17,24,39,0.08)" }
-                      : { color: PAGE_MUTED }
-                  }
-                >
-                  <SectionBrandLogo brand={section.key} className="size-5" />
-                  {customerSectionLabel(section.key)}
-                </button>
-              );
-            })}
+          <div className="mt-5">
+            {/* The app's own switcher, so the indicator slides to the tapped section. */}
+            <Segmented
+              value={current?.key ?? sections[0].key}
+              onChange={(next) => setPicked(next)}
+              options={sections.map((section) => ({
+                value: section.key,
+                label: customerSectionLabel(section.key),
+                icon: <SectionBrandLogo brand={section.key} className="size-5" />,
+              }))}
+            />
           </div>
         )}
 
