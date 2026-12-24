@@ -451,17 +451,30 @@ export function MerchantPlatformSubscription() {
       </p>
       <p className="text-xs text-muted-foreground">لو الطلب ما اتعتمدش قبل التاريخ ده، التغيير مش هيتطبق تلقائيًا.</p>
     </Card>}
-    {step === 1 && <Card className="space-y-2 p-3">
+    {step === 1 && <Card className="flex min-h-[46dvh] flex-col gap-2.5 p-3 sm:min-h-0">
       <h2 className="text-sm font-extrabold">ماذا تريد أن تفعل؟</h2>
       {!active && <Button className="w-full" disabled={pending || (expired && !graceRenewal)} onClick={() => openRequestPage(expired ? "renew" : "subscribe")}>{expired ? (graceRenewal ? "جدد خلال مهلة الاحتفاظ" : "انتهت مهلة التجديد") : "اشترك في الخطة المدفوعة"}</Button>}
-      {/* Three flows, each opening directly, all the same size, kept on one phone screen. */}
-      {active && <div className="grid gap-1.5">
-        <Button className="h-10 w-full" disabled={pending} onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button>
-        <Button className="h-10 w-full" disabled={pending} onClick={() => openRequestPage("early_renew")}>تجديد مبكر</Button>
-        <Button className="h-10 w-full" disabled={pending} onClick={() => navigate({ to: "/subscription/request", search: { mode: "change" } as any })}>تغيير الباقة الحالية</Button>
+      {/* Three flows, each opening directly, identical buttons with room between them and one
+          line saying what each does, laid out over the height of the card so the screen does
+          not look packed at the top. */}
+      {active && <div className="my-auto grid gap-6 py-2">
+        <div className="space-y-2">
+          <Button className="h-11 w-full" disabled={pending} onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button>
+          <p className="text-center text-xs leading-5 text-muted-foreground">تزوّد عدد العملاء المسموح بيهم</p>
+        </div>
+        <div className="space-y-2">
+          <Button className="h-11 w-full" disabled={pending} onClick={() => openRequestPage("early_renew")}>تجديد مبكر</Button>
+          <p className="text-center text-xs leading-5 text-muted-foreground">تدفع بدري قبل ما الاشتراك يخلص</p>
+        </div>
+        <div className="space-y-2">
+          <Button className="h-11 w-full" disabled={pending} onClick={() => navigate({ to: "/subscription/request", search: { mode: "change" } as any })}>تغيير الباقة الحالية</Button>
+          <p className="text-center text-xs leading-5 text-muted-foreground">تنقل لباقة تانية</p>
+        </div>
       </div>}
-      {pending && <p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
-      {!methods.data.length && <p className="text-center text-xs text-muted-foreground">طريقة الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
+      <div className="mt-auto space-y-1">
+        {pending && <p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
+        {!methods.data.length && <p className="text-center text-xs text-muted-foreground">طريقة الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
+      </div>
     </Card>}
     {step === 2 && <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex justify-start"><Button type="button" variant="outline" onClick={() => requestPage ? navigate({ to: "/subscription" }) : setStep(1)}>رجوع</Button></div>
