@@ -311,8 +311,6 @@ export function templateKeyForNotification(
     // The reminder picks its own template by how many days are left; this is the
     // one used if a caller ever sends the category without naming the day.
     if (category === "subscription_reminder") return "subscription_reminder_7d";
-    if (category === "customer_activity") return "customer_activity";
-    if (category === "line_activity") return "line_activity";
     if (category === "whatsapp_status") return "whatsapp_status";
     if (category === "scheduled_invoice_batch") return "scheduled_invoice_batch";
     if (category === "family_discount_expiry") return "family_discount_expiry";

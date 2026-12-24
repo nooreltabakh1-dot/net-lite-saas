@@ -18,8 +18,6 @@ describe("notification preference scope", () => {
     "whatsapp_status",
     "scheduled_invoice_batch",
     "invoice_created",
-    "customer_activity",
-    "line_activity",
     "problem_report_update",
     "family_discount_expiry",
   ])("allows a merchant to configure %s", (category) => {
@@ -30,8 +28,6 @@ describe("notification preference scope", () => {
     for (const category of [
       "subscription_status",
       "invoice_created",
-      "customer_activity",
-      "line_activity",
     ]) {
       expect(canSetNotificationPreference(null, category)).toBe(false);
     }

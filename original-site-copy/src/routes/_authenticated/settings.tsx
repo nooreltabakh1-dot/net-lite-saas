@@ -1388,7 +1388,7 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
   const registered = permission === "granted" && device.data?.registered === true;
   type PreferenceCategory =
     | "subscription_status" | "subscription_reminder" | "whatsapp_status" | "scheduled_invoice_batch"
-    | "invoice_created" | "customer_activity" | "line_activity"
+    | "invoice_created"
     | "merchant_application" | "subscription_request" | "capacity_request"
     | "problem_report" | "problem_report_update" | "payment_proof" | "family_discount_expiry";
   const preferenceOptions: Array<[PreferenceCategory, string]> = isPlatformOwner ? [
@@ -1403,8 +1403,6 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
     ["whatsapp_status", "تعذر إرسال رسالة واتساب"],
     ["scheduled_invoice_batch", "نزول فواتير العملاء في الموعد المحدد في الإعدادات"],
     ["invoice_created", "إصدار فاتورة جديدة (داخل التطبيق)"],
-    ["customer_activity", "إضافة عميل جديد (داخل التطبيق)"],
-    ["line_activity", "إضافة خط جديد (داخل التطبيق)"],
     ["problem_report_update", "تحديثات بلاغات الدعم الفني"],
     ["family_discount_expiry", "تنبيه يومي قبل انتهاء خصم الخط العائلي (آخر 5 أيام ويوم الانتهاء)"],
   ];
@@ -1616,8 +1614,6 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
                 invoice_created: "الفواتير",
                 subscription_status: "حالة الاشتراك",
                 subscription_reminder: "تذكير الاشتراك",
-                customer_activity: "نشاط العملاء",
-                line_activity: "نشاط الخطوط",
                 whatsapp_status: "حالة واتساب",
                 merchant_application: "طلب الانضمام",
                 subscription_request: "طلب اشتراك أو تجديد",

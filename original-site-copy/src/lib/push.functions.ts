@@ -443,46 +443,12 @@ export const notifyMerchantOfSectionRequestReceived = createServerFn({ method: "
     const { notifyMerchantTenantOwner } = await import("./push.server");
     await notifyMerchantTenantOwner(
       tenantId,
-      "customer_activity",
+      "subscription_request",
       "وصل طلبك",
       "وصل طلب إضافة قسم " + sectionDisplayName(request.requested_section) + " للإدارة، وهنبلغك أول ما يتمت مراجعته.",
       "/subscription",
       request.id,
     );
-    return { notified: true };
-  });
-
-/** Notify the merchant account owner when a customer is added. */
-export const notifyMerchantOfCustomerCreated = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: { customerId: string }) => z.object({ customerId: z.string().uuid() }).parse(input))
-  .handler(async ({ data, context }) => {
-    const tenantId = await resolvePushScope(context as unknown as PushContext);
-    if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
-    const db = context.supabase as unknown as { from: (table: string) => any };
-    const { data: customer, error } = await db.from("customers").select("id,name,created_at").eq("id", data.customerId).eq("tenant_id", tenantId).maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!customer || !isRecentNotificationEvent(customer.created_at)) return { notified: false };
-    const { notifyMerchantTenantOwner } = await import("./push.server");
-    await notifyMerchantTenantOwner(tenantId, "customer_activity", "تمت إضافة عميل جديد", "تمت إضافة العميل " + customer.name + ".", "/customers", customer.id);
-    return { notified: true };
-  });
-
-/** Notify the merchant account owner when a new line is added to a customer. */
-export const notifyMerchantOfLineCreated = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: { lineId: string }) => z.object({ lineId: z.string().uuid() }).parse(input))
-  .handler(async ({ data, context }) => {
-    const tenantId = await resolvePushScope(context as unknown as PushContext);
-    if (!tenantId) throw new Error("هذا الإجراء مخصص لحساب التاجر");
-    const db = context.supabase as unknown as { from: (table: string) => any };
-    const { data: line, error } = await db.from("subscriptions").select("id,package_name,customer_id,created_at").eq("id", data.lineId).eq("tenant_id", tenantId).maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!line || !isRecentNotificationEvent(line.created_at)) return { notified: false };
-    const { data: customer, error: customerError } = await db.from("customers").select("name").eq("id", line.customer_id).eq("tenant_id", tenantId).maybeSingle();
-    if (customerError) throw new Error(customerError.message);
-    const { notifyMerchantTenantOwner } = await import("./push.server");
-    await notifyMerchantTenantOwner(tenantId, "line_activity", "تمت إضافة خط جديد", "تمت إضافة خط " + line.package_name + " للعميل " + (customer?.name ?? "") + ".", "/customers", line.id);
     return { notified: true };
   });
 
@@ -515,7 +481,7 @@ export const notifyMerchantOfSubscriptionDecision = createServerFn({ method: "PO
 
 const notificationCategorySchema = z.enum([
   "invoice_created", "subscription_status", "subscription_reminder",
-  "customer_activity", "line_activity", "whatsapp_status",
+  "whatsapp_status",
   "merchant_application", "subscription_request", "capacity_request",
   "problem_report", "payment_proof", "scheduled_invoice_batch", "problem_report_update", "family_discount_expiry",
 ]);

@@ -26,8 +26,6 @@ export type PlatformWhatsAppTemplateKey =
   | "subscription_request_owner"
   | "capacity_request_owner"
   | "payment_proof_owner"
-  | "customer_activity"
-  | "line_activity"
   | "whatsapp_status"
   | "scheduled_invoice_batch"
   | "family_discount_expiry"
@@ -219,22 +217,6 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
       "راجعه من لوحة المنصة.",
       "— Net Lite",
     ].join("\n"),
-  },
-  {
-    key: "customer_activity",
-    title: "عميل جديد",
-    audience: "merchant",
-    description: "تصل عند إضافة عميل جديد. لا تحمل اسم العميل ولا بياناته.",
-    variables: [],
-    defaultBody: ["{التحية} {اسم_التاجر}، تمت إضافة عميل جديد. افتح Net Lite للمتابعة."].join("\n"),
-  },
-  {
-    key: "line_activity",
-    title: "خط جديد",
-    audience: "merchant",
-    description: "تصل عند إضافة خط جديد. لا تحمل اسم العميل ولا بياناته.",
-    variables: [],
-    defaultBody: ["{التحية} {اسم_التاجر}، تمت إضافة خط جديد. افتح Net Lite للمتابعة."].join("\n"),
   },
   {
     key: "whatsapp_status",
