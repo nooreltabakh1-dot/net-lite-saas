@@ -400,8 +400,7 @@ export function MerchantPlatformSubscription() {
       <ul className="space-y-2 text-sm"><li>✓ كل المميزات المتقدمة متاحة.</li><li>✓ مفيش حد أقصى لعدد العملاء.</li><li>✓ مفيش أي رسوم ولا دفعات.</li></ul>
     </Card>
   </div>;
-  </div>;
-    if (subscription.isLoading || requests.isLoading || pendingRequest.isLoading || methods.isLoading || customers.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
+  if (subscription.isLoading || requests.isLoading || pendingRequest.isLoading || methods.isLoading || customers.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
   if (subscription.error) return <ErrorBox error={subscription.error} onRetry={() => void subscription.refetch()} />;
   if (requests.error) return <ErrorBox error={requests.error} onRetry={() => void requests.refetch()} />;
   if (pendingRequest.error) return <ErrorBox error={pendingRequest.error} onRetry={() => void pendingRequest.refetch()} />;
