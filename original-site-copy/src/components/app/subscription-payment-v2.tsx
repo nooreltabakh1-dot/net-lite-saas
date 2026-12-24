@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { resolveCurrentTenantId } from "@/lib/tenant-context";
 import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
 import { digitsOnly } from "@/lib/numeric-input";
+import { asBillingTerm, isCurrentPlanCard } from "@/lib/plan-term";
 import { Card, ErrorBox, Loading, Pill, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -201,7 +202,8 @@ export function SubscriptionPaymentRequest() {
   const topUp = active && requestType === "upgrade";
   // A top-up and a renewal both inherit the term of the subscription they act on;
   // only a fresh subscription lets the merchant pick.
-  const effectiveTerm: "monthly" | "annual" = (topUp || lockedRenewal) ? (current?.term === "annual" ? "annual" : "monthly") : term;
+  const currentTerm = asBillingTerm(current?.term);
+  const effectiveTerm: "monthly" | "annual" = (topUp || lockedRenewal) ? currentTerm : term;
   const planRate = (plan: any) => Number(plan?.customer_limit) > 0 ? Number(plan.monthly_price) / Number(plan.customer_limit) : 0;
   const planMonthlyAmount = (plan: any, seats: number) =>
     Math.round((Number(plan.monthly_price) + Math.max(0, seats - Number(plan.customer_limit)) * planRate(plan)) * 100) / 100;
@@ -229,7 +231,7 @@ export function SubscriptionPaymentRequest() {
   );
   const effectiveDiscount = discountApplies ? configuredDiscount : 0;
   const discountFactor = 1 - effectiveDiscount / 100;
-  const currentTermPaidMonths = current?.term === "annual" ? Number(currentPlan?.annual_paid_months ?? 12) : 1;
+  const currentTermPaidMonths = currentTerm === "annual" ? Number(currentPlan?.annual_paid_months ?? 12) : 1;
   const baseAmount = (() => {
     if (topUp) {
       const extra = extraValid ? Number(extraParsed) : 0;
@@ -390,7 +392,7 @@ export function SubscriptionPaymentRequest() {
     {!topUp && !lockedRenewal && <Segmented<"monthly" | "annual">
       value={effectiveTerm === "annual" ? "annual" : "monthly"}
       onChange={(next) => setTerm(next)}
-      options={[{ value: "monthly", label: "شهري" }, { value: "annual", label: "ثانوي" }]}
+      options={[{ value: "monthly", label: "شهري" }, { value: "annual", label: "سنوي" }]}
     />}
     {topUp ? <Card className="space-y-2 p-4 sm:p-6">
       <Label htmlFor="capacity-v2">عدد العملاء الإضافيين</Label>
@@ -416,7 +418,9 @@ export function SubscriptionPaymentRequest() {
       <Button type="button" className="w-full" disabled={!capacityValid || !!pending.data} onClick={() => setStep(2)}>التالي</Button>
     </Card> : <div className="grid gap-3 sm:grid-cols-3">
       {orderedPlans.map((plan: any, index: number) => {
-        const isCurrent = isChange && currentPlan?.id === plan.id;
+        // Same plan on the other term is not "your current plan": the merchant
+        // on the monthly plan has to be able to pick the yearly one.
+        const isCurrent = isChange && isCurrentPlanCard(plan.id, currentPlan?.id, effectiveTerm, current?.term);
         // The database refuses a plan below his customer count; the card says so first.
         const tooSmall = Number(plan.customer_limit) < customerCount;
         const blocked = isCurrent || tooSmall;
