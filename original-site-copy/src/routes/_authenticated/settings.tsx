@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, User, Info, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck, Megaphone, Rocket, CreditCard } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus, whatsappConnect, whatsappDisconnect, listWhatsappConnections, assignWhatsappConnection } from "@/lib/whatsapp.functions";
-import { whatsappAiStatus, setWhatsappAiEnabled } from "@/lib/whatsapp-ai/settings.functions";
+import { whatsappAiStatus, setWhatsappAiEnabled, whatsappAiLastMessage } from "@/lib/whatsapp-ai/settings.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification, getAppNotificationsEnabled, setAppNotificationsEnabled } from "@/lib/push.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { toast } from "sonner";
@@ -951,6 +951,49 @@ function SettingsPage() {
 
 type WaForm = { whatsapp_direct: boolean; whatsapp_auto_booking: boolean; whatsapp_auto_paid: boolean; whatsapp_test_number: string };
 
+/**
+ * The last message that reached WhatsApp, read-only. It answers the question a
+ * merchant asks first when the bot seems quiet: did anything even arrive, and
+ * what happened to it.
+ */
+function LastWhatsappMessageCard() {
+  const getLast = useServerFn(whatsappAiLastMessage);
+  const last = useQuery({ queryKey: ["wa-ai-last-message"], queryFn: () => getLast(), staleTime: 30_000, retry: false });
+  const view = last.data?.message ?? null;
+  const when = view?.at
+    ? new Intl.DateTimeFormat("ar-EG", { timeZone: "Africa/Cairo", dateStyle: "medium", timeStyle: "short" }).format(new Date(view.at))
+    : "";
+  return (
+    <div className="rounded-xl border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex items-center gap-1.5 text-sm font-medium">
+          آخر رسالة وصلت على واتساب
+          <InfoHint text="آخر رسالة وصلت على الرقم المرتبط: مين بعتها، ووقتها، ونصها، وهل البوت رد عليها. للعرض فقط." label="آخر رسالة وصلت على واتساب" />
+        </span>
+        {view ? <Pill tone={view.answered ? "success" : "warning"}>{view.answered ? "ردّ عليها البوت" : "لم يردّ عليها البوت"}</Pill> : null}
+      </div>
+      {last.isLoading ? (
+        <p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="size-3 animate-spin" /> بنقرأ آخر رسالة...
+        </p>
+      ) : last.data && !last.data.ok ? (
+        <p className="mt-2 text-xs text-muted-foreground">{last.data.error || "تعذر قراءة آخر رسالة."}</p>
+      ) : !view ? (
+        <p className="mt-2 text-sm text-muted-foreground">لسه ما وصلتش رسالة على واتساب.</p>
+      ) : (
+        <div className="mt-2 space-y-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span dir="ltr" className="font-medium text-foreground">{view.from}</span>
+            <span>{when}</span>
+          </div>
+          <p className="whitespace-pre-wrap break-words text-sm">{view.body || "رسالة بدون نص"}</p>
+          <p className="text-xs text-muted-foreground">{view.note}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => void }) {
   const getStatus = useServerFn(whatsappStatus);
   const connectWhatsapp = useServerFn(whatsappConnect);
@@ -1191,6 +1234,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">تُحفظ إعدادات واتساب تلقائيًا عند تغييرها، ورقم الاختبار يُحفظ من الزر المجاور له.</p>
+      <LastWhatsappMessageCard />
     </Section>
   );
 }
