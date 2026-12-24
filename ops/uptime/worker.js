@@ -105,10 +105,20 @@ async function probeUrl(url, label) {
 const OUTSIDE_WORKFLOW = "public-uptime-check.yml";
 const OUTSIDE_MAX_AGE_MS = 20 * 60 * 1000;
 
-async function probeGithub() {
+// GitHub allows 60 unauthenticated requests an hour per address, and a Worker
+// shares its address with everyone else on Cloudflare, which is why the probe
+// came back 403. The token the worker already holds for the backup dispatch
+// lifts that to 5,000 an hour.
+function githubHeaders(env) {
+  const headers = { accept: "application/vnd.github+json", "user-agent": "net-lite-uptime/1.4" };
+  if (env && env.GITHUB_TOKEN) headers.authorization = "Bearer " + env.GITHUB_TOKEN;
+  return headers;
+}
+
+async function probeGithub(env) {
   try {
     const res = await fetch("https://api.github.com/repos/" + REPO + "/actions/workflows/" + OUTSIDE_WORKFLOW + "/runs?per_page=1", {
-      headers: { accept: "application/vnd.github+json", "user-agent": "net-lite-uptime/1.3" },
+      headers: githubHeaders(env),
       signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
     });
     if (!res.ok) {
@@ -139,8 +149,8 @@ async function probeGithub() {
   }
 }
 
-async function probeProxy(target) {
-  const github = await probeGithub();
+async function probeProxy(target, env) {
+  const github = await probeGithub(env);
   if (github.available) return github;
   const failures = [github.reason || "github: no answer"];
   for (const probe of PUBLIC_PROBES) {
@@ -331,7 +341,7 @@ async function runAndStore(env, targetOverride, force) {
   if (force === "down") {
     probes = [{ ok: false, available: true, via: "forced", reason: "forced failure for testing", status: null, ms: 0, bytes: 0, checkedAt: at }];
   } else {
-    probes = await Promise.all([probeProxy(target), probeBinding(env, target)]);
+    probes = await Promise.all([probeProxy(target, env), probeBinding(env, target)]);
   }
 
   // The app itself answers through the service binding, so that verdict wins.
