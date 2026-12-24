@@ -29,6 +29,7 @@ import { MerchantContactCard } from "@/components/app/merchant-contact-card";
 import { formatDate, formatDateTime } from "@/lib/rules";
 import { tenantContextQuery } from "@/lib/tenant-context";
 import { digitsOnly } from "@/lib/numeric-input";
+import { downloadPlatformBackup, platformBackupStatus } from "@/lib/platform-backup.functions";
 const PlatformAnnouncementsPanel = lazy(() => import("@/components/app/platform-announcements-panel").then((module) => ({ default: module.PlatformAnnouncementsPanel })));
 const PlatformReleases = lazy(() => import("@/routes/_authenticated/platform.releases").then((module) => ({ default: module.PlatformReleases })));
 
@@ -240,6 +241,7 @@ function SettingsPage() {
   const [importError, setImportError] = useState<string | null>(null);
   const [result, setResult] = useState<Record<string, Record<string, number>> | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [fullBackupBusy, setFullBackupBusy] = useState(false);
   const [pdfExporting, setPdfExporting] = useState(false);
   const [platformPaymentForm, setPlatformPaymentForm] = useState({
     name: "",
@@ -462,6 +464,38 @@ function SettingsPage() {
     } catch (e) { toast.error(arabicError(e)); }
     finally { setExporting(false); }
   }
+  const backupStatus = useQuery({
+    queryKey: ["platform-backup-status"],
+    enabled: platformOwner.data === true,
+    queryFn: () => platformBackupStatus(),
+    staleTime: 30_000,
+  });
+  async function downloadFullBackup() {
+    setFullBackupBusy(true);
+    try {
+      const result = await downloadPlatformBackup();
+      // gzip in the browser: the server sends JSON, the owner gets a .json.gz.
+      const compressed = "CompressionStream" in window
+        ? await new Response(new Blob([result.content]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()
+        : null;
+      const blob = compressed
+        ? new Blob([compressed], { type: "application/gzip" })
+        : new Blob([result.content], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = compressed ? result.filename.replace(/\.json$/, ".json.gz") : result.filename;
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success("تم تنزيل النسخة: " + result.rows + " صف من " + result.tables + " جدول و" + result.accounts + " حساب تاجر.");
+      await backupStatus.refetch();
+    } catch (error) {
+      toast.error(arabicError(error));
+    } finally {
+      setFullBackupBusy(false);
+    }
+  }
+
   async function doExportPdf() {
     const printWindow = window.open("", "_blank");
     if (!printWindow) {
@@ -880,6 +914,18 @@ function SettingsPage() {
 
 
       {activeSection === "backup" && platformOwner.data === true && <Section icon={FileText} title="النسخ الاحتياطي">
+        <div className="space-y-2 rounded-xl border p-3">
+          <p className="font-semibold">نسخة كاملة من الموقع</p>
+          <p className="text-sm text-muted-foreground">ملف واحد فيه كل جداول الشغل (الأنشطة، العملاء، الخطوط، الفواتير، الإشعارات، الإعدادات، القوالب) وقائمة حسابات التجار (الإيميل والرقم والنشاط). من غير أي باسورد أو مفاتيح أو توكنات.</p>
+          <Button className="w-full" onClick={() => void downloadFullBackup()} disabled={fullBackupBusy}>
+            {fullBackupBusy ? <Loader2 className="animate-spin" /> : <Download />} نزّل نسخة
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            {backupStatus.data?.stored
+              ? "آخر نسخة اتنزّلت: " + new Date(backupStatus.data.last_date ?? "").toLocaleString("ar-EG") + " · الحجم " + (Math.round(Number(backupStatus.data.last_size_bytes ?? 0) / 1024 / 102.4) / 10) + " ميجا · " + (backupStatus.data.last_rows ?? 0) + " صف"
+              : "لسه مفيش نسخة اتنزّلت من هنا."}
+          </p>
+        </div>
         {!platformOwner.data && (
         <div className="space-y-2">
           <p className="text-sm text-muted-foreground">نزّل نسخة JSON من بيانات نشاطك: العملاء والخطوط والفواتير والباقات والمجموعات وإعدادات النشاط. يمكن استيرادها لاحقًا إلى نشاطك نفسه. لا تتضمن النسخة ملفات صور إيصالات الفواتير المخزنة.</p>
