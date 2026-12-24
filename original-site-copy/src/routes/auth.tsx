@@ -137,6 +137,14 @@ function AuthPage() {
   // height the form always had. The page moves; the box does not jump.
   const notesRef = useRef<HTMLTextAreaElement | null>(null);
   const NOTES_MAX_HEIGHT = 88;
+  /**
+   * Roughly the space an Android keyboard takes. The page is given this much
+   * room beneath the field while it is focused, because a phone keyboard
+   * overlays the page instead of shrinking it, and without the room the end of
+   * the document is the keyboard's top edge.
+   */
+  const NOTES_KEYBOARD_ROOM = 340;
+  const [notesFocused, setNotesFocused] = useState(false);
 
   const fitNotes = () => {
     const element = notesRef.current;
@@ -147,28 +155,40 @@ function AuthPage() {
     element.style.overflowY = element.scrollHeight > NOTES_MAX_HEIGHT ? "auto" : "hidden";
   };
 
-  // A phone keyboard covers the bottom of the screen. When it opens, or when a
-  // line is typed past the fold, the field is moved back into the part of the
-  // screen the merchant can actually see.
-  const keepNotesVisible = () => {
+  /**
+   * Moves the field into the middle of the part of the screen that is not
+   * covered. It reads the visual viewport when the browser provides one, and
+   * otherwise assumes the keyboard is over the bottom of the window, which is
+   * what actually happens on the phone this was reported from.
+   */
+  const scrollNotesIntoView = () => {
     const element = notesRef.current;
     if (!element) return;
     const viewport = window.visualViewport;
-    const visibleBottom = viewport ? viewport.height : window.innerHeight;
+    // visualViewport does not shrink on the phone this was reported from, so it
+    // cannot be trusted to say the keyboard is there. On a touch screen the
+    // keyboard is assumed to cover the bottom of the window even when the
+    // browser reports the full height.
+    const reported = viewport ? Math.max(0, window.innerHeight - viewport.height) : 0;
+    const touch = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    const covered = Math.max(reported, touch ? NOTES_KEYBOARD_ROOM : 0);
+    const visibleBottom = window.innerHeight - covered;
     const rect = element.getBoundingClientRect();
-    const hidden = rect.bottom - (visibleBottom - 16);
-    if (hidden > 0) window.scrollBy({ top: hidden, behavior: "smooth" });
+    const overlap = rect.bottom - (visibleBottom - 24);
+    if (overlap > 0) window.scrollBy({ top: overlap, behavior: "auto" });
+    if (rect.top < 8) window.scrollBy({ top: rect.top - 8, behavior: "auto" });
   };
 
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!viewport) return;
-    const onViewportResize = () => {
-      if (document.activeElement === notesRef.current) keepNotesVisible();
-    };
-    viewport.addEventListener("resize", onViewportResize);
-    return () => viewport.removeEventListener("resize", onViewportResize);
-  }, []);
+  /**
+   * Browsers report the keyboard opening at different moments, and some report
+   * it very late. One scroll on focus is not enough, so the page tries again a
+   * few times over the following second and a half.
+   */
+  const bringNotesUp = () => {
+    [0, 120, 260, 420, 620, 850, 1150, 1500].forEach((delay) => {
+      window.setTimeout(scrollNotesIntoView, delay);
+    });
+  };
   const [supportWhatsapp, setSupportWhatsapp] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState("");
@@ -789,7 +809,7 @@ function AuthPage() {
 
   const isRequest = mode === "request";
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-hidden bg-background px-4 py-6">
+    <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-background px-4 py-6">
       <div aria-hidden="true" className="pointer-events-none absolute -top-24 -end-24 size-72 rounded-full bg-[#e30613]/12 blur-3xl" />
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 -start-24 size-80 rounded-full bg-[#6f2c91]/14 blur-3xl" />
       {isRequest && joinSection && (
@@ -913,20 +933,25 @@ function AuthPage() {
                         setNotes(e.target.value);
                         fitNotes();
                       }}
-                      onInput={keepNotesVisible}
-                      onFocus={() => {
-                        // The keyboard takes a moment to open; wait for it, then
-                        // make sure the field is above it.
-                        window.setTimeout(() => {
-                          fitNotes();
-                          keepNotesVisible();
-                        }, 300);
+                      onInput={() => {
+                        fitNotes();
+                        scrollNotesIntoView();
                       }}
+                      onFocus={() => {
+                        setNotesFocused(true);
+                        fitNotes();
+                        bringNotesUp();
+                      }}
+                      onBlur={() => setNotesFocused(false)}
                       className="min-h-[42px] max-h-[88px] resize-none overflow-hidden"
                       placeholder="عرفنا باختصار طبيعة نشاطك..."
                     />
                   </Field>
                   <p className="text-xs text-muted-foreground">إرسال الطلب لا ينشئ حسابًا تلقائيًا. دخول المنصة متاح بعد مراجعة الطلب والموافقة عليه.</p>
+                  {/* Scrollable room under the field while the keyboard is up, so
+                      the field can sit above it even when it is the last thing
+                      on the page. */}
+                  {notesFocused && <div aria-hidden style={{ height: NOTES_KEYBOARD_ROOM }} />}
                 </>
               )}
               {mode !== "forgot" && !isRequest && (
