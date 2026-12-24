@@ -74,6 +74,48 @@ function safeError(error: unknown): string {
 }
 
 /**
+ * Turns package rows into what the prompt sees, each one carrying the section
+ * it belongs to and the network that section runs on. A row is stamped from its
+ * own tenant_id, so a package can never be labelled with another section's
+ * network however similar its name or price is to a neighbour's.
+ */
+export function toPromptPackages(
+  rows: Record<string, unknown>[],
+  sectionNames: Map<string, string>,
+  sectionNetworks: Map<string, string>,
+): PackageInfo[] {
+  return visiblePackages(
+    rows.map((row) => {
+      const tenantId = String(row["tenant_id"] ?? "");
+      return {
+        ...row,
+        section: sectionNames.get(tenantId) ?? "",
+        network: sectionNetworks.get(tenantId) ?? "",
+      };
+    }),
+  );
+}
+
+/**
+ * The packages a customer may be quoted for these sections.
+ *
+ * This is the same table and the same two conditions the public price list
+ * uses: `is_active` and `is_public`. A package the merchant hid from his link
+ * (`is_public = false`) or retired (`is_active = false`) is never returned, so
+ * the reply path cannot offer it. Nothing is cached: the query runs on every
+ * message, so hiding a package takes effect on the next one.
+ */
+export async function loadSectionPackages(db: any, tenantIds: string[]) {
+  return db
+    .from("packages")
+    .select("tenant_id,name,type,size_gb,minutes,price,is_active,is_public")
+    .in("tenant_id", tenantIds)
+    .eq("is_active", true)
+    .eq("is_public", true)
+    .order("price", { ascending: true });
+}
+
+/**
  * Reads the merchant's own Gemini key, model, business details and packages.
  * Every section the number serves contributes its details and its packages, so
  * one answer can cover a number shared between a merchant's own sections.
@@ -100,13 +142,7 @@ async function loadMerchantConfig(db: any, tenantIds: string[], connectionId: st
     db.from("tenant_assistant_preferences").select("model").eq("owner_id", ownerId).eq("tenant_id", tenantIds[0]).maybeSingle(),
     // The same packages the merchant publishes on the public price list: the
     // ones a customer is allowed to be quoted.
-    db
-      .from("packages")
-      .select("tenant_id,name,type,size_gb,minutes,price,is_active,is_public")
-      .in("tenant_id", tenantIds)
-      .eq("is_active", true)
-      .eq("is_public", true)
-      .order("price", { ascending: true }),
+    loadSectionPackages(db, tenantIds),
   ]);
   if (settings.error || key.error || preference.error) return { error: "config_unreadable" as const };
   if (packages.error) console.error("[WhatsApp AI] package list unreadable");
@@ -131,7 +167,7 @@ async function loadMerchantConfig(db: any, tenantIds: string[], connectionId: st
   for (const row of (tenants.data ?? []) as Record<string, unknown>[]) {
     const id = String(row.id ?? "");
     sectionNames.set(id, String(row.name ?? ""));
-    sectionNetworks.set(id, isWeTenantSlug(String(row.slug ?? "")) ? "WE" : "اتصالات");
+    sectionNetworks.set(id, isWeTenantSlug(String(row.slug ?? "")) ? "وي" : "اتصالات");
   }
   for (const row of settingsRows) {
     const id = String(row.tenant_id ?? "");
@@ -149,11 +185,10 @@ async function loadMerchantConfig(db: any, tenantIds: string[], connectionId: st
   });
   // The query already asks for active and public rows only; the same rule runs
   // again here so a package can never reach the prompt on a query mistake.
-  const list: PackageInfo[] = visiblePackages(
-    ((packages.data ?? []) as Record<string, unknown>[]).map((row) => ({
-      ...row,
-      section: sectionNames.get(String(row.tenant_id ?? "")) ?? "",
-    })),
+  const list: PackageInfo[] = toPromptPackages(
+    (packages.data ?? []) as Record<string, unknown>[],
+    sectionNames,
+    sectionNetworks,
   );
 
   return {
