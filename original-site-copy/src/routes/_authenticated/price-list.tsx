@@ -93,6 +93,34 @@ function PriceListPage() {
   const hiddenCount = list.filter((p) => !p.is_public).length;
   const url = linkQuery.data ? priceListUrl(linkQuery.data) : "";
 
+  // The public price list is a paid-plan feature. The server refuses the token for a
+  // free account, so the page says what the feature needs and points at the upgrade
+  // instead of showing a link that leads nowhere.
+  if (linkQuery.data === null) {
+    return (
+      <div className="space-y-4">
+        <div className="flex justify-start">
+          <button
+            type="button"
+            onClick={() => void navigate({ to: "/packages" })}
+            aria-label="رجوع"
+            className="inline-flex items-center gap-1 rounded-full border bg-card px-2.5 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowRight className="size-3.5" /> رجوع
+          </button>
+        </div>
+        <Card className="space-y-3 p-4">
+          <h1 className="text-2xl font-extrabold">لينك الباقات</h1>
+          <p className="text-sm leading-6 text-muted-foreground">
+            صفحة عرض الباقات جزء من الخطة المدفوعة: لينك واحد تشاركه مع عملائك، ويشوفوا فيه باقات كل قسم وأسعارها من غير تسجيل دخول.
+          </p>
+          <Button className="w-full" onClick={() => void navigate({ to: "/subscription" })}>اشترك في الخطة المدفوعة</Button>
+          <p className="text-xs leading-5 text-muted-foreground">حسابك على الخطة المجانية أو اشتراكه انتهى. بعد الاشتراك أو خلال التجربة السارية، اللينك هيتفتح تلقائيًا.</p>
+        </Card>
+      </div>
+    );
+  }
+
   async function switchSection(section: SectionRow) {
     if (section.id === activeId || switching) return;
     setSwitching(true);
