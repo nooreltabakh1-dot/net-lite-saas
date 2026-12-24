@@ -863,6 +863,13 @@ function cairoDayDifference(later: Date, earlier: Date): number {
 export async function sendDailySubscriptionReminders() {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
 
+  // Free mode pauses every subscription clock, so no reminder may go out while
+  // the whole platform is free: the dates only move when free mode ends.
+  const { data: freeModeRow, error: freeModeError } = await db.from("platform_billing_settings")
+    .select("free_mode").eq("id", true).maybeSingle();
+  if (freeModeError) throw new Error("تعذر التحقق من وضع المجانية قبل إرسال التذكيرات: " + freeModeError.message);
+  if (freeModeRow?.free_mode === true) return { tenantsNotified: 0, skippedForFreeMode: true };
+
   // Resolve the single platform owner's legacy tenant and fail closed if the
   // owner identity cannot be resolved. The owner must never receive merchant
   // subscription reminders from the merchant-facing scheduled job.

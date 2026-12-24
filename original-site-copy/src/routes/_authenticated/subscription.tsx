@@ -393,13 +393,13 @@ export function MerchantPlatformSubscription() {
     </Card>
   </div>;
   if (platformBillingSettings.data?.free_mode === true) return <div className="space-y-5" dir="rtl">
-    <div><h1 className="text-2xl font-bold">المنصة مجانية بالكامل</h1><p className="mt-1 text-sm text-muted-foreground">إدارة المنصة فعّلت وضع المجانية الشاملة لجميع التجار.</p></div>
+    <div><h1 className="text-2xl font-bold">كل حاجة مفتوحة</h1><p className="mt-1 text-sm text-muted-foreground">الموقع شغال بالكامل من غير أي رسوم.</p></div>
     <Card className="space-y-3 border-emerald-500/40 bg-emerald-500/[0.04] p-4 sm:p-5">
-      <Pill tone="success">كل المميزات مفتوحة</Pill>
-      <p className="text-lg font-bold">حسابك متاح بالكامل بدون اشتراك أو رسوم.</p>
-      <ul className="space-y-2 text-sm"><li>✓ كل المميزات المتقدمة متاحة.</li><li>✓ لا يوجد حد أقصى لعدد العملاء.</li><li>✓ لا توجد طلبات دفع أو تجديد أثناء فترة المجانية.</li><li>✓ مدد الاشتراكات السابقة محفوظة ومتوقفة مؤقتًا، وتُستكمل عند انتهاء وضع المجانية.</li></ul>
-      <p className="text-xs text-muted-foreground">لن يتم حذف بياناتك أو تغيير سجلات اشتراكك أو مدفوعاتك السابقة.</p>
+      <Pill tone="success">مفتوح بالكامل</Pill>
+      <p className="text-lg font-bold">كل المميزات متاحة لحسابك.</p>
+      <ul className="space-y-2 text-sm"><li>✓ كل المميزات المتقدمة متاحة.</li><li>✓ مفيش حد أقصى لعدد العملاء.</li><li>✓ مفيش أي رسوم ولا دفعات.</li></ul>
     </Card>
+  </div>;
   </div>;
     if (subscription.isLoading || requests.isLoading || pendingRequest.isLoading || methods.isLoading || customers.isLoading) return <Loading label="جارٍ تحميل بيانات الاشتراك..." />;
   if (subscription.error) return <ErrorBox error={subscription.error} onRetry={() => void subscription.refetch()} />;

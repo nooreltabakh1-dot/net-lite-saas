@@ -808,7 +808,7 @@ function TenantAppShell() {
           <EtisalatHeaderBrand slug={tenantContext.data?.tenant_slug ?? null} />
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
-          {DESKTOP_NAV.map((n) => (
+          {DESKTOP_NAV.filter((n) => !(globalFreeMode && n.to === "/subscription")).map((n) => (
             <Link
               key={n.to}
               to={n.to}
@@ -905,7 +905,7 @@ function TenantAppShell() {
             </div>
           ) : (
             <>
-              {subscriptionBannerVisible && !isAssistantScreen && !isSubscriptionScreen && !platformSubscription.isLoading && !platformSubscription.error && (
+              {subscriptionBannerVisible && !globalFreeMode && !isAssistantScreen && !isSubscriptionScreen && !platformSubscription.isLoading && !platformSubscription.error && (
                 <div className={cn(
                   "nl-subscription-banner mb-3 flex items-center gap-1 rounded-lg border border-amber-400/55 bg-gradient-to-r from-amber-100/85 via-yellow-50/80 to-amber-100/85 px-2 py-1 shadow-[0_4px_14px_rgba(180,130,20,0.12),inset_0_1px_0_rgba(255,255,255,0.65)] backdrop-blur-xl dark:border-amber-300/25 dark:from-amber-500/15 dark:via-yellow-400/10 dark:to-amber-500/15",
                 )}>
