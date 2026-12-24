@@ -139,14 +139,17 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         // read here; without them every answer paused the customer for 30 minutes.
         let recentOwnReplies: string[] = [];
         if (message.fromMe) {
+          // The echo does not always carry the customer's number - sometimes it
+          // carries an internal id - so the match is by text across the sections
+          // on this number, not by the number the echo claims.
           const sent = await db
             .from("whatsapp_incoming_messages")
             .select("reply_body")
             .in("tenant_id", sections)
-            .eq("from_number", message.from)
             .eq("status", "replied")
+            .gte("created_at", new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString())
             .order("created_at", { ascending: false })
-            .limit(5);
+            .limit(20);
           if (sent.error) {
             console.error("[WhatsApp webhook] reply history read failed");
           } else {
