@@ -196,3 +196,92 @@ describe("decideInbound guards", () => {
     expect(decideInbound(parsed!, connected)).toEqual({ action: "ignore", reason: "malformed" });
   });
 });
+
+/**
+ * The shape Omdaa really delivers, read from the provider's own stored events.
+ * A direct chat arrives as a linked identity (`@lid`), the phone number sits on
+ * `message.sender.number` and the group/broadcast marks are booleans on the
+ * message. These cases pin that shape so the guards keep reading it correctly.
+ */
+describe("the payload Omdaa actually sends", () => {
+  function realMessage(overrides: Record<string, unknown> = {}) {
+    return {
+      event: "message.received",
+      sessionId: "sess_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      data: {
+        sessionId: "sess_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        userId: "user_1",
+        message: {
+          messageId: "3EB0ABCDEF",
+          remoteJid: "1111111111111111111@lid",
+          fromMe: false,
+          type: "text",
+          content: { text: "عندكم توصيل؟" },
+          key: { id: "3EB0ABCDEF", remoteJid: "1111111111111111111@lid", fromMe: false, participant: "" },
+          isGroup: false,
+          isBroadcast: false,
+          status: "delivered",
+          sender: { number: "201112223334", name: "عميل" },
+          identity: {
+            sourceJid: "1111111111111111111@lid",
+            pnJid: "201112223334@s.whatsapp.net",
+            lidJid: "1111111111111111111@lid",
+          },
+          ...overrides,
+        },
+        from: "1111111111111111111@lid",
+        type: "received",
+      },
+    };
+  }
+
+  it("reads the customer's phone number, not the linked-identity id", () => {
+    const parsed = parseOmdaaEvent(realMessage());
+    expect(parsed).not.toBeNull();
+    expect(parsed).toMatchObject({
+      event: "message.received",
+      messageId: "3EB0ABCDEF",
+      from: "201112223334",
+      text: "عندكم توصيل؟",
+      isGroup: false,
+      isBroadcast: false,
+      fromMe: false,
+    });
+    expect(parsed!.sessionId).toHaveLength(69);
+    expect(decideInbound(parsed!, connected)).toEqual({ action: "reply" });
+  });
+
+  it("falls back to the identity's phone JID when the sender block is absent", () => {
+    const parsed = parseOmdaaEvent(realMessage({ sender: undefined }));
+    expect(parsed!.from).toBe("201112223334");
+  });
+
+  it("refuses a group message by its own flag", () => {
+    const parsed = parseOmdaaEvent(
+      realMessage({
+        isGroup: true,
+        remoteJid: "120363000000000000@g.us",
+        sender: undefined,
+        identity: undefined,
+        key: { id: "3EB0ABCDEF", remoteJid: "120363000000000000@g.us", fromMe: false, participant: "201112223334@s.whatsapp.net" },
+      }),
+    );
+    expect(parsed!.isGroup).toBe(true);
+    expect(decideInbound(parsed!, connected)).toEqual({ action: "ignore", reason: "group" });
+  });
+
+  it("refuses a broadcast by its own flag", () => {
+    const parsed = parseOmdaaEvent(realMessage({ isBroadcast: true, remoteJid: "status@broadcast" }));
+    expect(decideInbound(parsed!, connected)).toEqual({ action: "ignore", reason: "broadcast" });
+  });
+
+  it("treats the merchant's own message as a handover, not a reply", () => {
+    const parsed = parseOmdaaEvent(realMessage({ fromMe: true }));
+    expect(decideInbound(parsed!, connected)).toEqual({ action: "handover" });
+  });
+
+  it("still recognises the merchant's own number when it writes in", () => {
+    const parsed = parseOmdaaEvent(realMessage({ sender: { number: "201001234567" } }));
+    expect(decideInbound(parsed!, connected)).toEqual({ action: "ignore", reason: "own_number" });
+  });
+});

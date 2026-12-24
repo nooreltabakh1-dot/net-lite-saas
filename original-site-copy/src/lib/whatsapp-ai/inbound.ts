@@ -98,18 +98,27 @@ export function normalizeWhatsappNumber(raw: string): string {
   return digits;
 }
 
-function isGroupChat(chatJid: string, data: Record<string, unknown>): boolean {
-  if (chatJid.endsWith("@g.us")) return true;
-  if (data["isGroup"] === true || data["isGroupChat"] === true) return true;
-  const chatType = firstString(data["chatType"], data["type"]).toLowerCase();
+function isGroupChat(
+  chatJid: string,
+  message: Record<string, unknown>,
+  data: Record<string, unknown>,
+): boolean {
+  // Omdaa marks the chat on the message itself; the JID suffix is the fallback.
+  if (message["isGroup"] === true || data["isGroup"] === true || data["isGroupChat"] === true) return true;
+  if (chatJid.toLowerCase().endsWith("@g.us")) return true;
+  const chatType = firstString(message["chatType"], data["chatType"]).toLowerCase();
   return chatType === "group" || chatType === "groupchat";
 }
 
-function isBroadcastChat(chatJid: string, data: Record<string, unknown>): boolean {
+function isBroadcastChat(
+  chatJid: string,
+  message: Record<string, unknown>,
+  data: Record<string, unknown>,
+): boolean {
+  if (message["isBroadcast"] === true || data["isBroadcast"] === true || data["isStatus"] === true) return true;
   const lower = chatJid.toLowerCase();
   if (lower === "status@broadcast" || lower.includes("broadcast")) return true;
-  if (data["isBroadcast"] === true || data["isStatus"] === true) return true;
-  return firstString(data["chatType"], data["type"]).toLowerCase() === "broadcast";
+  return firstString(message["chatType"], data["chatType"]).toLowerCase() === "broadcast";
 }
 
 /**
@@ -131,29 +140,39 @@ export function parseOmdaaEvent(raw: unknown): ParsedOmdaaMessage | null {
   const event = normalizeEvent(body["event"] ?? data["event"]);
   if (!INCOMING_EVENTS.has(event) && !OUTGOING_EVENTS.has(event)) return null;
 
+  const sender = asRecord(message["sender"]);
+  const identity = asRecord(message["identity"]);
+
   const sessionId = firstString(
     body["sessionId"],
     data["sessionId"],
+    message["sessionId"],
     body["instance"],
     data["instance"],
   );
 
   const messageId = firstString(
     data["messageId"],
-    data["id"],
     message["messageId"],
     message["id"],
     key["id"],
+    data["id"],
   );
 
+  // A direct chat arrives under the linked-identity form (`@lid`), so the
+  // phone number has to come from the sender or the identity block: reading
+  // the JID instead would address the reply to a LID, not to the customer.
   const from = normalizeWhatsappNumber(
     firstString(
+      sender["number"],
       data["senderNumber"],
-      data["from"],
       message["senderNumber"],
-      message["from"],
+      identity["pnJid"],
       key["remoteJidAlt"],
       key["remoteJid"],
+      message["remoteJid"],
+      data["from"],
+      message["from"],
       data["chatId"],
       data["to"],
       message["to"],
@@ -161,8 +180,9 @@ export function parseOmdaaEvent(raw: unknown): ParsedOmdaaMessage | null {
   );
 
   const chatJid = firstString(
-    key["remoteJidAlt"],
+    message["remoteJid"],
     key["remoteJid"],
+    key["remoteJidAlt"],
     data["chatId"],
     data["remoteJid"],
     data["senderNumber"],
@@ -172,12 +192,12 @@ export function parseOmdaaEvent(raw: unknown): ParsedOmdaaMessage | null {
   );
 
   const text = firstString(
+    content["text"],
     typeof data["message"] === "string" ? data["message"] : "",
     data["body"],
     data["text"],
     message["text"],
     message["body"],
-    content["text"],
     message["conversation"],
     asRecord(message["extendedTextMessage"])["text"],
     wire["conversation"],
@@ -185,8 +205,8 @@ export function parseOmdaaEvent(raw: unknown): ParsedOmdaaMessage | null {
   );
 
   const fromMe =
-    data["fromMe"] === true ||
     message["fromMe"] === true ||
+    data["fromMe"] === true ||
     key["fromMe"] === true;
 
   return {
@@ -197,8 +217,8 @@ export function parseOmdaaEvent(raw: unknown): ParsedOmdaaMessage | null {
     text,
     chatJid,
     fromMe,
-    isGroup: isGroupChat(chatJid, data),
-    isBroadcast: isBroadcastChat(chatJid, data),
+    isGroup: isGroupChat(chatJid, message, data),
+    isBroadcast: isBroadcastChat(chatJid, message, data),
   };
 }
 
