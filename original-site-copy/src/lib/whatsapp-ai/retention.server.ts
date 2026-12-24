@@ -1,13 +1,16 @@
 /**
  * Daily retention for the WhatsApp auto-reply tables.
  *
- * The merchant asked that message history not pile up: a day is enough for the
- * settings card and for blocking a provider retry, and nothing older is worth
- * keeping. The window lives in the platform settings row so it can be raised
- * without a deploy.
+ * The merchant does not want the whole conversation held: three messages per
+ * customer conversation are enough to follow one thing after another, and a day
+ * is long enough to answer a provider retry and to fill the settings card.
+ * Both numbers live in the platform settings row and in one constant here, so
+ * the window can be raised without a deploy.
  */
 
 export const DEFAULT_RETENTION_HOURS = 24;
+/** Messages kept per customer conversation, newest first. */
+export const KEEP_PER_CONVERSATION = 3;
 
 /** The window in hours, from the settings row, falling back to one day. */
 export function readRetentionHours(row: { message_retention_hours?: unknown } | null | undefined): number {
@@ -23,6 +26,8 @@ export function retentionCutoff(now: Date, hours: number): Date {
 
 export type RetentionResult = {
   hours: number;
+  /** How many messages each conversation keeps; 0 when the trim could not run. */
+  keep: number;
   cutoff: string;
   removed: number;
   remaining: number;
@@ -30,9 +35,11 @@ export type RetentionResult = {
 };
 
 /**
- * Deletes inbound message rows older than the window, plus the handover pauses
- * that have already expired. Both exist only to answer one message or pause one
- * conversation, so nothing that is still useful is removed.
+ * Trims every conversation to its newest few messages and deletes anything
+ * older than the window, plus the handover pauses that have already expired.
+ *
+ * The trim runs in the database in one statement: with many merchants, walking
+ * conversation by conversation would be thousands of round trips a night.
  */
 export async function pruneWhatsappMessages(db: any, now: Date = new Date()): Promise<RetentionResult> {
   const settings = await db
@@ -45,8 +52,30 @@ export async function pruneWhatsappMessages(db: any, now: Date = new Date()): Pr
   const hours = readRetentionHours(settings.data);
   const cutoff = retentionCutoff(now, hours).toISOString();
 
-  // The settings card shows the last message, so the newest row always stays,
-  // even for a merchant who has been quiet longer than the window.
+  const trimmed = await db.rpc("prune_whatsapp_messages", {
+    p_hours: hours,
+    p_keep: KEEP_PER_CONVERSATION,
+    p_now: now.toISOString(),
+  });
+  if (!trimmed.error) {
+    const row = (Array.isArray(trimmed.data) ? trimmed.data[0] : trimmed.data) as
+      | { removed?: unknown; remaining?: unknown; handovers_removed?: unknown }
+      | null
+      | undefined;
+    return {
+      hours,
+      keep: KEEP_PER_CONVERSATION,
+      cutoff,
+      removed: Number(row?.removed ?? 0),
+      remaining: Number(row?.remaining ?? 0),
+      handoversRemoved: Number(row?.handovers_removed ?? 0),
+    };
+  }
+
+  // The trim ships in a migration. Until it is applied the age window still
+  // runs, so nothing piles up, and the log names the half that is missing.
+  console.error("[WhatsApp AI] retention trim unavailable", String(trimmed.error?.message ?? "").slice(0, 120));
+
   const newest = await db
     .from("whatsapp_incoming_messages")
     .select("id")
@@ -73,6 +102,7 @@ export async function pruneWhatsappMessages(db: any, now: Date = new Date()): Pr
 
   return {
     hours,
+    keep: 0,
     cutoff,
     removed: Array.isArray(removedRows.data) ? removedRows.data.length : 0,
     remaining: Number(remainingRows.count ?? 0),

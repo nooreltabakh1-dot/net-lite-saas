@@ -22,7 +22,8 @@ import {
  */
 
 const OMDAA = "https://omdaa.com/api/v1";
-const HISTORY_LIMIT = 8;
+/** Rows read for the thread; retention keeps only the newest three. */
+const HISTORY_LIMIT = 3;
 /** Characters kept from each earlier message in the same conversation. */
 const HISTORY_CHARS = 600;
 /** Characters kept from the customer's new message. */
@@ -153,6 +154,23 @@ async function loadMerchantConfig(db: any, tenantIds: string[], connectionId: st
     sections,
     packages: list,
   };
+}
+
+/**
+ * The last few messages as the model sees them.
+ *
+ * The bot's own holding line is left out of the history. It carries no fact
+ * about the merchant, and a history full of apologies is how the model learns
+ * to answer a real question with one: a customer asking what the packages are
+ * got the apology back because the four replies before it were the same line.
+ */
+export function historyTurns(rows: Array<{ body?: string; reply_body?: string }>) {
+  return rows.reverse().flatMap((row) => [
+    { role: "user", parts: [{ text: String(row.body ?? "").slice(0, HISTORY_CHARS) }] },
+    ...(row.reply_body && String(row.reply_body).trim() !== HOLDING_REPLY
+      ? [{ role: "model", parts: [{ text: String(row.reply_body).slice(0, HISTORY_CHARS) }] }]
+      : []),
+  ]);
 }
 
 async function claimRow(db: any, tenantId: string, providerMessageId: string): Promise<boolean> {
@@ -301,12 +319,7 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
 
   // Only this one conversation, and only a short tail of it: enough for the
   // model to follow the thread, small enough to keep every call cheap.
-  const conversation = (history.data ?? [])
-    .reverse()
-    .flatMap((row: { body?: string; reply_body?: string }) => [
-      { role: "user", parts: [{ text: String(row.body ?? "").slice(0, HISTORY_CHARS) }] },
-      ...(row.reply_body ? [{ role: "model", parts: [{ text: String(row.reply_body).slice(0, HISTORY_CHARS) }] }] : []),
-    ]);
+  const conversation = historyTurns((history.data ?? []) as { body?: string; reply_body?: string }[]);
 
   const omdaaKey = process.env["OMDAA_API_KEY"];
   if (!omdaaKey) {
@@ -425,25 +438,27 @@ export async function generateReply(
         const body = await response.text().catch(() => "");
         const reason = body.replace(/\s+/g, " ").trim().slice(0, 200);
         detail = `gemini_status_${response.status}${reason ? `: ${reason}` : ""}`;
-        continue;
-      }
-      const body = (await response.json()) as {
-        candidates?: { content?: { parts?: { text?: string }[] } }[];
-      };
-      const reply = (body.candidates?.[0]?.content?.parts ?? [])
-        .map((part) => part.text ?? "")
-        .join("")
-        .trim();
-      if (!reply) {
+      } else {
+        const body = (await response.json()) as {
+          candidates?: { content?: { parts?: { text?: string }[] } }[];
+        };
+        const reply = (body.candidates?.[0]?.content?.parts ?? [])
+          .map((part) => part.text ?? "")
+          .join("")
+          .trim();
+        if (reply) {
+          // Which model answered, and how long it took. Without this a chain
+          // that quietly fell back reads exactly like one that did not.
+          console.log("[WhatsApp AI] answered", model, `${Date.now() - started}ms`, `attempt ${attempt + 1}`);
+          return { ok: true, reply };
+        }
         detail = "gemini_empty_reply";
-        continue;
       }
-      return { ok: true, reply };
     } catch (error) {
       detail = safeError(error);
     }
-    // Each attempt names itself: one line per model, so the next failure says
-    // which model failed and why instead of only the last one.
+    // Every failed attempt names itself, whatever went wrong. An HTTP error
+    // used to skip this line, which hid a dead model name completely.
     console.error("[WhatsApp AI] attempt failed", model, detail);
   }
   return { ok: false, detail };
