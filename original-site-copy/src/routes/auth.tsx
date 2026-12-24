@@ -134,32 +134,11 @@ function AuthPage() {
   const [joinSection, setJoinSection] = useState<"we" | "etisalat" | null>(null);
 
   // The notes box starts at one line and grows with what is typed, up to the
-  // height the form always had. The page moves; the box does not jump.
+  // height the form always had, and then scrolls inside itself. Nothing here
+  // touches the page: how the page scrolls when the keyboard opens is the
+  // browser's own business.
   const notesRef = useRef<HTMLTextAreaElement | null>(null);
   const NOTES_MAX_HEIGHT = 88;
-  /**
-   * Roughly the space an Android keyboard takes. The page is given this much
-   * room beneath the field while it is focused, because a phone keyboard
-   * overlays the page instead of shrinking it, and without the room the end of
-   * the document is the keyboard's top edge.
-   */
-  const NOTES_KEYBOARD_ROOM = 340;
-  const [notesFocused, setNotesFocused] = useState(false);
-  // The room lives past the end of the page, not inside the form: it lengthens
-  // the page so the field can rise above the keyboard, without touching the
-  // card's own size, the page's colours, or anything the merchant is looking at.
-  const roomRef = useRef<HTMLDivElement | null>(null);
-  const roomHeightRef = useRef(0);
-  // A tap somewhere else is on its way to a button. The page must not move out
-  // from under that finger, so that kind of release does not scroll.
-  const pointerReleaseRef = useRef(false);
-  // The scroll attempts scheduled when the field takes focus, so they can be
-  // cancelled the moment it loses it instead of pulling the page back down.
-  const notesTimersRef = useRef<number[]>([]);
-  // The tallest the window has been, so a window that comes back to that height
-  // can be read as "the keyboard is gone" even when the browser never reports
-  // the keyboard in the first place.
-  const tallestWindowRef = useRef(0);
 
   const fitNotes = () => {
     const element = notesRef.current;
@@ -168,181 +147,6 @@ function AuthPage() {
     const next = Math.min(element.scrollHeight, NOTES_MAX_HEIGHT);
     element.style.height = `${next}px`;
     element.style.overflowY = element.scrollHeight > NOTES_MAX_HEIGHT ? "auto" : "hidden";
-  };
-
-  /**
-   * Moves the field into the middle of the part of the screen that is not
-   * covered. It reads the visual viewport when the browser provides one, and
-   * otherwise assumes the keyboard is over the bottom of the window, which is
-   * what actually happens on the phone this was reported from.
-   */
-  const scrollNotesIntoView = () => {
-    const element = notesRef.current;
-    // Nothing may move the page for a field that is no longer the one being
-    // typed in.
-    if (!element || document.activeElement !== element) return;
-    const viewport = window.visualViewport;
-    // visualViewport does not shrink on the phone this was reported from, so it
-    // cannot be trusted to say the keyboard is there. On a touch screen the
-    // keyboard is assumed to cover the bottom of the window even when the
-    // browser reports the full height.
-    const reported = viewport ? Math.max(0, window.innerHeight - viewport.height) : 0;
-    const touch = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
-    const covered = Math.max(reported, touch ? NOTES_KEYBOARD_ROOM : 0);
-    const visibleBottom = window.innerHeight - covered;
-    const rect = element.getBoundingClientRect();
-    const overlap = rect.bottom - (visibleBottom - 24);
-    if (overlap > 0) {
-      // A page can only scroll as far as its own length allows, and here that
-      // is the keyboard's top edge. The room is grown by exactly the shortfall,
-      // out of the flow, so growing it moves nothing on the screen.
-      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      const stillScrolling = Math.max(0, maxScroll - window.scrollY);
-      const shortfall = Math.round(overlap - stillScrolling);
-      if (shortfall > 0) {
-        const next = Math.min(NOTES_KEYBOARD_ROOM, roomHeightRef.current + shortfall);
-        const room = roomRef.current;
-        if (room && next > roomHeightRef.current) {
-          roomHeightRef.current = next;
-          room.style.height = `${next}px`;
-        }
-      }
-      window.scrollBy({ top: overlap, behavior: "auto" });
-    }
-    if (rect.top < 8) window.scrollBy({ top: rect.top - 8, behavior: "auto" });
-  };
-
-  /**
-   * Takes the room away and puts the page back at its top, which is what the
-   * merchant sees as "the page went back to normal". A tap on a button is the
-   * exception: the page must not move between the finger going down and the
-   * click landing.
-   */
-  const takeRoomAway = (returnToTop: boolean) => {
-    stopBringingNotesUp();
-    const room = roomRef.current;
-    if (room) room.style.height = "0px";
-    roomHeightRef.current = 0;
-    setNotesFocused(false);
-    if (!returnToTop) return;
-    // The browser can scroll the page itself a moment after the focus changes,
-    // so the top is asked for again on the next frames rather than once.
-    const toTop = () => {
-      if (document.activeElement === notesRef.current) return;
-      window.scrollTo({ top: 0, behavior: "auto" });
-    };
-    toTop();
-    window.requestAnimationFrame(toTop);
-    window.setTimeout(toTop, 90);
-    window.setTimeout(toTop, 300);
-  };
-
-  /**
-   * Browsers report the keyboard opening at different moments, and some report
-   * it very late. One scroll on focus is not enough, so the page tries again a
-   * few times over the following second and a half.
-   */
-  /**
-   * The keyboard closes in more than one way: the field can lose focus, the
-   * merchant can tap anywhere else, or the phone can put the keyboard away and
-   * leave the field focused. All three take the extra room away, so the page
-   * never keeps a screen of empty space under a closed keyboard.
-   */
-  useEffect(() => {
-    if (!notesFocused) return;
-    const onPointerDown = (event: Event) => {
-      const element = notesRef.current;
-      if (element && event.target instanceof Node && element.contains(event.target)) return;
-      pointerReleaseRef.current = true;
-      // A tap on a button or a link must not move the page out from under the
-      // finger; a tap on the page itself is the merchant coming back to the
-      // page, and that puts it back at its top.
-      const target = event.target instanceof Element ? event.target : null;
-      const onControl = Boolean(target?.closest("button, a, input, textarea, select, [role=button]"));
-      takeRoomAway(!onControl);
-    };
-    const onFocusElsewhere = (event: Event) => {
-      const element = notesRef.current;
-      if (element && event.target instanceof Node && element.contains(event.target)) return;
-      takeRoomAway(true);
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") takeRoomAway(true);
-    };
-    const onViewportChange = () => {
-      const viewport = window.visualViewport;
-      const reported = viewport ? Math.max(0, window.innerHeight - viewport.height) : 0;
-      const tallest = tallestWindowRef.current;
-      // Either the browser says the visible area is whole again, or the window
-      // is back to the tallest height it has ever had.
-      if (reported < 80 || (tallest > 0 && window.innerHeight >= tallest - 40)) {
-        takeRoomAway(true);
-      }
-    };
-    const checkFocus = window.setInterval(() => {
-      const element = notesRef.current;
-      if (element && document.activeElement !== element) takeRoomAway(true);
-    }, 400);
-    // Newer Android browsers report the keyboard itself, which is the one
-    // signal that survives a keyboard closed with the back button.
-    const keyboard = (navigator as unknown as {
-      virtualKeyboard?: {
-        boundingRect?: { height?: number };
-        addEventListener?: (type: string, listener: () => void) => void;
-        removeEventListener?: (type: string, listener: () => void) => void;
-      };
-    }).virtualKeyboard;
-    const onKeyboardGeometry = () => {
-      if ((keyboard?.boundingRect?.height ?? 0) < 40) takeRoomAway(true);
-    };
-    keyboard?.addEventListener?.("geometrychange", onKeyboardGeometry);
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("focusin", onFocusElsewhere, true);
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("resize", onViewportChange);
-    window.visualViewport?.addEventListener("resize", onViewportChange);
-    return () => {
-      window.clearInterval(checkFocus);
-      keyboard?.removeEventListener?.("geometrychange", onKeyboardGeometry);
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("focusin", onFocusElsewhere, true);
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("resize", onViewportChange);
-      window.visualViewport?.removeEventListener("resize", onViewportChange);
-    };
-  }, [notesFocused]);
-
-  /**
-   * When the room goes away the document gets shorter, and a page left scrolled
-   * down hangs over the gap that used to be there. Put it back where it was.
-   */
-  // Nothing scheduled for the keyboard may run once it is gone.
-  useEffect(() => {
-    if (notesFocused) return;
-    stopBringingNotesUp();
-  }, [notesFocused]);
-
-  useEffect(() => stopBringingNotesUp, []);
-
-  useEffect(() => {
-    const remember = () => {
-      tallestWindowRef.current = Math.max(tallestWindowRef.current, window.innerHeight);
-    };
-    remember();
-    window.addEventListener("resize", remember);
-    return () => window.removeEventListener("resize", remember);
-  }, []);
-
-  const stopBringingNotesUp = () => {
-    notesTimersRef.current.forEach((id) => window.clearTimeout(id));
-    notesTimersRef.current = [];
-  };
-
-  const bringNotesUp = () => {
-    stopBringingNotesUp();
-    notesTimersRef.current = [0, 120, 260, 420, 620, 850, 1150, 1500].map((delay) =>
-      window.setTimeout(scrollNotesIntoView, delay),
-    );
   };
   const [supportWhatsapp, setSupportWhatsapp] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -1089,22 +893,6 @@ function AuthPage() {
                         setNotes(e.target.value);
                         fitNotes();
                       }}
-                      onInput={() => {
-                        fitNotes();
-                        scrollNotesIntoView();
-                      }}
-                      onFocus={() => {
-                        // A fresh focus starts clean: a tap that released the
-                        // room earlier must not silence this one.
-                        pointerReleaseRef.current = false;
-                        setNotesFocused(true);
-                        fitNotes();
-                        bringNotesUp();
-                      }}
-                      onBlur={() => {
-                        takeRoomAway(!pointerReleaseRef.current);
-                        pointerReleaseRef.current = false;
-                      }}
                       className="min-h-[42px] max-h-[88px] resize-none overflow-hidden"
                       placeholder="عرفنا باختصار طبيعة نشاطك..."
                     />
@@ -1184,12 +972,6 @@ function AuthPage() {
         </p>
       ) : null}
     </div>
-    {/* Room for the phone keyboard, in the page below everything the merchant
-        sees. It only ever lengthens the page so the notes field can rise above
-        the keyboard: it has no colour of its own, it sits outside the card and
-        outside the page's own background, and it is put back to zero height the
-        moment the keyboard closes. */}
-    <div ref={roomRef} aria-hidden style={{ height: 0 }} />
     </>
   );
 }
