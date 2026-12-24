@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { notifyMerchantTenantOwner } from "./push.server";
+import { buildReminderMessage, reminderEventId } from "./family-discount-reminder";
 
 const db = supabaseAdmin as unknown as { from: (table: string) => any };
 
@@ -51,6 +52,11 @@ export async function processFamilyDiscountPushReminders() {
   let sent = 0;
   let failed = 0;
 
+  // One message per merchant, per date, per day: a merchant with four lines on
+  // the same date gets one message that says four lines, not four messages.
+  type Bucket = { tenantId: string; expiryDate: string; daysLeft: number; names: string[] };
+  const buckets = new Map<string, Bucket>();
+
   for (const group of groups ?? []) {
     if (!group.tenant_id || !group.group_number || !group.expiry_date) continue;
     const daysLeft = Math.round((
@@ -81,33 +87,43 @@ export async function processFamilyDiscountPushReminders() {
       if (customersError) throw customersError;
       if (!customers?.length) continue;
 
-      const lineName = group.name || group.group_number;
-      const isWe = weTenants.has(group.tenant_id);
-      const daysText = daysLeft === 0 ? "النهارده" : daysLeft === 1 ? "باقي يوم واحد" : "باقي " + daysLeft + " أيام";
-      const title = isWe
-        ? (daysLeft === 0 ? "النهارده موعد استلام القسيمة الثانوية" : "تذكير بموعد استلام القسيمة الثانوية")
-        : (daysLeft === 0 ? "خصم الخط العائلي ينتهي اليوم" : "تذكير بقرب انتهاء خصم الخط العائلي");
-      const body = isWe
-        ? (daysLeft === 0
-            ? "النهارده موعد استلام القسيمة الثانوية للخط " + lineName + " — " + group.expiry_date + "."
-            : daysText + " على موعد استلام القسيمة الثانوية للخط " + lineName + " — " + group.expiry_date + ".")
-        : (daysLeft === 0 ? "ينتهي الخصم اليوم" : "متبقي " + daysLeft + " أيام على انتهاء الخصم") + " للخط " + lineName + ". تاريخ الانتهاء: " + group.expiry_date + ".";
-      const eventId = [
-        isWe ? "we-secondary-coupon" : "family-discount-expiry",
-        group.tenant_id,
-        group.group_number,
-        group.expiry_date,
+      const key = group.tenant_id + "|" + group.expiry_date;
+      const bucket = buckets.get(key) ?? { tenantId: group.tenant_id, expiryDate: group.expiry_date, daysLeft, names: [] };
+      bucket.names.push(group.name || group.group_number);
+      buckets.set(key, bucket);
+    } catch (cause) {
+      failed++;
+      const errorName = cause instanceof Error ? cause.name : "UnknownError";
+      console.error("[Scheduled merchant family discount reminder] failed", { errorName });
+    }
+  }
+
+  for (const bucket of buckets.values()) {
+    try {
+      const isWe = weTenants.has(bucket.tenantId);
+      const message = buildReminderMessage({
+        isWe,
+        daysLeft: bucket.daysLeft,
+        expiryDate: bucket.expiryDate,
+        names: bucket.names,
+      });
+      const eventId = reminderEventId({
+        isWe,
+        tenantId: bucket.tenantId,
+        expiryDate: bucket.expiryDate,
         today,
-      ].join(":");
+      });
 
       const results = await notifyMerchantTenantOwner(
-        group.tenant_id,
+        bucket.tenantId,
         isWe ? "we_secondary_coupon_expiry" : "family_discount_expiry",
-        title,
-        body,
+        message.title,
+        message.body,
         "/groups",
         eventId,
-        isWe ? { "اسم_الخط": lineName, "عدد_الأيام": String(daysLeft), "تاريخ_الاستلام": group.expiry_date } : undefined,
+        isWe
+          ? { "التفاصيل": message.phrase, "عدد_الأيام": String(bucket.daysLeft), "تاريخ_الاستلام": bucket.expiryDate }
+          : undefined,
         isWe ? { whatsappTemplateKey: "we_secondary_coupon_expiry" } : undefined,
       );
       created++;
