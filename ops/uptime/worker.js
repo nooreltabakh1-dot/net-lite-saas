@@ -115,6 +115,23 @@ function githubHeaders(env) {
   return headers;
 }
 
+// GitHub's own scheduler has never fired public-uptime-check.yml on this
+// repository, so the worker asks for a run itself whenever the newest one is
+// missing or old. The token the worker already holds does the dispatch.
+async function dispatchOutside(env) {
+  if (!env || !env.GITHUB_TOKEN) return { dispatched: false, reason: "no token" };
+  try {
+    const r = await fetch("https://api.github.com/repos/" + REPO + "/actions/workflows/" + OUTSIDE_WORKFLOW + "/dispatches", {
+      method: "POST",
+      headers: { authorization: "Bearer " + env.GITHUB_TOKEN, accept: "application/vnd.github+json", "user-agent": "net-lite-uptime/1.5", "content-type": "application/json" },
+      body: JSON.stringify({ ref: "main" }),
+    });
+    return { dispatched: r.status === 204, status: r.status };
+  } catch (err) {
+    return { dispatched: false, reason: err && err.message ? err.message : String(err) };
+  }
+}
+
 async function probeGithub(env) {
   try {
     const res = await fetch("https://api.github.com/repos/" + REPO + "/actions/workflows/" + OUTSIDE_WORKFLOW + "/runs?per_page=1", {
@@ -127,7 +144,8 @@ async function probeGithub(env) {
     const data = await res.json();
     const run = data && data.workflow_runs && data.workflow_runs[0];
     if (!run) {
-      return { ok: false, available: false, via: "public", reason: "no public check run found", checkedAt: nowIso() };
+      await dispatchOutside(env);
+      return { ok: false, available: false, via: "public", reason: "no public check run yet, asked GitHub for one", checkedAt: nowIso() };
     }
     const ageMs = Date.now() - Date.parse(run.created_at);
     const base = {
@@ -138,7 +156,8 @@ async function probeGithub(env) {
       return Object.assign(base, { ok: false, available: false, reason: "the public check is still running" });
     }
     if (!(ageMs <= OUTSIDE_MAX_AGE_MS)) {
-      return Object.assign(base, { ok: false, available: false, reason: "the public check is stale (" + Math.round(ageMs / 60000) + " minutes old)" });
+      await dispatchOutside(env);
+      return Object.assign(base, { ok: false, available: false, reason: "the public check was stale (" + Math.round(ageMs / 60000) + " minutes old), asked GitHub for a fresh one" });
     }
     if (run.conclusion === "success") {
       return Object.assign(base, { ok: true, available: true, reason: null });
