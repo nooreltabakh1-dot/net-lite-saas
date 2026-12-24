@@ -1,5 +1,5 @@
 import "./lib/error-capture";
-import { setPushWorkerEnvironment } from "./lib/push-queue-runtime.server";
+import { setPushWorkerEnvironment, setWorkerExecutionContext } from "./lib/push-queue-runtime.server";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
@@ -82,8 +82,9 @@ function withSecurityHeaders(response: Response): Response {
 }
 
 export default {
-  async fetch(request: Request, options?: unknown) {
+  async fetch(request: Request, options?: unknown, context?: unknown) {
     setPushWorkerEnvironment(options);
+    setWorkerExecutionContext(context);
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, options);

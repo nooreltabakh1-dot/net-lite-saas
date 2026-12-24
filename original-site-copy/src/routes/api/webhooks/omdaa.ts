@@ -23,6 +23,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         const secret = process.env["OMDAA_WEBHOOK_SECRET"];
         if (!secret) {
           // Refuse rather than accept unsigned deliveries while misconfigured.
+          console.error("[WhatsApp webhook] rejected", "webhook_not_configured");
           return json({ error: "webhook_not_configured" }, 503);
         }
 
@@ -40,6 +41,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         const { verifyOmdaaSignature, timestampWithinTolerance } = await import("@/lib/whatsapp-ai/signature");
         const signature = request.headers.get("x-webhook-signature") ?? request.headers.get("x-omdaa-signature");
         if (!(await verifyOmdaaSignature(rawBody, signature, secret))) {
+          console.error("[WhatsApp webhook] rejected", signature ? "invalid_signature" : "signature_missing");
           return json({ error: "invalid_signature" }, 401);
         }
         if (!timestampWithinTolerance(request.headers.get("x-webhook-timestamp"))) {
@@ -153,8 +155,11 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
 
         // The row exists, so this delivery owns the answer. A provider retry
         // hits the duplicate branch above and never reaches the AI call.
+        // The provider is answered first: writing the reply can take seconds,
+        // and a webhook that answers late is a webhook the provider retries.
         const { answerInboundMessage } = await import("@/lib/whatsapp-ai/reply.server");
-        const outcome = await answerInboundMessage({
+        const { getWorkerExecutionContext } = await import("@/lib/push-queue-runtime.server");
+        const work = answerInboundMessage({
           db,
           tenantId,
           sessionId: message.sessionId,
@@ -162,6 +167,13 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           text: message.text,
           providerMessageId: message.messageId,
         });
+        const context = getWorkerExecutionContext();
+        if (context?.waitUntil) {
+          context.waitUntil(work.catch(() => undefined));
+          return json({ ok: true, queued: true });
+        }
+        // No execution context (local dev): finish inline rather than drop it.
+        const outcome = await work;
         return json({ ok: true, replied: outcome.replied });
       },
     },
