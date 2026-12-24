@@ -132,6 +132,43 @@ function AuthPage() {
   const [notes, setNotes] = useState("");
   // Join requests are two steps: pick the section first, then the details.
   const [joinSection, setJoinSection] = useState<"we" | "etisalat" | null>(null);
+
+  // The notes box starts at one line and grows with what is typed, up to the
+  // height the form always had. The page moves; the box does not jump.
+  const notesRef = useRef<HTMLTextAreaElement | null>(null);
+  const NOTES_MAX_HEIGHT = 88;
+
+  const fitNotes = () => {
+    const element = notesRef.current;
+    if (!element) return;
+    element.style.height = "auto";
+    const next = Math.min(element.scrollHeight, NOTES_MAX_HEIGHT);
+    element.style.height = `${next}px`;
+    element.style.overflowY = element.scrollHeight > NOTES_MAX_HEIGHT ? "auto" : "hidden";
+  };
+
+  // A phone keyboard covers the bottom of the screen. When it opens, or when a
+  // line is typed past the fold, the field is moved back into the part of the
+  // screen the merchant can actually see.
+  const keepNotesVisible = () => {
+    const element = notesRef.current;
+    if (!element) return;
+    const viewport = window.visualViewport;
+    const visibleBottom = viewport ? viewport.height : window.innerHeight;
+    const rect = element.getBoundingClientRect();
+    const hidden = rect.bottom - (visibleBottom - 16);
+    if (hidden > 0) window.scrollBy({ top: hidden, behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const onViewportResize = () => {
+      if (document.activeElement === notesRef.current) keepNotesVisible();
+    };
+    viewport.addEventListener("resize", onViewportResize);
+    return () => viewport.removeEventListener("resize", onViewportResize);
+  }, []);
   const [supportWhatsapp, setSupportWhatsapp] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState("");
@@ -868,7 +905,26 @@ function AuthPage() {
                     {joinErrors.phone ? <p className="mt-1 text-xs text-destructive">{joinErrors.phone}</p> : null}
                   </Field>
                   <Field label="ملاحظات إضافية (اختياري)">
-                    <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="عرفنا باختصار طبيعة نشاطك..." />
+                    <Textarea
+                      ref={notesRef}
+                      rows={1}
+                      value={notes}
+                      onChange={(e) => {
+                        setNotes(e.target.value);
+                        fitNotes();
+                      }}
+                      onInput={keepNotesVisible}
+                      onFocus={() => {
+                        // The keyboard takes a moment to open; wait for it, then
+                        // make sure the field is above it.
+                        window.setTimeout(() => {
+                          fitNotes();
+                          keepNotesVisible();
+                        }, 300);
+                      }}
+                      className="min-h-[42px] max-h-[88px] resize-none overflow-hidden"
+                      placeholder="عرفنا باختصار طبيعة نشاطك..."
+                    />
                   </Field>
                   <p className="text-xs text-muted-foreground">إرسال الطلب لا ينشئ حسابًا تلقائيًا. دخول المنصة متاح بعد مراجعة الطلب والموافقة عليه.</p>
                 </>
