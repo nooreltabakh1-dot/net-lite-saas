@@ -34,6 +34,18 @@ export async function processFamilyDiscountPushReminders() {
 
   if (error) throw new Error("تعذر تحميل خطوط العائلة القريبة من انتهاء الخصم: " + error.message);
 
+  // WE calls this date the secondary-coupon pickup date; Etisalat calls it the
+  // family discount expiry. Same column, different wording per section.
+  const tenantIds = [...new Set((groups ?? []).map((group: { tenant_id: string }) => group.tenant_id).filter(Boolean))];
+  const weTenants = new Set<string>();
+  if (tenantIds.length) {
+    const { data: tenantRows, error: slugError } = await db.from("tenants").select("id,slug").in("id", tenantIds);
+    if (slugError) throw new Error("تعذر تحديد أقسام الأنشطة لتذكير القسيمة الثانوية: " + slugError.message);
+    for (const row of tenantRows ?? []) {
+      if (String(row.slug ?? "").startsWith("we-")) weTenants.add(row.id);
+    }
+  }
+
   let created = 0;
   let attempted = 0;
   let sent = 0;
@@ -70,13 +82,18 @@ export async function processFamilyDiscountPushReminders() {
       if (!customers?.length) continue;
 
       const lineName = group.name || group.group_number;
-      const title = daysLeft === 0
-        ? "خصم الخط العائلي ينتهي اليوم"
-        : "تذكير بقرب انتهاء خصم الخط العائلي";
-      const remaining = daysLeft === 0 ? "ينتهي الخصم اليوم" : "متبقي " + daysLeft + " أيام على انتهاء الخصم";
-      const body = remaining + " للخط " + lineName + ". تاريخ الانتهاء: " + group.expiry_date + ".";
+      const isWe = weTenants.has(group.tenant_id);
+      const daysText = daysLeft === 0 ? "النهارده" : daysLeft === 1 ? "باقي يوم واحد" : "باقي " + daysLeft + " أيام";
+      const title = isWe
+        ? (daysLeft === 0 ? "النهارده موعد استلام القسيمة الثانوية" : "تذكير بموعد استلام القسيمة الثانوية")
+        : (daysLeft === 0 ? "خصم الخط العائلي ينتهي اليوم" : "تذكير بقرب انتهاء خصم الخط العائلي");
+      const body = isWe
+        ? (daysLeft === 0
+            ? "النهارده موعد استلام القسيمة الثانوية للخط " + lineName + " — " + group.expiry_date + "."
+            : daysText + " على موعد استلام القسيمة الثانوية للخط " + lineName + " — " + group.expiry_date + ".")
+        : (daysLeft === 0 ? "ينتهي الخصم اليوم" : "متبقي " + daysLeft + " أيام على انتهاء الخصم") + " للخط " + lineName + ". تاريخ الانتهاء: " + group.expiry_date + ".";
       const eventId = [
-        "family-discount-expiry",
+        isWe ? "we-secondary-coupon" : "family-discount-expiry",
         group.tenant_id,
         group.group_number,
         group.expiry_date,
@@ -85,11 +102,13 @@ export async function processFamilyDiscountPushReminders() {
 
       const results = await notifyMerchantTenantOwner(
         group.tenant_id,
-        "family_discount_expiry",
+        isWe ? "we_secondary_coupon_expiry" : "family_discount_expiry",
         title,
         body,
         "/groups",
         eventId,
+        isWe ? { "اسم_الخط": lineName, "عدد_الأيام": String(daysLeft), "تاريخ_الاستلام": group.expiry_date } : undefined,
+        isWe ? { whatsappTemplateKey: "we_secondary_coupon_expiry" } : undefined,
       );
       created++;
       attempted += results.length;

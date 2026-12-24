@@ -13,6 +13,7 @@ const pushCategories = [
   "platform_announcement",
   "scheduled_invoice_batch",
   "family_discount_expiry",
+  "we_secondary_coupon_expiry",
 ] as const;
 
 const inAppOnlyCategories = [

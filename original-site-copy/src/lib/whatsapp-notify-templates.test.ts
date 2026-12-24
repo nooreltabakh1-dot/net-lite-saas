@@ -58,7 +58,7 @@ describe("template catalogue", () => {
 
   it("has a template for every notification type the app can send", () => {
     const required = [
-      "invoice_issued", "subscription_status", "subscription_reminder_7d", "subscription_reminder_1d", "subscription_reminder_0d", "whatsapp_status", "scheduled_invoice_batch", "family_discount_expiry",
+      "invoice_issued", "subscription_status", "subscription_reminder_7d", "subscription_reminder_1d", "subscription_reminder_0d", "whatsapp_status", "scheduled_invoice_batch", "family_discount_expiry", "we_secondary_coupon_expiry",
       "platform_announcement", "join_request_received", "join_approved", "join_rejected",
       "support_reply_merchant", "join_request_owner", "subscription_request_owner",
       "capacity_request_owner", "payment_proof_owner", "support_ticket_owner",

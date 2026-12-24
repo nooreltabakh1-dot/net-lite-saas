@@ -29,6 +29,7 @@ export type PlatformWhatsAppTemplateKey =
   | "whatsapp_status"
   | "scheduled_invoice_batch"
   | "family_discount_expiry"
+  | "we_secondary_coupon_expiry"
   | "platform_announcement";
 
 export type PlatformWhatsAppAudience = "merchant" | "owner";
@@ -241,6 +242,14 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
     description: "تصل قبل انتهاء خصم خط العائلة. لا تحمل أسماء عملاء.",
     variables: [],
     defaultBody: ["{التحية} {اسم_التاجر}، اقترب موعد انتهاء خصم خط العائلة. افتح Net Lite للمتابعة."].join("\n"),
+  },
+  {
+    key: "we_secondary_coupon_expiry",
+    title: "موعد استلام القسيمة الثانوية",
+    audience: "merchant",
+    description: "تصل لصاحب النشاط قبل موعد استلام القسيمة الثانوية في WE. لا تحمل أسماء عملاء.",
+    variables: ["اسم_الخط", "عدد_الأيام", "تاريخ_الاستلام"],
+    defaultBody: ["{التحية} {اسم_التاجر}، باقي {عدد_الأيام} أيام على موعد استلام القسيمة الثانوية للخط {اسم_الخط} — {تاريخ_الاستلام}. افتح Net Lite للمتابعة."].join("\n"),
   },
   {
     key: "platform_announcement",
