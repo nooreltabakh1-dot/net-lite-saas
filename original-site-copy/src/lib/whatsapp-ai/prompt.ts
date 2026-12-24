@@ -25,7 +25,12 @@ import { packageLines, type PromptPackage } from "./package-lines";
  */
 
 export type PromptSection = { name: string; phone: string; payments: string };
-export type PromptConfig = { sections: PromptSection[]; packages: PromptPackage[] };
+export type PromptConfig = {
+  sections: PromptSection[];
+  packages: PromptPackage[];
+  /** The renewal line the public price list prints under every package. */
+  renewal?: string;
+};
 
 /** Names and addresses that must never reach a customer. */
 const PLATFORM_TOKENS: RegExp[] = [
@@ -87,18 +92,31 @@ export function visiblePackages(rows: Array<Record<string, unknown>>): PromptPac
  * Packages are listed under the section that owns them whenever a number serves
  * more than one, so a package can never drift into another section's answer.
  */
-export function packageBlock(packages: PromptPackage[]): string[] {
-  const sectionNames = [...new Set(packages.map((item) => (item.section ?? "").trim()).filter(Boolean))];
-  if (sectionNames.length <= 1) return packageLines(packages, { sections: 1 });
-  const lines: string[] = [];
-  for (const section of sectionNames) {
-    lines.push(`قسم ${section}:`);
-    lines.push(...packageLines(packages.filter((item) => (item.section ?? "").trim() === section), { sections: 1 }));
+export function packageBlock(packages: PromptPackage[], renewal = ""): string[] {
+  // Packages are grouped under the section that owns them and the renewal day
+  // they carry: the customer reads a heading, then the packages it covers. A
+  // section with two renewal days therefore gets two headings, and a number
+  // serving two sections gets a pair of headings per section.
+  const withDay = (item: PromptPackage) => (item.renewal ?? renewal ?? "").trim();
+  const groups = new Map<string, { section: string; day: string; items: PromptPackage[] }>();
+  for (const item of packages) {
+    const section = (item.section ?? "").trim();
+    const day = withDay(item);
+    const key = `${section}\u0000${day}`;
+    const group = groups.get(key) ?? { section, day, items: [] };
+    group.items.push(item);
+    groups.set(key, group);
   }
-  const unassigned = packages.filter((item) => !(item.section ?? "").trim());
-  if (unassigned.length) {
-    lines.push("باقات غير محددة القسم:");
-    lines.push(...packageLines(unassigned, { sections: 1 }));
+
+  const lines: string[] = [];
+  for (const group of groups.values()) {
+    const headingParts = [group.section ? `باقات ${group.section}` : "باقات"];
+    if (group.day) headingParts.push(group.day);
+    // The heading always names the section and the day, even for one group: the
+    // customer should never have to guess which packages and which renewal the
+    // list below is about.
+    lines.push(`${headingParts.join(" — ")}:`);
+    lines.push(...packageLines(group.items, { sections: 1 }));
   }
   return lines;
 }
@@ -106,7 +124,7 @@ export function packageBlock(packages: PromptPackage[]): string[] {
 export function buildSystemPrompt(config: PromptConfig): string {
   const names = config.sections.map((section) => scrubPlatformIdentity(section.name)).filter(Boolean);
   const anyContact = config.sections.some((section) => contactForCustomer(section.phone));
-  const packages = packageBlock(config.packages);
+  const packages = packageBlock(config.packages, config.renewal ?? "");
   const sectionsWithPackages = new Set(config.packages.map((item) => (item.section ?? "").trim()).filter(Boolean));
 
   return [

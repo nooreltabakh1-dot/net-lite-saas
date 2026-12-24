@@ -16,6 +16,8 @@ export type PromptPackage = {
   price: number;
   /** The section that owns the package, used only when a number serves several. */
   section?: string;
+  /** The renewal line printed with the package, e.g. "تجديد يوم 15 من كل شهر". */
+  renewal?: string;
 };
 
 function label(type: string): string {

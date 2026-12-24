@@ -78,15 +78,24 @@ describe("buildSystemPrompt", () => {
 });
 
 describe("packages never cross sections", () => {
-  const we = { name: "باقة وي", type: "mobile", sizeGb: 20, minutes: 1000, price: 260, section: "WE" };
-  const family = { name: "باقة العيله", type: "mobile", sizeGb: 20, minutes: 0, price: 260, section: "باقة العيله" };
+  const we = { name: "باقة وي", type: "mobile", sizeGb: 20, minutes: 1000, price: 260, section: "WE", renewal: "تجديد يوم 15 من كل شهر" };
+  const family = { name: "باقة العيله", type: "mobile", sizeGb: 20, minutes: 0, price: 260, section: "باقة العيله", renewal: "تجديد يوم 15 من كل شهر" };
 
-  it("puts each package under the section that owns it", () => {
+  it("puts each package under a heading that names its section and its day", () => {
     const block = packageBlock([we, family]).join("\n");
-    expect(block).toContain("قسم WE:\n- 20 جيجا · 1000 دقيقة · 260 جنيه");
-    expect(block).toContain("قسم باقة العيله:\n- 20 جيجا · بدون دقايق · 260 جنيه");
-    const weBlock = block.slice(block.indexOf("قسم WE:"), block.indexOf("قسم باقة العيله:"));
+    expect(block).toContain("باقات WE — تجديد يوم 15 من كل شهر:\n- 20 جيجا · 1000 دقيقة · 260 جنيه");
+    expect(block).toContain("باقات باقة العيله — تجديد يوم 15 من كل شهر:\n- 20 جيجا · بدون دقايق · 260 جنيه");
+    const weBlock = block.slice(block.indexOf("باقات WE"), block.indexOf("باقات باقة العيله"));
     expect(weBlock).not.toContain("بدون دقايق");
+  });
+
+  it("gives a section with two renewal days two headings", () => {
+    const block = packageBlock([
+      { name: "باقة", type: "mobile", sizeGb: 20, minutes: 500, price: 260, section: "اتصالات", renewal: "تجديد يوم 15 من كل شهر" },
+      { name: "باقة", type: "mobile", sizeGb: 40, minutes: 1000, price: 400, section: "اتصالات", renewal: "تجديد يوم 1 من كل شهر" },
+    ]);
+    expect(block[0]).toBe("باقات اتصالات — تجديد يوم 15 من كل شهر:");
+    expect(block[2]).toBe("باقات اتصالات — تجديد يوم 1 من كل شهر:");
   });
 
   it("tells the model not to move a package to another section", () => {
@@ -104,9 +113,30 @@ describe("packages never cross sections", () => {
     expect(kept.map((item) => item.name)).toEqual(["ظاهرة"]);
   });
 
-  it("keeps a single section's list flat, with no heading", () => {
+  it("still names the section and the day when there is only one group", () => {
     const block = packageBlock([we]).join("\n");
-    expect(block).not.toContain("قسم WE:");
-    expect(block).toBe("- 20 جيجا · 1000 دقيقة · 260 جنيه");
+    expect(block).toBe("باقات WE — تجديد يوم 15 من كل شهر:\n- 20 جيجا · 1000 دقيقة · 260 جنيه");
+  });
+});
+
+describe("the renewal day", () => {
+  it("sits in the heading, not on every package line", () => {
+    const block = packageBlock(
+      [
+        { name: "العيله", type: "mobile", sizeGb: 20, minutes: 1000, price: 260, section: "WE" },
+        { name: "العيله", type: "mobile", sizeGb: 40, minutes: 2000, price: 400, section: "WE" },
+      ],
+      "تجديد يوم 15 من كل شهر",
+    );
+    expect(block).toEqual([
+      "باقات WE — تجديد يوم 15 من كل شهر:",
+      "- 20 جيجا · 1000 دقيقة · 260 جنيه",
+      "- 40 جيجا · 2000 دقيقة · 400 جنيه",
+    ]);
+  });
+
+  it("says nothing about renewal when there is no day to print", () => {
+    const block = packageBlock([{ name: "باقة", type: "mobile", sizeGb: 20, minutes: 0, price: 260, section: "WE" }]);
+    expect(block).toEqual(["باقات WE:", "- 20 جيجا · بدون دقايق · 260 جنيه"]);
   });
 });
