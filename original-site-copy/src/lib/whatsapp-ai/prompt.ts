@@ -16,6 +16,14 @@ import { packageLines, type PromptPackage } from "./package-lines";
  *    will follow up instead of inventing one.
  */
 
+/**
+ * What the model may see. The prompt carries only the merchant's public
+ * packages, his own contact number when he set one, and the last few messages
+ * of this one conversation - nothing else from his account. Every published
+ * package is included, however many he has: the merchant's own list is the
+ * source of truth, and the customer deserves the whole of it.
+ */
+
 export type PromptSection = { name: string; phone: string; payments: string };
 export type PromptConfig = { sections: PromptSection[]; packages: PromptPackage[] };
 
@@ -125,5 +133,7 @@ export function buildSystemPrompt(config: PromptConfig): string {
       : "لا توجد باقات مسجلة لهذا الرقم؛ لا تخترع باقات أو أسعارًا.",
     "إذا طلب العميل موظفًا بشريًا أو بدا غاضبًا، اعتذر وأخبره أن صاحب النشاط سيتابع معه.",
     "اكتب ردًا واحدًا قصيرًا جاهزًا للإرسال، بدون مقدمات وبدون علامات اقتباس.",
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
