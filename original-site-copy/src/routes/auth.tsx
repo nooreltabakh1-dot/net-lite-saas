@@ -148,6 +148,37 @@ function AuthPage() {
     element.style.height = `${next}px`;
     element.style.overflowY = element.scrollHeight > NOTES_MAX_HEIGHT ? "auto" : "hidden";
   };
+  /**
+   * The phone keyboard can leave the page scrolled down after it closes. When
+   * the visible area is whole again and nothing at all has focus, the page goes
+   * back to the top. One rule, no spacer, no timers: the page is never moved
+   * while a field or a button is holding focus.
+   */
+  useEffect(() => {
+    const isTypingField = (element: Element | null) =>
+      element instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName);
+    const backToTop = () => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const viewport = window.visualViewport;
+      const wholeAgain = viewport ? Math.abs(viewport.height - window.innerHeight) < 40 : true;
+      if (!wholeAgain) return;
+      if (window.scrollY !== 0) window.scrollTo({ top: 0, behavior: "auto" });
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      if (!isTypingField(event.target as Element | null)) return;
+      // The next field, or the button being tapped, takes focus in the same turn.
+      window.setTimeout(backToTop, 0);
+    };
+    window.addEventListener("resize", backToTop);
+    window.visualViewport?.addEventListener("resize", backToTop);
+    document.addEventListener("focusout", onFocusOut, true);
+    return () => {
+      window.removeEventListener("resize", backToTop);
+      window.visualViewport?.removeEventListener("resize", backToTop);
+      document.removeEventListener("focusout", onFocusOut, true);
+    };
+  }, []);
+
   const [supportWhatsapp, setSupportWhatsapp] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState("");
