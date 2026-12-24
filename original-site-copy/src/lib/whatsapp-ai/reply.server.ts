@@ -23,8 +23,12 @@ import {
  */
 
 const OMDAA = "https://omdaa.com/api/v1";
-/** Rows read for the thread; retention keeps only the newest three. */
-const HISTORY_LIMIT = 3;
+/**
+ * Rows read for the thread. A live conversation is kept whole, so this is what
+ * the model sees of it: enough to follow a booking collected over several
+ * messages without sending the whole thread to the provider.
+ */
+const HISTORY_LIMIT = 12;
 /** Characters kept from each earlier message in the same conversation. */
 const HISTORY_CHARS = 600;
 /** Characters kept from the customer's new message. */

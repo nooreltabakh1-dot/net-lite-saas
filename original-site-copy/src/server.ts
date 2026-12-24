@@ -159,6 +159,17 @@ export default {
         { name: "Push delivery retries", run: retryPendingPushNotifications },
         { name: "merchant family discount reminders", run: processFamilyDiscountPushReminders },
         { name: "scheduled renewal invoices", run: issueScheduledRenewalInvoicesAndDispatchPush },
+        // Every five minutes, not once a day: the window is fifteen minutes of
+        // silence, and a nightly run would let a finished conversation sit for a
+        // day. One statement, so the sweep stays cheap.
+        {
+          name: "WhatsApp conversation retention",
+          run: async () => {
+            const { supabaseAdmin } = await import("./integrations/supabase/client.server");
+            const { pruneWhatsappConversations } = await import("./lib/whatsapp-ai/retention.server");
+            return pruneWhatsappConversations(supabaseAdmin);
+          },
+        },
       ];
       if (isDailyMaintenance) {
         jobs.push(
@@ -166,14 +177,6 @@ export default {
           { name: "expired Push cleanup", run: cleanupExpiredPendingApplicationPushSubscriptions },
           { name: "invoice image cleanup", run: cleanupInvoiceImageQueue },
           { name: "orphan Storage cleanup", run: cleanupOrphanedStorage },
-          {
-            name: "WhatsApp message retention",
-            run: async () => {
-              const { supabaseAdmin } = await import("./integrations/supabase/client.server");
-              const { pruneWhatsappMessages } = await import("./lib/whatsapp-ai/retention.server");
-              return pruneWhatsappMessages(supabaseAdmin);
-            },
-          },
         );
       }
 
