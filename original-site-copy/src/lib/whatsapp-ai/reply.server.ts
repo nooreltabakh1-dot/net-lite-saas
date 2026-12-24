@@ -26,8 +26,11 @@ const HISTORY_LIMIT = 8;
 const HISTORY_CHARS = 600;
 /** Characters kept from the customer's new message. */
 const MESSAGE_CHARS = 1_000;
-const GEMINI_TIMEOUT_MS = 24_000;
-const GEMINI_RETRY_TIMEOUT_MS = 8_000;
+const GEMINI_TIMEOUT_MS = 14_000;
+const GEMINI_MAX_ATTEMPTS = 3;
+const GEMINI_BACKOFF_MS = [400, 900];
+/** Used when the merchant's own model answers 503 or times out. */
+const DEFAULT_FALLBACK_MODEL = "gemini-2.5-flash";
 // The worker keeps work that runs after the provider's answer alive for about
 // thirty seconds, so the attempts share one budget and the holding message
 // still has time to leave. A longer single call is what a slow model needs;
@@ -231,7 +234,11 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   // Runaway-loop breakers, not a quota: the platform row decides the numbers,
   // so they can be raised without a deploy, and they sit far above any real
   // conversation. Only a bot answering itself can reach them.
-  const limitsRow = await db.from("whatsapp_ai_limits").select("daily_reply_limit,customer_burst_limit,customer_burst_window_minutes").eq("id", true).maybeSingle();
+  const limitsRow = await db
+    .from("whatsapp_ai_limits")
+    .select("daily_reply_limit,customer_burst_limit,customer_burst_window_minutes,fallback_model")
+    .eq("id", true)
+    .maybeSingle();
   const limits = readLimits(limitsRow.data);
 
   const counted = await db
@@ -301,7 +308,12 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
     return { replied: false, reason: "omdaa_key_missing" };
   }
 
-  const generated = await generateReply(config, conversation, text.slice(0, MESSAGE_CHARS));
+  const fallbackModel = String(limitsRow.data?.fallback_model ?? "").trim() || DEFAULT_FALLBACK_MODEL;
+  const generated = await generateReply(
+    { ...config, fallbackModel },
+    conversation,
+    text.slice(0, MESSAGE_CHARS),
+  );
   if (!generated.ok) {
     // The provider's own words, every time: "ai_failed" alone names nothing.
     console.error("[WhatsApp AI] ai call failed", generated.detail);
@@ -358,19 +370,33 @@ async function sendText(
  * message still goes out.
  */
 export async function generateReply(
-  config: { apiKey: string; model: string; sections: SectionInfo[]; packages: PackageInfo[] },
+  config: { apiKey: string; model: string; fallbackModel?: string; sections: SectionInfo[]; packages: PackageInfo[] },
   conversation: Array<{ role: string; parts: { text: string }[] }>,
   text: string,
 ): Promise<{ ok: true; reply: string } | { ok: false; detail: string }> {
   const started = Date.now();
   let detail = "gemini_failed";
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  // The merchant's own model first, then the lighter fallback straight away:
+  // an outage on one model should not cost the customer an answer. Only a
+  // second try on the same model waits.
+  const plan: string[] = [config.model];
+  for (let index = 0; index < GEMINI_MAX_ATTEMPTS - 1; index += 1) {
+    plan.push(config.fallbackModel?.trim() || config.model);
+  }
+  let previous = "";
+  for (let attempt = 0; attempt < plan.length; attempt += 1) {
+    const model = plan[attempt] ?? config.model;
+    if (attempt > 0 && model === previous) {
+      const wait = GEMINI_BACKOFF_MS[attempt - 1];
+      if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+    previous = model;
     const left = REPLY_BUDGET_MS - (Date.now() - started);
-    const budget = Math.min(attempt === 0 ? GEMINI_TIMEOUT_MS : GEMINI_RETRY_TIMEOUT_MS, left);
+    const budget = Math.min(GEMINI_TIMEOUT_MS, left);
     if (budget < 3_000) break;
     try {
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": config.apiKey },
@@ -383,7 +409,11 @@ export async function generateReply(
         },
       );
       if (!response.ok) {
-        detail = `gemini_status_${response.status}`;
+        // The provider's own message distinguishes "overloaded" from "model
+        // not available"; the bare status code never could.
+        const body = await response.text().catch(() => "");
+        const reason = body.replace(/\s+/g, " ").trim().slice(0, 200);
+        detail = `gemini_status_${response.status}${reason ? `: ${reason}` : ""}`;
         continue;
       }
       const body = (await response.json()) as {
