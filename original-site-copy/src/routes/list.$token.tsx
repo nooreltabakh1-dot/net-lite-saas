@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SectionBrandLogo } from "@/components/app/section-switcher-bar";
-import { Segmented } from "@/components/app/common";
 import {
   SECTION_COLORS,
   bookingMessage,
@@ -28,6 +27,17 @@ export const Route = createFileRoute("/list/$token")({
 });
 
 /** The toggle keeps the section's own label: WE in English, اتصالات in Arabic. */
+/**
+ * The customer's page is public and has no theme switch: it looks the same
+ * whether the phone is in light or dark mode. Every colour here is written out
+ * rather than taken from the app's theme tokens, which flip in dark mode and
+ * left the package name invisible on a white card.
+ */
+const PAGE_BG = "#F7F7F8";
+const PAGE_INK = "#111827";
+const PAGE_MUTED = "#6B7280";
+const PAGE_LINE = "rgba(17,24,39,0.10)";
+
 /** The card's own light: a border, a soft drop shadow and an inner highlight. */
 const cardShell = {
   background: "linear-gradient(160deg, #FFFFFF 0%, #FFFFFF 60%, #FCFAFB 100%)",
@@ -67,7 +77,7 @@ function PublicPriceList() {
 
   if (listQuery.isLoading) {
     return (
-      <div dir="rtl" className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
+      <div dir="rtl" className="flex min-h-screen items-center justify-center text-sm" style={{ backgroundColor: PAGE_BG, color: PAGE_MUTED }}>
         <Loader2 className="ms-2 size-4 animate-spin" /> بنجهز الباقات...
       </div>
     );
@@ -79,10 +89,10 @@ function PublicPriceList() {
   // starts working again on its own once the merchant's plan is back.
   if (!sections.length) {
     return (
-      <div dir="rtl" className="flex min-h-screen items-center justify-center bg-background px-6 text-center">
-        <div className="w-full max-w-sm rounded-2xl border border-black/[0.08] bg-card p-6 shadow-[0_14px_32px_-20px_rgba(15,23,42,0.28)] dark:border-white/10">
-          <h1 className="text-lg font-extrabold text-foreground">الصفحة غير متاحة حاليًا</h1>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">مش بنقدر نعرض الباقات دلوقتي. جرّب تفتح اللينك تاني بعد شوية، ولو استمرت المشكلة كلّم التاجر اللي بعتلك اللينك.</p>
+      <div dir="rtl" className="flex min-h-screen items-center justify-center px-6 text-center" style={{ backgroundColor: PAGE_BG, color: PAGE_INK }}>
+        <div className="w-full max-w-sm rounded-2xl border bg-white p-6 shadow-[0_14px_32px_-20px_rgba(15,23,42,0.28)]" style={{ borderColor: PAGE_LINE }}>
+          <h1 className="text-lg font-extrabold" style={{ color: PAGE_INK }}>الصفحة غير متاحة حاليًا</h1>
+          <p className="mt-2 text-sm leading-6" style={{ color: PAGE_MUTED }}>مش بنقدر نعرض الباقات دلوقتي. جرّب تفتح اللينك تاني بعد شوية، ولو استمرت المشكلة كلّم التاجر اللي بعتلك اللينك.</p>
         </div>
       </div>
     );
@@ -95,24 +105,33 @@ function PublicPriceList() {
   const metaLine = [kindLine, renewalLine()].filter(Boolean).join(" · ");
 
   return (
-    <div dir="rtl" className="min-h-screen bg-background" style={{ backgroundImage: `linear-gradient(180deg, ${colors.main}14 0%, transparent 22%)` }}>
+    <div dir="rtl" className="min-h-screen" style={{ backgroundColor: PAGE_BG, color: PAGE_INK, backgroundImage: `linear-gradient(180deg, ${colors.main}14 0%, transparent 22%)` }}>
       <div className="mx-auto w-full max-w-xl px-4 pb-12 pt-7">
-        <p className="text-xs font-semibold text-muted-foreground">{current ? customerSectionLabel(current.key) : ""}</p>
-        <h1 className="mt-1.5 text-2xl font-extrabold leading-tight text-foreground">اختر باقتك على حسب راحتك</h1>
-        <p className="mt-1.5 text-sm leading-6 text-muted-foreground">الأسعار شاملة، والتجديد أول كل شهر. الحجز في خطوة واحدة على واتساب.</p>
+        <p className="text-xs font-semibold" style={{ color: PAGE_MUTED }}>{current ? customerSectionLabel(current.key) : ""}</p>
+        <h1 className="mt-1.5 text-2xl font-extrabold leading-tight" style={{ color: PAGE_INK }}>اختر باقتك على حسب راحتك</h1>
+        <p className="mt-1.5 text-sm leading-6" style={{ color: PAGE_MUTED }}>الأسعار شاملة، والتجديد أول كل شهر. الحجز في خطوة واحدة على واتساب.</p>
 
         {sections.length > 1 && (
-          <div className="mt-5">
-            {/* The app's own switcher, so the indicator slides to the tapped section. */}
-            <Segmented
-              value={current?.key ?? sections[0].key}
-              onChange={(next) => setPicked(next)}
-              options={sections.map((section) => ({
-                value: section.key,
-                label: customerSectionLabel(section.key),
-                icon: <SectionBrandLogo brand={section.key} className="size-5" />,
-              }))}
-            />
+          <div className="mt-5 flex w-fit gap-1.5 rounded-full p-1" style={{ backgroundColor: "rgba(255,255,255,0.8)", border: `1px solid ${PAGE_LINE}` }}>
+            {sections.map((section) => {
+              const active = (current?.key ?? sections[0].key) === section.key;
+              return (
+                <button
+                  key={section.key}
+                  type="button"
+                  onClick={() => setPicked(section.key)}
+                  className="flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold"
+                  style={
+                    active
+                      ? { backgroundColor: "#fff", color: SECTION_COLORS[section.key].ink, boxShadow: "0 2px 6px rgba(17,24,39,0.08)" }
+                      : { color: PAGE_MUTED }
+                  }
+                >
+                  <SectionBrandLogo brand={section.key} className="size-5" />
+                  {customerSectionLabel(section.key)}
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -120,7 +139,7 @@ function PublicPriceList() {
           <>
             <div className="mt-7 flex items-center gap-2">
               <span className="h-1.5 w-8 rounded-full" style={{ background: colors.main }} />
-              <h2 className="text-lg font-extrabold text-foreground">{sectionHeading(current.key)}</h2>
+              <h2 className="text-lg font-extrabold" style={{ color: PAGE_INK }}>{sectionHeading(current.key)}</h2>
             </div>
 
             {/* Said once for the whole section instead of on every card: what
@@ -128,11 +147,11 @@ function PublicPriceList() {
                 mixes mobile and router says neither, because it would be wrong
                 for half the list. */}
             {current.packages.length > 0 && metaLine && (
-              <p className="mt-1.5 text-[11px] font-semibold text-muted-foreground">{metaLine}</p>
+              <p className="mt-1.5 text-[11px] font-semibold" style={{ color: PAGE_MUTED }}>{metaLine}</p>
             )}
 
             {current.packages.length === 0 && (
-              <p className="mt-4 rounded-2xl border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">
+              <p className="mt-4 rounded-2xl border border-dashed bg-white p-6 text-center text-sm" style={{ borderColor: PAGE_LINE, color: PAGE_MUTED }}>
                 مفيش باقات معروضة في القسم ده حاليًا. جرّب القسم التاني أو كلّم التاجر.
               </p>
             )}
@@ -144,18 +163,20 @@ function PublicPriceList() {
                 const size = Number(pkg.size_gb) || 0;
                 const message = bookingMessage(current.name, pkg);
                 const href = whatsappBookingUrl(current.whatsapp, message);
-                // A lone mobile package fills the row instead of sitting in
-                // half of it, which is what a section of one package plus a
-                // router would otherwise look like.
+                // A lone mobile package fills the row, and its content spreads
+                // across it: words on one side, price and button on the other,
+                // the way the router strip reads. It never shrinks back to half
+                // a row with a column of white beside it.
                 const mobileCount = current.packages.filter((item) => item.type !== "air").length;
                 const single = !isRouter && mobileCount === 1;
                 // The name often already says it is a router; the label is only
                 // added when it does not.
                 const routerLabel = /راوتر/.test(pkg.name) ? "" : "باقة راوتر هوائي";
+                const wide = isRouter || single;
                 return (
                   <div
                     key={pkg.id}
-                    className={`relative overflow-hidden rounded-2xl border bg-card ${isRouter ? "col-span-2 px-3.5 py-2.5" : "p-3"} ${single ? "col-span-2" : ""}`}
+                    className={`relative overflow-hidden rounded-2xl border ${wide ? "col-span-2 px-3.5 py-3" : "p-3"}`}
                     style={cardShell}
                   >
                     {/* The sheen: light catching the top corner, the way a real
@@ -171,15 +192,15 @@ function PublicPriceList() {
                       <div className="relative flex items-center gap-2.5">
                         <div className="flex shrink-0 items-baseline gap-1" style={{ lineHeight: 1 }}>
                           <b className="text-[25px] font-extrabold" style={{ color: colors.main }}>{formatAmount(size)}</b>
-                          <span className="text-[11px] font-bold text-muted-foreground">جيجا</span>
+                          <span className="text-[11px] font-bold" style={{ color: PAGE_MUTED }}>جيجا</span>
                         </div>
-                        <p className="min-w-0 flex-1 truncate text-[11.5px] font-bold text-foreground" style={{ lineHeight: 1.25 }}>
+                        <p className="min-w-0 flex-1 truncate text-[11.5px] font-bold" style={{ color: PAGE_INK, lineHeight: 1.25 }}>
                           {pkg.name}
-                          {routerLabel && <span className="font-semibold text-muted-foreground"> · {routerLabel}</span>}
+                          {routerLabel && <span className="font-semibold" style={{ color: PAGE_MUTED }}> · {routerLabel}</span>}
                         </p>
                         <p className="shrink-0 text-[19px] font-extrabold" style={{ color: colors.ink, lineHeight: 1.1 }}>
                           {formatAmount(pkg.price)}
-                          <span className="ms-1 text-[11px] font-bold text-muted-foreground">جنيه</span>
+                          <span className="ms-1 text-[11px] font-bold" style={{ color: PAGE_MUTED }}>جنيه</span>
                         </p>
                         {href ? (
                           <a
@@ -193,23 +214,58 @@ function PublicPriceList() {
                           </a>
                         ) : null}
                       </div>
+                    ) : single ? (
+                      <div className="relative flex items-center gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13px] font-extrabold" style={{ color: PAGE_INK, lineHeight: 1.25 }}>{pkg.name}</p>
+                          <div className="mt-1 flex items-baseline gap-1" style={{ lineHeight: 1 }}>
+                            <b className="text-[27px] font-extrabold" style={{ color: colors.main }}>{formatAmount(size)}</b>
+                            <span className="text-[11px] font-bold" style={{ color: PAGE_MUTED }}>جيجا</span>
+                          </div>
+                          {minutes > 0 && (
+                            <p className="mt-0.5 text-[11px] font-semibold" style={{ color: PAGE_MUTED, lineHeight: 1.25 }}>
+                              {formatAmount(minutes)} دقيقة
+                            </p>
+                          )}
+                          {pkg.notes && <p className="mt-1 text-[10.5px] leading-4" style={{ color: PAGE_MUTED }}>{pkg.notes}</p>}
+                        </div>
+                        <div className="shrink-0 text-end">
+                          <p className="text-[22px] font-extrabold" style={{ color: colors.ink, lineHeight: 1.1 }}>
+                            {formatAmount(pkg.price)}
+                            <span className="ms-1 text-[11.5px] font-bold" style={{ color: PAGE_MUTED }}>جنيه</span>
+                          </p>
+                          {href ? (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mt-2 inline-flex rounded-[9px] px-3.5 py-1.5 text-[11px] font-extrabold text-white"
+                              style={{ background: colors.ink }}
+                            >
+                              احجز
+                            </a>
+                          ) : (
+                            <p className="mt-2 text-[10.5px]" style={{ color: PAGE_MUTED }}>الحجز غير متاح حاليًا.</p>
+                          )}
+                        </div>
+                      </div>
                     ) : (
                       <div className="relative">
-                        <p className="truncate text-[12px] font-extrabold text-foreground" style={{ lineHeight: 1.25 }}>{pkg.name}</p>
+                        <p className="truncate text-[12px] font-extrabold" style={{ color: PAGE_INK, lineHeight: 1.25 }}>{pkg.name}</p>
                         <div className="mt-1.5 flex items-baseline gap-1" style={{ lineHeight: 1 }}>
                           <b className="text-[27px] font-extrabold" style={{ color: colors.main }}>{formatAmount(size)}</b>
-                          <span className="text-[11px] font-bold text-muted-foreground">جيجا</span>
+                          <span className="text-[11px] font-bold" style={{ color: PAGE_MUTED }}>جيجا</span>
                         </div>
                         {minutes > 0 && (
-                          <p className="mt-0.5 text-[11px] font-semibold text-muted-foreground" style={{ lineHeight: 1.25 }}>
+                          <p className="mt-0.5 text-[11px] font-semibold" style={{ color: PAGE_MUTED, lineHeight: 1.25 }}>
                             {formatAmount(minutes)} دقيقة
                           </p>
                         )}
                         <p className="mt-2 text-[22px] font-extrabold" style={{ color: colors.ink, lineHeight: 1.1 }}>
                           {formatAmount(pkg.price)}
-                          <span className="ms-1 text-[11.5px] font-bold text-muted-foreground">جنيه</span>
+                          <span className="ms-1 text-[11.5px] font-bold" style={{ color: PAGE_MUTED }}>جنيه</span>
                         </p>
-                        {pkg.notes && <p className="mt-1.5 text-[10.5px] leading-4 text-muted-foreground">{pkg.notes}</p>}
+                        {pkg.notes && <p className="mt-1.5 text-[10.5px] leading-4" style={{ color: PAGE_MUTED }}>{pkg.notes}</p>}
                         {href ? (
                           <a
                             href={href}
@@ -221,7 +277,7 @@ function PublicPriceList() {
                             احجز
                           </a>
                         ) : (
-                          <p className="mt-2 text-[10.5px] leading-4 text-muted-foreground">الحجز على واتساب غير متاح حاليًا.</p>
+                          <p className="mt-2 text-[10.5px] leading-4" style={{ color: PAGE_MUTED }}>الحجز على واتساب غير متاح حاليًا.</p>
                         )}
                       </div>
                     )}
@@ -232,7 +288,7 @@ function PublicPriceList() {
           </>
         )}
 
-        <p className="mt-8 text-center text-[11px] leading-5 text-muted-foreground">الأسعار والتفاصيل من التاجر، والدفع والتوصيل يتفق عليهما معه.</p>
+        <p className="mt-8 text-center text-[11px] leading-5" style={{ color: PAGE_MUTED }}>الأسعار والتفاصيل من التاجر، والدفع والتوصيل يتفق عليهما معه.</p>
       </div>
     </div>
   );
