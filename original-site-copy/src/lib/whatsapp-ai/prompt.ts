@@ -24,7 +24,13 @@ import { packageLines, type PromptPackage } from "./package-lines";
  * source of truth, and the customer deserves the whole of it.
  */
 
-export type PromptSection = { name: string; phone: string; payments: string };
+export type PromptSection = {
+  name: string;
+  phone: string;
+  payments: string;
+  /** The network this section runs on, e.g. WE or اتصالات, from its slug. */
+  network?: string;
+};
 export type PromptConfig = {
   sections: PromptSection[];
   packages: PromptPackage[];
@@ -61,7 +67,9 @@ function sectionLines(sections: PromptSection[]): string[] {
       const name = scrubPlatformIdentity(section.name);
       const phone = contactForCustomer(section.phone);
       const payments = scrubPlatformIdentity(section.payments);
+      const network = scrubPlatformIdentity(section.network ?? "").trim();
       const facts: string[] = [];
+      if (network) facts.push(`شبكة ${network}`);
       if (phone) facts.push(`رقم التواصل ${phone}`);
       if (payments) facts.push(`طرق الدفع ${payments}`);
       if (!name && !facts.length) return "";
@@ -123,12 +131,24 @@ export function packageBlock(packages: PromptPackage[], renewal = ""): string[] 
 
 export function buildSystemPrompt(config: PromptConfig): string {
   const names = config.sections.map((section) => scrubPlatformIdentity(section.name)).filter(Boolean);
+  // The networks this number serves, read from each section's own identifier:
+  // the name a merchant types ("باقة العيله") says nothing about the network.
+  const networks = [
+    ...new Set(config.sections.map((section) => scrubPlatformIdentity(section.network ?? "").trim()).filter(Boolean)),
+  ];
   const anyContact = config.sections.some((section) => contactForCustomer(section.phone));
   const packages = packageBlock(config.packages, config.renewal ?? "");
   // The kinds of package this merchant actually publishes, so the introduction
   // can name them without inventing one he does not sell.
   const packageKinds = [...new Set(config.packages.map((item) => (item.type === "air" ? "Air" : "موبايل")))];
   const hasRenewal = config.packages.some((item) => Boolean((item.renewal ?? config.renewal ?? "").trim()));
+  // What each kind of package actually is, in the customer's terms. Only the
+  // kinds this merchant publishes are described, so the introduction never
+  // offers something he does not sell.
+  const kindSentences = [
+    packageKinds.includes("موبايل") ? "باقات الموبايل بتيجي بجيجا ودقايق بسعر شهري" : "",
+    packageKinds.includes("Air") ? "باقات Air راوتر لاسلكي للبيت" : "",
+  ].filter(Boolean);
   const sectionsWithPackages = new Set(config.packages.map((item) => (item.section ?? "").trim()).filter(Boolean));
 
   return [
@@ -145,6 +165,7 @@ export function buildSystemPrompt(config: PromptConfig): string {
       ? "لو العميل طلب رقم تواصل، استخدم رقم النشاط المذكور تحت بس، ومتدّيش أي رقم تاني."
       : "مفيش رقم تواصل للنشاط. لو العميل طلبه، قول إن صاحب النشاط هيتواصل معاه، ومتدّيش أي رقم خالص.",
     `الأقسام التي يخدمها هذا الرقم: ${names.join("، ") || "قسم"}`,
+    networks.length ? `الشبكات اللي بيخدمها النشاط: ${networks.join("، ")}` : "",
     ...sectionLines(config.sections),
     packages.length
       ? [
@@ -160,7 +181,7 @@ export function buildSystemPrompt(config: PromptConfig): string {
       : "",
     "لو العميل سلّم بس («السلام عليكم»)، رد التحية بجملة قصيرة وخلّي الباب مفتوح للسؤال، من غير ما تبدأ تسرد الباقات.",
     packages.length
-      ? `لو سأل العميل النشاط بيقدّم إيه، اشرح له من الحقائق المكتوبة فوق بس: أنواع الباقات الموجودة (${packageKinds.join("، ")})، ${hasRenewal ? "وإن الاشتراك شهري والتجديد يوم كذا زي ما هو مكتوب في عنوان كل قسم" : "وإن الاشتراك شهري"}، والأقسام اللي الرقم بيخدمها. متضيفش أي حاجة مش مكتوبة فوق، ومتذكرش أي منصة. اختم بجملة قصيرة تقول له يقدر يسأل عن إيه، من غير ما يبقى إعلان.`
+      ? `لو سأل العميل النشاط بيقدّم إيه، اشرح له من الحقائق المكتوبة فوق بس إن النشاط بيبيع باقات إنترنت شهرية: ${kindSentences.join("، ")}${hasRenewal ? "، والتجديد يوم كذا زي ما هو مكتوب في عنوان كل قسم" : ""}${networks.length ? `، على ${networks.length > 1 ? "شبكات" : "شبكة"} ${networks.join(" و")}` : ""}. سمّي الشبكة زي ما هي مكتوبة فوق بالظبط ومتسميهاش باسم تاني، ومتقولش إن فيه خدمات تانية مش مكتوبة. متذكرش أي منصة. اختم بجملة قصيرة تقول له يقدر يسأل عن إيه، من غير ما يبقى إعلان.`
       : "لو سأل العميل النشاط بيقدّم إيه، قول له الأقسام اللي الرقم بيخدمها بس، ومتقولش إن فيه باقات ولا تخترع خدمات.",
     "إذا طلب العميل موظفًا بشريًا أو بدا غاضبًا، اعتذر وأخبره أن صاحب النشاط سيتابع معه.",
     "اكتب ردًا واحدًا قصيرًا جاهزًا للإرسال، بدون مقدمات وبدون علامات اقتباس.",

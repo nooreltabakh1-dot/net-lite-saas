@@ -2,6 +2,7 @@ import { decryptApiKey } from "@/lib/assistant/crypto.server";
 import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 import { buildSystemPrompt, visiblePackages, type PromptPackage, type PromptSection } from "./prompt";
 import { renewalLine } from "@/lib/price-list";
+import { isWeTenantSlug } from "@/lib/rules";
 import {
   burstWindowStart,
   customerBurstReached,
@@ -94,7 +95,7 @@ async function loadMerchantConfig(db: any, tenantIds: string[], connectionId: st
 
   const [settings, tenants, key, preference, packages] = await Promise.all([
     db.from("tenant_settings").select("tenant_id,business_name,payment_numbers,business_phone").in("tenant_id", tenantIds),
-    db.from("tenants").select("id,name").in("id", tenantIds),
+    db.from("tenants").select("id,name,slug").in("id", tenantIds),
     db.from("account_assistant_settings").select("encrypted_api_key").eq("owner_id", ownerId).maybeSingle(),
     db.from("tenant_assistant_preferences").select("model").eq("owner_id", ownerId).eq("tenant_id", tenantIds[0]).maybeSingle(),
     // The same packages the merchant publishes on the public price list: the
@@ -123,8 +124,14 @@ async function loadMerchantConfig(db: any, tenantIds: string[], connectionId: st
   // settings row lost its label and its packages looked like everyone's.
   const settingsRows = (settings.data ?? []) as Record<string, unknown>[];
   const sectionNames = new Map<string, string>();
+  // The network comes from the section's own slug, the same rule the public
+  // price list uses: a WE section is created with a "we-" slug and every other
+  // section runs on Etisalat. The name the merchant typed is only a label.
+  const sectionNetworks = new Map<string, string>();
   for (const row of (tenants.data ?? []) as Record<string, unknown>[]) {
-    sectionNames.set(String(row.id ?? ""), String(row.name ?? ""));
+    const id = String(row.id ?? "");
+    sectionNames.set(id, String(row.name ?? ""));
+    sectionNetworks.set(id, isWeTenantSlug(String(row.slug ?? "")) ? "WE" : "اتصالات");
   }
   for (const row of settingsRows) {
     const id = String(row.tenant_id ?? "");
@@ -137,6 +144,7 @@ async function loadMerchantConfig(db: any, tenantIds: string[], connectionId: st
       name: sectionNames.get(tenantId) ?? "",
       phone: String(row?.business_phone ?? ""),
       payments: String(row?.payment_numbers ?? ""),
+      network: sectionNetworks.get(tenantId) ?? "",
     };
   });
   // The query already asks for active and public rows only; the same rule runs
