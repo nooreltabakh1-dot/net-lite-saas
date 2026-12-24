@@ -159,9 +159,9 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
     key: "subscription_reminder",
     title: "تذكير قبل انتهاء الاشتراك",
     audience: "merchant",
-    description: "تصل قبل انتهاء اشتراك النشاط بخمسة أيام ويوم ويوم الانتهاء.",
-    variables: [],
-    defaultBody: ["{التحية} {اسم_التاجر}، اشتراك نشاطك قارب على الانتهاء. افتح Net Lite للتجديد."].join("\n"),
+    description: "تصل قبل انتهاء اشتراك النشاط بسبعة أيام ويوم ويوم الانتهاء.",
+    variables: ["حالة_الاشتراك"],
+    defaultBody: ["{التحية} {اسم_التاجر}، {حالة_الاشتراك} جدّده من قسم الاشتراك قبل ما التعديلات تتوقف."].join("\n"),
   },
   {
     key: "subscription_request_owner",

@@ -4,7 +4,6 @@ import type { NotificationCategory } from "./push.server";
 // events that need timely attention from the merchant or platform owner.
 export const PUSH_RETRY_CATEGORIES = [
   "subscription_status",
-  "subscription_reminder",
   "whatsapp_status",
   "merchant_application",
   "subscription_request",

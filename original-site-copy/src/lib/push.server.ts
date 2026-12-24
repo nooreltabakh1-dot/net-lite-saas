@@ -867,17 +867,26 @@ export async function sendDailySubscriptionReminders() {
       const endTime = new Date(subscription.ends_at).getTime();
       if (!Number.isFinite(endTime)) continue;
       const daysLeft = Math.ceil((endTime - now) / 86_400_000);
-      if (![5, 1, 0].includes(daysLeft)) continue;
+      if (![7, 1, 0].includes(daysLeft)) continue;
       const body = daysLeft === 0
-        ? "اشتراك نشاطك ينتهي اليوم. جدّد الآن حتى لا تتوقف التعديلات."
-        : "متبقي " + daysLeft + " أيام على انتهاء اشتراك نشاطك. يمكنك التجديد من قسم الاشتراك.";
+        ? "اشتراك نشاطك ينتهي اليوم. جدّده من قسم الاشتراك قبل ما التعديلات تتوقف."
+        : daysLeft === 1
+          ? "اشتراك نشاطك ينتهي بكرة. جدّده من قسم الاشتراك قبل ما التعديلات تتوقف."
+          : "باقي 7 أيام على انتهاء اشتراك نشاطك. جدّده من قسم الاشتراك قبل ما التعديلات تتوقف.";
       reminders.push(await notifyMerchantTenantOwner(
         subscription.tenant_id,
         "subscription_reminder",
-        daysLeft === 0 ? "اشتراكك ينتهي اليوم" : "تذكير بموعد انتهاء الاشتراك",
+        daysLeft === 0 ? "اشتراكك ينتهي اليوم" : daysLeft === 1 ? "اشتراكك ينتهي بكرة" : "باقي 7 أيام على انتهاء الاشتراك",
         body,
         "/subscription",
         "subscription-reminder:" + subscription.tenant_id + ":" + subscription.ends_at + ":" + daysLeft,
+        {
+          "حالة_الاشتراك": daysLeft === 0
+            ? "اشتراك نشاطك ينتهي النهارده."
+            : daysLeft === 1
+              ? "اشتراك نشاطك ينتهي بكرة."
+              : "باقي 7 أيام على انتهاء اشتراك نشاطك.",
+        },
       ));
     }
 
