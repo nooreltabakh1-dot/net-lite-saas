@@ -148,6 +148,9 @@ function AuthPage() {
   // Where the page stood before the keyboard pushed it up, so it can go back
   // there instead of staying scrolled over room that is no longer there.
   const notesScrollRef = useRef<number | null>(null);
+  // The scroll attempts scheduled when the field takes focus, so they can be
+  // cancelled the moment it loses it instead of pulling the page back down.
+  const notesTimersRef = useRef<number[]>([]);
   // The tallest the window has been, so a window that comes back to that height
   // can be read as "the keyboard is gone" even when the browser never reports
   // the keyboard in the first place.
@@ -235,6 +238,12 @@ function AuthPage() {
    * When the room goes away the document gets shorter, and a page left scrolled
    * down hangs over the gap that used to be there. Put it back where it was.
    */
+  // Nothing scheduled for the keyboard may run once it is gone.
+  useEffect(() => {
+    if (notesFocused) return;
+    stopBringingNotesUp();
+  }, [notesFocused]);
+
   useEffect(() => {
     if (notesFocused) return;
     const restore = notesScrollRef.current;
@@ -247,6 +256,8 @@ function AuthPage() {
     return () => window.cancelAnimationFrame(frame);
   }, [notesFocused]);
 
+  useEffect(() => stopBringingNotesUp, []);
+
   useEffect(() => {
     const remember = () => {
       tallestWindowRef.current = Math.max(tallestWindowRef.current, window.innerHeight);
@@ -256,10 +267,16 @@ function AuthPage() {
     return () => window.removeEventListener("resize", remember);
   }, []);
 
+  const stopBringingNotesUp = () => {
+    notesTimersRef.current.forEach((id) => window.clearTimeout(id));
+    notesTimersRef.current = [];
+  };
+
   const bringNotesUp = () => {
-    [0, 120, 260, 420, 620, 850, 1150, 1500].forEach((delay) => {
-      window.setTimeout(scrollNotesIntoView, delay);
-    });
+    stopBringingNotesUp();
+    notesTimersRef.current = [0, 120, 260, 420, 620, 850, 1150, 1500].map((delay) =>
+      window.setTimeout(scrollNotesIntoView, delay),
+    );
   };
   const [supportWhatsapp, setSupportWhatsapp] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -1015,7 +1032,10 @@ function AuthPage() {
                         fitNotes();
                         bringNotesUp();
                       }}
-                      onBlur={() => setNotesFocused(false)}
+                      onBlur={() => {
+                        stopBringingNotesUp();
+                        setNotesFocused(false);
+                      }}
                       className="min-h-[42px] max-h-[88px] resize-none overflow-hidden"
                       placeholder="عرفنا باختصار طبيعة نشاطك..."
                     />
