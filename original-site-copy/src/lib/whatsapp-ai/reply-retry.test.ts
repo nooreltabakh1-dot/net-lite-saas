@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { generateReply } from "./reply.server";
+import { generateReply, historyTurns } from "./reply.server";
 
 const config = { apiKey: "k", model: "primary-model", chain: ["primary-model", "fallback-model", "third-model"], sections: [], packages: [] };
 const conversation: Array<{ role: string; parts: { text: string }[] }> = [];
@@ -118,5 +118,58 @@ describe("the model chain", () => {
     expect(result.ok).toBe(false);
     expect(calls).toBe(3);
     if (!result.ok) expect(result.detail).toContain("overloaded");
+  });
+});
+
+describe("what the log says about a reply", () => {
+  it("logs every attempt that fails, including one the provider rejected", async () => {
+    const logged: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      logged.push(args.map((arg) => String(arg)).join(" "));
+    });
+    vi.stubGlobal("fetch", async () => {
+      return {
+        ok: false,
+        status: 404,
+        text: async () => '{"error":{"message":"no longer available to new users"}}',
+      } as unknown as Response;
+    });
+    const result = await generateReply(config, conversation, "مرحبا");
+    expect(result.ok).toBe(false);
+    expect(logged.length).toBe(3);
+    expect(logged[0]).toContain("primary-model");
+    expect(logged[0]).toContain("no longer available to new users");
+    expect(logged[2]).toContain("third-model");
+    spy.mockRestore();
+  });
+
+  it("names the model that answered, so a fallback is visible", async () => {
+    const logged: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+      logged.push(args.map((arg) => String(arg)).join(" "));
+    });
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (String(url).includes("third-model")) return replyBody("أهلاً");
+      return { ok: false, status: 503, text: async () => "busy" } as unknown as Response;
+    });
+    const result = await generateReply(config, conversation, "مرحبا");
+    expect(result.ok).toBe(true);
+    expect(logged.some((line) => line.includes("answered") && line.includes("third-model"))).toBe(true);
+    spy.mockRestore();
+  });
+});
+
+describe("what the model sees of the conversation", () => {
+  it("keeps the customer's words but drops the bot's own holding line", () => {
+    // Rows arrive newest first, so the older exchange is the one listed second.
+    const turns = historyTurns([
+      { body: "ايه الباقة؟", reply_body: "أهلاً بيك، صاحب النشاط هيتواصل معاك في أقرب وقت." },
+      { body: "تمام", reply_body: "باقات باقة العيله — تجديد يوم 1 من كل شهر:\n- 20 جيجا · 260 جنيه" },
+    ]);
+    expect(turns.map((turn) => turn.role)).toEqual(["user", "model", "user"]);
+    expect(turns[0].parts[0].text).toBe("تمام");
+    expect(turns[1].parts[0].text).toContain("20 جيجا");
+    expect(turns[2].parts[0].text).toBe("ايه الباقة؟");
+    expect(turns.some((turn) => turn.parts[0].text.includes("هيتواصل معاك"))).toBe(false);
   });
 });
