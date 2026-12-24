@@ -144,7 +144,14 @@ function PublicPriceList() {
                 const size = Number(pkg.size_gb) || 0;
                 const message = bookingMessage(current.name, pkg);
                 const href = whatsappBookingUrl(current.whatsapp, message);
-                const single = current.packages.length === 1;
+                // A lone mobile package fills the row instead of sitting in
+                // half of it, which is what a section of one package plus a
+                // router would otherwise look like.
+                const mobileCount = current.packages.filter((item) => item.type !== "air").length;
+                const single = !isRouter && mobileCount === 1;
+                // The name often already says it is a router; the label is only
+                // added when it does not.
+                const routerLabel = /راوتر/.test(pkg.name) ? "" : "باقة راوتر هوائي";
                 return (
                   <div
                     key={pkg.id}
@@ -167,7 +174,8 @@ function PublicPriceList() {
                           <span className="text-[11px] font-bold text-muted-foreground">جيجا</span>
                         </div>
                         <p className="min-w-0 flex-1 truncate text-[11.5px] font-bold text-foreground" style={{ lineHeight: 1.25 }}>
-                          {pkg.name} <span className="font-semibold text-muted-foreground">· باقة راوتر هوائي</span>
+                          {pkg.name}
+                          {routerLabel && <span className="font-semibold text-muted-foreground"> · {routerLabel}</span>}
                         </p>
                         <p className="shrink-0 text-[19px] font-extrabold" style={{ color: colors.ink, lineHeight: 1.1 }}>
                           {formatAmount(pkg.price)}
