@@ -279,27 +279,34 @@ describe("taking a booking", () => {
     renewal: "تجديد يوم 1 من كل شهر",
   });
 
-  it("asks one question at a time and reads the thread to know which one", () => {
-    expect(withPackages).toContain("سؤال واحد بس في المرة");
-    expect(withPackages).toContain("اسمه الكامل (اسمين)");
-    expect(withPackages).toContain("اقرأ آخر رسايل المحادثة");
+  it("asks for all four details in one numbered message", () => {
+    expect(withPackages).toContain("رسالة واحدة فيها سطر قصير");
+    expect(withPackages).toContain("1. الباقة اللي حابب تحجزها");
+    expect(withPackages).toContain("2. الاسم ثنائي");
+    expect(withPackages).toContain("4. الرقم اللي عايز تفعّل عليه الباقة");
+    expect(withPackages).toContain("عشان أأكد معاك الحجز المبدئي");
   });
 
-  it("checks the name and the number as they arrive instead of moving on", () => {
+  it("takes whatever arrived and asks only for what is missing", () => {
+    expect(withPackages).toContain("خد اللي وصلك زي ما هو");
+    expect(withPackages).toContain("اسأل عن الناقص بس في سطر واحد");
     expect(withPackages).toContain("لو الاسم مش اسمين");
     expect(withPackages).toContain("١١ رقم ويبدأ بـ ٠١");
-    expect(withPackages).toContain("مكمّلش للخطوة اللي بعدها");
+    expect(withPackages).toContain("مكمّلش للحجز غير لما ييجي صح");
   });
 
   it("shows a summary and never claims the subscription is active", () => {
-    expect(withPackages).toContain("اعرض ملخص الحجز");
-    expect(withPackages).toContain("رقم التفعيل");
+    expect(withPackages).toContain("تمام، *كده ده الحجز المبدئي*");
+    expect(withPackages).toContain("👤 الاسم: {الاسم}");
+    expect(withPackages).toContain("📅 التجديد: {يوم التجديد}");
+    expect(withPackages).toContain("سيتم مراجعة الحجز من قبل خدمة العملاء، وهيتم تأكيد الحجز معاك هنا");
+    expect(withPackages).toContain("📞 التفعيل: {رقم التفعيل}");
     expect(withPackages).toContain("متقولش إن الاشتراك اتفعّل");
     expect(withPackages).toContain("متسجّلش أي حاجة");
   });
 
   it("says nothing about bookings when the merchant has no packages", () => {
     const none = buildSystemPrompt({ sections: [{ name: "قسم", phone: "", payments: "", network: "WE" }], packages: [] });
-    expect(none).not.toContain("ملخص الحجز");
+    expect(none).not.toContain("الحجز المبدئي");
   });
 });
