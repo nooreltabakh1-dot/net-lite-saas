@@ -1,13 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 
 /**
  * The merchant's single control for the WhatsApp AI auto-reply.
  *
  * One boolean per section, off by default. There is deliberately nothing else
  * to configure: no per-conversation switches, no per-customer settings.
+ *
+ * These handlers never throw. A thrown error inside a server function becomes
+ * a generic failure in the app, which is useless to the merchant and to us, so
+ * every outcome comes back as { ok, enabled, error } and the real reason is
+ * logged server-side where the worker log can show it.
  */
 
 type Ctx = {
@@ -17,43 +20,81 @@ type Ctx = {
   };
 };
 
-async function assertTenantAdmin(context: Ctx): Promise<string> {
-  const { data } = await context.supabase.rpc("is_tenant_admin");
-  if (!data) throw new Error("غير مسموح");
+type SwitchResult = { ok: boolean; enabled: boolean; error: string };
+
+const READ_FAILED = "تعذر قراءة إعداد الرد التلقائي";
+const WRITE_FAILED = "تعذر حفظ إعداد الرد التلقائي";
+const NOT_ADMIN = "غير مسموح";
+
+/** Resolves the section the request is acting on, or an Arabic reason. */
+async function resolveTenant(context: Ctx): Promise<{ tenantId: string } | { error: string }> {
+  const admin = await context.supabase.rpc("is_tenant_admin");
+  if (admin.error) {
+    console.error("[WhatsApp AI switch] tenant admin check failed", String(admin.error.message ?? admin.error));
+    return { error: NOT_ADMIN };
+  }
+  if (!admin.data) return { error: NOT_ADMIN };
   const tenant = await context.supabase.rpc("current_tenant_id");
-  if (tenant.error || !tenant.data) throw new Error("تعذر تحديد النشاط الحالي");
-  return tenant.data as string;
+  if (tenant.error) {
+    console.error("[WhatsApp AI switch] tenant lookup failed", String(tenant.error.message ?? tenant.error));
+    return { error: "تعذر تحديد النشاط الحالي" };
+  }
+  if (!tenant.data) return { error: "تعذر تحديد النشاط الحالي" };
+  return { tenantId: tenant.data as string };
 }
 
 export const whatsappAiStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    const tenantId = await assertTenantAdmin(context as unknown as Ctx);
+  .handler(async ({ context }): Promise<SwitchResult> => {
+    const scope = await resolveTenant(context as unknown as Ctx);
+    if ("error" in scope) return { ok: false, enabled: false, error: scope.error };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await (supabaseAdmin as any)
       .from("tenant_whatsapp_ai_settings")
       .select("enabled")
-      .eq("tenant_id", tenantId)
+      .eq("tenant_id", scope.tenantId)
       .maybeSingle();
-    if (error) throw new Error("تعذر قراءة إعداد الرد التلقائي");
-    return { enabled: data?.enabled === true };
+    if (error) {
+      console.error("[WhatsApp AI switch] read failed", error.code ?? "", error.message ?? "");
+      return { ok: false, enabled: false, error: READ_FAILED };
+    }
+    return { ok: true, enabled: data?.enabled === true, error: "" };
   });
 
 export const setWhatsappAiEnabled = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { enabled: boolean }) => z.object({ enabled: z.boolean() }).parse(input))
-  .handler(async ({ data, context }) => {
-    const ctx = context as unknown as Ctx;
-    const tenantId = await assertTenantAdmin(ctx);
-    const access = await getTenantPremiumAccess(ctx.supabase, tenantId);
-    if (!access.allowed) throw new Error("الرد التلقائي بالذكاء الاصطناعي متاح مع الاشتراك المدفوع.");
+  // Pass-through only: validation happens in the handler so a bad payload comes
+  // back as a readable result instead of a thrown 500.
+  .inputValidator((input: { enabled?: unknown }) => input)
+  .handler(async ({ data, context }): Promise<SwitchResult> => {
+    const wanted = (data as { enabled?: unknown } | undefined)?.enabled;
+    if (typeof wanted !== "boolean") {
+      return { ok: false, enabled: false, error: WRITE_FAILED };
+    }
+    const scope = await resolveTenant(context as unknown as Ctx);
+    if ("error" in scope) return { ok: false, enabled: false, error: scope.error };
+
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await (supabaseAdmin as any)
+    const db = supabaseAdmin as any;
+    const { error } = await db
       .from("tenant_whatsapp_ai_settings")
       .upsert(
-        { tenant_id: tenantId, enabled: data.enabled, updated_at: new Date().toISOString() },
+        { tenant_id: scope.tenantId, enabled: wanted, updated_at: new Date().toISOString() },
         { onConflict: "tenant_id" },
       );
-    if (error) throw new Error("تعذر حفظ إعداد الرد التلقائي");
-    return { ok: true, enabled: data.enabled };
+    if (error) {
+      console.error("[WhatsApp AI switch] write failed", error.code ?? "", error.message ?? "");
+      return { ok: false, enabled: !wanted, error: WRITE_FAILED };
+    }
+    // Read it back so the switch shows what is actually stored, not what was clicked.
+    const stored = await db
+      .from("tenant_whatsapp_ai_settings")
+      .select("enabled")
+      .eq("tenant_id", scope.tenantId)
+      .maybeSingle();
+    if (stored.error) {
+      console.error("[WhatsApp AI switch] read-back failed", stored.error.code ?? "", stored.error.message ?? "");
+      return { ok: true, enabled: wanted, error: "" };
+    }
+    return { ok: true, enabled: stored.data?.enabled === true, error: "" };
   });
