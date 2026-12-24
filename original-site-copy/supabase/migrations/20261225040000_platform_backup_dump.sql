@@ -9,8 +9,10 @@
 create or replace function public.platform_backup_dump()
 returns jsonb
 language plpgsql
+stable
 security definer
 set search_path = pg_catalog, public, auth
+set statement_timeout = '60s'
 as $function$
 declare
   v_tables constant text[] := array['subscriptions', 'invoices', 'customers', 'tenant_assistant_threads', 'package_history', 'tenant_applications', 'tenant_settings', 'user_notifications', 'platform_subscription_requests', 'tenant_section_requests', 'platform_whatsapp_sends', 'tenant_account_deletion_jobs', 'assistant_recipients', 'packages', 'platform_audit_log', 'tenants', 'family_groups', 'whatsapp_incoming_messages', 'user_notification_event_keys', 'tenant_memberships', 'merchant_issue_reports', 'tenant_application_onboarding', 'invoice_skips', 'platform_revenue_entries', 'platform_feature_rollouts', 'platform_announcements', 'assistant_actions', 'platform_tenant_presence', 'notification_preferences', 'tenant_account_deletion_storage_items', 'user_roles', 'platform_plans', 'platform_subscriptions', 'merchant_price_links', 'platform_assistant_settings', 'platform_maintenance_settings', 'tenant_assistant_preferences', 'platform_payment_methods', 'platform_settings', 'platform_billing_settings', 'account_access_support_messages', 'platform_whatsapp_templates', 'account_assistant_settings', 'assistant_settings', 'allowed_emails', 'platform_card_payments', 'app_settings', 'invoice_image_cleanup_queue', 'platform_maintenance_exemptions', 'platform_release_settings', 'platform_assistant_logs', 'tenant_backup_state', 'tenant_access_epoch'];

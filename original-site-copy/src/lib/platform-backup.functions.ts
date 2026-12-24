@@ -13,6 +13,14 @@ export const downloadPlatformBackup = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await assertOwner(context as never);
+    const status = await getPlatformBackupStatus();
+    if (status.last_date) {
+      const since = Date.now() - new Date(status.last_date).getTime();
+      if (Number.isFinite(since) && since >= 0 && since < 60_000) {
+        const wait = Math.ceil((60_000 - since) / 1000);
+        throw new Error("النسخة اتنزّلت من دقيقة تقريبًا. استنى " + wait + " ثانية قبل ما تنزّل تاني.");
+      }
+    }
     const payload = await buildPlatformBackup();
     const content = JSON.stringify(payload);
     const bytes = new TextEncoder().encode(content).byteLength;
