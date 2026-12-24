@@ -92,7 +92,10 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           return json({ error: "lookup_failed" }, 500);
         }
         const tenants: string[] = (assignments.data ?? []).map((row: { tenant_id: string }) => row.tenant_id);
-        if (!tenants.length) {
+        // The same section can hold more than one assignment row for a
+        // connection; what matters is how many distinct sections share it.
+        const sections = new Set(tenants);
+        if (!sections.size) {
           console.info("[WhatsApp webhook] ignored", "unassigned_session");
           return json({ ok: true, ignored: "unassigned_session" });
         }
@@ -111,11 +114,11 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         const decision = decideInbound(message, {
           connectedPhone: String(connection.data.connected_phone ?? ""),
           aiEnabled: settings.data?.enabled === true,
-          sharedConnection: tenants.length > 1,
+          sharedConnection: sections.size > 1,
         });
 
         if (decision.action === "ignore") {
-          console.info("[WhatsApp webhook] ignored", decision.reason, "sections", tenants.length);
+          console.info("[WhatsApp webhook] ignored", decision.reason, "sections", sections.size);
           return json({ ok: true, ignored: decision.reason });
         }
 
