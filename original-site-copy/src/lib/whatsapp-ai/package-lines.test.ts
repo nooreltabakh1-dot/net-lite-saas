@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { packageLines } from "./package-lines";
+
+const family = [
+  { name: "العيله", type: "mobile", sizeGb: 20, minutes: 1000, price: 260 },
+  { name: "العيله", type: "mobile", sizeGb: 40, minutes: 2000, price: 400 },
+];
+
+describe("packageLines", () => {
+  it("leads with the facts and drops a name that repeats on every line", () => {
+    expect(packageLines(family)).toEqual(["- 20 جيجا · 1000 دقيقة · 260 جنيه", "- 40 جيجا · 2000 دقيقة · 400 جنيه"]);
+  });
+
+  it("keeps the name when the names differ", () => {
+    const lines = packageLines([
+      { name: "بيتي", type: "mobile", sizeGb: 20, minutes: 0, price: 260 },
+      { name: "العيله", type: "mobile", sizeGb: 40, minutes: 0, price: 400 },
+    ]);
+    expect(lines[0]).toBe("- 20 جيجا · 260 جنيه (بيتي)");
+    expect(lines[1]).toBe("- 40 جيجا · 400 جنيه (العيله)");
+  });
+
+  it("names the type only when the list mixes types", () => {
+    const lines = packageLines([
+      { name: "العيله", type: "mobile", sizeGb: 20, minutes: 1000, price: 260 },
+      { name: "العيله", type: "air", sizeGb: 100, minutes: 0, price: 500 },
+    ]);
+    expect(lines[0]).toBe("- 20 جيجا · 1000 دقيقة · 260 جنيه (موبايل)");
+    expect(lines[1]).toBe("- 100 جيجا · 500 جنيه (Air)");
+  });
+
+  it("says which section a package belongs to when a number serves several", () => {
+    const lines = packageLines(
+      [
+        { name: "باقة", type: "mobile", sizeGb: 20, minutes: 0, price: 260, section: "وي" },
+        { name: "باقة", type: "mobile", sizeGb: 30, minutes: 0, price: 300, section: "اتصالات" },
+      ],
+      { sections: 2 },
+    );
+    expect(lines[0]).toBe("- 20 جيجا · 260 جنيه (وي)");
+    expect(lines[1]).toBe("- 30 جيجا · 300 جنيه (اتصالات)");
+  });
+
+  it("leaves the section out when only one section is answering", () => {
+    const lines = packageLines([{ name: "باقة", type: "mobile", sizeGb: 20, minutes: 0, price: 260, section: "وي" }], {
+      sections: 1,
+    });
+    expect(lines[0]).toBe("- 20 جيجا · 260 جنيه");
+  });
+
+  it("has nothing to say when there are no packages", () => {
+    expect(packageLines([])).toEqual([]);
+  });
+});
