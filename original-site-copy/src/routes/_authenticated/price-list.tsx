@@ -10,6 +10,7 @@ import { Card, EmptyState, ErrorBox, Loading, Pill, Segmented } from "@/componen
 import { ConfirmDialog } from "@/components/app/confirm";
 import { PackageDialog } from "@/components/app/package-dialog";
 import { SectionBrandLogo } from "@/components/app/section-switcher-bar";
+import { EtisalatIntro, WePurpleIntro } from "@/components/app/app-ready-overlay";
 import { useRun } from "@/components/app/use-run";
 import { deletePackage, setPackageVisibility } from "@/lib/actions";
 import { packageSubscriberCountsQuery, packagesQuery, type Package } from "@/lib/data";
@@ -35,6 +36,8 @@ function PriceListPage() {
   const [dlg, setDlg] = useState<{ open: boolean; pkg: Package | null }>({ open: false, pkg: null });
   const [del, setDel] = useState<Package | null>(null);
   const [switching, setSwitching] = useState(false);
+  // The section's own welcome screen plays while the switch happens, as it does in the app.
+  const [intro, setIntro] = useState<"we" | "etisalat" | null>(null);
 
   const sectionsQuery = useQuery({
     queryKey: ["price-list-sections"],
@@ -92,6 +95,9 @@ function PriceListPage() {
   async function switchSection(section: SectionRow) {
     if (section.id === activeId || switching) return;
     setSwitching(true);
+    const brand = sectionKeyForSlug(section.slug);
+    setIntro(brand);
+    const introMinimum = new Promise<void>((resolve) => window.setTimeout(resolve, 1600));
     try {
       const { error } = await supabase.rpc("set_current_tenant", { p_tenant_id: section.id });
       if (error) throw error;
@@ -100,15 +106,22 @@ function PriceListPage() {
       await qc.invalidateQueries({ queryKey: ["package-subscriber-counts"] });
       await sectionsQuery.refetch();
       await pq.refetch();
+      await introMinimum;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "تعذر فتح القسم");
     } finally {
       setSwitching(false);
+      setIntro(null);
     }
   }
 
   return (
     <div className="space-y-4">
+      {intro && (
+        <div className="fixed inset-0 z-[99999]" aria-live="polite" aria-label={intro === "we" ? "قسم وي" : "قسم اتصالات"}>
+          {intro === "we" ? <WePurpleIntro /> : <EtisalatIntro />}
+        </div>
+      )}
       {/* Small back control at the top right, then the title on its own line. */}
       <div className="flex justify-start">
         <button
