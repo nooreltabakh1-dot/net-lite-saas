@@ -14,6 +14,7 @@ const merchantPreferenceCategories = new Set([
   "invoice_created",
   "problem_report_update",
   "family_discount_expiry",
+  "we_secondary_coupon_expiry",
 ]);
 
 /** Owner scope is represented by a null tenant; merchant scope requires a tenant ID. */

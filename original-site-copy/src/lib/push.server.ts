@@ -26,7 +26,7 @@ export type NotificationCategory =
   | "whatsapp_status"
   | "merchant_application" | "subscription_request" | "capacity_request"
   | "problem_report" | "problem_report_update" | "payment_proof" | "platform_announcement"
-  | "scheduled_invoice_batch" | "family_discount_expiry";
+  | "scheduled_invoice_batch" | "family_discount_expiry" | "we_secondary_coupon_expiry";
 
 
 type NotificationInput = {

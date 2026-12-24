@@ -314,6 +314,7 @@ export function templateKeyForNotification(
     if (category === "whatsapp_status") return "whatsapp_status";
     if (category === "scheduled_invoice_batch") return "scheduled_invoice_batch";
     if (category === "family_discount_expiry") return "family_discount_expiry";
+    if (category === "we_secondary_coupon_expiry") return "we_secondary_coupon_expiry";
     if (category === "platform_announcement") return "platform_announcement";
     return null;
   }

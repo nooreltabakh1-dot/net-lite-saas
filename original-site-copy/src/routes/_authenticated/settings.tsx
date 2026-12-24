@@ -1390,7 +1390,7 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
     | "subscription_status" | "subscription_reminder" | "whatsapp_status" | "scheduled_invoice_batch"
     | "invoice_created"
     | "merchant_application" | "subscription_request" | "capacity_request"
-    | "problem_report" | "problem_report_update" | "payment_proof" | "family_discount_expiry";
+    | "problem_report" | "problem_report_update" | "payment_proof" | "family_discount_expiry" | "we_secondary_coupon_expiry";
   const preferenceOptions: Array<[PreferenceCategory, string]> = isPlatformOwner ? [
     ["merchant_application", "طلبات انضمام التجار"],
     ["subscription_request", "طلبات الاشتراك والتجديد"],
@@ -1405,6 +1405,7 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
     ["invoice_created", "إصدار فاتورة جديدة (داخل التطبيق)"],
     ["problem_report_update", "تحديثات بلاغات الدعم الفني"],
     ["family_discount_expiry", "تنبيه يومي قبل انتهاء خصم الخط العائلي (آخر 5 أيام ويوم الانتهاء)"],
+    ["we_secondary_coupon_expiry", "تنبيه يومي قبل موعد استلام القسيمة الثانوية في WE (آخر 5 أيام ويوم الموعد)"],
   ];
 
   async function testPush() {
@@ -1624,6 +1625,7 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
                 platform_announcement: "إعلان المنصة",
                 scheduled_invoice_batch: "نزول فواتير العملاء",
                 family_discount_expiry: "تذكير انتهاء خصم الخط العائلي",
+                we_secondary_coupon_expiry: "موعد استلام القسيمة الثانوية",
               };
               return (
                 <div key={item.id} className="rounded-lg border p-3">
