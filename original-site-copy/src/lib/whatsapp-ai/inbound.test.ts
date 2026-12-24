@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decideInbound, normalizeWhatsappNumber, parseOmdaaEvent } from "./inbound";
 
-const connected = { connectedPhone: "201001234567", aiEnabled: true, sharedConnection: false };
+const connected = { connectedPhone: "201001234567", aiEnabled: true, mixedMerchants: false };
 
 function incoming(overrides: Record<string, unknown> = {}) {
   return {
@@ -141,9 +141,9 @@ describe("decideInbound guards", () => {
 
   it("keeps the bot out of a session shared by two sections", () => {
     const parsed = parseOmdaaEvent(incoming());
-    expect(decideInbound(parsed!, { ...connected, sharedConnection: true })).toEqual({
+    expect(decideInbound(parsed!, { ...connected, mixedMerchants: true })).toEqual({
       action: "ignore",
-      reason: "shared_connection",
+      reason: "mixed_merchants",
     });
   });
 
