@@ -437,6 +437,7 @@ export function SubscriptionPaymentRequest() {
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>المساعد الذكي</span></li>
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>ربط واتساب</span></li>
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>إصدار الفواتير تلقائيًا</span></li>
+            <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>صفحة عرض لباقاتك يراها العملاء</span></li>
             <li className="flex items-start gap-1.5"><CheckCircle2 className="mt-1 size-3.5 shrink-0 text-primary"/><span>كل مميزات النظام</span></li>
           </ul>
           {!blocked && <Button type="button" className="mt-4 w-full" onClick={(event) => { event.stopPropagation(); selectPlan(plan); }}>{isChange ? "اختار الباقة" : "اشترك"}</Button>}
