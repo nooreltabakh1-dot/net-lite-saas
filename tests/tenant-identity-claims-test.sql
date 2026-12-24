@@ -7,6 +7,10 @@ create table if not exists public.tenant_user_context (
   active_tenant_id uuid
 );
 
+-- The real table carries the write time; set_current_tenant() stamps it.
+alter table public.tenant_user_context
+  add column if not exists updated_at timestamptz not null default now();
+
 create table if not exists public.tenant_account_deletion_jobs (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null,
