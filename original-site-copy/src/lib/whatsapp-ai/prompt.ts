@@ -57,10 +57,49 @@ function sectionLines(sections: PromptSection[]): string[] {
     .filter(Boolean);
 }
 
+/**
+ * Only the packages a customer may be quoted: the merchant's own switch for
+ * showing a package is `is_public`, and a package he retired is `is_active`.
+ * Both have to hold, whatever the row looks like on the way in.
+ */
+export function visiblePackages(rows: Array<Record<string, unknown>>): PromptPackage[] {
+  return rows
+    .filter((row) => row["is_active"] !== false && row["is_public"] !== false)
+    .map((row) => ({
+      name: String(row["name"] ?? ""),
+      type: String(row["type"] ?? "mobile"),
+      sizeGb: Number(row["size_gb"] ?? 0),
+      minutes: Number(row["minutes"] ?? 0),
+      price: Number(row["price"] ?? 0),
+      section: String(row["section"] ?? ""),
+    }));
+}
+
+/**
+ * Packages are listed under the section that owns them whenever a number serves
+ * more than one, so a package can never drift into another section's answer.
+ */
+export function packageBlock(packages: PromptPackage[]): string[] {
+  const sectionNames = [...new Set(packages.map((item) => (item.section ?? "").trim()).filter(Boolean))];
+  if (sectionNames.length <= 1) return packageLines(packages, { sections: 1 });
+  const lines: string[] = [];
+  for (const section of sectionNames) {
+    lines.push(`قسم ${section}:`);
+    lines.push(...packageLines(packages.filter((item) => (item.section ?? "").trim() === section), { sections: 1 }));
+  }
+  const unassigned = packages.filter((item) => !(item.section ?? "").trim());
+  if (unassigned.length) {
+    lines.push("باقات غير محددة القسم:");
+    lines.push(...packageLines(unassigned, { sections: 1 }));
+  }
+  return lines;
+}
+
 export function buildSystemPrompt(config: PromptConfig): string {
   const names = config.sections.map((section) => scrubPlatformIdentity(section.name)).filter(Boolean);
   const anyContact = config.sections.some((section) => contactForCustomer(section.phone));
-  const packages = packageLines(config.packages, { sections: config.sections.length });
+  const packages = packageBlock(config.packages);
+  const sectionsWithPackages = new Set(config.packages.map((item) => (item.section ?? "").trim()).filter(Boolean));
 
   return [
     "أنت موظف خدمة عملاء مهذب لنشاط تجاري على واتساب. أجب بالعربية المصرية باختصار ووضوح.",
@@ -79,7 +118,9 @@ export function buildSystemPrompt(config: PromptConfig): string {
       ? [
           "الباقات والأسعار (الجيجا · الدقايق · السعر):",
           ...packages,
-          "إذا سأل العميل عن الباقات أو الأسعار، اعرض باقات كل الأقسام التي يخدمها هذا الرقم معًا في رد واحد، واذكر القسم الذي تتبعه كل باقة.",
+          sectionsWithPackages.size > 1
+            ? "إذا سأل العميل عن الباقات، اعرضها معًا في رد واحد، وكل باقة تحت القسم اللي مكتوب فوقها بالظبط. متحطش باقة تحت قسم تاني ومتنسبش باقة لقسم مش مكتوب تحته."
+            : "إذا سأل العميل عن الباقات أو الأسعار، اعرض الباقات المذكورة هنا بس، ومتنسبش باقة لقسم مش مكتوب.",
         ].join("\n")
       : "لا توجد باقات مسجلة لهذا الرقم؛ لا تخترع باقات أو أسعارًا.",
     "إذا طلب العميل موظفًا بشريًا أو بدا غاضبًا، اعتذر وأخبره أن صاحب النشاط سيتابع معه.",

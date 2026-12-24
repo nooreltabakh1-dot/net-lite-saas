@@ -1,6 +1,6 @@
 import { decryptApiKey } from "@/lib/assistant/crypto.server";
 import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
-import { buildSystemPrompt, type PromptPackage, type PromptSection } from "./prompt";
+import { buildSystemPrompt, visiblePackages, type PromptPackage, type PromptSection } from "./prompt";
 import {
   burstWindowStart,
   customerBurstReached,
@@ -71,8 +71,9 @@ async function loadMerchantConfig(db: any, tenantIds: string[], connectionId: st
   if (ownerIds.length !== 1) return { error: "assignment_owner_ambiguous" as const };
   const ownerId = ownerIds[0];
 
-  const [settings, key, preference, packages] = await Promise.all([
+  const [settings, tenants, key, preference, packages] = await Promise.all([
     db.from("tenant_settings").select("tenant_id,business_name,payment_numbers,business_phone").in("tenant_id", tenantIds),
+    db.from("tenants").select("id,name").in("id", tenantIds),
     db.from("account_assistant_settings").select("encrypted_api_key").eq("owner_id", ownerId).maybeSingle(),
     db.from("tenant_assistant_preferences").select("model").eq("owner_id", ownerId).eq("tenant_id", tenantIds[0]).maybeSingle(),
     // The same packages the merchant publishes on the public price list: the
@@ -96,22 +97,35 @@ async function loadMerchantConfig(db: any, tenantIds: string[], connectionId: st
   } catch {
     return { error: "gemini_key_unreadable" as const };
   }
-  const sections: SectionInfo[] = (settings.data ?? []).map((row: Record<string, unknown>) => ({
-    name: String(row.business_name ?? ""),
-    phone: String(row.business_phone ?? ""),
-    payments: String(row.payment_numbers ?? ""),
-  }));
-  const sectionNames = new Map<string, string>(
-    ((settings.data ?? []) as Record<string, unknown>[]).map((row) => [String(row.tenant_id ?? ""), String(row.business_name ?? "")]),
+  // Every section on the number gets a name, from its own settings when it has
+  // them and from the section record otherwise. Without this a section with no
+  // settings row lost its label and its packages looked like everyone's.
+  const settingsRows = (settings.data ?? []) as Record<string, unknown>[];
+  const sectionNames = new Map<string, string>();
+  for (const row of (tenants.data ?? []) as Record<string, unknown>[]) {
+    sectionNames.set(String(row.id ?? ""), String(row.name ?? ""));
+  }
+  for (const row of settingsRows) {
+    const id = String(row.tenant_id ?? "");
+    const name = String(row.business_name ?? "").trim();
+    if (name) sectionNames.set(id, name);
+  }
+  const sections: SectionInfo[] = tenantIds.map((tenantId) => {
+    const row = settingsRows.find((item) => String(item.tenant_id ?? "") === tenantId);
+    return {
+      name: sectionNames.get(tenantId) ?? "",
+      phone: String(row?.business_phone ?? ""),
+      payments: String(row?.payment_numbers ?? ""),
+    };
+  });
+  // The query already asks for active and public rows only; the same rule runs
+  // again here so a package can never reach the prompt on a query mistake.
+  const list: PackageInfo[] = visiblePackages(
+    ((packages.data ?? []) as Record<string, unknown>[]).map((row) => ({
+      ...row,
+      section: sectionNames.get(String(row.tenant_id ?? "")) ?? "",
+    })),
   );
-  const list: PackageInfo[] = ((packages.data ?? []) as Record<string, unknown>[]).map((row) => ({
-    name: String(row.name ?? ""),
-    type: String(row.type ?? "mobile"),
-    sizeGb: Number(row.size_gb ?? 0),
-    minutes: Number(row.minutes ?? 0),
-    price: Number(row.price ?? 0),
-    section: sectionNames.get(String(row.tenant_id ?? "")) ?? "",
-  }));
 
   return {
     apiKey,
@@ -291,7 +305,11 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
       .trim();
     if (!reply) throw new Error("gemini_empty_reply");
   } catch (error) {
-    await finishRow(db, tenantId, providerMessageId, { status: "failed", error: safeError(error) });
+    // The reason names itself here; "ai_failed" alone told nobody which part of
+    // the provider call went wrong.
+    const detail = safeError(error);
+    console.error("[WhatsApp AI] ai call failed", detail);
+    await finishRow(db, tenantId, providerMessageId, { status: "failed", error: detail });
     return { replied: false, reason: "ai_failed" };
   }
   reply = reply.slice(0, MAX_REPLY_CHARS);
