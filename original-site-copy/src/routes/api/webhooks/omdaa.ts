@@ -70,8 +70,12 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           console.error("[WhatsApp webhook] session lookup failed");
           return json({ error: "lookup_failed" }, 500);
         }
-        if (!connection.data) return json({ ok: true, ignored: "unknown_session" });
+        if (!connection.data) {
+          console.info("[WhatsApp webhook] ignored", "unknown_session");
+          return json({ ok: true, ignored: "unknown_session" });
+        }
         if (connection.data.connection_status !== "connected") {
+          console.info("[WhatsApp webhook] ignored", "session_not_connected");
           return json({ ok: true, ignored: "session_not_connected" });
         }
 
@@ -84,7 +88,10 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           return json({ error: "lookup_failed" }, 500);
         }
         const tenants: string[] = (assignments.data ?? []).map((row: { tenant_id: string }) => row.tenant_id);
-        if (!tenants.length) return json({ ok: true, ignored: "unassigned_session" });
+        if (!tenants.length) {
+          console.info("[WhatsApp webhook] ignored", "unassigned_session");
+          return json({ ok: true, ignored: "unassigned_session" });
+        }
         const tenantId = tenants[0];
 
         const settings = await db
@@ -103,7 +110,10 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           sharedConnection: tenants.length > 1,
         });
 
-        if (decision.action === "ignore") return json({ ok: true, ignored: decision.reason });
+        if (decision.action === "ignore") {
+          console.info("[WhatsApp webhook] ignored", decision.reason, "sections", tenants.length);
+          return json({ ok: true, ignored: decision.reason });
+        }
 
         if (decision.action === "handover") {
           // The merchant is handling this customer: pause the bot for that one
@@ -122,6 +132,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
             console.error("[WhatsApp webhook] handover record failed");
             return json({ error: "handover_failed" }, 500);
           }
+          console.info("[WhatsApp webhook] handover recorded");
           return json({ ok: true, action: "handover", applied: true });
         }
 
