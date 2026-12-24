@@ -1149,7 +1149,10 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
           onCheckedChange={async (value) => {
             setAiBusy(true);
             try {
-              const result = await setAiEnabled({ enabled: value });
+              // This app's server functions take their payload under `data`.
+              // Passing the bare object left the handler with no input, so the
+              // switch answered with a failure and never reached the database.
+              const result = await setAiEnabled({ data: { enabled: value } });
               queryClient.setQueryData(["wa-ai-status"], { ok: true, enabled: result.enabled, error: "" });
               if (!result.ok) toast.error(result.error || "تعذر حفظ إعداد الرد التلقائي");
               else toast.success(result.enabled ? "تم تشغيل الرد التلقائي" : "تم إيقاف الرد التلقائي");
