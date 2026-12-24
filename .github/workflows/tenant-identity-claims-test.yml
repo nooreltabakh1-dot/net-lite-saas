@@ -1,0 +1,55 @@
+name: Test tenant identity claims
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "original-site-copy/supabase/migrations/*tenant_identity_claims.sql"
+      - "tests/tenant-identity-claims-test.sql"
+      - ".github/workflows/tenant-identity-claims-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  tenant-identity:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: netlite_tenant_claims_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d netlite_tenant_claims_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: netlite_tenant_claims_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Prepare auth and storage stubs
+        run: psql --set ON_ERROR_STOP=1 --file tests/platform-maintenance-mode-setup.sql
+      - name: Restore isolated Net Lite schema
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/test-baseline/current_schema_snapshot.sql
+      - name: Add the tables the snapshot does not carry
+        run: |
+          psql --set ON_ERROR_STOP=1 --command "create table if not exists public.tenant_account_deletion_jobs (id uuid primary key default gen_random_uuid(), user_id uuid not null, status text not null);"
+          psql --set ON_ERROR_STOP=1 --command "create table if not exists public.tenant_user_context (user_id uuid primary key, active_tenant_id uuid);"
+      - name: Apply the tenant identity claims migration
+        run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261224050000_tenant_identity_claims.sql
+      - name: Load two merchants and assert isolation, staleness and revocation
+        run: psql --set ON_ERROR_STOP=1 --file tests/tenant-identity-claims-test.sql
