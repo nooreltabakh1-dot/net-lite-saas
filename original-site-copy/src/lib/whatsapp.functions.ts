@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
+import { registerOmdaaAccountWebhook } from "@/lib/whatsapp-ai/register.server";
 
 const OMDAA = "https://omdaa.com/api/v1";
 
@@ -135,6 +136,10 @@ async function createOmdaaSession(tenantId: string, ownerId: string, supabaseAdm
     updated_at: new Date().toISOString(),
   }, { onConflict: "tenant_id" });
   if (assigned.error) throw new Error("تم إنشاء الاتصال لكن تعذر تخصيصه للقسم؛ حدّث الصفحة وحاول مرة أخرى.");
+  // The bot receiver is fed by one account-wide Omdaa webhook. Registering it is
+  // idempotent and best-effort: a failure must never block connecting a number.
+  const registration = await registerOmdaaAccountWebhook();
+  if (!registration.registered) console.warn("[Omdaa webhook] not registered", registration.reason);
   return sessionId;
 }
 

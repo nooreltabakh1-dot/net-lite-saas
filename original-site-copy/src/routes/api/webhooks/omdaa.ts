@@ -1,0 +1,130 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+/** Omdaa payloads are small; anything larger is not a message delivery. */
+const MAX_BODY_BYTES = 64 * 1024;
+
+function json(body: Record<string, unknown>, status = 200): Response {
+  return Response.json(body, { status, headers: { "cache-control": "no-store" } });
+}
+
+/**
+ * Receives Omdaa account webhook deliveries.
+ *
+ * Order of work: verify the signature over the exact bytes, parse the message,
+ * resolve the merchant from the outer session id alone, apply the guard rules,
+ * then record the message under a per-merchant dedupe key before any AI work.
+ * Every lookup is scoped by that session id, so one merchant's session can
+ * never resolve to another merchant's settings or key.
+ */
+export const Route = createFileRoute("/api/webhooks/omdaa")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const secret = process.env["OMDAA_WEBHOOK_SECRET"];
+        if (!secret) {
+          // Refuse rather than accept unsigned deliveries while misconfigured.
+          return json({ error: "webhook_not_configured" }, 503);
+        }
+
+        const declaredLength = Number(request.headers.get("content-length") ?? 0);
+        if (declaredLength > MAX_BODY_BYTES) return json({ error: "body_too_large" }, 413);
+
+        let rawBody = "";
+        try {
+          rawBody = await request.text();
+        } catch {
+          return json({ error: "body_unreadable" }, 400);
+        }
+        if (rawBody.length > MAX_BODY_BYTES) return json({ error: "body_too_large" }, 413);
+
+        const { verifyOmdaaSignature, timestampWithinTolerance } = await import("@/lib/whatsapp-ai/signature");
+        const signature = request.headers.get("x-webhook-signature") ?? request.headers.get("x-omdaa-signature");
+        if (!(await verifyOmdaaSignature(rawBody, signature, secret))) {
+          return json({ error: "invalid_signature" }, 401);
+        }
+        if (!timestampWithinTolerance(request.headers.get("x-webhook-timestamp"))) {
+          return json({ error: "stale_delivery" }, 401);
+        }
+
+        let payload: unknown;
+        try {
+          payload = JSON.parse(rawBody);
+        } catch {
+          return json({ error: "invalid_json" }, 400);
+        }
+
+        const { parseOmdaaEvent, decideInbound } = await import("@/lib/whatsapp-ai/inbound");
+        const message = parseOmdaaEvent(payload);
+        // Anything the bot does not understand is acknowledged, never retried.
+        if (!message) return json({ ok: true, ignored: "unsupported_event" });
+
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const db = supabaseAdmin as any;
+
+        const connection = await db
+          .from("account_whatsapp_connections")
+          .select("id,connection_status,connected_phone")
+          .eq("omdaa_session_id", message.sessionId)
+          .maybeSingle();
+        if (connection.error) {
+          console.error("[WhatsApp webhook] session lookup failed");
+          return json({ error: "lookup_failed" }, 500);
+        }
+        if (!connection.data) return json({ ok: true, ignored: "unknown_session" });
+        if (connection.data.connection_status !== "connected") {
+          return json({ ok: true, ignored: "session_not_connected" });
+        }
+
+        const assignments = await db
+          .from("tenant_whatsapp_connection_assignments")
+          .select("tenant_id")
+          .eq("connection_id", connection.data.id);
+        if (assignments.error) {
+          console.error("[WhatsApp webhook] assignment lookup failed");
+          return json({ error: "lookup_failed" }, 500);
+        }
+        const tenants: string[] = (assignments.data ?? []).map((row: { tenant_id: string }) => row.tenant_id);
+        if (!tenants.length) return json({ ok: true, ignored: "unassigned_session" });
+        const tenantId = tenants[0];
+
+        const settings = await db
+          .from("tenant_whatsapp_ai_settings")
+          .select("enabled")
+          .eq("tenant_id", tenantId)
+          .maybeSingle();
+        if (settings.error) {
+          console.error("[WhatsApp webhook] AI switch lookup failed");
+          return json({ error: "lookup_failed" }, 500);
+        }
+
+        const decision = decideInbound(message, {
+          connectedPhone: String(connection.data.connected_phone ?? ""),
+          aiEnabled: settings.data?.enabled === true,
+          sharedConnection: tenants.length > 1,
+        });
+
+        if (decision.action === "ignore") return json({ ok: true, ignored: decision.reason });
+
+        if (decision.action === "handover") {
+          // Stage 3 owns the merchant handover; until it lands, acknowledge only.
+          return json({ ok: true, action: "handover", applied: false });
+        }
+
+        // The dedupe row is written before any AI call, so a retried webhook
+        // can never answer the same customer message twice or charge twice.
+        const inserted = await db.from("whatsapp_incoming_messages").insert({
+          tenant_id: tenantId,
+          provider_message_id: message.messageId,
+          from_number: message.from,
+          body: message.text,
+          status: "received",
+        });
+        if (inserted.error && inserted.error.code !== "23505") {
+          console.error("[WhatsApp webhook] inbound record failed");
+          return json({ error: "record_failed" }, 500);
+        }
+        return json({ ok: true, duplicate: inserted.error?.code === "23505" });
+      },
+    },
+  },
+});
