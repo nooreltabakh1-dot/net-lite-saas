@@ -256,6 +256,20 @@ export async function createAndSendUserNotification(input: NotificationInput) {
 
   if (!shouldSendPush(input.category)) return { notificationId, sent: 0, skipped: "in_app_only" };
 
+  // A notification written by a database function arrives with no queue time, and
+  // the retry worker only ever looks at rows that have one, so it would sit in the
+  // history and never reach the phone. Queue it once here. The update is limited
+  // to a row that is still unpushed and unqueued, so a second pass can neither
+  // queue it again nor send it twice.
+  if (notificationId && !notificationPayload["pushSentAt"]) {
+    const { error: queueError } = await db.from("user_notifications")
+      .update({ push_next_attempt_at: new Date().toISOString() })
+      .eq("id", notificationId)
+      .is("push_sent_at", null)
+      .is("push_next_attempt_at", null);
+    if (queueError) console.warn("Could not queue the notification for Push", queueError.message);
+  }
+
   const deferRetry = async (nextAttemptAt: string | null) => {
     const staleClaimAt = new Date(Date.now() - 5 * 60_000).toISOString();
     const { error } = await db.from("user_notifications").update({
