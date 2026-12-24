@@ -27,12 +27,18 @@ const MAX_REPLY_CHARS = 900;
 
 type Deps = {
   db: any;
+  /** The section that owns the conversation row, the limits and the handover. */
   tenantId: string;
+  /** Every section the number serves; one merchant's sections answer together. */
+  tenantIds?: string[];
   sessionId: string;
   customer: string;
   text: string;
   providerMessageId: string;
 };
+
+type SectionInfo = { name: string; phone: string; payments: string };
+type PackageInfo = { name: string; type: string; sizeGb: number; minutes: number; price: number };
 
 export type ReplyOutcome = { replied: true } | { replied: false; reason: string };
 
@@ -44,10 +50,9 @@ function safeError(error: unknown): string {
     .slice(0, 200);
 }
 
-function buildSystemPrompt(settings: {
-  businessName: string;
-  businessPhone: string;
-  paymentNumbers: string;
+function buildSystemPrompt(config: {
+  sections: SectionInfo[];
+  packages: PackageInfo[];
 }): string {
   return [
     "أنت موظف خدمة عملاء مهذب لنشاط تجاري على واتساب. أجب بالعربية المصرية باختصار ووضوح.",
@@ -55,31 +60,62 @@ function buildSystemPrompt(settings: {
     "أجب عن الاستفسارات فقط. لا تنفّذ عمليات، ولا تعدّل بيانات، ولا تنشئ فواتير أو حجوزات، ولا تدّعِ تنفيذها.",
     "إذا لم تكن المعلومة متاحة، قل إنك ستحوّل السؤال لصاحب النشاط. لا تخترع أسعارًا أو مواعيد أو سياسات.",
     "لا تذكر أي بيانات عن عملاء آخرين ولا عن حسابات أخرى.",
-    `اسم النشاط: ${settings.businessName || "النشاط"}`,
-    `رقم التواصل: ${settings.businessPhone || "غير متاح"}`,
-    `طرق الدفع التي وفرها صاحب النشاط: ${settings.paymentNumbers || "غير محددة"}`,
+    `الأقسام التي يخدمها هذا الرقم: ${config.sections.map((section) => section.name || "قسم").join("، ") || "قسم"}`,
+    ...config.sections.map(
+      (section) =>
+        `قسم ${section.name || "غير مسمى"}: رقم التواصل ${section.phone || "غير متاح"}؛ طرق الدفع ${section.payments || "غير محددة"}`,
+    ),
+    config.packages.length
+      ? [
+          "الباقات والأسعار:",
+          ...config.packages.map(
+            (item) =>
+              `- ${item.name}${item.type === "air" ? " (Air)" : " (موبايل)"}: ${item.price} جنيه، ${item.sizeGb} جيجا، ${item.minutes} دقيقة`,
+          ),
+          "إذا سأل العميل عن الباقات أو الأسعار، اعرض باقات كل الأقسام التي يخدمها هذا الرقم معًا في رد واحد، واذكر القسم الذي تتبعه كل باقة.",
+        ].join("\n")
+      : "لا توجد باقات مسجلة لهذا الرقم؛ لا تخترع باقات أو أسعارًا.",
     "إذا طلب العميل موظفًا بشريًا أو بدا غاضبًا، اعتذر وأخبره أن صاحب النشاط سيتابع معه.",
     "اكتب ردًا واحدًا قصيرًا جاهزًا للإرسال، بدون مقدمات وبدون علامات اقتباس.",
   ].join("\n");
 }
 
-/** Reads the merchant's own Gemini key, model and business details. */
-async function loadMerchantConfig(db: any, tenantId: string, connectionId: string) {
+/**
+ * Reads the merchant's own Gemini key, model, business details and packages.
+ * Every section the number serves contributes its details and its packages, so
+ * one answer can cover a number shared between a merchant's own sections.
+ */
+async function loadMerchantConfig(db: any, tenantIds: string[], connectionId: string) {
   const assignment = await db
     .from("tenant_whatsapp_connection_assignments")
-    .select("account_owner_id,connection_id")
-    .eq("tenant_id", tenantId)
-    .maybeSingle();
-  if (assignment.error || !assignment.data) return { error: "assignment_missing" as const };
-  if (assignment.data.connection_id !== connectionId) return { error: "assignment_mismatch" as const };
-  const ownerId = assignment.data.account_owner_id as string;
+    .select("account_owner_id,connection_id,tenant_id")
+    .in("tenant_id", tenantIds);
+  if (assignment.error || !assignment.data?.length) return { error: "assignment_missing" as const };
+  if (!(assignment.data as { connection_id: string }[]).some((row) => row.connection_id === connectionId)) {
+    return { error: "assignment_mismatch" as const };
+  }
+  const ownerIds = [
+    ...new Set((assignment.data as { account_owner_id: string | null }[]).map((row) => String(row.account_owner_id ?? "")).filter(Boolean)),
+  ];
+  if (ownerIds.length !== 1) return { error: "assignment_owner_ambiguous" as const };
+  const ownerId = ownerIds[0];
 
-  const [settings, key, preference] = await Promise.all([
-    db.from("tenant_settings").select("business_name,payment_numbers,business_phone").eq("tenant_id", tenantId).maybeSingle(),
+  const [settings, key, preference, packages] = await Promise.all([
+    db.from("tenant_settings").select("tenant_id,business_name,payment_numbers,business_phone").in("tenant_id", tenantIds),
     db.from("account_assistant_settings").select("encrypted_api_key").eq("owner_id", ownerId).maybeSingle(),
-    db.from("tenant_assistant_preferences").select("model").eq("owner_id", ownerId).eq("tenant_id", tenantId).maybeSingle(),
+    db.from("tenant_assistant_preferences").select("model").eq("owner_id", ownerId).eq("tenant_id", tenantIds[0]).maybeSingle(),
+    // The same packages the merchant publishes on the public price list: the
+    // ones a customer is allowed to be quoted.
+    db
+      .from("packages")
+      .select("name,type,size_gb,minutes,price,is_active,is_public")
+      .in("tenant_id", tenantIds)
+      .eq("is_active", true)
+      .eq("is_public", true)
+      .order("price", { ascending: true }),
   ]);
   if (settings.error || key.error || preference.error) return { error: "config_unreadable" as const };
+  if (packages.error) console.error("[WhatsApp AI] package list unreadable");
 
   const encryption = process.env["ASSISTANT_KEY_ENCRYPTION_SECRET"];
   if (!key.data?.encrypted_api_key || !encryption) return { error: "gemini_key_missing" as const };
@@ -89,12 +125,24 @@ async function loadMerchantConfig(db: any, tenantId: string, connectionId: strin
   } catch {
     return { error: "gemini_key_unreadable" as const };
   }
+  const sections: SectionInfo[] = (settings.data ?? []).map((row: Record<string, unknown>) => ({
+    name: String(row.business_name ?? ""),
+    phone: String(row.business_phone ?? ""),
+    payments: String(row.payment_numbers ?? ""),
+  }));
+  const list: PackageInfo[] = ((packages.data ?? []) as Record<string, unknown>[]).map((row) => ({
+    name: String(row.name ?? ""),
+    type: String(row.type ?? "mobile"),
+    sizeGb: Number(row.size_gb ?? 0),
+    minutes: Number(row.minutes ?? 0),
+    price: Number(row.price ?? 0),
+  }));
+
   return {
     apiKey,
     model: typeof preference.data?.model === "string" && preference.data.model ? preference.data.model : "gemini-3.1-flash-lite",
-    businessName: String(settings.data?.business_name ?? ""),
-    businessPhone: String(settings.data?.business_phone ?? ""),
-    paymentNumbers: String(settings.data?.payment_numbers ?? ""),
+    sections,
+    packages: list,
   };
 }
 
@@ -126,6 +174,8 @@ async function finishRow(
 
 export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   const { db, tenantId, sessionId, customer, text, providerMessageId } = deps;
+  // The number decides the section: one answer covers every section it serves.
+  const scope = deps.tenantIds?.length ? deps.tenantIds : [tenantId];
 
   if (!(await claimRow(db, tenantId, providerMessageId))) {
     // Another delivery of the same message is already answering it.
@@ -152,14 +202,16 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   const handover = await db
     .from("whatsapp_ai_handovers")
     .select("paused_until")
-    .eq("tenant_id", tenantId)
+    .in("tenant_id", scope)
     .eq("customer_number", customer)
-    .maybeSingle();
+    .order("paused_until", { ascending: false })
+    .limit(1);
   if (handover.error) {
     await finishRow(db, tenantId, providerMessageId, { status: "failed", error: "handover_unreadable" });
     return { replied: false, reason: "handover_unreadable" };
   }
-  if (handoverActive(handover.data?.paused_until)) {
+  const pausedUntil = (handover.data ?? [])[0]?.paused_until as string | undefined;
+  if (handoverActive(pausedUntil)) {
     await finishRow(db, tenantId, providerMessageId, { status: "paused", error: "merchant_handling" });
     return { replied: false, reason: "handover" };
   }
@@ -203,7 +255,7 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
     return { replied: false, reason: "customer_loop_breaker" };
   }
 
-  const config = await loadMerchantConfig(db, tenantId, connection.data.id);
+  const config = await loadMerchantConfig(db, scope, connection.data.id);
   if ("error" in config) {
     await finishRow(db, tenantId, providerMessageId, { status: "failed", error: config.error });
     return { replied: false, reason: config.error };
@@ -212,7 +264,7 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   const history = await db
     .from("whatsapp_incoming_messages")
     .select("body,reply_body")
-    .eq("tenant_id", tenantId)
+    .in("tenant_id", scope)
     .eq("from_number", customer)
     .neq("provider_message_id", providerMessageId)
     .order("created_at", { ascending: false })

@@ -60,7 +60,7 @@ export type IgnoreReason =
   | "broadcast"
   | "own_number"
   | "ai_disabled"
-  | "shared_connection"
+  | "mixed_merchants"
   | "own_reply";
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -233,8 +233,12 @@ export function decideInbound(
     connectedPhone: string;
     /** True only when this merchant's single on/off switch is on. */
     aiEnabled: boolean;
-    /** True when the provider session is assigned to more than one section. */
-    sharedConnection: boolean;
+    /**
+     * True only when the sections sharing this number belong to different
+     * merchant accounts. Sections of one merchant answer together: the
+     * customer wrote to one number and does not know sections exist.
+     */
+    mixedMerchants: boolean;
     /**
      * Bodies of replies this bot sent to this customer recently, normalized.
      * Omdaa reports an API send back as a from-me message on the same session,
@@ -263,10 +267,10 @@ export function decideInbound(
   if (!state.aiEnabled) {
     return { action: "ignore", reason: "ai_disabled" };
   }
-  if (state.sharedConnection) {
-    // One number serving two sections cannot say which merchant a customer
-    // wrote to, so the bot stays out of shared connections.
-    return { action: "ignore", reason: "shared_connection" };
+  if (state.mixedMerchants) {
+    // One number serving two merchants cannot say which business a customer
+    // wrote to, and answering with both would mix two businesses' data.
+    return { action: "ignore", reason: "mixed_merchants" };
   }
   if (message.fromMe) {
     const normalized = message.text.replace(/\s+/g, " ").trim();

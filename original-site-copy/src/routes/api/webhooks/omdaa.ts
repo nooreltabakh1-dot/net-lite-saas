@@ -63,6 +63,21 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const db = supabaseAdmin as any;
 
+        // Sessions the platform runs for its own notifications sit on the same
+        // number as the merchant's own session and receive a copy of every
+        // message. They are skipped on purpose and by name, so they stop
+        // showing up as an unknown session and stop doubling every delivery.
+        const platformSession = await db
+          .from("whatsapp_ignored_sessions")
+          .select("reason")
+          .eq("session_id", message.sessionId)
+          .maybeSingle();
+        if (!platformSession.error && platformSession.data) {
+          const reason = String(platformSession.data.reason || "platform_session");
+          console.info("[WhatsApp webhook] ignored", reason);
+          return json({ ok: true, ignored: reason });
+        }
+
         const connection = await db
           .from("account_whatsapp_connections")
           .select("id,connection_status,connected_phone")
@@ -85,40 +100,48 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
 
         const assignments = await db
           .from("tenant_whatsapp_connection_assignments")
-          .select("tenant_id")
+          .select("tenant_id,account_owner_id")
           .eq("connection_id", connection.data.id);
         if (assignments.error) {
           console.error("[WhatsApp webhook] assignment lookup failed");
           return json({ error: "lookup_failed" }, 500);
         }
-        const tenants: string[] = (assignments.data ?? []).map((row: { tenant_id: string }) => row.tenant_id);
-        // The same section can hold more than one assignment row for a
-        // connection; what matters is how many distinct sections share it.
-        const sections = new Set(tenants);
-        if (!sections.size) {
+        const rows = (assignments.data ?? []) as { tenant_id: string; account_owner_id: string | null }[];
+        // The number decides the section: every section assigned to it answers
+        // together, and the same section can hold more than one assignment row.
+        const sections = [...new Set(rows.map((row) => row.tenant_id))];
+        if (!sections.length) {
           console.info("[WhatsApp webhook] ignored", "unassigned_session");
           return json({ ok: true, ignored: "unassigned_session" });
         }
-        const tenantId = tenants[0];
+        // Two merchants on one number would mix two businesses' data; one
+        // merchant's own sections are answered as one voice.
+        const owners = [
+          ...new Set(rows.map((row) => String(row.account_owner_id ?? "")).filter(Boolean)),
+        ];
+        const mixedMerchants = sections.length > 1 && owners.length > 1;
+        const tenantId = sections[0];
 
+        // The switch is the merchant's one control. A number serving several of
+        // his own sections answers when he has turned it on for any of them.
         const settings = await db
           .from("tenant_whatsapp_ai_settings")
-          .select("enabled")
-          .eq("tenant_id", tenantId)
-          .maybeSingle();
+          .select("tenant_id,enabled")
+          .in("tenant_id", sections);
         if (settings.error) {
           console.error("[WhatsApp webhook] AI switch lookup failed");
           return json({ error: "lookup_failed" }, 500);
         }
+        const aiEnabled = ((settings.data ?? []) as { enabled: boolean }[]).some((row) => row.enabled === true);
 
         const decision = decideInbound(message, {
           connectedPhone: String(connection.data.connected_phone ?? ""),
-          aiEnabled: settings.data?.enabled === true,
-          sharedConnection: sections.size > 1,
+          aiEnabled,
+          mixedMerchants,
         });
 
         if (decision.action === "ignore") {
-          console.info("[WhatsApp webhook] ignored", decision.reason, "sections", sections.size);
+          console.info("[WhatsApp webhook] ignored", decision.reason, "sections", sections.length);
           return json({ ok: true, ignored: decision.reason });
         }
 
@@ -158,6 +181,8 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           return json({ error: "record_failed" }, 500);
         }
 
+        console.info("[WhatsApp webhook] answering", "sections", sections.length);
+
         // The row exists, so this delivery owns the answer. A provider retry
         // hits the duplicate branch above and never reaches the AI call.
         // The provider is answered first: writing the reply can take seconds,
@@ -167,6 +192,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         const work = answerInboundMessage({
           db,
           tenantId,
+          tenantIds: sections,
           sessionId: message.sessionId,
           customer: message.from,
           text: message.text,
