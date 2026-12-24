@@ -9,7 +9,7 @@
  */
 
 /** The bot returns to a customer this long after the merchant last wrote. */
-export const HANDOVER_MINUTES = 30;
+export const HANDOVER_MINUTES = 15;
 
 /** Cairo is the business day the rest of the app uses for deadlines. */
 export const BUSINESS_TIME_ZONE = "Africa/Cairo";
