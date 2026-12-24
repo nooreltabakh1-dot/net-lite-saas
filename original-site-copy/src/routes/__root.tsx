@@ -261,9 +261,21 @@ function RootComponent() {
           themeColor.name = "theme-color";
           document.head.appendChild(themeColor);
         }
-        if (themeColor.content !== color) themeColor.content = color;
-        document.documentElement.style.backgroundColor = color;
-        document.body.style.backgroundColor = color;
+        // The sampled surface is the light startup colour. In dark mode the page
+        // keeps its own dark background instead: painting the light colour onto
+        // html/body showed as a pale band at the end of a page and under the
+        // overscroll, while the page itself was dark.
+        const dark = document.documentElement.classList.contains("dark");
+        if (dark) {
+          document.documentElement.style.removeProperty("background-color");
+          document.body.style.removeProperty("background-color");
+        }
+        const surface = dark ? window.getComputedStyle(document.body).backgroundColor : color;
+        if (themeColor.content !== surface) themeColor.content = surface;
+        if (!dark) {
+          document.documentElement.style.backgroundColor = color;
+          document.body.style.backgroundColor = color;
+        }
       }
 
       // The intro background is animated, so sample it while it is visible.
