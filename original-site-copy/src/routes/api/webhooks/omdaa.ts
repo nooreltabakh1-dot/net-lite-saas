@@ -231,6 +231,10 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         });
         const context = getWorkerExecutionContext();
         if (context?.waitUntil) {
+          // Logged before the handoff as well as after it: a reply the runtime
+          // drops between the two leaves the first line and no second one, which
+          // is the only way to see it at all.
+          console.info("[WhatsApp webhook] reply handed off");
           // The answer is written after the provider has its response, so its
           // outcome has to be logged here: without this a failed AI call or a
           // rejected send leaves no trace beyond the row.
@@ -246,6 +250,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           return json({ ok: true, queued: true });
         }
         // No execution context (local dev): finish inline rather than drop it.
+        console.info("[WhatsApp webhook] reply handed off", "inline");
         const outcome = await work;
         return json({ ok: true, replied: outcome.replied });
       },
