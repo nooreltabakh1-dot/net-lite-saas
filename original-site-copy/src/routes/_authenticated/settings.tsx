@@ -146,7 +146,7 @@ function SettingsPage() {
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("platform_billing_settings")
-        .select("price_per_customer,discount_percent,discount_audience,free_mode")
+        .select("discount_percent,discount_audience,free_mode")
         .eq("id", true)
         .single();
       if (error) throw new Error(arabicError(error));
@@ -250,7 +250,6 @@ function SettingsPage() {
   });
   const [savingPlatformPayment, setSavingPlatformPayment] = useState(false);
   const [platformBillingForm, setPlatformBillingForm] = useState({
-    price_per_customer: "1",
     discount_percent: "0",
     discount_audience: "none" as "none" | "new" | "existing" | "all",
   });
@@ -264,7 +263,6 @@ function SettingsPage() {
   useEffect(() => {
     if (platformBillingSettings.data) {
       setPlatformBillingForm({
-        price_per_customer: String(platformBillingSettings.data.price_per_customer ?? 1),
         discount_percent: String(platformBillingSettings.data.discount_percent ?? 0),
         discount_audience: platformBillingSettings.data.discount_audience ?? "none",
       });
@@ -308,16 +306,13 @@ function SettingsPage() {
 
   async function savePlatformBillingSettings(e: React.FormEvent) {
     e.preventDefault();
-    const price = Number(platformBillingForm.price_per_customer);
     const discount = Number(platformBillingForm.discount_percent);
-    if (!Number.isFinite(price) || price < 0) return void toast.error("سعر العميل لازم يكون رقمًا صحيحًا ولا يقل عن صفر.");
     if (!Number.isFinite(discount) || discount < 0 || discount > 100) return void toast.error("نسبة الخصم لازم تكون من 0 إلى 100.");
     setSavingPlatformBilling(true);
     try {
       const { error } = await (supabase as any)
         .from("platform_billing_settings")
         .update({
-          price_per_customer: price,
           discount_percent: discount,
           discount_audience: discount > 0 ? platformBillingForm.discount_audience : "none",
         })
@@ -651,7 +646,7 @@ function SettingsPage() {
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("announcements")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Megaphone className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إعلانات التجار</b><small className="block truncate text-xs leading-4 text-muted-foreground">إرسال إعلان للتجار النشطين ومراجعة آخر إعلان مرسل</small></span></button>}
           {!platformOwner.data && <button type="button" onClick={() => setActiveSection("merchantBackup")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><FileText className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">النسخ الاحتياطي</b><small className="block truncate text-xs leading-4 text-muted-foreground">نسخة PDF من بياناتك على جهازك مرة كل 24 ساعة</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("releases")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><Rocket className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">إدارة التحديثات</b><small className="block truncate text-xs leading-4 text-muted-foreground">التحكم في وضع صيانة الموقع واستثناء التجار وإدارة التحديثات</small></span></button>}
-          {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformBilling")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><CreditCard className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">أسعار وخصومات الاشتراك</b><small className="block truncate text-xs leading-4 text-muted-foreground">تحديد سعر العميل والخصومات والتحكم في مجانية المنصة بالكامل</small></span></button>}
+          {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformBilling")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><CreditCard className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">أسعار وخصومات الاشتراك</b><small className="block truncate text-xs leading-4 text-muted-foreground">تحديد الخصومات والتحكم في مجانية المنصة بالكامل</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformWhatsapp")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><MessageCircle className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">رابط الواتساب</b><small className="block truncate text-xs leading-4 text-muted-foreground">ربط رقم المنصة، رقم تنبيهات المالك، وتشغيل أو إيقاف كل نوع رسالة</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformTemplates")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><MessageSquare className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">القوالب</b><small className="block truncate text-xs leading-4 text-muted-foreground">تعديل نصوص رسائل الواتساب ومعاينتها واستعادة الأصل</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformPayments")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><CreditCard className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">طريقة دفع اشتراك المنصة</b><small className="block truncate text-xs leading-4 text-muted-foreground">تعديل بيانات التحويل والتعليمات التي تظهر للتجار</small></span></button>}
@@ -709,9 +704,6 @@ function SettingsPage() {
           </div>
         ) : <>
           <form className="grid gap-3" onSubmit={savePlatformBillingSettings}>
-            <Field label="سعر العميل الواحد شهريًا (جنيه)" info="السعر الشهري الذي يُحسب على كل عميل ضمن سعة اشتراك التاجر.">
-              <Input type="number" min="0" step="0.01" inputMode="decimal" dir="ltr" value={platformBillingForm.price_per_customer} onChange={(e) => setPlatformBillingForm((v) => ({ ...v, price_per_customer: e.target.value }))} />
-            </Field>
             <Field label="نسبة الخصم (%)" info="نسبة التخفيض التي تُخصم من قيمة الاشتراك قبل تحصيلها.">
               <Input type="number" min="0" max="100" step="0.01" inputMode="decimal" dir="ltr" value={platformBillingForm.discount_percent} onChange={(e) => setPlatformBillingForm((v) => ({ ...v, discount_percent: e.target.value }))} />
             </Field>
