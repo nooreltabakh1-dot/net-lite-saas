@@ -52,6 +52,23 @@ const FAILURE_NOTES: Record<string, string> = {
   customer_loop_breaker: "البوت وقف عند حد الأمان للعميل الواحد",
 };
 
+/**
+ * A WhatsApp linked-identity id is not a phone number: it is a long internal
+ * id the provider uses for chats it has not linked to a number yet. Rows written
+ * before the payload fix stored one, and showing it to a merchant would look
+ * like a corrupted number, so it is shown as a plain "WhatsApp number" instead.
+ */
+export function displaySender(value: string): string {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  if (!digits) return "";
+  // Egyptian numbers arrive as 20xxxxxxxxxx or 0xxxxxxxxxx; anything longer
+  // than a real international number is an internal id, not a phone.
+  if (digits.startsWith("20") && (digits.length === 12 || digits.length === 13)) return digits;
+  if (digits.startsWith("0") && digits.length === 11) return digits;
+  if (digits.length >= 10 && digits.length <= 13) return digits;
+  return "";
+}
+
 export function describeLastMessage(row: LastMessageRow | null | undefined): LastMessageView | null {
   if (!row) return null;
   const status = String(row.status ?? "").trim();
@@ -75,7 +92,7 @@ export function describeLastMessage(row: LastMessageRow | null | undefined): Las
   }
 
   return {
-    from: String(row.from_number ?? "").trim(),
+    from: displaySender(String(row.from_number ?? "")),
     at: String(row.created_at ?? "").trim(),
     body: body.length > BODY_LIMIT ? `${body.slice(0, BODY_LIMIT)}…` : body,
     answered: replied,

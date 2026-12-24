@@ -983,7 +983,7 @@ function LastWhatsappMessageCard() {
       ) : (
         <div className="mt-2 space-y-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span dir="ltr" className="font-medium text-foreground">{view.from}</span>
+            <span dir="ltr" className="font-medium text-foreground">{view.from || "رقم واتساب"}</span>
             <span>{when}</span>
           </div>
           <p className="whitespace-pre-wrap break-words text-sm">{view.body || "رسالة بدون نص"}</p>
