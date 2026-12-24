@@ -132,6 +132,10 @@ end $$;
 -- 7. Switching section moves the merchant even while the browser still holds a
 --    token naming the previous section. set_current_tenant bumps the epoch, so
 --    that token's claim stops being trusted and the row it just wrote wins.
+-- Production dropped the one-section-per-user constraint when dual activity
+-- sections shipped; the baseline snapshot this test starts from predates that.
+alter table public.tenant_memberships drop constraint if exists tenant_memberships_user_id_key;
+
 insert into public.tenant_memberships (id, tenant_id, user_id, role, status, created_at) values
   ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', '22222222-2222-4222-8222-222222222222', 'a0000000-0000-4000-8000-00000000000a', 'admin', 'active', now())
 on conflict do nothing;
