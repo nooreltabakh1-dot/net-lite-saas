@@ -166,6 +166,14 @@ export default {
           { name: "expired Push cleanup", run: cleanupExpiredPendingApplicationPushSubscriptions },
           { name: "invoice image cleanup", run: cleanupInvoiceImageQueue },
           { name: "orphan Storage cleanup", run: cleanupOrphanedStorage },
+          {
+            name: "WhatsApp message retention",
+            run: async () => {
+              const { supabaseAdmin } = await import("./integrations/supabase/client.server");
+              const { pruneWhatsappMessages } = await import("./lib/whatsapp-ai/retention.server");
+              return pruneWhatsappMessages(supabaseAdmin);
+            },
+          },
         );
       }
 
