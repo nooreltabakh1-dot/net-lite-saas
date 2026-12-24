@@ -29,7 +29,14 @@ const DEFAULT_TARGET = "https://net.lite1.workers.dev";
 const TIMEOUT_MS = 20000;
 const STATE_KEY = "current";
 const CHAT_KEY = "chat_id";
-const PROXY = "https://api.allorigins.win/raw?url=";
+// Public-path probes, tried in order. The worker cannot fetch its own
+// workers.dev zone directly (Cloudflare answers 1042), so the public address is
+// read through an outside reader. More than one, because a single reader going
+// down is exactly what left this probe dead while the site itself was fine.
+const PUBLIC_PROBES = [
+  { name: "jina", url: function (target) { return "https://r.jina.ai/" + target; } },
+  { name: "allorigins", url: function (target) { return "https://api.allorigins.win/raw?url=" + encodeURIComponent(target); } },
+];
 const BACKUP_CRON = "17 2 * * *";
 const BACKUP_WORKFLOW = "database-backup.yml";
 const RATE_KEY = "rate-limits";
@@ -57,14 +64,15 @@ function fmt(value) {
   }
 }
 
-function verdict(res, body, started) {
+function verdict(res, body, started, minBytes) {
+  const min = typeof minBytes === "number" ? minBytes : 500;
   const ms = Date.now() - started;
   const out = { status: res ? res.status : null, ms: ms, bytes: body ? body.length : 0, checkedAt: nowIso() };
   if (!res) return Object.assign(out, { ok: false, reason: "no answer within " + (TIMEOUT_MS / 1000) + "s" });
   if (res.status < 200 || res.status > 299) {
     return Object.assign(out, { ok: false, reason: "HTTP " + res.status + " instead of 2xx", sample: (body || "").slice(0, 120) });
   }
-  if (!body || body.length < 500) {
+  if (!body || body.length < min) {
     return Object.assign(out, { ok: false, reason: "page almost empty (" + (body ? body.length : 0) + " bytes)", sample: (body || "").slice(0, 120) });
   }
   if (body.indexOf("Net Lite") === -1) {
@@ -90,22 +98,27 @@ async function probeUrl(url, label) {
 }
 
 async function probeProxy(target) {
-  const started = Date.now();
-  try {
-    const res = await fetch(PROXY + encodeURIComponent(target), {
-      redirect: "follow",
-      headers: { "user-agent": "net-lite-uptime/1.1" },
-      signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
-    });
-    const body = await res.text();
-    // A proxy failure answers with its own error page, not the app.
-    const out = verdict(res, body, started);
-    return Object.assign(out, { via: "public", available: true });
-  } catch (err) {
-    return { ok: false, available: false, via: "public", reason: "proxy unreachable: " + (err && err.message ? err.message : String(err)), checkedAt: nowIso() };
+  const failures = [];
+  for (const probe of PUBLIC_PROBES) {
+    const started = Date.now();
+    try {
+      const res = await fetch(probe.url(target), {
+        redirect: "follow",
+        headers: { "user-agent": "net-lite-uptime/1.2" },
+        signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
+      });
+      const body = await res.text();
+      // A reader returns text, which is shorter than the app HTML, so the
+      // public path is judged on a smaller floor than the direct call.
+      const out = verdict(res, body, started, 120);
+      if (out.ok) return Object.assign(out, { via: "public", reader: probe.name, available: true });
+      failures.push(probe.name + ": " + (out.reason || "not the app"));
+    } catch (err) {
+      failures.push(probe.name + ": " + (err && err.message ? err.message : String(err)));
+    }
   }
+  return { ok: false, available: false, via: "public", reason: "no public reader answered (" + failures.join("; ") + ")", checkedAt: nowIso() };
 }
-
 async function probeBinding(env, target) {
   if (!env.SITE || typeof env.SITE.fetch !== "function") {
     return { ok: false, available: false, via: "worker", reason: "no service binding", checkedAt: nowIso() };
