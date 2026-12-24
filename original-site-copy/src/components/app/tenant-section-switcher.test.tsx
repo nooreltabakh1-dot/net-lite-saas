@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const { supabaseMock } = vi.hoisted(() => {
@@ -17,6 +17,7 @@ const { supabaseMock } = vi.hoisted(() => {
     supabaseMock: {
       auth: {
         getUser: vi.fn(async () => ({ data: { user: { id: "merchant-1" } }, error: null })),
+        refreshSession: vi.fn(async () => ({ data: {}, error: null })),
       },
       rpc: vi.fn(async () => ({ data: "tenant-1", error: null })),
       from: vi.fn(() => createQuery()),
@@ -74,6 +75,34 @@ describe("TenantSectionSwitcher", () => {
 
     fireEvent.pointerDown(document.body);
     expect(screen.getByLabelText("خيارات التبديل", { selector: '[role="group"]' })).toHaveAttribute("data-state", "closed");
+  });
+
+  it("switches to the other section and refreshes the session token before reloading", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(["tenant-activity-sections"], {
+      activeId: "tenant-1",
+      sections: [
+        { id: "tenant-1", name: "قسم اتصالات", slug: "etisalat-main" },
+        { id: "tenant-2", name: "قسم وي", slug: "we-main" },
+      ],
+      requests: [],
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TenantSectionSwitcher trigger={<span>التبديل</span>} onOpenLinkedAccounts={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "تبديل القسم والحسابات المرتبطة" }));
+    fireEvent.click(await screen.findByRole("button", { name: "التبديل إلى WE" }));
+
+    await waitFor(() =>
+      expect(supabaseMock.rpc).toHaveBeenCalledWith("set_current_tenant", { p_tenant_id: "tenant-2" }),
+    );
+    // The access token carries the section id, so the switch is only complete once
+    // the token has been refreshed with the section the merchant just chose.
+    await waitFor(() => expect(supabaseMock.auth.refreshSession).toHaveBeenCalled());
   });
 
   it("does not dismiss the menu when the pointer interaction starts inside it", async () => {
