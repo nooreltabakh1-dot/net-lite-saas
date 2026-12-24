@@ -17,8 +17,6 @@ const pushCategories = [
 
 const inAppOnlyCategories = [
   "invoice_created",
-  "customer_activity",
-  "line_activity",
   // Three reminders about the same subscription go out on WhatsApp and in the
   // history; a phone notification for each one is noise.
   "subscription_reminder",
