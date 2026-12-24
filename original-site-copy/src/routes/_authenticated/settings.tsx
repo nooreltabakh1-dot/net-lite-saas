@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, User, Info, MessageSquare, Building2, Loader2, KeyRound, FileText, MessageCircle, CheckCircle2, XCircle, RefreshCw, Send, Smartphone, LogOut, Trash2, AlertTriangle, Bell, ShieldCheck, Megaphone, Rocket, CreditCard } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappStatus, whatsappConnect, whatsappDisconnect, listWhatsappConnections, assignWhatsappConnection } from "@/lib/whatsapp.functions";
+import { whatsappAiStatus, setWhatsappAiEnabled } from "@/lib/whatsapp-ai/settings.functions";
 import { getPushPublicKey, getPushSubscriptionState, savePushSubscription, setPushSubscriptionEnabled, getNotificationPreferences, setNotificationPreference, sendPushTestNotification, getAppNotificationsEnabled, setAppNotificationsEnabled } from "@/lib/push.functions";
 import { useWhatsApp } from "@/components/app/use-whatsapp";
 import { toast } from "sonner";
@@ -961,6 +962,10 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
   const [connectionBusy, setConnectionBusy] = useState(false);
   const [savingSetting, setSavingSetting] = useState<string | null>(null);
   const [savingTestNumber, setSavingTestNumber] = useState(false);
+  const getAiStatus = useServerFn(whatsappAiStatus);
+  const setAiEnabled = useServerFn(setWhatsappAiEnabled);
+  const [aiBusy, setAiBusy] = useState(false);
+  const aiStatus = useQuery({ queryKey: ["wa-ai-status"], queryFn: () => getAiStatus(), staleTime: 30_000, retry: false });
   const status = useQuery({ queryKey: ["wa-status"], queryFn: () => getStatus(), staleTime: 60_000, retry: false });
   const connections = useQuery({ queryKey: ["wa-account-connections"], queryFn: () => getConnections(), staleTime: 60_000, retry: false });
   const wa = useWhatsApp();
@@ -1133,6 +1138,28 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
           <p className="text-xs text-muted-foreground">لو الرمز انتهت صلاحيته أو لم تتم قراءته، اضغط «تحديث رمز QR» لعرض رمز جديد. خليك فاتح صفحة الإعدادات لحد ما الاتصال يكتمل.</p>
         </div>
       )}
+      <label className="flex items-center justify-between gap-3 rounded-xl border p-3">
+        <span className="text-sm">
+          <span className="flex items-center gap-1.5 font-medium">الرد التلقائي بالذكاء الاصطناعي <InfoHint text="يرد على رسائل العملاء على واتساب بدلًا منك. لو رديت على عميل بنفسك من الموبايل، البوت يسكت معاه لوحده ويرجع بعد ٣٠ دقيقة من سكوتك." label="الرد التلقائي بالذكاء الاصطناعي" /></span>
+          <span className="block text-xs text-muted-foreground">مفتاح واحد بس: شغّله فيرد على العملاء، وقفله فيسكت. مش بيرد على الجروبات ولا على البث.</span>
+        </span>
+        <Switch
+          checked={aiStatus.data?.enabled === true}
+          disabled={aiBusy || aiStatus.isLoading || !st?.connected}
+          onCheckedChange={async (value) => {
+            setAiBusy(true);
+            try {
+              await setAiEnabled({ enabled: value });
+              await aiStatus.refetch();
+              toast.success(value ? "تم تشغيل الرد التلقائي" : "تم إيقاف الرد التلقائي");
+            } catch (error) {
+              toast.error(arabicError(error));
+            } finally {
+              setAiBusy(false);
+            }
+          }}
+        />
+      </label>
       {toggle("whatsapp_direct", "إرسال الرسائل مباشرة من التطبيق", "زر «إرسال طلب دفع» و«رسالة الحجز» يرسلان مباشرة من خلال نت لايت بدل فتح واتساب.")}
       {toggle("whatsapp_auto_booking", "إرسال رسالة الحجز تلقائيًا", "عند تسجيل حجز جديد تُرسل رسالة الحجز للعميل مباشرة.")}
       {toggle("whatsapp_auto_paid", "إرسال تأكيد استلام المبلغ تلقائيًا", "يكون مفعّلًا افتراضيًا في نافذة تأكيد الدفع، ويمكن إلغاؤه لكل فاتورة.")}

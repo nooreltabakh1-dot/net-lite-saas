@@ -1,5 +1,13 @@
 import { decryptApiKey } from "@/lib/assistant/crypto.server";
 import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
+import {
+  burstWindowStart,
+  customerBurstReached,
+  dailyLimitReached,
+  handoverActive,
+  readLimits,
+  startOfBusinessDay,
+} from "./limits";
 
 /**
  * Writes and sends the bot's answer to one customer message.
@@ -138,6 +146,61 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   if (connection.error || !connection.data) {
     await finishRow(db, tenantId, providerMessageId, { status: "failed", error: "session_unknown" });
     return { replied: false, reason: "session_unknown" };
+  }
+
+  // A merchant writing to this customer pauses the bot for that customer only.
+  const handover = await db
+    .from("whatsapp_ai_handovers")
+    .select("paused_until")
+    .eq("tenant_id", tenantId)
+    .eq("customer_number", customer)
+    .maybeSingle();
+  if (handover.error) {
+    await finishRow(db, tenantId, providerMessageId, { status: "failed", error: "handover_unreadable" });
+    return { replied: false, reason: "handover_unreadable" };
+  }
+  if (handoverActive(handover.data?.paused_until)) {
+    await finishRow(db, tenantId, providerMessageId, { status: "paused", error: "merchant_handling" });
+    return { replied: false, reason: "handover" };
+  }
+
+  // Runaway-loop breakers, not a quota: the platform row decides the numbers,
+  // so they can be raised without a deploy, and they sit far above any real
+  // conversation. Only a bot answering itself can reach them.
+  const limitsRow = await db.from("whatsapp_ai_limits").select("daily_reply_limit,customer_burst_limit,customer_burst_window_minutes").eq("id", true).maybeSingle();
+  const limits = readLimits(limitsRow.data);
+
+  const counted = await db
+    .from("whatsapp_incoming_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId)
+    .eq("status", "replied")
+    .gte("created_at", startOfBusinessDay().toISOString());
+  if (counted.error) {
+    await finishRow(db, tenantId, providerMessageId, { status: "failed", error: "limit_unreadable" });
+    return { replied: false, reason: "limit_unreadable" };
+  }
+  if (dailyLimitReached(Number(counted.count ?? 0), limits)) {
+    await finishRow(db, tenantId, providerMessageId, { status: "skipped", error: "daily_loop_breaker" });
+    console.error("[WhatsApp AI] daily loop breaker tripped");
+    return { replied: false, reason: "daily_loop_breaker" };
+  }
+
+  const burst = await db
+    .from("whatsapp_incoming_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId)
+    .eq("from_number", customer)
+    .eq("status", "replied")
+    .gte("created_at", burstWindowStart(limits).toISOString());
+  if (burst.error) {
+    await finishRow(db, tenantId, providerMessageId, { status: "failed", error: "limit_unreadable" });
+    return { replied: false, reason: "limit_unreadable" };
+  }
+  if (customerBurstReached(Number(burst.count ?? 0), limits)) {
+    await finishRow(db, tenantId, providerMessageId, { status: "skipped", error: "customer_loop_breaker" });
+    console.error("[WhatsApp AI] customer loop breaker tripped");
+    return { replied: false, reason: "customer_loop_breaker" };
   }
 
   const config = await loadMerchantConfig(db, tenantId, connection.data.id);
