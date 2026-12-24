@@ -9,6 +9,7 @@ import {
   announcementBatchSize,
 } from "./push-policy";
 import { scheduledInvoicePeriod } from "./rules";
+import type { PlatformWhatsAppTemplateKey } from "./whatsapp-notify-templates";
 import { isNotificationAudienceScopeValid } from "./notification-audience-policy";
 import { MAX_PUSH_DELIVERY_ATTEMPTS, nextPushRetryAt } from "./push-retry-policy";
 import { deleteExpiredRowsInBatches } from "./expired-row-cleanup";
@@ -45,6 +46,11 @@ type NotificationInput = {
    * holds as prose belongs here.
    */
   whatsappVariables?: Record<string, string>;
+  /**
+   * The exact WhatsApp template to use, when one category has more than one
+   * message: the subscription reminder has one per day.
+   */
+  whatsappTemplateKey?: PlatformWhatsAppTemplateKey;
 };
 
 function vapidConfig(): VapidKeys | null {
@@ -72,17 +78,25 @@ async function mirrorNotificationToWhatsApp(
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   try {
-    const { dispatchNotificationToPlatformWhatsApp } = await import("./platform-whatsapp.server");
-    await dispatchNotificationToPlatformWhatsApp({
-      category: input.category,
-      audience: input.audience,
-      tenantId: input.tenantId,
-      variables: { "نص_الرسالة": input.body, ...(input.whatsappVariables ?? {}) },
-      // Bulk announcements carry their campaign id so the owner screen can show progress.
-      ...(input.category === "platform_announcement" && typeof payload["announcementId"] === "string"
-        ? { announcementId: payload["announcementId"] }
-        : {}),
-    });
+    const { dispatchNotificationToPlatformWhatsApp, dispatchPlatformWhatsApp } = await import("./platform-whatsapp.server");
+    if (input.whatsappTemplateKey) {
+      await dispatchPlatformWhatsApp({
+        templateKey: input.whatsappTemplateKey,
+        tenantId: input.tenantId,
+        variables: { "نص_الرسالة": input.body, ...(input.whatsappVariables ?? {}) },
+      });
+    } else {
+      await dispatchNotificationToPlatformWhatsApp({
+        category: input.category,
+        audience: input.audience,
+        tenantId: input.tenantId,
+        variables: { "نص_الرسالة": input.body, ...(input.whatsappVariables ?? {}) },
+        // Bulk announcements carry their campaign id so the owner screen can show progress.
+        ...(input.category === "platform_announcement" && typeof payload["announcementId"] === "string"
+          ? { announcementId: payload["announcementId"] }
+          : {}),
+      });
+    }
   } catch (whatsappError) {
     console.warn("Platform WhatsApp mirror failed", whatsappError);
   }
@@ -695,7 +709,7 @@ export async function notifyPlatformOwner(category: NotificationCategory, title:
   return results;
 }
 
-export async function notifyMerchantTenantOwner(tenantId: string, category: NotificationCategory, title: string, body: string, url = "/", eventId?: string, whatsappVariables?: Record<string, string>) {
+export async function notifyMerchantTenantOwner(tenantId: string, category: NotificationCategory, title: string, body: string, url = "/", eventId?: string, whatsappVariables?: Record<string, string>, options?: { whatsappTemplateKey?: PlatformWhatsAppTemplateKey }) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
   const { data: members, error } = await db.from("tenant_memberships").select("user_id")
     .eq("tenant_id", tenantId).eq("role", "owner").eq("status", "active");
@@ -717,6 +731,7 @@ export async function notifyMerchantTenantOwner(tenantId: string, category: Noti
       recipientUserId: member.user_id, tenantId, audience: "merchant", category, title, body, url,
       ...(eventId ? { eventId } : {}),
       ...(whatsappVariables ? { whatsappVariables } : {}),
+      ...(options?.whatsappTemplateKey ? { whatsappTemplateKey: options.whatsappTemplateKey } : {}),
     }));
   }
   return results;
@@ -901,12 +916,10 @@ export async function sendDailySubscriptionReminders() {
         body,
         "/subscription",
         "subscription-reminder:" + subscription.tenant_id + ":" + subscription.ends_at + ":" + daysLeft,
+        undefined,
         {
-          "حالة_الاشتراك": daysLeft === 0
-            ? "اشتراك نشاطك ينتهي النهارده."
-            : daysLeft === 1
-              ? "اشتراك نشاطك ينتهي بكرة."
-              : "باقي 7 أيام على انتهاء اشتراك نشاطك.",
+          whatsappTemplateKey:
+            daysLeft === 0 ? "subscription_reminder_0d" : daysLeft === 1 ? "subscription_reminder_1d" : "subscription_reminder_7d",
         },
       ));
     }
