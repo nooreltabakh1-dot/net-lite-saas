@@ -54,7 +54,7 @@ export async function processFamilyDiscountPushReminders() {
 
   // One message per merchant, per date, per day: a merchant with four lines on
   // the same date gets one message that says four lines, not four messages.
-  type Bucket = { tenantId: string; expiryDate: string; daysLeft: number; names: string[] };
+  type Bucket = { tenantId: string; expiryDate: string; daysLeft: number };
   const buckets = new Map<string, Bucket>();
 
   for (const group of groups ?? []) {
@@ -88,9 +88,7 @@ export async function processFamilyDiscountPushReminders() {
       if (!customers?.length) continue;
 
       const key = group.tenant_id + "|" + group.expiry_date;
-      const bucket = buckets.get(key) ?? { tenantId: group.tenant_id, expiryDate: group.expiry_date, daysLeft, names: [] };
-      bucket.names.push(group.name || group.group_number);
-      buckets.set(key, bucket);
+      if (!buckets.has(key)) buckets.set(key, { tenantId: group.tenant_id, expiryDate: group.expiry_date, daysLeft });
     } catch (cause) {
       failed++;
       const errorName = cause instanceof Error ? cause.name : "UnknownError";
@@ -105,7 +103,6 @@ export async function processFamilyDiscountPushReminders() {
         isWe,
         daysLeft: bucket.daysLeft,
         expiryDate: bucket.expiryDate,
-        names: bucket.names,
       });
       const eventId = reminderEventId({
         isWe,
@@ -121,10 +118,8 @@ export async function processFamilyDiscountPushReminders() {
         message.body,
         "/groups",
         eventId,
-        isWe
-          ? { "التفاصيل": message.phrase, "عدد_الأيام": String(bucket.daysLeft), "تاريخ_الاستلام": bucket.expiryDate }
-          : undefined,
-        isWe ? { whatsappTemplateKey: "we_secondary_coupon_expiry" } : undefined,
+        undefined,
+        { whatsappTemplateKey: isWe ? "we_secondary_coupon_expiry" : "family_discount_expiry" },
       );
       created++;
       attempted += results.length;

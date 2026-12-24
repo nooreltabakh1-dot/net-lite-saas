@@ -1,34 +1,34 @@
-export type ReminderMessage = { title: string; body: string; phrase: string };
+export type ReminderMessage = { title: string; body: string };
 
 /**
- * Builds the reminder text. One line is named; several lines on the same date
- * are counted, so a merchant with four lines gets one message, not four.
+ * Builds the reminder text. It names no line and counts no lines: a merchant
+ * gets one message per date per day however many lines share that date.
  */
 export function buildReminderMessage(input: {
   isWe: boolean;
   daysLeft: number;
   expiryDate: string;
-  names: string[];
 }): ReminderMessage {
-  const count = input.names.length;
-  const subject = count === 1 ? "للخط " + input.names[0] : "لـ " + count + " خطوط";
-  const daysText = input.daysLeft === 0 ? "النهارده" : input.daysLeft === 1 ? "باقي يوم واحد" : "باقي " + input.daysLeft + " أيام";
+  const daysText = input.daysLeft === 0
+    ? "النهارده"
+    : input.daysLeft === 1
+      ? "باقي يوم واحد"
+      : "باقي " + input.daysLeft + " أيام";
 
   if (input.isWe) {
     return {
       title: input.daysLeft === 0 ? "النهارده موعد استلام القسيمة الثانوية" : "تذكير بموعد استلام القسيمة الثانوية",
       body: input.daysLeft === 0
-        ? "النهارده موعد استلام القسيمة الثانوية " + subject + " — " + input.expiryDate + "."
-        : daysText + " على موعد استلام القسيمة الثانوية " + subject + " — " + input.expiryDate + ".",
-      phrase: subject,
+        ? "النهارده موعد استلام القسيمة الثانوية — " + input.expiryDate + "."
+        : daysText + " على موعد استلام القسيمة الثانوية — " + input.expiryDate + ".",
     };
   }
 
   return {
-    title: input.daysLeft === 0 ? "خصم الخط العائلي ينتهي اليوم" : "تذكير بقرب انتهاء خصم الخط العائلي",
-    body: (input.daysLeft === 0 ? "ينتهي الخصم اليوم" : "متبقي " + input.daysLeft + " أيام على انتهاء الخصم")
-      + " " + subject + ". تاريخ الانتهاء: " + input.expiryDate + ".",
-    phrase: subject,
+    title: input.daysLeft === 0 ? "النهارده موعد انتهاء خصم الخط العائلي" : "تذكير بقرب انتهاء خصم الخط العائلي",
+    body: input.daysLeft === 0
+      ? "النهارده موعد انتهاء خصم الخط العائلي — " + input.expiryDate + "."
+      : daysText + " على موعد انتهاء خصم الخط العائلي — " + input.expiryDate + ".",
   };
 }
 
