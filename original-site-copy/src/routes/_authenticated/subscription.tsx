@@ -457,8 +457,8 @@ export function MerchantPlatformSubscription() {
       {/* Three flows, each opening directly, all the same size, kept on one phone screen. */}
       {active && <div className="grid gap-1.5">
         <Button className="h-10 w-full" disabled={pending} onClick={() => openRequestPage("upgrade")}>زيادة عدد العملاء</Button>
-        <Button className="h-10 w-full" variant="outline" disabled={pending} onClick={() => openRequestPage("early_renew")}>تجديد مبكر</Button>
-        <Button className="h-10 w-full" variant="outline" disabled={pending} onClick={() => navigate({ to: "/subscription/request", search: { mode: "change" } as any })}>تغيير الباقة الحالية</Button>
+        <Button className="h-10 w-full" disabled={pending} onClick={() => openRequestPage("early_renew")}>تجديد مبكر</Button>
+        <Button className="h-10 w-full" disabled={pending} onClick={() => navigate({ to: "/subscription/request", search: { mode: "change" } as any })}>تغيير الباقة الحالية</Button>
       </div>}
       {pending && <p className="text-center text-xs text-amber-700">لديك طلب اشتراك قيد المراجعة بالفعل. انتظر قرار الإدارة قبل إرسال طلب آخر.</p>}
       {!methods.data.length && <p className="text-center text-xs text-muted-foreground">طريقة الدفع غير متاحة حاليًا. تواصل مع إدارة المنصة.</p>}
