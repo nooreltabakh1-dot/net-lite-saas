@@ -452,6 +452,31 @@ export const notifyMerchantOfSectionRequestReceived = createServerFn({ method: "
     return { notified: true };
   });
 
+/**
+ * Repeated activity is paced: the merchant gets one WhatsApp message per window,
+ * and the next message says how many events were folded into the gap. The in-app
+ * history keeps every event, so nothing is lost while the WhatsApp stays quiet.
+ */
+const ACTIVITY_WHATSAPP_WINDOW_MS = 15 * 60_000;
+
+async function activityWhatsAppState(db: any, tenantId: string, category: string) {
+  const { data, error } = await db.from("user_notifications")
+    .select("id,created_at,payload")
+    .eq("tenant_id", tenantId)
+    .eq("category", category)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) return { recentlySent: false, folded: 0 };
+  const rows = (data ?? []) as { created_at: string; payload?: { whatsappSentAt?: string } | null }[];
+  const lastSentIndex = rows.findIndex((row) => row.payload?.whatsappSentAt);
+  const folded = lastSentIndex === -1 ? rows.length : lastSentIndex;
+  const lastSentAt = lastSentIndex === -1
+    ? null
+    : rows[lastSentIndex].payload?.whatsappSentAt ?? rows[lastSentIndex].created_at;
+  const recentlySent = lastSentAt ? Date.now() - new Date(lastSentAt).getTime() < ACTIVITY_WHATSAPP_WINDOW_MS : false;
+  return { recentlySent, folded };
+}
+
 /** Notify the merchant account owner when a customer is added. */
 export const notifyMerchantOfCustomerCreated = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -464,7 +489,17 @@ export const notifyMerchantOfCustomerCreated = createServerFn({ method: "POST" }
     if (error) throw new Error(error.message);
     if (!customer || !isRecentNotificationEvent(customer.created_at)) return { notified: false };
     const { notifyMerchantTenantOwner } = await import("./push.server");
-    await notifyMerchantTenantOwner(tenantId, "customer_activity", "تمت إضافة عميل جديد", "تمت إضافة العميل " + customer.name + ".", "/customers", customer.id);
+    const activity = await activityWhatsAppState(db, tenantId, "customer_activity");
+    await notifyMerchantTenantOwner(
+      tenantId,
+      "customer_activity",
+      "تمت إضافة عميل جديد",
+      "تمت إضافة العميل " + customer.name + ".",
+      "/customers",
+      customer.id,
+      activity.folded > 0 ? { "وغيرهم": "+" + activity.folded + " كمان" } : undefined,
+      { skipWhatsApp: activity.recentlySent },
+    );
     return { notified: true };
   });
 
@@ -482,7 +517,17 @@ export const notifyMerchantOfLineCreated = createServerFn({ method: "POST" })
     const { data: customer, error: customerError } = await db.from("customers").select("name").eq("id", line.customer_id).eq("tenant_id", tenantId).maybeSingle();
     if (customerError) throw new Error(customerError.message);
     const { notifyMerchantTenantOwner } = await import("./push.server");
-    await notifyMerchantTenantOwner(tenantId, "line_activity", "تمت إضافة خط جديد", "تمت إضافة خط " + line.package_name + " للعميل " + (customer?.name ?? "") + ".", "/customers", line.id);
+    const activity = await activityWhatsAppState(db, tenantId, "line_activity");
+    await notifyMerchantTenantOwner(
+      tenantId,
+      "line_activity",
+      "تمت إضافة خط جديد",
+      "تمت إضافة خط " + line.package_name + " للعميل " + (customer?.name ?? "") + ".",
+      "/customers",
+      line.id,
+      activity.folded > 0 ? { "وغيرهم": "+" + activity.folded + " كمان" } : undefined,
+      { skipWhatsApp: activity.recentlySent },
+    );
     return { notified: true };
   });
 

@@ -2,7 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { TablesUpdate, Json } from "@/integrations/supabase/types";
 import { arabicError, type CustomerWithLines } from "./data";
 import { nowIsoMinute, todayCairo } from "./rules";
-import { notifyMerchantOfInvoiceCreated } from "./push.functions";
+import { notifyMerchantOfCustomerCreated, notifyMerchantOfInvoiceCreated, notifyMerchantOfLineCreated } from "./push.functions";
 import { queueOfflineCustomerMutation, resolveOfflineCustomerScope } from "./offline-customer-cache";
 import { invoiceCreationPayloadMatches, normalizeInvoiceCreationPayload, type InvoiceCreationPayload } from "./invoice-idempotency";
 
@@ -121,7 +121,17 @@ export async function createCustomer(c: CustomerInput, firstLine: LineInput) {
     p_renewal_day: firstLine.renewal_day,
   }));
   if (!createdId) throw new Error("تعذر حفظ العميل والاشتراك");
-  return ok(await supabase.from("customers").select("*, subscriptions!subscriptions_tenant_customer_fkey(*)").eq("id", createdId).single()) as unknown as CustomerWithLines;
+  const created = ok(await supabase.from("customers").select("*, subscriptions!subscriptions_tenant_customer_fkey(*)").eq("id", createdId).single()) as unknown as CustomerWithLines;
+  // The merchant hears about his own new customer and its first line. A failed
+  // notification must never undo a saved customer, so both calls stand alone.
+  void notifyMerchantOfCustomerCreated({ data: { customerId: createdId } })
+    .catch((error) => console.warn("Could not notify the merchant about the new customer", error));
+  const firstLineId = created.subscriptions?.[0]?.id;
+  if (firstLineId) {
+    void notifyMerchantOfLineCreated({ data: { lineId: firstLineId } })
+      .catch((error) => console.warn("Could not notify the merchant about the new line", error));
+  }
+  return created;
 }
 
 export async function updateCustomer(id: string, c: Partial<CustomerInput>) {
@@ -219,6 +229,10 @@ export async function createLine(customerId: string, l: LineInput) {
   const created = ok(await supabase.from("subscriptions")
     .insert({ ...lineRow(l), activation_date: customer.status === "active" ? todayCairo() : null, customer_id: customerId, tenant_id: tenantId })
     .select("id").single())!;
+  // A line was added to an existing customer: the merchant hears about it once
+  // the row is saved, and a failed notification never undoes the line.
+  void notifyMerchantOfLineCreated({ data: { lineId: created.id } })
+    .catch((error) => console.warn("Could not notify the merchant about the new line", error));
 }
 export async function updateLine(customerId: string, id: string, l: LineInput) {
   assertRequiredLineDetails(l);

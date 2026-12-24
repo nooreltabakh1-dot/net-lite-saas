@@ -45,6 +45,11 @@ type NotificationInput = {
    * holds as prose belongs here.
    */
   whatsappVariables?: Record<string, string>;
+  /**
+   * Keep the in-app row and the Push, but leave WhatsApp alone: repeated
+   * activity is paced by the caller, which sends one message per window.
+   */
+  skipWhatsApp?: boolean;
 };
 
 function vapidConfig(): VapidKeys | null {
@@ -244,7 +249,7 @@ export async function createAndSendUserNotification(input: NotificationInput) {
   // Every notification that reaches this point also mirrors to WhatsApp, once
   // per business event. A WhatsApp problem is logged and swallowed here so the
   // in-app row and the Push delivery stay exactly as they were.
-  if (notificationId && (freshlyCreated || !notificationPayload["whatsappSentAt"])) {
+  if (notificationId && !input.skipWhatsApp && (freshlyCreated || !notificationPayload["whatsappSentAt"])) {
     // freshlyCreated: the normal path. Otherwise the row came from a SQL
     // function and the retry worker is resuming it, so mirror it here once.
     notificationPayload = await mirrorNotificationToWhatsApp(input, notificationPayload);
@@ -695,7 +700,7 @@ export async function notifyPlatformOwner(category: NotificationCategory, title:
   return results;
 }
 
-export async function notifyMerchantTenantOwner(tenantId: string, category: NotificationCategory, title: string, body: string, url = "/", eventId?: string, whatsappVariables?: Record<string, string>) {
+export async function notifyMerchantTenantOwner(tenantId: string, category: NotificationCategory, title: string, body: string, url = "/", eventId?: string, whatsappVariables?: Record<string, string>, options?: { skipWhatsApp?: boolean }) {
   const db = supabaseAdmin as unknown as { from: (table: string) => any };
   const { data: members, error } = await db.from("tenant_memberships").select("user_id")
     .eq("tenant_id", tenantId).eq("role", "owner").eq("status", "active");
@@ -717,6 +722,7 @@ export async function notifyMerchantTenantOwner(tenantId: string, category: Noti
       recipientUserId: member.user_id, tenantId, audience: "merchant", category, title, body, url,
       ...(eventId ? { eventId } : {}),
       ...(whatsappVariables ? { whatsappVariables } : {}),
+      ...(options?.skipWhatsApp ? { skipWhatsApp: true } : {}),
     }));
   }
   return results;
