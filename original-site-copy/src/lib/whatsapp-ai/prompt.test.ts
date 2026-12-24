@@ -34,7 +34,7 @@ describe("buildSystemPrompt", () => {
       sections: [section],
       packages: [{ name: "راوتر", type: "mobile", sizeGb: 0, minutes: 0, price: 350, section: "باقات وي" }],
     });
-    expect(prompt).toContain("- بدون دقايق · 350 جنيه");
+    expect(prompt).toContain("• بدون دقايق · 💰 350 جنيه");
     expect(prompt).not.toContain("0 دقيقة");
     expect(prompt).not.toContain("0 جيجا");
   });
@@ -83,9 +83,11 @@ describe("packages never cross sections", () => {
 
   it("puts each package under a heading that names its section and its day", () => {
     const block = packageBlock([we, family]).join("\n");
-    expect(block).toContain("باقات WE — تجديد يوم 15 من كل شهر:\n- 20 جيجا · 1000 دقيقة · 260 جنيه");
-    expect(block).toContain("باقات باقة العيله — تجديد يوم 15 من كل شهر:\n- 20 جيجا · بدون دقايق · 260 جنيه");
-    const weBlock = block.slice(block.indexOf("باقات WE"), block.indexOf("باقات باقة العيله"));
+    // Two headings is four marks if each carried a calendar, so the calendar
+    // marks go and the network marks stay.
+    expect(block).toContain("📶 *WE* — تجديد يوم 15 من كل شهر\n• 20 جيجا · 1000 دقيقة · 260 جنيه");
+    expect(block).toContain("📶 *باقة العيله* — تجديد يوم 15 من كل شهر\n• 20 جيجا · بدون دقايق · 260 جنيه");
+    const weBlock = block.slice(block.indexOf("WE"), block.indexOf("باقة العيله"));
     expect(weBlock).not.toContain("بدون دقايق");
   });
 
@@ -94,8 +96,55 @@ describe("packages never cross sections", () => {
       { name: "باقة", type: "mobile", sizeGb: 20, minutes: 500, price: 260, section: "اتصالات", renewal: "تجديد يوم 15 من كل شهر" },
       { name: "باقة", type: "mobile", sizeGb: 40, minutes: 1000, price: 400, section: "اتصالات", renewal: "تجديد يوم 1 من كل شهر" },
     ]);
-    expect(block[0]).toBe("باقات اتصالات — تجديد يوم 15 من كل شهر:");
-    expect(block[2]).toBe("باقات اتصالات — تجديد يوم 1 من كل شهر:");
+    expect(block[0]).toBe("📶 *اتصالات* — تجديد يوم 15 من كل شهر");
+    expect(block[2]).toBe("📶 *اتصالات* — تجديد يوم 1 من كل شهر");
+  });
+
+  it("answers a one-word package question with the list instead of a handoff", () => {
+    const prompt = buildSystemPrompt({
+      sections: [{ name: "باقة العيله", phone: "", payments: "" }],
+      packages: visiblePackages([{ name: "العيله", type: "mobile", size_gb: 20, minutes: 0, price: 260, is_active: true, is_public: true }]),
+    });
+    expect(prompt).toContain("ايه الباقة؟");
+    expect(prompt).toContain("متحوّلش السؤال لصاحب النشاط");
+  });
+
+  it("asks for everyday Egyptian Arabic instead of canned replies", () => {
+    const prompt = buildSystemPrompt({ sections: [{ name: "باقة العيله", phone: "", payments: "" }], packages: [] });
+    expect(prompt).toContain("اتكلم مصري عادي");
+    expect(prompt).toContain("الكلام ياخد ويدي");
+    expect(prompt).toContain("من غير رسمية زيادة");
+  });
+
+  it("answers a greeting as a greeting and leaves the door open", () => {
+    const prompt = buildSystemPrompt({ sections: [{ name: "باقة العيله", phone: "", payments: "" }], packages: [] });
+    expect(prompt).toContain("السلام عليكم");
+    expect(prompt).toContain("رد التحية بجملة قصيرة");
+  });
+
+  it("explains the business from the published facts, never from invention", () => {
+    const withPackages = buildSystemPrompt({
+      sections: [
+        { name: "باقة العيله", phone: "", payments: "", network: "اتصالات" },
+        { name: "قسم وي", phone: "", payments: "", network: "WE" },
+      ],
+      packages: visiblePackages([
+        { name: "العيله", type: "mobile", size_gb: 20, minutes: 0, price: 260, is_active: true, is_public: true },
+        { name: "راوتر هوائي", type: "air", size_gb: 225, minutes: 0, price: 550, is_active: true, is_public: true },
+      ]),
+      renewal: "تجديد يوم 1 من كل شهر",
+    });
+    expect(withPackages).toContain("النشاط بيقدّم إيه");
+    expect(withPackages).toContain("باقات إنترنت شهرية");
+    expect(withPackages).toContain("باقات الموبايل بتيجي بجيجا ودقايق بسعر شهري");
+    expect(withPackages).toContain("باقات Air راوتر لاسلكي للبيت");
+    expect(withPackages).toContain("والتجديد يوم كذا");
+    expect(withPackages).toContain("سمّي الشبكة زي ما هي مكتوبة");
+    expect(withPackages).toContain("الشبكات اللي بيخدمها النشاط: اتصالات، WE");
+    expect(withPackages).toContain("شبكة WE");
+    expect(withPackages).toContain("من غير ما يبقى إعلان");
+    const without = buildSystemPrompt({ sections: [{ name: "باقة العيله", phone: "", payments: "" }], packages: [] });
+    expect(without).toContain("متقولش إن فيه باقات");
   });
 
   it("answers a one-word package question with the list instead of a handoff", () => {
@@ -162,7 +211,7 @@ describe("packages never cross sections", () => {
 
   it("still names the section and the day when there is only one group", () => {
     const block = packageBlock([we]).join("\n");
-    expect(block).toBe("باقات WE — تجديد يوم 15 من كل شهر:\n- 20 جيجا · 1000 دقيقة · 260 جنيه");
+    expect(block).toBe("📶 *WE* — 📅 تجديد يوم 15 من كل شهر\n• 20 جيجا · 1000 دقيقة · 💰 260 جنيه");
   });
 });
 
@@ -176,14 +225,31 @@ describe("the renewal day", () => {
       "تجديد يوم 15 من كل شهر",
     );
     expect(block).toEqual([
-      "باقات WE — تجديد يوم 15 من كل شهر:",
-      "- 20 جيجا · 1000 دقيقة · 260 جنيه",
-      "- 40 جيجا · 2000 دقيقة · 400 جنيه",
+      "📶 *WE* — 📅 تجديد يوم 15 من كل شهر",
+      "• 20 جيجا · 1000 دقيقة · 260 جنيه",
+      "• 40 جيجا · 2000 دقيقة · 400 جنيه",
     ]);
   });
 
   it("says nothing about renewal when there is no day to print", () => {
     const block = packageBlock([{ name: "باقة", type: "mobile", sizeGb: 20, minutes: 0, price: 260, section: "WE" }]);
-    expect(block).toEqual(["باقات WE:", "- 20 جيجا · بدون دقايق · 260 جنيه"]);
+    expect(block).toEqual(["📶 *WE*", "• 20 جيجا · بدون دقايق · 💰 260 جنيه"]);
+  });
+});
+
+describe("the emoji budget", () => {
+  it("keeps three marks at most, and drops them rather than breaking the rule", () => {
+    const one = packageBlock([{ name: "هوم", type: "air", sizeGb: 100, minutes: 0, price: 500, section: "WE" }], "تجديد يوم 1 من كل شهر");
+    expect(one.join("\n")).toBe("📶 *WE* — 📅 تجديد يوم 1 من كل شهر\n• 100 جيجا · 💰 500 جنيه · راوتر Air");
+
+    const four = packageBlock([
+      { name: "أ", type: "mobile", sizeGb: 10, minutes: 0, price: 100, section: "قسم ١" },
+      { name: "ب", type: "mobile", sizeGb: 10, minutes: 0, price: 100, section: "قسم ٢" },
+      { name: "ج", type: "mobile", sizeGb: 10, minutes: 0, price: 100, section: "قسم ٣" },
+      { name: "د", type: "mobile", sizeGb: 10, minutes: 0, price: 100, section: "قسم ٤" },
+    ]);
+    expect(four.join("\n")).not.toContain("📶");
+    expect(four.join("\n")).not.toContain("📅");
+    expect(four[0]).toBe("*قسم ١*");
   });
 });
