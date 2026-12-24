@@ -150,7 +150,7 @@ function IntroArtwork() {
   );
 }
 
-function EtisalatIntro() {
+export function EtisalatIntro() {
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
@@ -243,7 +243,7 @@ export function AppReadyOverlay() {
   return section === "we" ? <WePurpleIntro /> : <EtisalatIntro />;
 }
 
-function WePurpleIntro() {
+export function WePurpleIntro() {
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
