@@ -1,6 +1,7 @@
 import { decryptApiKey } from "@/lib/assistant/crypto.server";
 import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 import { buildSystemPrompt, visiblePackages, type PromptPackage, type PromptSection } from "./prompt";
+import { renewalLine } from "@/lib/price-list";
 import {
   burstWindowStart,
   customerBurstReached,
@@ -48,6 +49,8 @@ type Deps = {
   tenantId: string;
   /** Every section the number serves; one merchant's sections answer together. */
   tenantIds?: string[];
+  /** The conversation this message belongs to; a merchant's pause is keyed by it. */
+  chatId?: string;
   sessionId: string;
   customer: string;
   text: string;
@@ -214,11 +217,13 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   }
 
   // A merchant writing to this customer pauses the bot for that customer only.
+  // The pause is looked up by the conversation, the same key the merchant's own
+  // message writes it under.
   const handover = await db
     .from("whatsapp_ai_handovers")
     .select("paused_until")
     .in("tenant_id", scope)
-    .eq("customer_number", customer)
+    .eq("chat_id", deps.chatId ?? "")
     .order("paused_until", { ascending: false })
     .limit(1);
   if (handover.error) {
@@ -401,7 +406,7 @@ export async function generateReply(
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": config.apiKey },
           body: JSON.stringify({
-            systemInstruction: { parts: [{ text: buildSystemPrompt(config) }] },
+            systemInstruction: { parts: [{ text: buildSystemPrompt({ ...config, renewal: renewalLine() }) }] },
             contents: [...conversation, { role: "user", parts: [{ text }] }],
             generationConfig: { temperature: 0.35, maxOutputTokens: 350 },
           }),
@@ -431,6 +436,9 @@ export async function generateReply(
     } catch (error) {
       detail = safeError(error);
     }
+    // Each attempt names itself: one line per model, so the next failure says
+    // which model failed and why instead of only the last one.
+    console.error("[WhatsApp AI] attempt failed", model, detail);
   }
   return { ok: false, detail };
 }

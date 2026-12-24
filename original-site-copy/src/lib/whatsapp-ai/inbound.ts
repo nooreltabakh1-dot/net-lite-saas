@@ -48,6 +48,21 @@ export type ParsedOmdaaMessage = {
   isBroadcast: boolean;
 };
 
+/**
+ * The conversation a message belongs to, used to pause one customer without
+ * touching anyone else. Omdaa carries the same chat id on the customer's
+ * message and on the merchant's own message in that chat, so this is the only
+ * key that matches both directions; the sender's number does not.
+ */
+export function conversationKey(message: ParsedOmdaaMessage): string {
+  const chat = (message.chatJid ?? "").trim().toLowerCase();
+  // A real chat id carries its WhatsApp suffix. Anything else is a phone
+  // number standing in for it, and is normalised so both directions agree.
+  if (chat.includes("@")) return chat;
+  const phone = normalizeWhatsappNumber(chat || message.from);
+  return `pn:${phone}`;
+}
+
 export type InboundDecision =
   | { action: "ignore"; reason: IgnoreReason }
   | { action: "reply" }

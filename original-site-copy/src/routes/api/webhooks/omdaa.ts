@@ -55,7 +55,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           return json({ error: "invalid_json" }, 400);
         }
 
-        const { parseOmdaaEvent, decideInbound } = await import("@/lib/whatsapp-ai/inbound");
+        const { parseOmdaaEvent, decideInbound, conversationKey } = await import("@/lib/whatsapp-ai/inbound");
         const message = parseOmdaaEvent(payload);
         // Anything the bot does not understand is acknowledged, never retried.
         if (!message) return json({ ok: true, ignored: "unsupported_event" });
@@ -174,21 +174,25 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         if (decision.action === "handover") {
           // The merchant is handling this customer: pause the bot for that one
           // conversation until 30 minutes after the merchant's last message.
+          // The key is the conversation, because a message the merchant sends
+          // carries the merchant's own number as its sender.
           const { handoverExpiry } = await import("@/lib/whatsapp-ai/limits");
+          const chatKey = conversationKey(message);
           const saved = await db.from("whatsapp_ai_handovers").upsert(
             {
               tenant_id: tenantId,
+              chat_id: chatKey,
               customer_number: message.from,
               paused_until: handoverExpiry().toISOString(),
               updated_at: new Date().toISOString(),
             },
-            { onConflict: "tenant_id,customer_number" },
+            { onConflict: "tenant_id,chat_id" },
           );
           if (saved.error) {
             console.error("[WhatsApp webhook] handover record failed");
             return json({ error: "handover_failed" }, 500);
           }
-          console.info("[WhatsApp webhook] handover recorded");
+          console.info("[WhatsApp webhook] handover recorded", "chat", chatKey.slice(-4));
           return json({ ok: true, action: "handover", applied: true });
         }
 
@@ -219,6 +223,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           db,
           tenantId,
           tenantIds: sections,
+          chatId: conversationKey(message),
           sessionId: message.sessionId,
           customer: message.from,
           text: message.text,

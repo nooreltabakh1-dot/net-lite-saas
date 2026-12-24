@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideInbound, normalizeWhatsappNumber, parseOmdaaEvent } from "./inbound";
+import { conversationKey, decideInbound, normalizeWhatsappNumber, parseOmdaaEvent } from "./inbound";
 
 const connected = { connectedPhone: "201001234567", aiEnabled: true, mixedMerchants: false };
 
@@ -283,5 +283,43 @@ describe("the payload Omdaa actually sends", () => {
   it("still recognises the merchant's own number when it writes in", () => {
     const parsed = parseOmdaaEvent(realMessage({ sender: { number: "201001234567" } }));
     expect(decideInbound(parsed!, connected)).toEqual({ action: "ignore", reason: "own_number" });
+  });
+});
+
+describe("conversationKey", () => {
+  const chat = "120363000000000000@g.us";
+
+  function message(fromMe: boolean, chatId: string) {
+    return parseOmdaaEvent({
+      event: "message.received",
+      sessionId: "sess_1",
+      data: {
+        message: {
+          messageId: fromMe ? "out-1" : "in-1",
+          remoteJid: chatId,
+          fromMe,
+          content: { text: fromMe ? "تمام" : "عايز باقة" },
+          key: { id: fromMe ? "out-1" : "in-1", remoteJid: chatId, fromMe },
+          sender: { number: fromMe ? "201558919916" : "201112223334" },
+        },
+      },
+    })!;
+  }
+
+  it("is the same for the customer's message and the merchant's reply in one chat", () => {
+    expect(conversationKey(message(false, chat))).toBe(conversationKey(message(true, chat)));
+  });
+
+  it("differs between two conversations on the same number", () => {
+    expect(conversationKey(message(false, chat))).not.toBe(conversationKey(message(false, "120363111111111111@g.us")));
+  });
+
+  it("falls back to the sender when a payload carries no chat id", () => {
+    const parsed = parseOmdaaEvent({
+      event: "message.received",
+      sessionId: "sess_1",
+      data: { messageId: "m1", from: "201112223334", message: "أهلاً" },
+    })!;
+    expect(conversationKey(parsed)).toBe("pn:201112223334");
   });
 });
