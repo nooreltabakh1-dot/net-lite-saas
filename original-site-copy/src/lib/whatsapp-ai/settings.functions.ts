@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 
 /**
  * The merchant's single control for the WhatsApp AI auto-reply.
@@ -73,6 +74,24 @@ export const setWhatsappAiEnabled = createServerFn({ method: "POST" })
     }
     const scope = await resolveTenant(context as unknown as Ctx);
     if ("error" in scope) return { ok: false, enabled: false, error: scope.error };
+
+    // The row stays visible on every plan; the switch says why it will not
+    // turn on, at the moment it is tapped, instead of failing later in silence.
+    let allowed = false;
+    try {
+      const access = await getTenantPremiumAccess((context as unknown as Ctx).supabase, scope.tenantId);
+      allowed = access.allowed;
+    } catch (error) {
+      console.error("[WhatsApp AI switch] plan lookup failed", error instanceof Error ? error.message : "unknown");
+      return { ok: false, enabled: false, error: "تعذر التحقق من اشتراك النشاط؛ حاول مرة أخرى" };
+    }
+    if (!allowed && wanted) {
+      return {
+        ok: false,
+        enabled: false,
+        error: "الرد التلقائي بالذكاء الاصطناعي متاح مع الاشتراك المدفوع. جدّد الاشتراك من صفحة اشتراك المنصة.",
+      };
+    }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
