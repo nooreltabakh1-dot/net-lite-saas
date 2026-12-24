@@ -50,6 +50,7 @@ jobs:
           psql --set ON_ERROR_STOP=1 --command "create table if not exists public.tenant_account_deletion_jobs (id uuid primary key default gen_random_uuid(), user_id uuid not null, status text not null);"
           psql --set ON_ERROR_STOP=1 --command "create table if not exists public.tenant_user_context (user_id uuid primary key, active_tenant_id uuid);"
           psql --set ON_ERROR_STOP=1 --tuples-only --no-align --command "select 1 from pg_roles where rolname = 'supabase_auth_admin'" | grep -q 1 || psql --set ON_ERROR_STOP=1 --command "create role supabase_auth_admin nologin"
+          psql --set ON_ERROR_STOP=1 --command "insert into auth.users (id, email) values ('a0000000-0000-4000-8000-00000000000a', 'merchant-a@example.com'), ('b0000000-0000-4000-8000-00000000000b', 'merchant-b@example.com') on conflict do nothing"
       - name: Apply the tenant identity claims migration
         run: psql --set ON_ERROR_STOP=1 --file original-site-copy/supabase/migrations/20261224050000_tenant_identity_claims.sql
       - name: Load two merchants and assert isolation, staleness and revocation
