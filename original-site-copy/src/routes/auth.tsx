@@ -145,6 +145,13 @@ function AuthPage() {
    */
   const NOTES_KEYBOARD_ROOM = 340;
   const [notesFocused, setNotesFocused] = useState(false);
+  // Where the page stood before the keyboard pushed it up, so it can go back
+  // there instead of staying scrolled over room that is no longer there.
+  const notesScrollRef = useRef<number | null>(null);
+  // The tallest the window has been, so a window that comes back to that height
+  // can be read as "the keyboard is gone" even when the browser never reports
+  // the keyboard in the first place.
+  const tallestWindowRef = useRef(0);
 
   const fitNotes = () => {
     const element = notesRef.current;
@@ -184,6 +191,71 @@ function AuthPage() {
    * it very late. One scroll on focus is not enough, so the page tries again a
    * few times over the following second and a half.
    */
+  /**
+   * The keyboard closes in more than one way: the field can lose focus, the
+   * merchant can tap anywhere else, or the phone can put the keyboard away and
+   * leave the field focused. All three take the extra room away, so the page
+   * never keeps a screen of empty space under a closed keyboard.
+   */
+  useEffect(() => {
+    if (!notesFocused) return;
+    const release = (event: Event) => {
+      const element = notesRef.current;
+      if (element && event.target instanceof Node && element.contains(event.target)) return;
+      setNotesFocused(false);
+    };
+    const onViewportChange = () => {
+      const viewport = window.visualViewport;
+      const reported = viewport ? Math.max(0, window.innerHeight - viewport.height) : 0;
+      const tallest = tallestWindowRef.current;
+      // Either the browser says the visible area is whole again, or the window
+      // is back to the tallest height it has ever had.
+      if (reported < 80 || (tallest > 0 && window.innerHeight >= tallest - 40)) {
+        setNotesFocused(false);
+      }
+    };
+    const checkFocus = window.setInterval(() => {
+      const element = notesRef.current;
+      if (element && document.activeElement !== element) setNotesFocused(false);
+    }, 400);
+    document.addEventListener("pointerdown", release, true);
+    document.addEventListener("focusin", release, true);
+    window.addEventListener("resize", onViewportChange);
+    window.visualViewport?.addEventListener("resize", onViewportChange);
+    return () => {
+      window.clearInterval(checkFocus);
+      document.removeEventListener("pointerdown", release, true);
+      document.removeEventListener("focusin", release, true);
+      window.removeEventListener("resize", onViewportChange);
+      window.visualViewport?.removeEventListener("resize", onViewportChange);
+    };
+  }, [notesFocused]);
+
+  /**
+   * When the room goes away the document gets shorter, and a page left scrolled
+   * down hangs over the gap that used to be there. Put it back where it was.
+   */
+  useEffect(() => {
+    if (notesFocused) return;
+    const restore = notesScrollRef.current;
+    if (restore === null) return;
+    notesScrollRef.current = null;
+    const frame = window.requestAnimationFrame(() => {
+      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      window.scrollTo({ top: Math.min(restore, max), behavior: "auto" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [notesFocused]);
+
+  useEffect(() => {
+    const remember = () => {
+      tallestWindowRef.current = Math.max(tallestWindowRef.current, window.innerHeight);
+    };
+    remember();
+    window.addEventListener("resize", remember);
+    return () => window.removeEventListener("resize", remember);
+  }, []);
+
   const bringNotesUp = () => {
     [0, 120, 260, 420, 620, 850, 1150, 1500].forEach((delay) => {
       window.setTimeout(scrollNotesIntoView, delay);
@@ -938,6 +1010,7 @@ function AuthPage() {
                         scrollNotesIntoView();
                       }}
                       onFocus={() => {
+                        notesScrollRef.current = window.scrollY;
                         setNotesFocused(true);
                         fitNotes();
                         bringNotesUp();
@@ -948,10 +1021,6 @@ function AuthPage() {
                     />
                   </Field>
                   <p className="text-xs text-muted-foreground">إرسال الطلب لا ينشئ حسابًا تلقائيًا. دخول المنصة متاح بعد مراجعة الطلب والموافقة عليه.</p>
-                  {/* Scrollable room under the field while the keyboard is up, so
-                      the field can sit above it even when it is the last thing
-                      on the page. */}
-                  {notesFocused && <div aria-hidden style={{ height: NOTES_KEYBOARD_ROOM }} />}
                 </>
               )}
               {mode !== "forgot" && !isRequest && (
@@ -994,6 +1063,11 @@ function AuthPage() {
                 {busy && <Loader2 className="animate-spin" />}
                 {mode === "login" ? "دخول" : isRequest ? "إرسال طلب الانضمام" : "إرسال رابط الاستعادة"}
               </Button>
+              {/* Scrollable room beneath the whole form while the notes field is
+                  focused, so the field can sit above the keyboard even when it
+                  is the last thing on the page. It sits below the button, so
+                  nothing on the form moves when it appears or disappears. */}
+              {notesFocused && <div aria-hidden style={{ height: NOTES_KEYBOARD_ROOM }} />}
             </form>
           )}
           {!maintenanceOwnerEntry && !sent && !ownerMfa && (
