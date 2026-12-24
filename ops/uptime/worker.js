@@ -97,8 +97,81 @@ async function probeUrl(url, label) {
   }
 }
 
-async function probeProxy(target) {
-  const failures = [];
+// The outside view comes from GitHub's own run of public-uptime-check.yml,
+// which fetches the real public address with no proxy in between. Reading the
+// run through GitHub's public API removes the rate-limited readers from the
+// critical path, and a stalled check shows up as stale instead of passing
+// silently.
+const OUTSIDE_WORKFLOW = "public-uptime-check.yml";
+const OUTSIDE_MAX_AGE_MS = 20 * 60 * 1000;
+
+// GitHub allows 60 unauthenticated requests an hour per address, and a Worker
+// shares its address with everyone else on Cloudflare, which is why the probe
+// came back 403. The token the worker already holds for the backup dispatch
+// lifts that to 5,000 an hour.
+function githubHeaders(env) {
+  const headers = { accept: "application/vnd.github+json", "user-agent": "net-lite-uptime/1.4" };
+  if (env && env.GITHUB_TOKEN) headers.authorization = "Bearer " + env.GITHUB_TOKEN;
+  return headers;
+}
+
+// GitHub's own scheduler has never fired public-uptime-check.yml on this
+// repository, so the worker asks for a run itself whenever the newest one is
+// missing or old. The token the worker already holds does the dispatch.
+async function dispatchOutside(env) {
+  if (!env || !env.GITHUB_TOKEN) return { dispatched: false, reason: "no token" };
+  try {
+    const r = await fetch("https://api.github.com/repos/" + REPO + "/actions/workflows/" + OUTSIDE_WORKFLOW + "/dispatches", {
+      method: "POST",
+      headers: { authorization: "Bearer " + env.GITHUB_TOKEN, accept: "application/vnd.github+json", "user-agent": "net-lite-uptime/1.5", "content-type": "application/json" },
+      body: JSON.stringify({ ref: "main" }),
+    });
+    return { dispatched: r.status === 204, status: r.status };
+  } catch (err) {
+    return { dispatched: false, reason: err && err.message ? err.message : String(err) };
+  }
+}
+
+async function probeGithub(env) {
+  try {
+    const res = await fetch("https://api.github.com/repos/" + REPO + "/actions/workflows/" + OUTSIDE_WORKFLOW + "/runs?per_page=1", {
+      headers: githubHeaders(env),
+      signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      return { ok: false, available: false, via: "public", reason: "GitHub API answered HTTP " + res.status, checkedAt: nowIso() };
+    }
+    const data = await res.json();
+    const run = data && data.workflow_runs && data.workflow_runs[0];
+    if (!run) {
+      await dispatchOutside(env);
+      return { ok: false, available: false, via: "public", reason: "no public check run yet, asked GitHub for one", checkedAt: nowIso() };
+    }
+    const ageMs = Date.now() - Date.parse(run.created_at);
+    const base = {
+      via: "public", reader: "github", runId: run.id, runAt: run.created_at,
+      ageMinutes: Math.round(ageMs / 60000), checkedAt: nowIso(), status: null, ms: null, bytes: null,
+    };
+    if (run.status !== "completed") {
+      return Object.assign(base, { ok: false, available: false, reason: "the public check is still running" });
+    }
+    if (!(ageMs <= OUTSIDE_MAX_AGE_MS)) {
+      await dispatchOutside(env);
+      return Object.assign(base, { ok: false, available: false, reason: "the public check was stale (" + Math.round(ageMs / 60000) + " minutes old), asked GitHub for a fresh one" });
+    }
+    if (run.conclusion === "success") {
+      return Object.assign(base, { ok: true, available: true, reason: null });
+    }
+    return Object.assign(base, { ok: false, available: true, reason: "the public check failed (" + run.conclusion + ")" });
+  } catch (err) {
+    return { ok: false, available: false, via: "public", reason: "GitHub API unreachable: " + (err && err.message ? err.message : String(err)), checkedAt: nowIso() };
+  }
+}
+
+async function probeProxy(target, env) {
+  const github = await probeGithub(env);
+  if (github.available) return github;
+  const failures = [github.reason || "github: no answer"];
   for (const probe of PUBLIC_PROBES) {
     const started = Date.now();
     try {
@@ -287,7 +360,7 @@ async function runAndStore(env, targetOverride, force) {
   if (force === "down") {
     probes = [{ ok: false, available: true, via: "forced", reason: "forced failure for testing", status: null, ms: 0, bytes: 0, checkedAt: at }];
   } else {
-    probes = await Promise.all([probeProxy(target), probeBinding(env, target)]);
+    probes = await Promise.all([probeProxy(target, env), probeBinding(env, target)]);
   }
 
   // The app itself answers through the service binding, so that verdict wins.
