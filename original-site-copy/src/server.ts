@@ -60,13 +60,34 @@ function isH3SwallowedErrorBody(body: string): boolean {
 // Hosting compresses every response at the edge. Never compress a body (gzip, brotli,
 // CompressionStream) or set content-encoding here or in a server route: the body gets encoded
 // twice and renders garbled.
+// Security headers on every response this Worker returns. The app is rendered as
+// HTML by the Worker itself, so Cloudflare's static _headers file cannot cover it.
+// A Content-Security-Policy is deliberately left out: the app loads inline styles,
+// Supabase, Turnstile and Google sign-in, and a policy written without auditing
+// each of those would break the site rather than protect it.
+const SECURITY_HEADERS: Record<string, string> = {
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=()",
+};
+
+function withSecurityHeaders(response: Response): Response {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    if (!headers.has(name)) headers.set(name, value);
+  }
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 export default {
   async fetch(request: Request, options?: unknown) {
     setPushWorkerEnvironment(options);
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, options);
-      return withHtmlCachePolicy(await normalizeCatastrophicSsrResponse(response));
+      return withSecurityHeaders(withHtmlCachePolicy(await normalizeCatastrophicSsrResponse(response)));
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {
