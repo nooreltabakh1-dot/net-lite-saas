@@ -121,10 +121,43 @@ export async function resolveMerchantPhone(tenantId: string, store: Db = db()): 
   // application; the onboarding ledger is the reliable link between the two.
   const { data: ledger } = await store.from("tenant_application_onboarding")
     .select("application_id").eq("tenant_id", tenantId).maybeSingle();
-  if (!ledger?.application_id) return "";
-  const { data: application } = await store.from("tenant_applications")
-    .select("phone").eq("id", ledger.application_id).maybeSingle();
-  return typeof application?.phone === "string" ? application.phone.trim() : "";
+  if (ledger?.application_id) {
+    const { data: application } = await store.from("tenant_applications")
+      .select("phone").eq("id", ledger.application_id).maybeSingle();
+    const fromApplication = typeof application?.phone === "string" ? application.phone.trim() : "";
+    if (fromApplication) return fromApplication;
+  }
+  // A merchant who connected a WhatsApp number without filling a contact number
+  // is still reachable on the number he connected: a notification about his own
+  // account must not be dropped because one field is empty. When a merchant has
+  // more than one connection, the most recently updated one is used.
+  const { data: assignments, error: assignmentError } = await store
+    .from("tenant_whatsapp_connection_assignments")
+    .select("connection_id,updated_at")
+    .eq("tenant_id", tenantId)
+    .order("updated_at", { ascending: false });
+  if (assignmentError) {
+    console.warn("[Platform WhatsApp] could not read the tenant connections", assignmentError.message);
+    return "";
+  }
+  const connectionIds = (assignments ?? [])
+    .map((row: { connection_id?: string | null }) => String(row.connection_id ?? ""))
+    .filter(Boolean);
+  if (!connectionIds.length) return "";
+  const { data: connections, error: connectionError } = await store
+    .from("account_whatsapp_connections")
+    .select("id,connected_phone,updated_at")
+    .in("id", connectionIds)
+    .order("updated_at", { ascending: false });
+  if (connectionError) {
+    console.warn("[Platform WhatsApp] could not read the connected numbers", connectionError.message);
+    return "";
+  }
+  for (const connection of connections ?? []) {
+    const phone = typeof connection.connected_phone === "string" ? connection.connected_phone.trim() : "";
+    if (phone) return phone;
+  }
+  return "";
 }
 
 async function logSend(row: {
@@ -334,6 +367,14 @@ export async function sendPlatformWhatsAppText(sessionId: string, to: string, me
     });
     const body = (await res.json().catch(() => null)) as { success?: boolean; message?: string; data?: Record<string, unknown> } | null;
     if (!res.ok || body?.success === false) {
+      // The provider answers with a bare "Failed to send message" for numbers it
+      // will not deliver to, so the status and the raw answer are kept in the
+      // log: without them the ledger cannot say why a message was refused.
+      console.warn("[Platform WhatsApp] provider rejected", {
+        status: res.status,
+        message: String(body?.message ?? "").slice(0, 200),
+        to: `***${to.slice(-4)}`,
+      });
       return { ok: false, error: providerError(res.status, body), providerRef: "" };
     }
     const payloadData = body?.data ?? {};
