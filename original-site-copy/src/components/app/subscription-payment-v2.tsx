@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { resolveCurrentTenantId } from "@/lib/tenant-context";
 import { notifyOwnerOfSubscriptionRequest } from "@/lib/push.functions";
 import { digitsOnly } from "@/lib/numeric-input";
-import { Card, ErrorBox, Loading, Pill } from "@/components/app/common";
+import { Card, ErrorBox, Loading, Pill, Segmented } from "@/components/app/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -385,10 +385,13 @@ export function SubscriptionPaymentRequest() {
     <header className="space-y-1"><h1 className="text-2xl font-extrabold">إتمام طلب الاشتراك</h1><p className="text-sm text-muted-foreground">خطوتين قصيرتين، ومفيش أي طلب بيتبعت قبل ما تدوس إرسال الطلب.</p></header>
     <p className="text-sm font-semibold text-muted-foreground">الخطوة {step} من 2</p>
     {step === 1 && <>
-    {!topUp && !lockedRenewal && <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted/70 p-1">
-      <button type="button" onClick={() => setTerm("monthly")} className={`rounded-lg px-3 py-2 text-sm font-bold transition-colors ${effectiveTerm === "monthly" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>شهري</button>
-      <button type="button" onClick={() => setTerm("annual")} className={`rounded-lg px-3 py-2 text-sm font-bold transition-colors ${effectiveTerm === "annual" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>ثانوي</button>
-    </div>}
+    {/* The same segmented control the rest of the app uses, so the term picker slides
+        its indicator instead of looking like two separate tabs. */}
+    {!topUp && !lockedRenewal && <Segmented<"monthly" | "annual">
+      value={effectiveTerm === "annual" ? "annual" : "monthly"}
+      onChange={(next) => setTerm(next)}
+      options={[{ value: "monthly", label: "شهري" }, { value: "annual", label: "ثانوي" }]}
+    />}
     {topUp ? <Card className="space-y-2 p-4 sm:p-6">
       <Label htmlFor="capacity-v2">عدد العملاء الإضافيين</Label>
       <Input id="capacity-v2" type="number" inputMode="numeric" min={1} step={1} value={capacity} onChange={event => setCapacity(digitsOnly(event.target.value))} placeholder="مثال: 1"/>
