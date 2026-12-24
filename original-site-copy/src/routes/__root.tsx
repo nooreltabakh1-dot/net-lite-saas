@@ -117,7 +117,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // twitter:image here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+      // interactive-widget: the phone keyboard shrinks the page instead of covering
+      // it, so the browser's own scrolling can bring a field into view. Nothing
+      // on the page changes shape when the keyboard opens or closes.
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" },
       { title: "Net Lite – نت لايت | إدارة العملاء والاشتراكات" },
       { name: "description", content: "لوحة تحكم Net Lite لإدارة العملاء والباقات والتجديدات والفواتير والمديونيات." },
       { name: "theme-color", content: "#fff1f1" },
