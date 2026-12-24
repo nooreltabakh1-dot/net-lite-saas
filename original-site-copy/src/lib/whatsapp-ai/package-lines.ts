@@ -34,7 +34,14 @@ export function packageLines(
   return packages.map((item) => {
     const facts: string[] = [];
     if (item.sizeGb > 0) facts.push(`${item.sizeGb} جيجا`);
-    if (item.minutes > 0) facts.push(`${item.minutes} دقيقة`);
+    if (item.minutes > 0) {
+      facts.push(`${item.minutes} دقيقة`);
+    } else if (item.type !== "air") {
+      // No minutes is a fact about a mobile package, not a missing field: it is
+      // what tells it apart from the same data with minutes. Air packages never
+      // carry minutes, so there it would be noise.
+      facts.push("بدون دقايق");
+    }
     facts.push(`${item.price} جنيه`);
 
     const qualifiers: string[] = [];

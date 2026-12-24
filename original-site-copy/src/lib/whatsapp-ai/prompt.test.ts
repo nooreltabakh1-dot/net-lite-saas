@@ -34,7 +34,7 @@ describe("buildSystemPrompt", () => {
       sections: [section],
       packages: [{ name: "راوتر", type: "mobile", sizeGb: 0, minutes: 0, price: 350, section: "باقات وي" }],
     });
-    expect(prompt).toContain("- 350 جنيه");
+    expect(prompt).toContain("- بدون دقايق · 350 جنيه");
     expect(prompt).not.toContain("0 دقيقة");
     expect(prompt).not.toContain("0 جيجا");
   });
