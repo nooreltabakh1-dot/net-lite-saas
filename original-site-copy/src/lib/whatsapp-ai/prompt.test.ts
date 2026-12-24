@@ -269,3 +269,37 @@ describe("the rules the bot answers by", () => {
     expect(without).toContain("متقولش إن فيه باقات");
   });
 });
+
+describe("taking a booking", () => {
+  const withPackages = buildSystemPrompt({
+    sections: [{ name: "قسم", phone: "", payments: "", network: "اتصالات" }],
+    packages: visiblePackages([
+      { name: "العيله", type: "mobile", size_gb: 20, minutes: 0, price: 260, is_active: true, is_public: true },
+    ]),
+    renewal: "تجديد يوم 1 من كل شهر",
+  });
+
+  it("asks one question at a time and reads the thread to know which one", () => {
+    expect(withPackages).toContain("سؤال واحد بس في المرة");
+    expect(withPackages).toContain("اسمه الكامل (اسمين)");
+    expect(withPackages).toContain("اقرأ آخر رسايل المحادثة");
+  });
+
+  it("checks the name and the number as they arrive instead of moving on", () => {
+    expect(withPackages).toContain("لو الاسم مش اسمين");
+    expect(withPackages).toContain("١١ رقم ويبدأ بـ ٠١");
+    expect(withPackages).toContain("مكمّلش للخطوة اللي بعدها");
+  });
+
+  it("shows a summary and never claims the subscription is active", () => {
+    expect(withPackages).toContain("اعرض ملخص الحجز");
+    expect(withPackages).toContain("رقم التفعيل");
+    expect(withPackages).toContain("متقولش إن الاشتراك اتفعّل");
+    expect(withPackages).toContain("متسجّلش أي حاجة");
+  });
+
+  it("says nothing about bookings when the merchant has no packages", () => {
+    const none = buildSystemPrompt({ sections: [{ name: "قسم", phone: "", payments: "", network: "WE" }], packages: [] });
+    expect(none).not.toContain("ملخص الحجز");
+  });
+});
