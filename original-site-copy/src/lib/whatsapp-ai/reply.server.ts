@@ -22,9 +22,22 @@ import {
 
 const OMDAA = "https://omdaa.com/api/v1";
 const HISTORY_LIMIT = 8;
-const GEMINI_TIMEOUT_MS = 20_000;
+/** Characters kept from each earlier message in the same conversation. */
+const HISTORY_CHARS = 600;
+/** Characters kept from the customer's new message. */
+const MESSAGE_CHARS = 1_000;
+const GEMINI_TIMEOUT_MS = 24_000;
+const GEMINI_RETRY_TIMEOUT_MS = 8_000;
+// The worker keeps work that runs after the provider's answer alive for about
+// thirty seconds, so the attempts share one budget and the holding message
+// still has time to leave. A longer single call is what a slow model needs;
+// the retry only runs when the first attempt failed with room to spare.
+const REPLY_BUDGET_MS = 27_000;
 const SEND_TIMEOUT_MS = 20_000;
 const MAX_REPLY_CHARS = 900;
+
+/** Said when the model could not answer, so the customer is never left silent. */
+const HOLDING_REPLY = "أهلاً بيك، صاحب النشاط هيتواصل معاك في أقرب وقت.";
 
 type Deps = {
   db: any;
@@ -273,77 +286,121 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
     return { replied: false, reason: "history_unreadable" };
   }
 
+  // Only this one conversation, and only a short tail of it: enough for the
+  // model to follow the thread, small enough to keep every call cheap.
   const conversation = (history.data ?? [])
     .reverse()
     .flatMap((row: { body?: string; reply_body?: string }) => [
-      { role: "user", parts: [{ text: String(row.body ?? "").slice(0, 1500) }] },
-      ...(row.reply_body ? [{ role: "model", parts: [{ text: String(row.reply_body).slice(0, 1500) }] }] : []),
+      { role: "user", parts: [{ text: String(row.body ?? "").slice(0, HISTORY_CHARS) }] },
+      ...(row.reply_body ? [{ role: "model", parts: [{ text: String(row.reply_body).slice(0, HISTORY_CHARS) }] }] : []),
     ]);
 
-  let reply = "";
-  try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": config.apiKey },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: buildSystemPrompt(config) }] },
-          contents: [...conversation, { role: "user", parts: [{ text }] }],
-          generationConfig: { temperature: 0.35, maxOutputTokens: 350 },
-        }),
-        signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
-      },
-    );
-    if (!response.ok) throw new Error(`gemini_status_${response.status}`);
-    const body = (await response.json()) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
-    };
-    reply = (body.candidates?.[0]?.content?.parts ?? [])
-      .map((part) => part.text ?? "")
-      .join("")
-      .trim();
-    if (!reply) throw new Error("gemini_empty_reply");
-  } catch (error) {
-    // The reason names itself here; "ai_failed" alone told nobody which part of
-    // the provider call went wrong.
-    const detail = safeError(error);
-    console.error("[WhatsApp AI] ai call failed", detail);
-    await finishRow(db, tenantId, providerMessageId, { status: "failed", error: detail });
-    return { replied: false, reason: "ai_failed" };
-  }
-  reply = reply.slice(0, MAX_REPLY_CHARS);
-
-  const apiKey = process.env["OMDAA_API_KEY"];
-  if (!apiKey) {
+  const omdaaKey = process.env["OMDAA_API_KEY"];
+  if (!omdaaKey) {
     await finishRow(db, tenantId, providerMessageId, { status: "failed", error: "omdaa_key_missing" });
     return { replied: false, reason: "omdaa_key_missing" };
   }
 
-  let sendResponse: Response;
-  try {
-    sendResponse = await fetch(`${OMDAA}/messages/send-text`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ sessionId, to: customer, message: reply }),
-      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-    });
-  } catch (error) {
-    // The provider may or may not have accepted it; never resend automatically.
-    await finishRow(db, tenantId, providerMessageId, { status: "failed", error: "send_uncertain" });
-    console.error("[WhatsApp AI] send outcome uncertain", safeError(error));
-    return { replied: false, reason: "send_uncertain" };
-  }
-
-  const sendBody = (await sendResponse.json().catch(() => null)) as { success?: boolean } | null;
-  if (!sendResponse.ok || sendBody?.success === false) {
+  const generated = await generateReply(config, conversation, text.slice(0, MESSAGE_CHARS));
+  if (!generated.ok) {
+    // The provider's own words, every time: "ai_failed" alone names nothing.
+    console.error("[WhatsApp AI] ai call failed", generated.detail);
+    // A customer waiting in silence is the worst outcome we can produce, so a
+    // short holding line goes out even when the model never answered.
+    const held = await sendText(omdaaKey, sessionId, customer, HOLDING_REPLY);
     await finishRow(db, tenantId, providerMessageId, {
       status: "failed",
-      error: `send_rejected_${sendResponse.status}`,
+      error: generated.detail,
+      reply_body: held.ok ? HOLDING_REPLY : null,
     });
-    return { replied: false, reason: "send_rejected" };
+    return { replied: false, reason: "ai_failed" };
+  }
+
+  const reply = generated.reply.slice(0, MAX_REPLY_CHARS);
+  const sent = await sendText(omdaaKey, sessionId, customer, reply);
+  if (!sent.ok) {
+    await finishRow(db, tenantId, providerMessageId, { status: "failed", error: sent.error });
+    return { replied: false, reason: sent.error === "send_uncertain" ? "send_uncertain" : "send_rejected" };
   }
 
   await finishRow(db, tenantId, providerMessageId, { status: "replied", reply_body: reply, error: null });
   return { replied: true };
+}
+
+/** One text message through the merchant's own Omdaa session. */
+async function sendText(
+  apiKey: string,
+  sessionId: string,
+  customer: string,
+  message: string,
+): Promise<{ ok: boolean; error: string }> {
+  let response: Response;
+  try {
+    response = await fetch(`${OMDAA}/messages/send-text`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ sessionId, to: customer, message }),
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    });
+  } catch (error) {
+    // The provider may or may not have accepted it; never resend automatically.
+    console.error("[WhatsApp AI] send outcome uncertain", safeError(error));
+    return { ok: false, error: "send_uncertain" };
+  }
+  const body = (await response.json().catch(() => null)) as { success?: boolean } | null;
+  if (!response.ok || body?.success === false) return { ok: false, error: `send_rejected_${response.status}` };
+  return { ok: true, error: "" };
+}
+
+/**
+ * Asks the model for one short reply, with one retry when there is budget left.
+ * A timeout that already used the whole budget skips the retry so the holding
+ * message still goes out.
+ */
+export async function generateReply(
+  config: { apiKey: string; model: string; sections: SectionInfo[]; packages: PackageInfo[] },
+  conversation: Array<{ role: string; parts: { text: string }[] }>,
+  text: string,
+): Promise<{ ok: true; reply: string } | { ok: false; detail: string }> {
+  const started = Date.now();
+  let detail = "gemini_failed";
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const left = REPLY_BUDGET_MS - (Date.now() - started);
+    const budget = Math.min(attempt === 0 ? GEMINI_TIMEOUT_MS : GEMINI_RETRY_TIMEOUT_MS, left);
+    if (budget < 3_000) break;
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": config.apiKey },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: buildSystemPrompt(config) }] },
+            contents: [...conversation, { role: "user", parts: [{ text }] }],
+            generationConfig: { temperature: 0.35, maxOutputTokens: 350 },
+          }),
+          signal: AbortSignal.timeout(budget),
+        },
+      );
+      if (!response.ok) {
+        detail = `gemini_status_${response.status}`;
+        continue;
+      }
+      const body = (await response.json()) as {
+        candidates?: { content?: { parts?: { text?: string }[] } }[];
+      };
+      const reply = (body.candidates?.[0]?.content?.parts ?? [])
+        .map((part) => part.text ?? "")
+        .join("")
+        .trim();
+      if (!reply) {
+        detail = "gemini_empty_reply";
+        continue;
+      }
+      return { ok: true, reply };
+    } catch (error) {
+      detail = safeError(error);
+    }
+  }
+  return { ok: false, detail };
 }

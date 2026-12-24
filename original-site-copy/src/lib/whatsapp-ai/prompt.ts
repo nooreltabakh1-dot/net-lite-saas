@@ -16,6 +16,14 @@ import { packageLines, type PromptPackage } from "./package-lines";
  *    will follow up instead of inventing one.
  */
 
+/**
+ * What the model may see, and how much of it. The prompt carries only the
+ * merchant's public packages, his own contact number when he set one, and the
+ * last few messages of this one conversation - nothing else from his account.
+ * The caps keep a merchant with a hundred packages from inflating every call.
+ */
+export const MAX_PROMPT_PACKAGES = 40;
+
 export type PromptSection = { name: string; phone: string; payments: string };
 export type PromptConfig = { sections: PromptSection[]; packages: PromptPackage[] };
 
@@ -98,8 +106,9 @@ export function packageBlock(packages: PromptPackage[]): string[] {
 export function buildSystemPrompt(config: PromptConfig): string {
   const names = config.sections.map((section) => scrubPlatformIdentity(section.name)).filter(Boolean);
   const anyContact = config.sections.some((section) => contactForCustomer(section.phone));
-  const packages = packageBlock(config.packages);
-  const sectionsWithPackages = new Set(config.packages.map((item) => (item.section ?? "").trim()).filter(Boolean));
+  const shownPackages = config.packages.slice(0, MAX_PROMPT_PACKAGES);
+  const packages = packageBlock(shownPackages);
+  const sectionsWithPackages = new Set(shownPackages.map((item) => (item.section ?? "").trim()).filter(Boolean));
 
   return [
     "أنت موظف خدمة عملاء مهذب لنشاط تجاري على واتساب. أجب بالعربية المصرية باختصار ووضوح.",
@@ -123,7 +132,12 @@ export function buildSystemPrompt(config: PromptConfig): string {
             : "إذا سأل العميل عن الباقات أو الأسعار، اعرض الباقات المذكورة هنا بس، ومتنسبش باقة لقسم مش مكتوب.",
         ].join("\n")
       : "لا توجد باقات مسجلة لهذا الرقم؛ لا تخترع باقات أو أسعارًا.",
+    config.packages.length > shownPackages.length
+      ? "فيه باقات تانية مش معروضة هنا. لو العميل سأل عن باقة مش موجودة في القائمة، قول إن صاحب النشاط هيكمّل معاه، ومتخترعش باقة."
+      : "",
     "إذا طلب العميل موظفًا بشريًا أو بدا غاضبًا، اعتذر وأخبره أن صاحب النشاط سيتابع معه.",
     "اكتب ردًا واحدًا قصيرًا جاهزًا للإرسال، بدون مقدمات وبدون علامات اقتباس.",
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
