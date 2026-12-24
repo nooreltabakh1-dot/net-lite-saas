@@ -19,6 +19,7 @@ type Ctx = {
   supabase: {
     rpc: (fn: "is_tenant_admin" | "current_tenant_id") => PromiseLike<{ data: any; error?: any }>;
     from: (table: string) => any;
+    auth: { getUser: () => PromiseLike<{ data?: { user?: { id?: string } | null }; error?: any }> };
   };
 };
 
@@ -143,38 +144,39 @@ export const whatsappAiLastMessage = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
 
+    const auth = await (context as unknown as Ctx).supabase.auth.getUser();
+    const ownerId = auth.data?.user?.id;
+    if (!ownerId) return { ok: false, error: LAST_READ_FAILED, message: null };
+
+    // The connections this merchant's account owns - the same ones the WhatsApp
+    // panel above is showing. Scoping by owner means a message can only appear
+    // here if it arrived on this merchant's own number.
+    const connections = await db
+      .from("account_whatsapp_connections")
+      .select("id")
+      .eq("owner_id", ownerId);
+    if (connections.error) {
+      console.error("[WhatsApp AI card] connection read failed", connections.error.code ?? "", connections.error.message ?? "");
+      return { ok: false, error: LAST_READ_FAILED, message: null };
+    }
+    const connectionIds = ((connections.data ?? []) as { id: string }[]).map((row) => row.id);
+    if (!connectionIds.length) return { ok: true, error: "", message: null };
+
+    // Every section assigned to those connections: one number serving two of
+    // the merchant's sections is one conversation, not two.
     const assigned = await db
       .from("tenant_whatsapp_connection_assignments")
-      .select("connection_id,account_owner_id")
-      .eq("tenant_id", scope.tenantId);
+      .select("tenant_id")
+      .in("connection_id", connectionIds)
+      // Only this account's own sections: a connection that somehow carries
+      // another merchant's section must never surface that merchant's message.
+      .eq("account_owner_id", ownerId);
     if (assigned.error) {
-      console.error("[WhatsApp AI card] assignment read failed", assigned.error.code ?? "", assigned.error.message ?? "");
+      console.error("[WhatsApp AI card] section read failed", assigned.error.code ?? "", assigned.error.message ?? "");
       return { ok: false, error: LAST_READ_FAILED, message: null };
     }
-    const assignedRows = (assigned.data ?? []) as { connection_id: string; account_owner_id: string | null }[];
-    const connectionIds = [...new Set(assignedRows.map((row) => row.connection_id))];
-    if (!connectionIds.length) return { ok: true, error: "", message: null };
-    // A number can serve several of this merchant's sections, but only ever
-    // sections of the same account. Without this filter a connection shared by
-    // two merchants would show one merchant the other's conversation.
-    const myOwners = new Set(assignedRows.map((row) => String(row.account_owner_id ?? "")).filter(Boolean));
-
-    const siblings = await db
-      .from("tenant_whatsapp_connection_assignments")
-      .select("tenant_id,account_owner_id")
-      .in("connection_id", connectionIds);
-    if (siblings.error) {
-      console.error("[WhatsApp AI card] section read failed", siblings.error.code ?? "", siblings.error.message ?? "");
-      return { ok: false, error: LAST_READ_FAILED, message: null };
-    }
-    const siblingRows = (siblings.data ?? []) as { tenant_id: string; account_owner_id: string | null }[];
     const sectionIds = [
-      ...new Set([
-        scope.tenantId,
-        ...siblingRows
-          .filter((row) => myOwners.has(String(row.account_owner_id ?? "")))
-          .map((row) => row.tenant_id),
-      ]),
+      ...new Set([scope.tenantId, ...((assigned.data ?? []) as { tenant_id: string }[]).map((row) => row.tenant_id)]),
     ];
 
     const last = await db
