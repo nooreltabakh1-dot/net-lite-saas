@@ -169,6 +169,20 @@ describe("decideInbound guards", () => {
     ).toEqual({ action: "ignore", reason: "own_reply" });
   });
 
+  it("still recognises its own reply when the echo comes back with broken spacing", () => {
+    const parsed = parseOmdaaEvent(
+      incoming({ fromMe: true, message: "تمام،\n\n  الحجز اتبعت   للمراجعة" }),
+    );
+    expect(
+      decideInbound(parsed!, { ...connected, recentOwnReplies: ["تمام، الحجز اتبعت للمراجعة"] }),
+    ).toEqual({ action: "ignore", reason: "own_reply" });
+  });
+
+  it("answers another business's number like any customer, so only the burst breaker stops two bots", () => {
+    const parsed = parseOmdaaEvent(incoming({ from: "201000000001", message: "أهلاً" }));
+    expect(decideInbound(parsed!, connected)).toEqual({ action: "reply" });
+  });
+
   it("ignores an API send it has no record of", () => {
     const parsed = parseOmdaaEvent({
       event: "message.sent",

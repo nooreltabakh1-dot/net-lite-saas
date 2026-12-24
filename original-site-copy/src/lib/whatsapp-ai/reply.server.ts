@@ -412,7 +412,10 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
     .from("whatsapp_incoming_messages")
     .select("id", { count: "exact", head: true })
     .eq("tenant_id", tenantId)
-    .eq("status", "replied")
+    // Counted as an attempt, not as a success: a loop whose sends are refused
+    // would otherwise leave every counter at zero while the model is called
+    // for every message that arrives.
+    .in("status", ["replied", "failed"])
     .gte("created_at", startOfBusinessDay().toISOString());
   if (counted.error) {
     await finishRow(db, tenantId, providerMessageId, { status: "failed", error: "limit_unreadable" });
@@ -429,7 +432,7 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
     .select("id", { count: "exact", head: true })
     .eq("tenant_id", tenantId)
     .eq("from_number", customer)
-    .eq("status", "replied")
+    .in("status", ["replied", "failed"])
     .gte("created_at", burstWindowStart(limits).toISOString());
   if (burst.error) {
     await finishRow(db, tenantId, providerMessageId, { status: "failed", error: "limit_unreadable" });
