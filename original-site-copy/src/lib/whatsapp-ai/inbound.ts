@@ -36,6 +36,12 @@ export type ParsedOmdaaMessage = {
   messageId: string;
   /** Customer number in digits, normalized for Egypt when possible. */
   from: string;
+  /**
+   * True when a phone number really came with the message. A chat that only
+   * carries a linked identity has no phone, and the reply is then addressed
+   * to the chat id rather than to digits that are not a number.
+   */
+  phoneKnown: boolean;
   /** Plain text body. Empty for media-only or unsupported messages. */
   text: string;
   /** Provider chat id, used only to refuse groups and broadcasts. */
@@ -175,23 +181,32 @@ export function parseOmdaaEvent(raw: unknown): ParsedOmdaaMessage | null {
   );
 
   // A direct chat arrives under the linked-identity form (`@lid`), so the
-  // phone number has to come from the sender or the identity block: reading
-  // the JID instead would address the reply to a LID, not to the customer.
+  // phone number has to come from the sender or the identity block. When the
+  // message carries no phone at all, the chat id stands in, and the reply is
+  // addressed to it: digits lifted from a linked identity are not a number
+  // any provider will deliver to.
+  const phoneField = firstString(
+    sender["number"],
+    data["senderNumber"],
+    message["senderNumber"],
+    identity["pnJid"],
+    key["remoteJidAlt"],
+  );
+  const phoneKnown =
+    Boolean(normalizeWhatsappNumber(phoneField)) && !phoneField.trim().toLowerCase().endsWith("@lid");
   const from = normalizeWhatsappNumber(
-    firstString(
-      sender["number"],
-      data["senderNumber"],
-      message["senderNumber"],
-      identity["pnJid"],
-      key["remoteJidAlt"],
-      key["remoteJid"],
-      message["remoteJid"],
-      data["from"],
-      message["from"],
-      data["chatId"],
-      data["to"],
-      message["to"],
-    ),
+    phoneKnown
+      ? phoneField
+      : firstString(
+          key["remoteJid"],
+          message["remoteJid"],
+          data["from"],
+          message["from"],
+          data["chatId"],
+          data["to"],
+          message["to"],
+          phoneField,
+        ),
   );
 
   const chatJid = firstString(
@@ -229,6 +244,7 @@ export function parseOmdaaEvent(raw: unknown): ParsedOmdaaMessage | null {
     sessionId,
     messageId,
     from,
+    phoneKnown,
     text,
     chatJid,
     fromMe,

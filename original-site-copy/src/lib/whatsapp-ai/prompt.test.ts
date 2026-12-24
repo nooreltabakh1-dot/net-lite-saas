@@ -303,6 +303,7 @@ describe("taking a booking", () => {
     expect(withPackages).toContain("📞 التفعيل: {رقم التفعيل}");
     expect(withPackages).toContain("متقولش إن الاشتراك اتفعّل");
     expect(withPackages).toContain("متسجّلش أي حاجة");
+    expect(withPackages).toContain("في سطر 📦 الباقة اكتب اسم الباقة وسعتها والدقايق بس من غير سعر");
   });
 
   it("says nothing about bookings when the merchant has no packages", () => {

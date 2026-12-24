@@ -226,6 +226,9 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           chatId: conversationKey(message),
           sessionId: message.sessionId,
           customer: message.from,
+          // A chat with no phone in it is answered on its chat id; anything
+          // else keeps addressing the customer by number, as before.
+          replyTo: message.phoneKnown ? "" : message.chatJid,
           text: message.text,
           providerMessageId: message.messageId,
         });

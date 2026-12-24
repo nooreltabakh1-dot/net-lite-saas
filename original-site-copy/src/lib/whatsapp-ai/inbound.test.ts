@@ -314,6 +314,27 @@ describe("conversationKey", () => {
     expect(conversationKey(message(false, chat))).not.toBe(conversationKey(message(false, "120363111111111111@g.us")));
   });
 
+  it("keeps the phone when the message carries one", () => {
+    const parsed = parseOmdaaEvent({
+      event: "message.incoming",
+      sessionId: "sess_1",
+      data: { messageId: "m1", message: { sender: { number: "201112223334" }, key: { remoteJid: "999@lid" }, text: "أهلاً" } },
+    })!;
+    expect(parsed.phoneKnown).toBe(true);
+    expect(parsed.from).toBe("201112223334");
+  });
+
+  it("says the phone is unknown when the chat only carries a linked identity", () => {
+    const parsed = parseOmdaaEvent({
+      event: "message.incoming",
+      sessionId: "sess_1",
+      data: { messageId: "m2", message: { key: { remoteJid: "68187186061488@lid" }, text: "أهلاً" } },
+    })!;
+    expect(parsed.phoneKnown).toBe(false);
+    expect(parsed.from).toBe("68187186061488");
+    expect(parsed.chatJid).toBe("68187186061488@lid");
+  });
+
   it("falls back to the sender when a payload carries no chat id", () => {
     const parsed = parseOmdaaEvent({
       event: "message.received",

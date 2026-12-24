@@ -24,7 +24,11 @@ export function readPresenceSettings(row: { send_typing?: unknown } | null | und
 
 /** The JID Omdaa expects for a customer number already stored in the 20… form. */
 export function typingJid(number: string): string {
-  const digits = String(number ?? "").replace(/[^\d]/g, "");
+  const raw = String(number ?? "").trim();
+  // A chat id is already the thing the endpoint wants: rebuilding it from its
+  // digits would turn a linked-identity chat into a phone that may not exist.
+  if (raw.includes("@")) return raw;
+  const digits = raw.replace(/[^\d]/g, "");
   return digits ? `${digits}@s.whatsapp.net` : "";
 }
 
