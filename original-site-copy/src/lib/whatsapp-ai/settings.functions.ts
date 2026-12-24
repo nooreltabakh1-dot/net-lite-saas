@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
+import { describeLastMessage, type LastMessageView } from "./last-message";
 
 /**
  * The merchant's single control for the WhatsApp AI auto-reply.
@@ -116,4 +117,75 @@ export const setWhatsappAiEnabled = createServerFn({ method: "POST" })
       return { ok: true, enabled: wanted, error: "" };
     }
     return { ok: true, enabled: stored.data?.enabled === true, error: "" };
+  });
+
+export type LastMessageResult = {
+  ok: boolean;
+  error: string;
+  message: LastMessageView | null;
+};
+
+const LAST_READ_FAILED = "تعذر قراءة آخر رسالة على واتساب";
+
+/**
+ * The last message that arrived on WhatsApp for this section, read-only.
+ *
+ * Scope is the number's own sections: every section assigned to the same
+ * connection. A message can only be in that list if it arrived on the merchant's
+ * number, so another merchant's conversation can never surface here.
+ */
+export const whatsappAiLastMessage = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<LastMessageResult> => {
+    const scope = await resolveTenant(context as unknown as Ctx);
+    if ("error" in scope) return { ok: false, error: scope.error, message: null };
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as any;
+
+    const assigned = await db
+      .from("tenant_whatsapp_connection_assignments")
+      .select("connection_id,account_owner_id")
+      .eq("tenant_id", scope.tenantId);
+    if (assigned.error) {
+      console.error("[WhatsApp AI card] assignment read failed", assigned.error.code ?? "", assigned.error.message ?? "");
+      return { ok: false, error: LAST_READ_FAILED, message: null };
+    }
+    const assignedRows = (assigned.data ?? []) as { connection_id: string; account_owner_id: string | null }[];
+    const connectionIds = [...new Set(assignedRows.map((row) => row.connection_id))];
+    if (!connectionIds.length) return { ok: true, error: "", message: null };
+    // A number can serve several of this merchant's sections, but only ever
+    // sections of the same account. Without this filter a connection shared by
+    // two merchants would show one merchant the other's conversation.
+    const myOwners = new Set(assignedRows.map((row) => String(row.account_owner_id ?? "")).filter(Boolean));
+
+    const siblings = await db
+      .from("tenant_whatsapp_connection_assignments")
+      .select("tenant_id,account_owner_id")
+      .in("connection_id", connectionIds);
+    if (siblings.error) {
+      console.error("[WhatsApp AI card] section read failed", siblings.error.code ?? "", siblings.error.message ?? "");
+      return { ok: false, error: LAST_READ_FAILED, message: null };
+    }
+    const siblingRows = (siblings.data ?? []) as { tenant_id: string; account_owner_id: string | null }[];
+    const sectionIds = [
+      ...new Set([
+        scope.tenantId,
+        ...siblingRows
+          .filter((row) => myOwners.has(String(row.account_owner_id ?? "")))
+          .map((row) => row.tenant_id),
+      ]),
+    ];
+
+    const last = await db
+      .from("whatsapp_incoming_messages")
+      .select("from_number,body,status,error,reply_body,created_at")
+      .in("tenant_id", sectionIds)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (last.error) {
+      console.error("[WhatsApp AI card] message read failed", last.error.code ?? "", last.error.message ?? "");
+      return { ok: false, error: LAST_READ_FAILED, message: null };
+    }
+    return { ok: true, error: "", message: describeLastMessage(((last.data ?? []) as Record<string, unknown>[])[0] ?? null) };
   });
