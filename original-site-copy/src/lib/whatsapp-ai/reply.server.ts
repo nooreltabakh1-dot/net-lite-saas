@@ -511,7 +511,11 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   // One indicator at the start, one more only if the answer is taking longer
   // than eight seconds, and never a loop: the timer is cleared the moment the
   // reply comes back.
-  const typingDeps = { apiKey: config.apiKey, sessionId, customer, onFailure: notePresenceFailure };
+  // The Bearer token here is Omdaa's, the same one the reply itself goes out
+  // with. config.apiKey is the merchant's model key, and Omdaa answers it with
+  // 401 "Invalid token": that is how the first deploy lost the indicator while
+  // every reply still arrived.
+  const typingDeps = { apiKey: omdaaKey, sessionId, customer, onFailure: notePresenceFailure };
   let typingRefresh: ReturnType<typeof setTimeout> | null = null;
   if (presence.typing) {
     await showTyping(typingDeps);
