@@ -1407,7 +1407,7 @@ export function PushNotificationsPanel({ userId, isPlatformOwner }: { userId: st
     ["payment_proof", "إثباتات الدفع"],
   ] : [
     ["subscription_status", "حالة الاشتراك"],
-    ["subscription_reminder", "تذكير قبل انتهاء الاشتراك (5 أيام، ويوم واحد، ويوم الانتهاء)"],
+    ["subscription_reminder", "تذكير قبل انتهاء الاشتراك (7 أيام، ويوم واحد، ويوم الانتهاء)"],
     ["whatsapp_status", "تعذر إرسال رسالة واتساب"],
     ["scheduled_invoice_batch", "نزول فواتير العملاء في الموعد المحدد في الإعدادات"],
     ["invoice_created", "إصدار فاتورة جديدة (داخل التطبيق)"],

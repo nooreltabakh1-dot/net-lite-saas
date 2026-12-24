@@ -20,7 +20,9 @@ export type PlatformWhatsAppTemplateKey =
   | "support_ticket_owner"
   | "support_reply_merchant"
   | "subscription_status"
-  | "subscription_reminder"
+  | "subscription_reminder_7d"
+  | "subscription_reminder_1d"
+  | "subscription_reminder_0d"
   | "subscription_request_owner"
   | "capacity_request_owner"
   | "payment_proof_owner"
@@ -156,12 +158,28 @@ export const PLATFORM_WHATSAPP_TEMPLATES: readonly PlatformWhatsAppTemplateDefin
     defaultBody: ["{التحية} {اسم_التاجر}، تم تحديث حالة اشتراكك. افتح Net Lite لمراجعة التفاصيل."].join("\n"),
   },
   {
-    key: "subscription_reminder",
-    title: "تذكير قبل انتهاء الاشتراك",
+    key: "subscription_reminder_7d",
+    title: "تذكير الاشتراك: باقي 7 أيام",
     audience: "merchant",
-    description: "تصل قبل انتهاء اشتراك النشاط بسبعة أيام ويوم ويوم الانتهاء.",
-    variables: ["حالة_الاشتراك"],
-    defaultBody: ["{التحية} {اسم_التاجر}، {حالة_الاشتراك} جدّده من قسم الاشتراك قبل ما التعديلات تتوقف."].join("\n"),
+    description: "تصل لصاحب النشاط قبل انتهاء اشتراكه بسبعة أيام.",
+    variables: [],
+    defaultBody: ["{التحية} {اسم_التاجر}، باقي 7 أيام على انتهاء اشتراك نشاطك. جدّده من قسم الاشتراك قبل ما التعديلات تتوقف."].join("\n"),
+  },
+  {
+    key: "subscription_reminder_1d",
+    title: "تذكير الاشتراك: قبل الانتهاء بيوم",
+    audience: "merchant",
+    description: "تصل لصاحب النشاط في اليوم اللي قبل انتهاء اشتراكه.",
+    variables: [],
+    defaultBody: ["{التحية} {اسم_التاجر}، اشتراك نشاطك ينتهي بكرة. جدّده من قسم الاشتراك قبل ما التعديلات تتوقف."].join("\n"),
+  },
+  {
+    key: "subscription_reminder_0d",
+    title: "تذكير الاشتراك: يوم الانتهاء",
+    audience: "merchant",
+    description: "تصل لصاحب النشاط في يوم انتهاء اشتراكه.",
+    variables: [],
+    defaultBody: ["{التحية} {اسم_التاجر}، اشتراك نشاطك ينتهي النهارده. جدّده من قسم الاشتراك قبل ما التعديلات تتوقف."].join("\n"),
   },
   {
     key: "subscription_request_owner",
