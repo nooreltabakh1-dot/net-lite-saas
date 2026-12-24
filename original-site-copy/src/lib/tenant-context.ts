@@ -41,6 +41,9 @@ export function tenantContextQuery() {
           is_tenant_admin: row.is_tenant_admin,
           tenant_slug: typeof row.tenant_slug === "string" ? row.tenant_slug : null,
         };
+        // The context call already carries the tenant id, so the shell never
+        // has to ask for it a second time in the same page load.
+        rememberTenantIdFromContext(context.current_tenant_id);
         const { data: sessionData } = await supabase.auth.getSession();
         const userId = sessionData.session?.user.id;
         if (userId) {
@@ -74,6 +77,18 @@ export function tenantContextQuery() {
 }
 
 
+let contextTenantId: string | null = null;
+let contextTenantIdAt = 0;
+
+/**
+ * Keeps the id the context call returned, so asking for the tenant and asking
+ * for its context is one round trip instead of two.
+ */
+export function rememberTenantIdFromContext(id: string | null): void {
+  contextTenantId = id;
+  contextTenantIdAt = Date.now();
+}
+
 let currentTenantIdInFlight: Promise<string | null> | null = null;
 let currentTenantIdCachedValue: string | null = null;
 let currentTenantIdCachedAt = 0;
@@ -81,6 +96,9 @@ let currentTenantIdCacheGeneration = 0;
 
 /** Resolve the active tenant once per minute, sharing any concurrent RPC request. */
 export function resolveCurrentTenantId(): Promise<string | null> {
+  if (Date.now() - contextTenantIdAt < 60_000) {
+    return Promise.resolve(contextTenantId);
+  }
   if (Date.now() - currentTenantIdCachedAt < 60_000) {
     return Promise.resolve(currentTenantIdCachedValue);
   }
@@ -106,6 +124,7 @@ export function resolveCurrentTenantId(): Promise<string | null> {
 
 /** Clear both the cached tenant id and any in-flight request. */
 export function resetCurrentTenantIdCache(): void {
+  contextTenantIdAt = 0;
   currentTenantIdCacheGeneration += 1;
   currentTenantIdInFlight = null;
   currentTenantIdCachedValue = null;
