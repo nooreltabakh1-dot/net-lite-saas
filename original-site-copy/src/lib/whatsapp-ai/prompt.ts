@@ -73,7 +73,8 @@ function sectionLines(sections: PromptSection[]): string[] {
       if (phone) facts.push(`رقم التواصل ${phone}`);
       if (payments) facts.push(`طرق الدفع ${payments}`);
       if (!name && !facts.length) return "";
-      return `قسم ${name || "غير مسمى"}${facts.length ? `: ${facts.join("؛ ")}` : ""}`;
+      // The customer is told the network, never the label the merchant typed.
+      return `قسم ${network || name || "غير مسمى"}${facts.length ? `: ${facts.join("؛ ")}` : ""}`;
     })
     .filter(Boolean);
 }
@@ -85,7 +86,7 @@ function sectionLines(sections: PromptSection[]): string[] {
  */
 export function visiblePackages(rows: Array<Record<string, unknown>>): PromptPackage[] {
   return rows
-    .filter((row) => row["is_active"] !== false && row["is_public"] !== false)
+    .filter((row) => row["is_active"] === true && row["is_public"] === true)
     .map((row) => ({
       name: String(row["name"] ?? ""),
       type: String(row["type"] ?? "mobile"),
@@ -93,6 +94,7 @@ export function visiblePackages(rows: Array<Record<string, unknown>>): PromptPac
       minutes: Number(row["minutes"] ?? 0),
       price: Number(row["price"] ?? 0),
       section: String(row["section"] ?? ""),
+      network: String(row["network"] ?? ""),
     }));
 }
 
@@ -106,12 +108,13 @@ export function packageBlock(packages: PromptPackage[], renewal = ""): string[] 
   // section with two renewal days therefore gets two headings, and a number
   // serving two sections gets a pair of headings per section.
   const withDay = (item: PromptPackage) => (item.renewal ?? renewal ?? "").trim();
-  const groups = new Map<string, { section: string; day: string; items: PromptPackage[] }>();
+  const groups = new Map<string, { section: string; network: string; day: string; items: PromptPackage[] }>();
   for (const item of packages) {
     const section = (item.section ?? "").trim();
+    const network = (item.network ?? "").trim();
     const day = withDay(item);
-    const key = `${section}\u0000${day}`;
-    const group = groups.get(key) ?? { section, day, items: [] };
+    const key = `${network}\u0000${section}\u0000${day}`;
+    const group = groups.get(key) ?? { section, network, day, items: [] };
     group.items.push(item);
     groups.set(key, group);
   }
@@ -131,7 +134,15 @@ export function packageBlock(packages: PromptPackage[], renewal = ""): string[] 
     // The heading names the section and the renewal day on its own line, in
     // WhatsApp bold. A package list is copied to the customer as it is, so the
     // shape is built here rather than left to the model.
-    const name = `*${group.section || "الباقات"}*`;
+    // The heading carries the network, the way the public price list names its
+    // sections: "باقات اتصالات", "باقات WE". The name the merchant typed is
+    // only a label, and it comes second when it adds anything.
+    // The heading is the network and nothing else: not the merchant's business
+    // name, not the name he typed on the section. Only when a section carries no
+    // network at all does its scrubbed name stand in.
+    const sectionName = scrubPlatformIdentity(group.section).replace(/^[~\-–—\s]+|[~\-–—\s]+$/g, "");
+    const label = group.network || sectionName || "الباقات";
+    const name = `*${label}*`;
     const head = marks ? `📶 ${name}` : name;
     lines.push(group.day ? `${head} — ${calendar ? "📅 " : ""}${group.day}` : head);
     lines.push(...packageLines(group.items, { sections: 1, single: money }));
@@ -174,7 +185,7 @@ export function buildSystemPrompt(config: PromptConfig): string {
     anyContact
       ? "لو العميل طلب رقم تواصل، استخدم رقم النشاط المذكور تحت بس، ومتدّيش أي رقم تاني."
       : "مفيش رقم تواصل للنشاط. لو العميل طلبه، قول إن صاحب النشاط هيتواصل معاه، ومتدّيش أي رقم خالص.",
-    `الأقسام التي يخدمها هذا الرقم: ${names.join("، ") || "قسم"}`,
+    `الأقسام التي يخدمها هذا الرقم: ${(networks.length ? networks : names).join("، ") || "قسم"}`,
     networks.length ? `الشبكات اللي بيخدمها النشاط: ${networks.join("، ")}` : "",
     ...sectionLines(config.sections),
     packages.length

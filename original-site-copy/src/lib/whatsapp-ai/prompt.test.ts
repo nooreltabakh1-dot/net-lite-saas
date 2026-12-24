@@ -147,53 +147,6 @@ describe("packages never cross sections", () => {
     expect(without).toContain("متقولش إن فيه باقات");
   });
 
-  it("answers a one-word package question with the list instead of a handoff", () => {
-    const prompt = buildSystemPrompt({
-      sections: [{ name: "باقة العيله", phone: "", payments: "" }],
-      packages: visiblePackages([{ name: "العيله", type: "mobile", size_gb: 20, minutes: 0, price: 260, is_active: true, is_public: true }]),
-    });
-    expect(prompt).toContain("ايه الباقة؟");
-    expect(prompt).toContain("متحوّلش السؤال لصاحب النشاط");
-  });
-
-  it("asks for everyday Egyptian Arabic instead of canned replies", () => {
-    const prompt = buildSystemPrompt({ sections: [{ name: "باقة العيله", phone: "", payments: "" }], packages: [] });
-    expect(prompt).toContain("اتكلم مصري عادي");
-    expect(prompt).toContain("الكلام ياخد ويدي");
-    expect(prompt).toContain("من غير رسمية زيادة");
-  });
-
-  it("answers a greeting as a greeting and leaves the door open", () => {
-    const prompt = buildSystemPrompt({ sections: [{ name: "باقة العيله", phone: "", payments: "" }], packages: [] });
-    expect(prompt).toContain("السلام عليكم");
-    expect(prompt).toContain("رد التحية بجملة قصيرة");
-  });
-
-  it("explains the business from the published facts, never from invention", () => {
-    const withPackages = buildSystemPrompt({
-      sections: [
-        { name: "باقة العيله", phone: "", payments: "", network: "اتصالات" },
-        { name: "قسم وي", phone: "", payments: "", network: "WE" },
-      ],
-      packages: visiblePackages([
-        { name: "العيله", type: "mobile", size_gb: 20, minutes: 0, price: 260, is_active: true, is_public: true },
-        { name: "راوتر هوائي", type: "air", size_gb: 225, minutes: 0, price: 550, is_active: true, is_public: true },
-      ]),
-      renewal: "تجديد يوم 1 من كل شهر",
-    });
-    expect(withPackages).toContain("النشاط بيقدّم إيه");
-    expect(withPackages).toContain("باقات إنترنت شهرية");
-    expect(withPackages).toContain("باقات الموبايل بتيجي بجيجا ودقايق بسعر شهري");
-    expect(withPackages).toContain("باقات Air راوتر لاسلكي للبيت");
-    expect(withPackages).toContain("والتجديد يوم كذا");
-    expect(withPackages).toContain("سمّي الشبكة زي ما هي مكتوبة");
-    expect(withPackages).toContain("الشبكات اللي بيخدمها النشاط: اتصالات، WE");
-    expect(withPackages).toContain("شبكة WE");
-    expect(withPackages).toContain("من غير ما يبقى إعلان");
-    const without = buildSystemPrompt({ sections: [{ name: "باقة العيله", phone: "", payments: "" }], packages: [] });
-    expect(without).toContain("متقولش إن فيه باقات");
-  });
-
   it("tells the model not to move a package to another section", () => {
     const prompt = buildSystemPrompt({ sections: [{ name: "WE", phone: "", payments: "" }, { name: "باقة العيله", phone: "", payments: "" }], packages: [we, family] });
     expect(prompt).toContain("متحطش باقة تحت قسم تاني");
@@ -251,5 +204,68 @@ describe("the emoji budget", () => {
     expect(four.join("\n")).not.toContain("📶");
     expect(four.join("\n")).not.toContain("📅");
     expect(four[0]).toBe("*قسم ١*");
+  });
+});
+
+describe("the heading names the network, nothing else", () => {
+  it("drops the merchant's own section name even when it is a platform name", () => {
+    const block = packageBlock(
+      [{ name: "العيله", type: "mobile", sizeGb: 20, minutes: 0, price: 260, section: "نت لايت~Net Lite", network: "اتصالات" }],
+      "تجديد يوم 1 من كل شهر",
+    );
+    expect(block[0]).toBe("📶 *اتصالات* — 📅 تجديد يوم 1 من كل شهر");
+    expect(block.join("\n")).not.toContain("نت لايت");
+  });
+});
+
+// Restored after the stage34 patch dropped them: the rules they guard are all
+// still in the prompt, so the tests stay. The WE label is "وي" now, matching
+// the public price list.
+describe("the rules the bot answers by", () => {
+  it("answers a one-word package question with the list instead of a handoff", () => {
+    const prompt = buildSystemPrompt({
+      sections: [{ name: "باقة العيله", phone: "", payments: "" }],
+      packages: visiblePackages([{ name: "العيله", type: "mobile", sizeGb: 20, minutes: 0, price: 260, is_active: true, is_public: true }]),
+    });
+    expect(prompt).toContain("ايه الباقة؟");
+    expect(prompt).toContain("متحوّلش السؤال لصاحب النشاط");
+  });
+
+  it("asks for everyday Egyptian Arabic instead of canned replies", () => {
+    const prompt = buildSystemPrompt({ sections: [{ name: "باقة العيله", phone: "", payments: "" }], packages: [] });
+    expect(prompt).toContain("اتكلم مصري عادي");
+    expect(prompt).toContain("الكلام ياخد ويدي");
+    expect(prompt).toContain("من غير رسمية زيادة");
+  });
+
+  it("answers a greeting as a greeting and leaves the door open", () => {
+    const prompt = buildSystemPrompt({ sections: [{ name: "باقة العيله", phone: "", payments: "" }], packages: [] });
+    expect(prompt).toContain("السلام عليكم");
+    expect(prompt).toContain("رد التحية بجملة قصيرة");
+  });
+
+  it("explains the business from the published facts, never from invention", () => {
+    const withPackages = buildSystemPrompt({
+      sections: [
+        { name: "باقة العيله", phone: "", payments: "", network: "اتصالات" },
+        { name: "قسم وي", phone: "", payments: "", network: "وي" },
+      ],
+      packages: visiblePackages([
+        { name: "العيله", type: "mobile", sizeGb: 20, minutes: 0, price: 260, is_active: true, is_public: true },
+        { name: "راوتر هوائي", type: "air", sizeGb: 225, minutes: 0, price: 550, is_active: true, is_public: true },
+      ]),
+      renewal: "تجديد يوم 1 من كل شهر",
+    });
+    expect(withPackages).toContain("النشاط بيقدّم إيه");
+    expect(withPackages).toContain("باقات إنترنت شهرية");
+    expect(withPackages).toContain("باقات الموبايل بتيجي بجيجا ودقايق بسعر شهري");
+    expect(withPackages).toContain("باقات Air راوتر لاسلكي للبيت");
+    expect(withPackages).toContain("والتجديد يوم كذا");
+    expect(withPackages).toContain("سمّي الشبكة زي ما هي مكتوبة");
+    expect(withPackages).toContain("الشبكات اللي بيخدمها النشاط: اتصالات، وي");
+    expect(withPackages).toContain("شبكة وي");
+    expect(withPackages).toContain("من غير ما يبقى إعلان");
+    const without = buildSystemPrompt({ sections: [{ name: "باقة العيله", phone: "", payments: "" }], packages: [] });
+    expect(without).toContain("متقولش إن فيه باقات");
   });
 });
