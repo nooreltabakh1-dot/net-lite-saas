@@ -5,6 +5,7 @@ import {
   customerBurstReached,
   dailyLimitReached,
   handoverActive,
+  HANDOVER_MINUTES,
   handoverExpiry,
   readLimits,
   startOfBusinessDay,
@@ -61,9 +62,10 @@ describe("runaway-loop breakers", () => {
 });
 
 describe("handover", () => {
-  it("expires 30 minutes after the merchant's message", () => {
+  it("expires a quarter of an hour after the merchant's message", () => {
     const from = new Date("2026-12-24T12:00:00Z");
-    expect(handoverExpiry(from).toISOString()).toBe("2026-12-24T12:30:00.000Z");
+    expect(HANDOVER_MINUTES).toBe(15);
+    expect(handoverExpiry(from).toISOString()).toBe("2026-12-24T12:15:00.000Z");
   });
 
   it("is active only while the pause is in the future", () => {

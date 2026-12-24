@@ -172,4 +172,18 @@ describe("what the model sees of the conversation", () => {
     expect(turns[2].parts[0].text).toBe("ايه الباقة؟");
     expect(turns.some((turn) => turn.parts[0].text.includes("هيتواصل معاك"))).toBe(false);
   });
+
+  it("never shows the model a message the bot decided not to answer", () => {
+    // The merchant was handling these himself. Left in the thread they read as
+    // questions still waiting for an answer, and the next reply would answer a
+    // backlog the merchant had already dealt with.
+    const turns = historyTurns([
+      { body: "السلام عليكم", reply_body: "وعليكم السلام", status: "replied" },
+      { body: "عايز باقة 20 جيجا", reply_body: null, status: "paused" },
+      { body: "؟", reply_body: null, status: "abandoned" },
+      { body: "تمام", reply_body: null, status: "skipped" },
+    ]);
+    const texts = turns.map((turn) => turn.parts[0].text);
+    expect(texts).toEqual(["السلام عليكم", "وعليكم السلام"]);
+  });
 });

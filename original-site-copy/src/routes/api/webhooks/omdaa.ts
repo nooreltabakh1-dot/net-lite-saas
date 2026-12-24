@@ -178,18 +178,46 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           // carries the merchant's own number as its sender.
           const { handoverExpiry } = await import("@/lib/whatsapp-ai/limits");
           const chatKey = conversationKey(message);
-          const saved = await db.from("whatsapp_ai_handovers").upsert(
-            {
-              tenant_id: tenantId,
-              chat_id: chatKey,
-              customer_number: message.from,
-              paused_until: handoverExpiry().toISOString(),
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: "tenant_id,chat_id" },
-          );
-          if (saved.error) {
-            console.error("[WhatsApp webhook] handover record failed");
+          const row = {
+            tenant_id: tenantId,
+            chat_id: chatKey,
+            customer_number: message.from,
+            paused_until: handoverExpiry().toISOString(),
+            updated_at: new Date().toISOString(),
+          };
+          const saved = await db
+            .from("whatsapp_ai_handovers")
+            .upsert(row, { onConflict: "tenant_id,chat_id" });
+          if (!saved.error) {
+            console.info("[WhatsApp webhook] handover recorded", "chat", chatKey.slice(-4));
+            return json({ ok: true, action: "handover", applied: true });
+          }
+          // The upsert needs a unique index on (tenant_id, chat_id). When that
+          // index is missing the write fails on every single message, and the
+          // pause quietly stops existing while the bot carries on answering a
+          // conversation the merchant has taken over. Update-then-insert needs
+          // no index, so the pause survives that.
+          const updated = await db
+            .from("whatsapp_ai_handovers")
+            .update({
+              paused_until: row.paused_until,
+              customer_number: row.customer_number,
+              updated_at: row.updated_at,
+            })
+            .eq("tenant_id", tenantId)
+            .eq("chat_id", chatKey)
+            .select("chat_id");
+          if (!updated.error && Array.isArray(updated.data) && updated.data.length) {
+            console.info("[WhatsApp webhook] handover recorded", "chat", chatKey.slice(-4));
+            return json({ ok: true, action: "handover", applied: true });
+          }
+          const inserted = await db.from("whatsapp_ai_handovers").insert(row);
+          if (inserted.error) {
+            console.error(
+              "[WhatsApp webhook] handover record failed",
+              String(saved.error?.message ?? "").slice(0, 160),
+              String(inserted.error?.message ?? "").slice(0, 160),
+            );
             return json({ error: "handover_failed" }, 500);
           }
           console.info("[WhatsApp webhook] handover recorded", "chat", chatKey.slice(-4));

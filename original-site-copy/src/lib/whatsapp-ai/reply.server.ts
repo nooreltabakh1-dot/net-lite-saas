@@ -304,13 +304,25 @@ async function loadMerchantConfig(db: any, tenantIds: string[], connectionId: st
  * to answer a real question with one: a customer asking what the packages are
  * got the apology back because the four replies before it were the same line.
  */
-export function historyTurns(rows: Array<{ body?: string; reply_body?: string }>) {
-  return rows.reverse().flatMap((row) => [
-    { role: "user", parts: [{ text: String(row.body ?? "").slice(0, HISTORY_CHARS) }] },
-    ...(row.reply_body && String(row.reply_body).trim() !== HOLDING_REPLY
-      ? [{ role: "model", parts: [{ text: String(row.reply_body).slice(0, HISTORY_CHARS) }] }]
-      : []),
-  ]);
+/**
+ * Statuses the bot decided never to answer: the merchant was handling the
+ * conversation, the message was given up on, or a breaker stopped it. They are
+ * left out of the thread entirely - kept in it, they read as questions still
+ * waiting for an answer, and the next reply would answer a backlog the
+ * merchant had already dealt with himself.
+ */
+const UNANSWERED_STATUSES = new Set(["paused", "abandoned", "skipped"]);
+
+export function historyTurns(rows: Array<{ body?: string; reply_body?: string; status?: string }>) {
+  return rows
+    .filter((row) => !UNANSWERED_STATUSES.has(String(row.status ?? "")))
+    .reverse()
+    .flatMap((row) => [
+      { role: "user", parts: [{ text: String(row.body ?? "").slice(0, HISTORY_CHARS) }] },
+      ...(row.reply_body && String(row.reply_body).trim() !== HOLDING_REPLY
+        ? [{ role: "model", parts: [{ text: String(row.reply_body).slice(0, HISTORY_CHARS) }] }]
+        : []),
+    ]);
 }
 
 async function claimRow(db: any, tenantId: string, providerMessageId: string): Promise<boolean> {
@@ -477,7 +489,7 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
 
   const history = await db
     .from("whatsapp_incoming_messages")
-    .select("body,reply_body")
+    .select("body,reply_body,status")
     .in("tenant_id", scope)
     .eq("from_number", customer)
     .neq("provider_message_id", providerMessageId)
