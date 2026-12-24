@@ -60,12 +60,16 @@ function PublicPriceList() {
     );
   }
 
+  // Nothing to show: the token is unknown, or the merchant's access has lapsed, or the
+  // section list is empty. The customer sees one calm, neutral page. It never says why,
+  // never blames the merchant, and never sends them after a new link - the same link
+  // starts working again on its own once the merchant's plan is back.
   if (!sections.length) {
     return (
       <div dir="rtl" className="flex min-h-screen items-center justify-center bg-background px-6 text-center">
-        <div>
-          <h1 className="text-lg font-extrabold">اللينك غير متاح</h1>
-          <p className="mt-2 text-sm text-muted-foreground">اللينك ده مش شغال أو صاحبه مش ناشر باقات حاليًا. اطلب من التاجر لينك جديد.</p>
+        <div className="w-full max-w-sm rounded-2xl border border-black/[0.08] bg-card p-6 shadow-[0_14px_32px_-20px_rgba(15,23,42,0.28)] dark:border-white/10">
+          <h1 className="text-lg font-extrabold text-foreground">الصفحة غير متاحة حاليًا</h1>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">مش بنقدر نعرض الباقات دلوقتي. جرّب تفتح اللينك تاني بعد شوية، ولو استمرت المشكلة كلّم التاجر اللي بعتلك اللينك.</p>
         </div>
       </div>
     );
