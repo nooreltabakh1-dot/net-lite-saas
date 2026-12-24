@@ -3,7 +3,6 @@ import { PUSH_RETRY_CATEGORIES, shouldSendPush, announcementBudget, announcement
 
 const pushCategories = [
   "subscription_status",
-  "subscription_reminder",
   "whatsapp_status",
   "merchant_application",
   "subscription_request",
@@ -20,6 +19,9 @@ const inAppOnlyCategories = [
   "invoice_created",
   "customer_activity",
   "line_activity",
+  // Three reminders about the same subscription go out on WhatsApp and in the
+  // history; a phone notification for each one is noise.
+  "subscription_reminder",
 ] as const;
 
 describe("Push notification policy", () => {
