@@ -4,6 +4,7 @@ import { buildSystemPrompt, visiblePackages, type PromptPackage, type PromptSect
 import { renewalLine } from "@/lib/price-list";
 import { isWeTenantSlug } from "@/lib/rules";
 import { buildPrefixNote, checkNumberAgainstSections, readNetworkPrefixes } from "./prefixes";
+import { TYPING_REFRESH_MS, readPresenceSettings, showTyping } from "./presence";
 import {
   burstWindowStart,
   customerBurstReached,
@@ -99,6 +100,95 @@ export function toPromptPackages(
       };
     }),
   );
+}
+
+/**
+ * How long a message waits for an earlier one in the same conversation.
+ *
+ * Small on purpose: a customer should never feel the wait, so a second message
+ * gives the first answer three seconds to be recorded and then goes ahead.
+ */
+export const CONVERSATION_WAIT_MS = 3_000;
+export const CONVERSATION_POLL_MS = 300;
+
+/**
+ * Waits for the earlier message in this conversation to be answered.
+ *
+ * Two messages a second apart used to be answered in parallel: each answer was
+ * written before the other existed, so both covered both questions. Here the
+ * later one waits, briefly, for the earlier reply to be recorded, and its
+ * answer then sees that reply instead of guessing at it.
+ *
+ * Returns true when nothing earlier is outstanding, or it settled in time;
+ * false when the wait ran out and the answer had to go without it.
+ */
+export async function waitForEarlierReply(
+  db: any,
+  scope: string[],
+  customer: string,
+  providerMessageId: string,
+  options: { waitMs?: number; pollMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number } = {},
+): Promise<boolean> {
+  const waitMs = options.waitMs ?? CONVERSATION_WAIT_MS;
+  const pollMs = options.pollMs ?? CONVERSATION_POLL_MS;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const now = options.now ?? (() => Date.now());
+  const deadline = now() + waitMs;
+  for (;;) {
+    const pending = await db
+      .from("whatsapp_incoming_messages")
+      .select("id", { count: "exact", head: true })
+      .in("tenant_id", scope)
+      .eq("from_number", customer)
+      .in("status", ["received", "processing"])
+      .neq("provider_message_id", providerMessageId);
+    // An unreadable count must not stall a customer: answer and move on.
+    if (pending.error) return true;
+    if (Number(pending.count ?? 0) === 0) return true;
+    if (now() >= deadline) return false;
+    await sleep(pollMs);
+  }
+}
+
+/** A message older than this with no answer recorded is treated as abandoned. */
+export const ABANDONED_AFTER_MS = 2 * 60 * 1000;
+
+/**
+ * Marks messages in this conversation that were recorded but never answered.
+ *
+ * A delivery can die after its row is written - the worker is recycled, the
+ * background work is dropped - and then nothing ever answers it and nothing
+ * says so. The next message in the same conversation answers it in substance,
+ * because the history carries it, so this only makes the record honest and
+ * leaves a line in the log.
+ */
+export async function reapAbandonedRows(
+  db: any,
+  scope: string[],
+  customer: string,
+  providerMessageId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  const cutoff = new Date(now.getTime() - ABANDONED_AFTER_MS).toISOString();
+  const stale = await db
+    .from("whatsapp_incoming_messages")
+    .select("id")
+    .in("tenant_id", scope)
+    .eq("from_number", customer)
+    .in("status", ["received", "processing"])
+    .lt("created_at", cutoff)
+    .neq("provider_message_id", providerMessageId)
+    .limit(20);
+  if (stale.error) return 0;
+  const ids = ((stale.data ?? []) as { id: string }[]).map((row) => row.id);
+  if (!ids.length) return 0;
+  const marked = await db
+    .from("whatsapp_incoming_messages")
+    .update({ status: "abandoned", error: "no_reply_recorded" })
+    .in("id", ids);
+  if (marked.error) return 0;
+  console.error("[WhatsApp AI] abandoned messages reaped", ids.length);
+  return ids.length;
 }
 
 /**
@@ -346,11 +436,36 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
     return { replied: false, reason: "customer_loop_breaker" };
   }
 
+  // What the customer sees while the bot works. Read on its own so a missing
+  // column never breaks the reply path, and fired before the model call so the
+  // wait is visible from the first second.
+  const presenceRow = await db
+    .from("whatsapp_ai_limits")
+    .select("send_typing")
+    .eq("id", true)
+    .maybeSingle();
+  const presence = readPresenceSettings(presenceRow.error ? null : presenceRow.data);
+  let presenceFailureLogged = false;
+  const notePresenceFailure = (detail: string) => {
+    if (presenceFailureLogged) return;
+    presenceFailureLogged = true;
+    console.error("[WhatsApp AI] typing indicator failed", detail);
+  };
+
   const config = await loadMerchantConfig(db, scope, connection.data.id);
   if ("error" in config) {
     await finishRow(db, tenantId, providerMessageId, { status: "failed", error: config.error });
     return { replied: false, reason: config.error };
   }
+
+  // Anything recorded in this conversation and never answered is marked here,
+  // so a dropped delivery leaves a trace instead of a silent gap.
+  await reapAbandonedRows(db, scope, customer, providerMessageId);
+
+  // One message per conversation at a time: this one waits, briefly, for the
+  // earlier answer so its reply can see it instead of merging both questions.
+  const earlierSettled = await waitForEarlierReply(db, scope, customer, providerMessageId);
+  if (!earlierSettled) console.info("[WhatsApp AI] answered without the earlier reply");
 
   const history = await db
     .from("whatsapp_incoming_messages")
@@ -391,11 +506,30 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
     offeredNetworks,
   });
 
-  const generated = await generateReply(
-    { ...config, chain, note },
-    conversation,
-    text.slice(0, MESSAGE_CHARS),
-  );
+  // Both calls are best effort and capped at two seconds each: a slow indicator
+  // can never delay or change the answer.
+  // One indicator at the start, one more only if the answer is taking longer
+  // than eight seconds, and never a loop: the timer is cleared the moment the
+  // reply comes back.
+  const typingDeps = { apiKey: config.apiKey, sessionId, customer, onFailure: notePresenceFailure };
+  let typingRefresh: ReturnType<typeof setTimeout> | null = null;
+  if (presence.typing) {
+    await showTyping(typingDeps);
+    typingRefresh = setTimeout(() => {
+      void showTyping(typingDeps);
+    }, TYPING_REFRESH_MS);
+  }
+
+  let generated: Awaited<ReturnType<typeof generateReply>>;
+  try {
+    generated = await generateReply(
+      { ...config, chain, note },
+      conversation,
+      text.slice(0, MESSAGE_CHARS),
+    );
+  } finally {
+    if (typingRefresh) clearTimeout(typingRefresh);
+  }
   if (!generated.ok) {
     // The provider's own words, every time: "ai_failed" alone names nothing.
     console.error("[WhatsApp AI] ai call failed", generated.detail);
