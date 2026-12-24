@@ -73,7 +73,9 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           return json({ error: "lookup_failed" }, 500);
         }
         if (!connection.data) {
-          console.info("[WhatsApp webhook] ignored", "unknown_session");
+          // The session id is opaque, not a phone number; a short prefix is
+          // enough to tell which unconnected session delivered the message.
+          console.info("[WhatsApp webhook] ignored", "unknown_session", String(message.sessionId).slice(0, 12));
           return json({ ok: true, ignored: "unknown_session" });
         }
         if (connection.data.connection_status !== "connected") {
