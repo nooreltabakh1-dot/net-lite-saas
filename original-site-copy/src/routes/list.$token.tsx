@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, MessageCircle, Smartphone } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SectionBrandLogo } from "@/components/app/section-switcher-bar";
 import { Segmented } from "@/components/app/common";
@@ -28,6 +28,19 @@ export const Route = createFileRoute("/list/$token")({
 });
 
 /** The toggle keeps the section's own label: WE in English, اتصالات in Arabic. */
+/** The card's own light: a border, a soft drop shadow and an inner highlight. */
+const cardShell = {
+  background: "linear-gradient(160deg, #FFFFFF 0%, #FFFFFF 60%, #FCFAFB 100%)",
+  borderColor: "rgba(17, 24, 39, 0.10)",
+  boxShadow:
+    "0 1px 0 rgba(255,255,255,0.9) inset, 0 10px 22px -14px rgba(17,24,39,0.35), 0 2px 6px -4px rgba(17,24,39,0.18)",
+} as const;
+
+/** The sheen that makes the card catch light instead of sitting flat. */
+const cardSheen = {
+  background: "linear-gradient(118deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.35) 26%, rgba(255,255,255,0) 46%)",
+} as const;
+
 function customerSectionLabel(key: SectionKey): string {
   return key === "we" ? "WE" : "اتصالات";
 }
@@ -75,12 +88,18 @@ function PublicPriceList() {
     );
   }
 
+  // What kind of package the section holds, said once: only when every package
+  // in it is the same kind. The renewal day follows the merchant's cycle.
+  const packageKinds = new Set((current?.packages ?? []).map((pkg) => (pkg.type === "air" ? "air" : "mobile")));
+  const kindLine = packageKinds.size === 1 ? (packageKinds.has("air") ? "باقة راوتر هوائي" : "باقة موبايل") : "";
+  const metaLine = [kindLine, renewalLine()].filter(Boolean).join(" · ");
+
   return (
-    <div dir="rtl" className="min-h-screen bg-background" style={{ backgroundImage: `linear-gradient(180deg, ${colors.soft} 0%, transparent 42%)` }}>
+    <div dir="rtl" className="min-h-screen bg-background" style={{ backgroundImage: `linear-gradient(180deg, ${colors.main}14 0%, transparent 22%)` }}>
       <div className="mx-auto w-full max-w-xl px-4 pb-12 pt-7">
         <p className="text-xs font-semibold text-muted-foreground">{current ? customerSectionLabel(current.key) : ""}</p>
         <h1 className="mt-1.5 text-2xl font-extrabold leading-tight text-foreground">اختر باقتك على حسب راحتك</h1>
-        <p className="mt-1.5 text-sm leading-6 text-muted-foreground">اضغط على القسم، شوف الباقات والأسعار، واحجز على واتساب في خطوة واحدة.</p>
+        <p className="mt-1.5 text-sm leading-6 text-muted-foreground">الأسعار شاملة، والتجديد أول كل شهر. الحجز في خطوة واحدة على واتساب.</p>
 
         {sections.length > 1 && (
           <div className="mt-5">
@@ -100,9 +119,17 @@ function PublicPriceList() {
         {current && (
           <>
             <div className="mt-7 flex items-center gap-2">
-              <span className="h-1.5 w-8 rounded-full bg-foreground/70" />
+              <span className="h-1.5 w-8 rounded-full" style={{ background: colors.main }} />
               <h2 className="text-lg font-extrabold text-foreground">{sectionHeading(current.key)}</h2>
             </div>
+
+            {/* Said once for the whole section instead of on every card: what
+                kind of package these are, and when they renew. A section that
+                mixes mobile and router says neither, because it would be wrong
+                for half the list. */}
+            {current.packages.length > 0 && metaLine && (
+              <p className="mt-1.5 text-[11px] font-semibold text-muted-foreground">{metaLine}</p>
+            )}
 
             {current.packages.length === 0 && (
               <p className="mt-4 rounded-2xl border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">
@@ -110,55 +137,85 @@ function PublicPriceList() {
               </p>
             )}
 
-            <div className="mt-3 space-y-4">
+            <div className="mt-2.5 grid grid-cols-2 gap-2.5">
               {current.packages.map((pkg) => {
-                const figures = [
-                  { label: "جيجابايت", value: Number(pkg.size_gb) || 0 },
-                  { label: "دقائق", value: Number(pkg.minutes) || 0 },
-                ].filter((figure) => figure.value > 0);
+                const isRouter = pkg.type === "air";
+                const minutes = Number(pkg.minutes) || 0;
+                const size = Number(pkg.size_gb) || 0;
                 const message = bookingMessage(current.name, pkg);
                 const href = whatsappBookingUrl(current.whatsapp, message);
+                const single = current.packages.length === 1;
                 return (
-                  <div key={pkg.id} className="rounded-2xl border border-black/[0.08] bg-card p-5 shadow-[0_14px_32px_-20px_rgba(15,23,42,0.28)] dark:border-white/10">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0">
-                        <p className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
-                          <Smartphone className="size-3.5" /> {pkg.type === "air" ? "باقة راوتر هوائي" : "باقة موبايل"}
-                        </p>
-                        <p className="mt-1.5 text-sm font-extrabold leading-6 text-foreground">{pkg.name}</p>
-                      </div>
-                      <div className="shrink-0 text-end">
-                        <p className="text-xl font-extrabold leading-tight" style={{ color: colors.main }}>
-                          {formatAmount(pkg.price)} <span className="text-xs font-bold text-muted-foreground">جنيه</span>
-                        </p>
-                        <p className="mt-1.5 text-[10px] font-semibold leading-4 text-muted-foreground">{renewalLine()}</p>
-                      </div>
-                    </div>
+                  <div
+                    key={pkg.id}
+                    className={`relative overflow-hidden rounded-2xl border bg-card ${isRouter ? "col-span-2 px-3.5 py-2.5" : "p-3"} ${single ? "col-span-2" : ""}`}
+                    style={cardShell}
+                  >
+                    {/* The sheen: light catching the top corner, the way a real
+                        card does, instead of a flat rectangle. */}
+                    <span aria-hidden className="pointer-events-none absolute inset-0" style={cardSheen} />
+                    <span
+                      aria-hidden
+                      className="absolute inset-x-0 top-0 h-[3px]"
+                      style={{ background: `linear-gradient(90deg, ${colors.main}8c, ${colors.main})` }}
+                    />
 
-                    {/* Only figures with a real value: a zero minutes figure would be noise. */}
-                    <div className={`mt-5 grid gap-2 rounded-xl bg-muted/60 p-3.5 text-center ${figures.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
-                      {figures.map((figure) => (
-                        <div key={figure.label}>
-                          <p className="text-base font-extrabold leading-tight text-foreground">{formatAmount(figure.value)}</p>
-                          <p className="mt-1 text-[10px] font-semibold text-muted-foreground">{figure.label}</p>
+                    {isRouter ? (
+                      <div className="relative flex items-center gap-2.5">
+                        <div className="flex shrink-0 items-baseline gap-1" style={{ lineHeight: 1 }}>
+                          <b className="text-[25px] font-extrabold" style={{ color: colors.main }}>{formatAmount(size)}</b>
+                          <span className="text-[11px] font-bold text-muted-foreground">جيجا</span>
                         </div>
-                      ))}
-                    </div>
-
-                    {pkg.notes && <p className="mt-3 rounded-xl bg-muted/60 p-3 text-[11px] leading-5 text-muted-foreground">{pkg.notes}</p>}
-
-                    {href ? (
-                      <a
-                        href={href}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-5 flex h-11 items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white"
-                        style={{ background: "#25D366" }}
-                      >
-                        <MessageCircle className="size-4" /> احجز
-                      </a>
+                        <p className="min-w-0 flex-1 truncate text-[11.5px] font-bold text-foreground" style={{ lineHeight: 1.25 }}>
+                          {pkg.name} <span className="font-semibold text-muted-foreground">· باقة راوتر هوائي</span>
+                        </p>
+                        <p className="shrink-0 text-[19px] font-extrabold" style={{ color: colors.ink, lineHeight: 1.1 }}>
+                          {formatAmount(pkg.price)}
+                          <span className="ms-1 text-[11px] font-bold text-muted-foreground">جنيه</span>
+                        </p>
+                        {href ? (
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="shrink-0 rounded-[9px] px-3 py-1.5 text-[11px] font-extrabold text-white"
+                            style={{ background: colors.ink }}
+                          >
+                            احجز
+                          </a>
+                        ) : null}
+                      </div>
                     ) : (
-                      <p className="mt-5 rounded-xl bg-muted p-2 text-center text-[11px] text-muted-foreground">الحجز على واتساب غير متاح حاليًا. تواصل مع التاجر.</p>
+                      <div className="relative">
+                        <p className="truncate text-[12px] font-extrabold text-foreground" style={{ lineHeight: 1.25 }}>{pkg.name}</p>
+                        <div className="mt-1.5 flex items-baseline gap-1" style={{ lineHeight: 1 }}>
+                          <b className="text-[27px] font-extrabold" style={{ color: colors.main }}>{formatAmount(size)}</b>
+                          <span className="text-[11px] font-bold text-muted-foreground">جيجا</span>
+                        </div>
+                        {minutes > 0 && (
+                          <p className="mt-0.5 text-[11px] font-semibold text-muted-foreground" style={{ lineHeight: 1.25 }}>
+                            {formatAmount(minutes)} دقيقة
+                          </p>
+                        )}
+                        <p className="mt-2 text-[22px] font-extrabold" style={{ color: colors.ink, lineHeight: 1.1 }}>
+                          {formatAmount(pkg.price)}
+                          <span className="ms-1 text-[11.5px] font-bold text-muted-foreground">جنيه</span>
+                        </p>
+                        {pkg.notes && <p className="mt-1.5 text-[10.5px] leading-4 text-muted-foreground">{pkg.notes}</p>}
+                        {href ? (
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-2 inline-flex rounded-[9px] px-3 py-1.5 text-[11px] font-extrabold text-white"
+                            style={{ background: colors.ink }}
+                          >
+                            احجز
+                          </a>
+                        ) : (
+                          <p className="mt-2 text-[10.5px] leading-4 text-muted-foreground">الحجز على واتساب غير متاح حاليًا.</p>
+                        )}
+                      </div>
                     )}
                   </div>
                 );
