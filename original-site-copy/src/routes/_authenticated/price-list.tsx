@@ -4,7 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Copy, Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { resolveCurrentTenantId } from "@/lib/tenant-context";
+import { resetCurrentTenantIdCache, resolveCurrentTenantId } from "@/lib/tenant-context";
+import { invalidateOfflineCustomerScopeResolution, lockOfflineProtection } from "@/lib/offline-customer-cache";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, ErrorBox, Loading, Pill, Segmented } from "@/components/app/common";
 import { ConfirmDialog } from "@/components/app/confirm";
@@ -101,11 +102,15 @@ function PriceListPage() {
     try {
       const { error } = await supabase.rpc("set_current_tenant", { p_tenant_id: section.id });
       if (error) throw error;
-      await qc.invalidateQueries({ queryKey: ["price-list-sections"] });
-      await qc.invalidateQueries({ queryKey: ["packages"] });
-      await qc.invalidateQueries({ queryKey: ["package-subscriber-counts"] });
-      await sectionsQuery.refetch();
-      await pq.refetch();
+      // The tap changes the account's current section, not just this page, so do what
+      // the app's own switcher does: drop the cached tenant id and the offline scope,
+      // then refresh every tenant-scoped query so the header brand, the switcher and
+      // the rest of the shell move together with the packages shown here.
+      resetCurrentTenantIdCache();
+      invalidateOfflineCustomerScopeResolution();
+      lockOfflineProtection();
+      await qc.invalidateQueries();
+      await Promise.all([sectionsQuery.refetch(), pq.refetch(), cq.refetch()]);
       await introMinimum;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "تعذر فتح القسم");
