@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeLastMessage } from "./last-message";
+import { describeLastMessage, displaySender } from "./last-message";
 
 const base = {
   from_number: "201112223334",
@@ -42,5 +42,16 @@ describe("describeLastMessage", () => {
 
   it("returns nothing when there is no message at all", () => {
     expect(describeLastMessage(null)).toBeNull();
+  });
+});
+
+describe("displaySender", () => {
+  it("keeps a real phone number", () => {
+    expect(displaySender("201112223334")).toBe("201112223334");
+  });
+
+  it("hides a linked-identity id that is not a phone number", () => {
+    expect(displaySender("56943448203340")).toBe("");
+    expect(displaySender("1111111111111111111")).toBe("");
   });
 });
