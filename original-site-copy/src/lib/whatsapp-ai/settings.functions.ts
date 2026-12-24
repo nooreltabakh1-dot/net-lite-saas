@@ -97,10 +97,35 @@ export const setWhatsappAiEnabled = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
+
+    // Turning it on speaks for the whole merchant: a customer does not know
+    // which section they reached, so every section he owns starts answering.
+    // Turning it off is a decision about the section he is looking at only.
+    let targets = [scope.tenantId];
+    if (wanted) {
+      const auth = await (context as unknown as Ctx).supabase.auth.getUser();
+      const ownerId = auth.data?.user?.id;
+      if (ownerId) {
+        const sections = await db
+          .from("tenant_memberships")
+          .select("tenant_id")
+          .eq("user_id", ownerId)
+          .eq("status", "active");
+        if (sections.error) {
+          console.error("[WhatsApp AI switch] section list failed", sections.error.code ?? "", sections.error.message ?? "");
+          return { ok: false, enabled: false, error: WRITE_FAILED };
+        }
+        targets = [
+          ...new Set([scope.tenantId, ...((sections.data ?? []) as { tenant_id: string }[]).map((row) => row.tenant_id)]),
+        ];
+      }
+    }
+
+    const now = new Date().toISOString();
     const { error } = await db
       .from("tenant_whatsapp_ai_settings")
       .upsert(
-        { tenant_id: scope.tenantId, enabled: wanted, updated_at: new Date().toISOString() },
+        targets.map((tenantId) => ({ tenant_id: tenantId, enabled: wanted, updated_at: now })),
         { onConflict: "tenant_id" },
       );
     if (error) {

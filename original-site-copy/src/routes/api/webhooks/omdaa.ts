@@ -134,10 +134,33 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         }
         const aiEnabled = ((settings.data ?? []) as { enabled: boolean }[]).some((row) => row.enabled === true);
 
+        // Omdaa reports the bot's own reply back as a message from the merchant.
+        // The guard can only recognise it with the replies it sent, so they are
+        // read here; without them every answer paused the customer for 30 minutes.
+        let recentOwnReplies: string[] = [];
+        if (message.fromMe) {
+          const sent = await db
+            .from("whatsapp_incoming_messages")
+            .select("reply_body")
+            .in("tenant_id", sections)
+            .eq("from_number", message.from)
+            .eq("status", "replied")
+            .order("created_at", { ascending: false })
+            .limit(5);
+          if (sent.error) {
+            console.error("[WhatsApp webhook] reply history read failed");
+          } else {
+            recentOwnReplies = ((sent.data ?? []) as { reply_body: string | null }[])
+              .map((row) => String(row.reply_body ?? ""))
+              .filter(Boolean);
+          }
+        }
+
         const decision = decideInbound(message, {
           connectedPhone: String(connection.data.connected_phone ?? ""),
           aiEnabled,
           mixedMerchants,
+          recentOwnReplies,
         });
 
         if (decision.action === "ignore") {

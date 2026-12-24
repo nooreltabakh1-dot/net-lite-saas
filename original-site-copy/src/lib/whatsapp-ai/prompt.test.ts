@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSystemPrompt, contactForCustomer, scrubPlatformIdentity } from "./prompt";
+import { buildSystemPrompt, contactForCustomer, packageBlock, scrubPlatformIdentity, visiblePackages } from "./prompt";
 
 const section = { name: "باقات وي", phone: "01012345678", payments: "فودافون كاش" };
 const family = [
@@ -34,7 +34,7 @@ describe("buildSystemPrompt", () => {
       sections: [section],
       packages: [{ name: "راوتر", type: "mobile", sizeGb: 0, minutes: 0, price: 350, section: "باقات وي" }],
     });
-    expect(prompt).toContain("- 350 جنيه");
+    expect(prompt).toContain("- بدون دقايق · 350 جنيه");
     expect(prompt).not.toContain("0 دقيقة");
     expect(prompt).not.toContain("0 جيجا");
   });
@@ -74,5 +74,39 @@ describe("buildSystemPrompt", () => {
   it("says plainly when there are no packages instead of inventing any", () => {
     const prompt = buildSystemPrompt({ sections: [section], packages: [] });
     expect(prompt).toContain("لا توجد باقات مسجلة");
+  });
+});
+
+describe("packages never cross sections", () => {
+  const we = { name: "باقة وي", type: "mobile", sizeGb: 20, minutes: 1000, price: 260, section: "WE" };
+  const family = { name: "باقة العيله", type: "mobile", sizeGb: 20, minutes: 0, price: 260, section: "باقة العيله" };
+
+  it("puts each package under the section that owns it", () => {
+    const block = packageBlock([we, family]).join("\n");
+    expect(block).toContain("قسم WE:\n- 20 جيجا · 1000 دقيقة · 260 جنيه");
+    expect(block).toContain("قسم باقة العيله:\n- 20 جيجا · بدون دقايق · 260 جنيه");
+    const weBlock = block.slice(block.indexOf("قسم WE:"), block.indexOf("قسم باقة العيله:"));
+    expect(weBlock).not.toContain("بدون دقايق");
+  });
+
+  it("tells the model not to move a package to another section", () => {
+    const prompt = buildSystemPrompt({ sections: [{ name: "WE", phone: "", payments: "" }, { name: "باقة العيله", phone: "", payments: "" }], packages: [we, family] });
+    expect(prompt).toContain("متحطش باقة تحت قسم تاني");
+  });
+
+  it("drops a package the merchant hid or retired", () => {
+    const rows = [
+      { name: "ظاهرة", type: "mobile", size_gb: 20, minutes: 100, price: 200, is_active: true, is_public: true, section: "WE" },
+      { name: "مخفية", type: "mobile", size_gb: 20, minutes: 100, price: 200, is_active: true, is_public: false, section: "WE" },
+      { name: "متوقفة", type: "mobile", size_gb: 20, minutes: 100, price: 200, is_active: false, is_public: true, section: "WE" },
+    ];
+    const kept = visiblePackages(rows);
+    expect(kept.map((item) => item.name)).toEqual(["ظاهرة"]);
+  });
+
+  it("keeps a single section's list flat, with no heading", () => {
+    const block = packageBlock([we]).join("\n");
+    expect(block).not.toContain("قسم WE:");
+    expect(block).toBe("- 20 جيجا · 1000 دقيقة · 260 جنيه");
   });
 });
