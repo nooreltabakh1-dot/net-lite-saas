@@ -119,11 +119,24 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           body: message.text,
           status: "received",
         });
-        if (inserted.error && inserted.error.code !== "23505") {
+        if (inserted.error?.code === "23505") return json({ ok: true, duplicate: true });
+        if (inserted.error) {
           console.error("[WhatsApp webhook] inbound record failed");
           return json({ error: "record_failed" }, 500);
         }
-        return json({ ok: true, duplicate: inserted.error?.code === "23505" });
+
+        // The row exists, so this delivery owns the answer. A provider retry
+        // hits the duplicate branch above and never reaches the AI call.
+        const { answerInboundMessage } = await import("@/lib/whatsapp-ai/reply.server");
+        const outcome = await answerInboundMessage({
+          db,
+          tenantId,
+          sessionId: message.sessionId,
+          customer: message.from,
+          text: message.text,
+          providerMessageId: message.messageId,
+        });
+        return json({ ok: true, replied: outcome.replied });
       },
     },
   },
