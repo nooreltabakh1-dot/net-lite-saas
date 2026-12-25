@@ -266,13 +266,33 @@ export function whatsappLink(phone: string, text?: string): string | null {
  * browser opens WhatsApp Web instead of doing nothing. Off Android both apps
  * share one entry point, so the ordinary link is the whole answer.
  */
-export function whatsappChooserUrl(phone: string, text: string | undefined, userAgent: string): string | null {
+export function whatsappChooserUrl(
+  phone: string,
+  text: string | undefined,
+  userAgent: string,
+  inApp = false,
+): string | null {
   const p = normalizeEgyptPhone(phone);
   if (p.length < 10) return null;
   const web = `https://wa.me/${p}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
   if (!/Android/i.test(userAgent)) return web;
   const query = `phone=${p}${text ? `&text=${encodeURIComponent(text)}` : ""}`;
+  // Inside the Net Lite app the page runs in a Trusted Web Activity, and Chrome
+  // blocks intent:// navigations there, so the app's own scheme carries the
+  // same request and the app opens the chooser itself.
+  if (inApp) return `netlite://whatsapp?${query}`;
   return `intent://send?${query}#Intent;scheme=whatsapp;S.browser_fallback_url=${encodeURIComponent(web)};end`;
+}
+
+/**
+ * True when the page is running inside the Net Lite Android app.
+ *
+ * The app opens the site as a Trusted Web Activity, which announces itself in
+ * the referrer of the first page it loads. That first page remembers it for
+ * the session, so later navigations inside the app are recognised too.
+ */
+export function isInsideNetLiteApp(referrer: string, remembered: string | null): boolean {
+  return referrer.startsWith("android-app://com.netlite.app") || remembered === "1";
 }
 
 /** Replace {key} placeholders in a message template. Unknown keys stay as-is. */
