@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { getTenantPremiumAccess } from "@/lib/platform-trial.server";
 import { describeLastMessage, type LastMessageView } from "./last-message";
+import { numberSwitchState, sectionsOnNumber, type ConnectionAssignment } from "./switch";
 
 /**
  * The merchant's single control for the WhatsApp AI auto-reply.
@@ -46,22 +47,62 @@ async function resolveTenant(context: Ctx): Promise<{ tenantId: string } | { err
   return { tenantId: tenant.data as string };
 }
 
+const NUMBER_READ_FAILED = "تعذر قراءة أقسام الرقم";
+
+/**
+ * The sections that share this section's WhatsApp number.
+ *
+ * The switch is one control for one number, so every read and every write
+ * covers the whole number, not only the section the merchant is looking at.
+ */
+async function numberSections(db: any, tenantId: string): Promise<{ sections: string[] } | { error: string }> {
+  const own = await db
+    .from("tenant_whatsapp_connection_assignments")
+    .select("tenant_id,connection_id")
+    .eq("tenant_id", tenantId);
+  if (own.error) {
+    console.error("[WhatsApp AI switch] assignment read failed", own.error.code ?? "", own.error.message ?? "");
+    return { error: NUMBER_READ_FAILED };
+  }
+  const rows = (own.data ?? []) as ConnectionAssignment[];
+  if (!rows.length) return { sections: [tenantId] };
+  const connectionIds = [...new Set(rows.map((row) => row.connection_id))];
+  const all = await db
+    .from("tenant_whatsapp_connection_assignments")
+    .select("tenant_id,connection_id")
+    .in("connection_id", connectionIds);
+  if (all.error) {
+    console.error("[WhatsApp AI switch] number sections read failed", all.error.code ?? "", all.error.message ?? "");
+    return { error: NUMBER_READ_FAILED };
+  }
+  return { sections: sectionsOnNumber(tenantId, (all.data ?? []) as ConnectionAssignment[]) };
+}
+
+/** Reads the stored rows for the whole number and says what the number will do. */
+async function storedNumberState(db: any, sections: string[]): Promise<boolean | null> {
+  const { data, error } = await db
+    .from("tenant_whatsapp_ai_settings")
+    .select("tenant_id,enabled")
+    .in("tenant_id", sections);
+  if (error) {
+    console.error("[WhatsApp AI switch] read failed", error.code ?? "", error.message ?? "");
+    return null;
+  }
+  return numberSwitchState((data ?? []) as { tenant_id: string; enabled: boolean }[], sections);
+}
+
 export const whatsappAiStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<SwitchResult> => {
     const scope = await resolveTenant(context as unknown as Ctx);
     if ("error" in scope) return { ok: false, enabled: false, error: scope.error };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await (supabaseAdmin as any)
-      .from("tenant_whatsapp_ai_settings")
-      .select("enabled")
-      .eq("tenant_id", scope.tenantId)
-      .maybeSingle();
-    if (error) {
-      console.error("[WhatsApp AI switch] read failed", error.code ?? "", error.message ?? "");
-      return { ok: false, enabled: false, error: READ_FAILED };
-    }
-    return { ok: true, enabled: data?.enabled === true, error: "" };
+    const db = supabaseAdmin as any;
+    const number = await numberSections(db, scope.tenantId);
+    if ("error" in number) return { ok: false, enabled: false, error: number.error };
+    const enabled = await storedNumberState(db, number.sections);
+    if (enabled === null) return { ok: false, enabled: false, error: READ_FAILED };
+    return { ok: true, enabled, error: "" };
   });
 
 export const setWhatsappAiEnabled = createServerFn({ method: "POST" })
@@ -77,47 +118,35 @@ export const setWhatsappAiEnabled = createServerFn({ method: "POST" })
     const scope = await resolveTenant(context as unknown as Ctx);
     if ("error" in scope) return { ok: false, enabled: false, error: scope.error };
 
-    // The row stays visible on every plan; the switch says why it will not
-    // turn on, at the moment it is tapped, instead of failing later in silence.
-    let allowed = false;
-    try {
-      const access = await getTenantPremiumAccess((context as unknown as Ctx).supabase, scope.tenantId);
-      allowed = access.allowed;
-    } catch (error) {
-      console.error("[WhatsApp AI switch] plan lookup failed", error instanceof Error ? error.message : "unknown");
-      return { ok: false, enabled: false, error: "تعذر التحقق من اشتراك النشاط؛ حاول مرة أخرى" };
-    }
-    if (!allowed && wanted) {
-      return {
-        ok: false,
-        enabled: false,
-        error: "الرد التلقائي بالذكاء الاصطناعي متاح مع الاشتراك المدفوع. جدّد الاشتراك من صفحة اشتراك المنصة.",
-      };
-    }
-
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
 
-    // Turning it on speaks for the whole merchant: a customer does not know
-    // which section they reached, so every section he owns starts answering.
-    // Turning it off is a decision about the section he is looking at only.
-    let targets = [scope.tenantId];
+    // The sections sharing this section's number. One switch covers the whole
+    // number, in both directions: the customer who writes to it cannot tell the
+    // sections apart, so a half-off number is not a state the merchant can mean.
+    const number = await numberSections(db, scope.tenantId);
+    if ("error" in number) return { ok: false, enabled: false, error: number.error };
+    const targets = number.sections;
+
+    // Turning it on still needs a paid plan. Turning it off never does: a
+    // merchant must always be able to silence his own number, whatever state
+    // his subscription is in.
     if (wanted) {
-      const auth = await (context as unknown as Ctx).supabase.auth.getUser();
-      const ownerId = auth.data?.user?.id;
-      if (ownerId) {
-        const sections = await db
-          .from("tenant_memberships")
-          .select("tenant_id")
-          .eq("user_id", ownerId)
-          .eq("status", "active");
-        if (sections.error) {
-          console.error("[WhatsApp AI switch] section list failed", sections.error.code ?? "", sections.error.message ?? "");
-          return { ok: false, enabled: false, error: WRITE_FAILED };
-        }
-        targets = [
-          ...new Set([scope.tenantId, ...((sections.data ?? []) as { tenant_id: string }[]).map((row) => row.tenant_id)]),
-        ];
+      let allowed = false;
+      try {
+        const access = await getTenantPremiumAccess((context as unknown as Ctx).supabase, scope.tenantId);
+        allowed = access.allowed;
+      } catch (error) {
+        console.error("[WhatsApp AI switch] plan lookup failed", error instanceof Error ? error.message : "unknown");
+        return { ok: false, enabled: false, error: "تعذر التحقق من اشتراك النشاط؛ حاول مرة أخرى" };
+      }
+      if (!allowed) {
+        const stored = await storedNumberState(db, targets);
+        return {
+          ok: false,
+          enabled: stored === true,
+          error: "الرد التلقائي بالذكاء الاصطناعي متاح مع الاشتراك المدفوع. جدّد الاشتراك من صفحة اشتراك المنصة.",
+        };
       }
     }
 
@@ -128,21 +157,19 @@ export const setWhatsappAiEnabled = createServerFn({ method: "POST" })
         targets.map((tenantId) => ({ tenant_id: tenantId, enabled: wanted, updated_at: now })),
         { onConflict: "tenant_id" },
       );
+
+    // Whatever happened, the switch reports what is stored for the number, never
+    // what was clicked: a switch that shows off while the bot still answers is
+    // the exact failure this control exists to prevent.
+    const stored = await storedNumberState(db, targets);
     if (error) {
       console.error("[WhatsApp AI switch] write failed", error.code ?? "", error.message ?? "");
-      return { ok: false, enabled: !wanted, error: WRITE_FAILED };
+      return { ok: false, enabled: stored === true, error: WRITE_FAILED };
     }
-    // Read it back so the switch shows what is actually stored, not what was clicked.
-    const stored = await db
-      .from("tenant_whatsapp_ai_settings")
-      .select("enabled")
-      .eq("tenant_id", scope.tenantId)
-      .maybeSingle();
-    if (stored.error) {
-      console.error("[WhatsApp AI switch] read-back failed", stored.error.code ?? "", stored.error.message ?? "");
-      return { ok: true, enabled: wanted, error: "" };
+    if (stored === null) {
+      return { ok: false, enabled: false, error: READ_FAILED };
     }
-    return { ok: true, enabled: stored.data?.enabled === true, error: "" };
+    return { ok: true, enabled: stored, error: "" };
   });
 
 export type LastMessageResult = {
