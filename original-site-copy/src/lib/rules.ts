@@ -254,6 +254,45 @@ export function whatsappLink(phone: string, text?: string): string | null {
   return `https://wa.me/${p}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 }
 
+/** The two WhatsApp apps a merchant may have installed. */
+export type WhatsAppApp = "personal" | "business";
+
+const WHATSAPP_ANDROID_PACKAGES: Record<WhatsAppApp, string> = {
+  personal: "com.whatsapp",
+  business: "com.whatsapp.w4b",
+};
+
+/** True on an Android phone, the only place a link can name the app it opens. */
+export function isAndroidDevice(userAgent: string): boolean {
+  return /Android/i.test(userAgent);
+}
+
+/**
+ * A link that opens the WhatsApp the merchant picked.
+ *
+ * The plain https link opens whichever WhatsApp the phone treats as the
+ * default, so a merchant who has both only ever got WhatsApp Business and had
+ * no way to send from the other one. On Android an intent names the package,
+ * so each choice opens the app it says it opens; if that app is not installed
+ * the phone follows the fallback link instead of doing nothing. Everywhere
+ * else both apps are reached through the same link, so the choice is the same
+ * link and the phone opens the WhatsApp it has.
+ */
+export function whatsappAppUrl(
+  phone: string,
+  text: string | undefined,
+  app: WhatsAppApp,
+  userAgent: string,
+): string | null {
+  const p = normalizeEgyptPhone(phone);
+  if (p.length < 10) return null;
+  const web = `https://wa.me/${p}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
+  if (!isAndroidDevice(userAgent)) return web;
+  const query = `phone=${p}${text ? `&text=${encodeURIComponent(text)}` : ""}`;
+  const fallback = encodeURIComponent(web);
+  return `intent://send?${query}#Intent;scheme=whatsapp;package=${WHATSAPP_ANDROID_PACKAGES[app]};S.browser_fallback_url=${fallback};end`;
+}
+
 /** Replace {key} placeholders in a message template. Unknown keys stay as-is. */
 export function fillTemplate(tpl: string, vars: Record<string, string | number>): string {
   return tpl.replace(/\{([^{}]+)\}/g, (m, key: string) =>
