@@ -47,7 +47,10 @@ function GroupPage() {
     );
   if (!group && members.length === 0) return <EmptyState title="خط العائله غير موجود" action={<Button asChild><Link to="/groups">خطوط العائله</Link></Button>} />;
 
-  const quota = familyGroupCapacity(members);
+  const quota = familyGroupCapacity(members, group?.capacity_gb);
+  const customerLimit = group?.customer_limit ?? null;
+  const activeMembers = members.filter((m) => m.c.status !== "archived" && m.s.status === "active").length;
+  const overLimit = customerLimit !== null && activeMembers >= customerLimit;
   const sections = days.map((d) => ({
     day: d,
     items: members.filter((m) => m.s.renewal_day === d && m.c.status !== "archived" && m.s.status === "active"),
@@ -94,12 +97,20 @@ function GroupPage() {
         </div>
         <div className="mt-4 rounded-xl border px-3 py-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm text-muted-foreground">المتبقي من 200 جيجا</span>
+            <span className="text-sm text-muted-foreground">المتبقي من {quota.capacityGb} جيجا</span>
             <strong className={`text-lg ${quota.remainingGb < 0 ? "text-destructive" : "text-foreground"}`}>
               <Num>{quota.remainingGb}</Num> جيجا
             </strong>
           </div>
         </div>
+        {customerLimit !== null && (
+          <div className={`mt-4 flex items-center justify-between rounded-xl border px-3 py-2 text-sm ${overLimit ? "border-destructive/30 bg-destructive-soft text-destructive" : ""}`}>
+            <span>عدد العملاء على الخط</span>
+            <span className="font-bold">
+              <Num>{activeMembers}</Num> من <Num>{customerLimit}</Num>
+            </span>
+          </div>
+        )}
         {group?.expiry_date && (
           <div className="mt-4 flex items-center justify-between rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-warning">
             <span className="flex items-center gap-1.5 text-sm">

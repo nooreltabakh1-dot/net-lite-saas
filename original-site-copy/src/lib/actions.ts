@@ -363,8 +363,12 @@ export async function deletePackage(id: string) {
 }
 
 // ---------- Groups ----------
-export async function saveGroup(id: string | null, g: { group_number: string; name: string; kind: "family" | "emerald"; expiry_date: string | null; my_etisalat_number: string; notes: string }) {
+export async function saveGroup(id: string | null, g: { group_number: string; name: string; kind: "family" | "emerald"; expiry_date: string | null; my_etisalat_number: string; notes: string; capacity_gb?: number | null; customer_limit?: number | null }) {
   const row = { ...g, group_number: clean(g.group_number), name: clean(g.name), my_etisalat_number: clean(g.my_etisalat_number), notes: clean(g.notes), expiry_date: g.expiry_date || null };
+  // The line's capacity and the customer count the merchant wants on it. A
+  // blank count is a real choice: no limit, so it is stored as null.
+  const capacityGb = Number(g.capacity_gb) > 0 ? Math.round(Number(g.capacity_gb)) : 200;
+  const customerLimit = g.customer_limit === null || g.customer_limit === undefined || String(g.customer_limit).trim() === "" ? null : Math.max(1, Math.round(Number(g.customer_limit)));
   if (id) {
     // Change the group's number and every linked subscription in one database transaction.
     ok(await supabase.rpc("update_family_group", {
@@ -376,8 +380,9 @@ export async function saveGroup(id: string | null, g: { group_number: string; na
       p_my_etisalat_number: row.my_etisalat_number,
       p_notes: row.notes,
     }));
+    ok(await supabase.rpc("set_family_group_limits", { p_group_id: id, p_capacity_gb: capacityGb, p_customer_limit: customerLimit }));
   } else {
-    ok(await supabase.from("family_groups").insert(row));
+    ok(await supabase.from("family_groups").insert({ ...row, capacity_gb: capacityGb, customer_limit: customerLimit }));
   }
 }
 export async function deleteGroup(id: string) {

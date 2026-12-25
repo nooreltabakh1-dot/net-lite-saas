@@ -986,6 +986,10 @@ export type FamilyLineDirectoryEntry = {
   name: string;
   kind: string;
   active_lines: number;
+  /** The line's own capacity in GB; null on a deployment without the migration. */
+  capacity_gb?: number | null;
+  /** How many customers the merchant wants on the line; null means he set none. */
+  customer_limit?: number | null;
   /** null only when the aggregate RPC is not deployed yet (fallback path). */
   allocated_gb: number | null;
 };
@@ -1029,6 +1033,8 @@ export type GroupsPageRow = {
   name: string | null;
   my_etisalat_number: string | null;
   expiry_date: string | null;
+  capacity_gb: number | null;
+  customer_limit: number | null;
   active_count: number;
   member_count: number;
   has_more: boolean;

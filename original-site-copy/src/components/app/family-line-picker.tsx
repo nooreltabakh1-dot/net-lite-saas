@@ -89,7 +89,10 @@ export function FamilyLinePicker({ value, onChange }: { value: string; onChange:
             </p>
           ) : (
             results.map((line) => {
-              const remaining = line.allocated_gb === null ? null : FAMILY_GROUP_CAPACITY_GB - Number(line.allocated_gb);
+              const capacity = Number(line.capacity_gb) > 0 ? Number(line.capacity_gb) : FAMILY_GROUP_CAPACITY_GB;
+              const remaining = line.allocated_gb === null ? null : capacity - Number(line.allocated_gb);
+              const limit = line.customer_limit ?? null;
+              const full = limit !== null && line.active_lines >= limit;
               return (
                 <button
                   key={line.group_number}
@@ -105,11 +108,18 @@ export function FamilyLinePicker({ value, onChange }: { value: string; onChange:
                     {line.kind === "emerald" && <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">Emerald</span>}
                     {line.group_number === value && <Check className="size-3.5 shrink-0 text-primary" />}
                   </span>
-                  {remaining !== null && (
-                    <span className={cn("shrink-0 text-xs", remaining < 0 ? "text-destructive" : "text-muted-foreground")}>
-                      متبقي <Num>{remaining}</Num> جيجا
-                    </span>
-                  )}
+                  <span className="flex shrink-0 flex-col items-end gap-0.5">
+                    {remaining !== null && (
+                      <span className={cn("text-xs", remaining < 0 ? "text-destructive" : "text-muted-foreground")}>
+                        متبقي <Num>{remaining}</Num> جيجا
+                      </span>
+                    )}
+                    {limit !== null && (
+                      <span className={cn("text-xs", full ? "font-semibold text-destructive" : "text-muted-foreground")}>
+                        <Num>{line.active_lines}</Num> من <Num>{limit}</Num> عميل
+                      </span>
+                    )}
+                  </span>
                 </button>
               );
             })
@@ -130,6 +140,12 @@ export function FamilyLinePicker({ value, onChange }: { value: string; onChange:
         </div>
       </PopoverContent>
       </Popover>
+      {selected && selected.customer_limit != null && Number(selected.active_lines) >= Number(selected.customer_limit) ? (
+        <p className="mt-1 rounded-lg border border-destructive/30 bg-destructive-soft px-2 py-1.5 text-xs text-destructive">
+          الخط ده وصل للعدد اللي حددته: <Num>{selected.active_lines}</Num> من <Num>{selected.customer_limit}</Num> عميل.
+          تقدر تكمل، بس راجع العدد أو زوّد الحد من صفحة خطوط العائلة.
+        </p>
+      ) : null}
       {value && !selected && !isLoading ? (
         <p className="mt-1 text-xs text-destructive">
           الرقم <Num>{value}</Num> مش مسجل في خطوط العائلة. سجّله هناك الأول، وبعدين اختاره من القائمة.

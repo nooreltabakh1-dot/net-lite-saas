@@ -97,7 +97,9 @@ function Groups() {
                 },
               }));
               const active = m.filter((x) => x.s.status === "active" && x.c.status !== "archived");
-              const quota = familyGroupCapacity(m as Parameters<typeof familyGroupCapacity>[0]);
+              const quota = familyGroupCapacity(m as Parameters<typeof familyGroupCapacity>[0], g.capacity_gb);
+              const limit = g.customer_limit ?? null;
+              const overLimit = limit !== null && active.length >= limit;
               const expired = g.expiry_date && g.expiry_date < today;
               return (
                 <Card key={g.group_id}>
@@ -115,11 +117,13 @@ function Groups() {
                         )}
                         <Num className="text-sm text-muted-foreground">{g.group_number}</Num>
                       </div>
-                      <span className="shrink-0 text-sm text-muted-foreground">{active.length} عميل</span>
+                      <span className={`shrink-0 text-sm ${overLimit ? "font-semibold text-destructive" : "text-muted-foreground"}`}>
+                        {limit !== null ? `${active.length} من ${limit} عميل` : `${active.length} عميل`}
+                      </span>
                     </div>
                     <div className="mt-3 rounded-xl border px-3 py-2 text-sm">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-muted-foreground">المتبقي من 200 جيجا</span>
+                        <span className="text-muted-foreground">المتبقي من {quota.capacityGb} جيجا</span>
                         <strong className={quota.remainingGb < 0 ? "text-destructive" : "text-foreground"}>
                           <Num>{quota.remainingGb}</Num> جيجا
                         </strong>
