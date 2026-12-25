@@ -89,7 +89,11 @@ function MaintenanceSessionGuard() {
     };
 
     void verifyAccess();
-    const interval = window.setInterval(() => void verifyAccess(), 3_000);
+    // The maintenance decision behind this check is cached for a minute, so a
+    // three-second timer only re-asked for an answer that had not changed and
+    // kept the phone awake for it. The visibility listener below still runs the
+    // check the moment a merchant comes back to the tab.
+    const interval = window.setInterval(() => void verifyAccess(), 30_000);
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") void verifyAccess();
     };
