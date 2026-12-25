@@ -30,6 +30,7 @@ import { formatDate, formatDateTime } from "@/lib/rules";
 import { tenantContextQuery } from "@/lib/tenant-context";
 import { digitsOnly } from "@/lib/numeric-input";
 import { downloadPlatformBackup, platformBackupStatus } from "@/lib/platform-backup.functions";
+import { PlatformRestorePanel } from "@/components/app/platform-restore-panel";
 const PlatformAnnouncementsPanel = lazy(() => import("@/components/app/platform-announcements-panel").then((module) => ({ default: module.PlatformAnnouncementsPanel })));
 const PlatformReleases = lazy(() => import("@/routes/_authenticated/platform.releases").then((module) => ({ default: module.PlatformReleases })));
 
@@ -926,6 +927,7 @@ function SettingsPage() {
               : "لسه مفيش نسخة اتنزّلت من هنا."}
           </p>
         </div>
+        <PlatformRestorePanel />
         {!platformOwner.data && (
         <div className="space-y-2">
           <p className="text-sm text-muted-foreground">نزّل نسخة JSON من بيانات نشاطك: العملاء والخطوط والفواتير والباقات والمجموعات وإعدادات النشاط. يمكن استيرادها لاحقًا إلى نشاطك نفسه. لا تتضمن النسخة ملفات صور إيصالات الفواتير المخزنة.</p>
