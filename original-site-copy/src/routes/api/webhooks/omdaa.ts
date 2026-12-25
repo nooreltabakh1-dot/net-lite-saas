@@ -55,7 +55,7 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           return json({ error: "invalid_json" }, 400);
         }
 
-        const { parseOmdaaEvent, decideInbound, conversationKey } = await import("@/lib/whatsapp-ai/inbound");
+        const { parseOmdaaEvent, decideInbound, conversationKey, aiEnabledForSections } = await import("@/lib/whatsapp-ai/inbound");
         const message = parseOmdaaEvent(payload);
         // Anything the bot does not understand is acknowledged, never retried.
         if (!message) return json({ ok: true, ignored: "unsupported_event" });
@@ -132,7 +132,13 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           console.error("[WhatsApp webhook] AI switch lookup failed");
           return json({ error: "lookup_failed" }, 500);
         }
-        const aiEnabled = ((settings.data ?? []) as { enabled: boolean }[]).some((row) => row.enabled === true);
+        // Every section on this number must have the switch on: a number that
+        // answered because one of several sections was on replied for a merchant
+        // who had turned it off in the section he was looking at.
+        const aiEnabled = aiEnabledForSections(
+          (settings.data ?? []) as { tenant_id: string; enabled: boolean }[],
+          sections,
+        );
 
         // Omdaa reports the bot's own reply back as a message from the merchant.
         // The guard can only recognise it with the replies it sent, so they are
