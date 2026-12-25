@@ -450,7 +450,9 @@ export function MerchantPlatformSubscription() {
       </p>
       <p className="text-xs text-muted-foreground">لو الطلب ما اتعتمدش قبل التاريخ ده، التغيير مش هيتطبق تلقائيًا.</p>
     </Card>}
-    {step === 1 && <Card className="flex min-h-[46dvh] flex-col gap-2.5 p-3 sm:min-h-0">
+    {/* The tall card exists to spread the three paid flows down the screen. A merchant with
+        no paid flow has one button, so the card hugs it instead of holding an empty screen. */}
+    {step === 1 && <Card className={`flex flex-col gap-2.5 p-3${active ? " min-h-[46dvh] sm:min-h-0" : ""}`}>
       <h2 className="text-sm font-extrabold">ماذا تريد أن تفعل؟</h2>
       {!active && <Button className="w-full" disabled={pending || (expired && !graceRenewal)} onClick={() => openRequestPage(expired ? "renew" : "subscribe")}>{expired ? (graceRenewal ? "جدد خلال مهلة الاحتفاظ" : "انتهت مهلة التجديد") : "اشترك في الخطة المدفوعة"}</Button>}
       {/* Three flows, each opening directly, identical buttons with room between them and one
