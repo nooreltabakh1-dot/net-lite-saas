@@ -224,7 +224,10 @@ export function PlatformRestorePanel() {
           <div className="text-xs">
             <p className="font-semibold">محتاج خطوة يدوية:</p>
             <ul className="list-inside list-disc">
-              <li>حسابات الدخول بتتعمل من جديد (إعادة تعيين كلمة المرور).</li>
+              <li>
+                حسابات الدخول بتتعمل من جديد (إعادة تعيين كلمة المرور).
+                {result.placeholder_logins > 0 && " اتعمل " + result.placeholder_logins + " حساب مؤقت للبيانات اللي كانت بتشاور على حساب مش موجود."}
+              </li>
               <li>روابط أسعار التجار القديمة اتلغت — لازم إصدار روابط جديدة.</li>
               <li>أجهزة الإشعارات محتاجة تسجيل من جديد.</li>
             </ul>

@@ -65,15 +65,6 @@ as $function$
   select array['subscriptions', 'invoices', 'customers', 'tenant_assistant_threads', 'package_history', 'tenant_applications', 'tenant_settings', 'user_notifications', 'platform_subscription_requests', 'tenant_section_requests', 'platform_whatsapp_sends', 'tenant_account_deletion_jobs', 'assistant_recipients', 'packages', 'platform_audit_log', 'tenants', 'family_groups', 'whatsapp_incoming_messages', 'user_notification_event_keys', 'tenant_memberships', 'merchant_issue_reports', 'tenant_application_onboarding', 'invoice_skips', 'platform_revenue_entries', 'platform_feature_rollouts', 'platform_announcements', 'assistant_actions', 'platform_tenant_presence', 'notification_preferences', 'tenant_account_deletion_storage_items', 'user_roles', 'platform_plans', 'platform_subscriptions', 'merchant_price_links', 'platform_assistant_settings', 'platform_maintenance_settings', 'tenant_assistant_preferences', 'platform_payment_methods', 'platform_settings', 'platform_billing_settings', 'account_access_support_messages', 'platform_whatsapp_templates', 'account_assistant_settings', 'assistant_settings', 'allowed_emails', 'platform_card_payments', 'app_settings', 'invoice_image_cleanup_queue', 'platform_maintenance_exemptions', 'platform_release_settings', 'platform_assistant_logs', 'tenant_backup_state', 'tenant_access_epoch']::text[];
 $function$;
 
--- Parent rows first, so the FK constraints can stay switched on during the load.
-create or replace function public.platform_restore_order()
-returns text[]
-language sql
-immutable
-as $function$
-  select array['account_access_support_messages', 'account_assistant_settings', 'allowed_emails', 'app_settings', 'assistant_actions', 'assistant_recipients', 'assistant_settings', 'packages', 'platform_announcements', 'platform_assistant_logs', 'platform_assistant_settings', 'platform_audit_log', 'platform_billing_settings', 'platform_card_payments', 'platform_feature_rollouts', 'platform_maintenance_exemptions', 'platform_maintenance_settings', 'platform_payment_methods', 'platform_plans', 'platform_release_settings', 'platform_revenue_entries', 'platform_settings', 'platform_whatsapp_templates', 'tenants', 'customers', 'family_groups', 'invoice_image_cleanup_queue', 'invoice_skips', 'merchant_issue_reports', 'merchant_price_links', 'notification_preferences', 'package_history', 'platform_subscription_requests', 'platform_subscriptions', 'platform_tenant_presence', 'platform_whatsapp_sends', 'subscriptions', 'tenant_access_epoch', 'tenant_account_deletion_jobs', 'tenant_account_deletion_storage_items', 'tenant_application_onboarding', 'tenant_applications', 'tenant_assistant_preferences', 'tenant_assistant_threads', 'tenant_backup_state', 'tenant_memberships', 'tenant_section_requests', 'tenant_settings', 'user_notification_event_keys', 'user_notifications', 'user_roles', 'whatsapp_incoming_messages', 'invoices']::text[];
-$function$;
-
 -- Reads a backup file and says what is inside it, without touching anything.
 create or replace function public.platform_restore_validate(p_payload jsonb)
 returns jsonb
@@ -130,7 +121,7 @@ begin
     'exported_at', v_meta ->> 'exported_at',
     'schema_version', v_meta ->> 'schema_version',
     'total_rows', coalesce((v_meta ->> 'total_rows')::bigint, 0),
-    'tables', jsonb_array_length(v_tables),
+    'tables', coalesce(array_length(v_tables, 1), 0),
     'tenants', jsonb_array_length(p_payload -> 'tables' -> 'tenants'),
     'customers', jsonb_array_length(p_payload -> 'tables' -> 'customers'),
     'lines', jsonb_array_length(p_payload -> 'tables' -> 'subscriptions'),
@@ -152,7 +143,6 @@ set statement_timeout = '300s'
 as $function$
 declare
   v_tables constant text[] := public.platform_restore_tables();
-  v_order constant text[] := public.platform_restore_order();
   v_meta jsonb;
   v_name text;
   v_rows jsonb;
@@ -168,6 +158,11 @@ declare
   v_cleared text[];
   v_tenants jsonb;
   v_seq bigint;
+  v_rec record;
+  v_placeholders bigint := 0;
+  v_created bigint;
+  v_done text[] := array[]::text[];
+  v_batch text[];
 begin
   if coalesce(btrim(p_confirm), '') <> 'استرجاع' then
     raise exception 'اكتب كلمة «استرجاع» للتأكيد';
@@ -221,7 +216,71 @@ begin
 
   execute 'truncate ' || (select string_agg(format('public.%I', t), ', ') from unnest(v_tables) t) || ' cascade';
 
-  foreach v_name in array v_order loop
+  -- Logins are not part of the backup. Any row pointing at a login that does not
+  -- exist here gets a placeholder account so its data can land; the owner resets
+  -- those passwords afterwards. Counted and reported.
+  for v_rec in
+    select c.relname as tbl, a.attname as col
+    from pg_constraint con
+    join pg_class c on c.oid = con.conrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    join unnest(con.conkey) as k(attnum) on true
+    join pg_attribute a on a.attrelid = con.conrelid and a.attnum = k.attnum
+    where con.contype = 'f'
+      and con.confrelid = 'auth.users'::regclass
+      and n.nspname = 'public'
+      and c.relname = any (v_tables)
+  loop
+    execute format($f$
+      insert into auth.users (
+        id, instance_id, aud, role, email, email_confirmed_at, created_at, updated_at,
+        raw_app_meta_data, raw_user_meta_data, is_sso_user, is_anonymous,
+        confirmation_token, recovery_token, email_change_token_new, email_change,
+        email_change_token_current, reauthentication_token, phone_change, phone_change_token,
+        email_change_confirm_status)
+      select s.u::uuid, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+             coalesce(
+               (select ma ->> 'email' from jsonb_array_elements($2) ma
+                 where ma ->> 'user_id' = s.u limit 1),
+               'restore-' || s.u || '@example.invalid'),
+             now(), now(), now(),
+             '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, false, false,
+             '', '', '', '', '', '', '', '', 0
+      from (
+        select distinct (r ->> %L) as u
+        from jsonb_array_elements($1) r
+        where (r ->> %L) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      ) s
+      where not exists (select 1 from auth.users au where au.id = s.u::uuid)
+      on conflict (id) do nothing
+    $f$, v_rec.col, v_rec.col)
+    using p_payload -> 'tables' -> v_rec.tbl, coalesce(p_payload -> 'merchant_accounts', '[]'::jsonb);
+    get diagnostics v_created = row_count;
+    v_placeholders := v_placeholders + v_created;
+  end loop;
+
+  -- Load in dependency order, worked out from the live constraints: a table only
+  -- goes in once every table it points at is already in. FK checks stay switched on.
+  loop
+    select array_agg(t order by t) into v_batch
+    from unnest(v_tables) t
+    where not (t = any (v_done))
+      and not exists (
+        select 1
+        from pg_constraint con
+        join pg_class c on c.oid = con.conrelid
+        join pg_namespace n on n.oid = c.relnamespace
+        where con.contype = 'f'
+          and n.nspname = 'public'
+          and c.relname = t
+          and con.confrelid in (
+            select to_regclass('public.' || quote_ident(x))
+            from unnest(v_tables) x
+            where not (x = any (v_done))
+          )
+      );
+    exit when v_batch is null;
+    foreach v_name in array v_batch loop
     v_rows := p_payload -> 'tables' -> v_name;
     if v_rows is null or jsonb_array_length(v_rows) = 0 then
       v_counts := v_counts || jsonb_build_object(v_name, 0);
@@ -251,7 +310,13 @@ begin
 
     v_total := v_total + jsonb_array_length(v_rows);
     v_counts := v_counts || jsonb_build_object(v_name, jsonb_array_length(v_rows));
+    end loop;
+    v_done := v_done || v_batch;
   end loop;
+
+  if coalesce(array_length(v_done, 1), 0) <> coalesce(array_length(v_tables, 1), 0) then
+    raise exception 'مش قادر أحدد ترتيب تحميل الجداول (علاقات دائرية). رجعت كل حاجة زي ما كانت.';
+  end if;
 
   foreach v_name in array v_tables loop
     execute format('alter table public.%I enable trigger user', v_name);
@@ -354,7 +419,9 @@ begin
 
   update public.platform_restore_runs
      set status = 'success', finished_at = now(), restored_rows = v_total, snapshot_id = v_snapshot_id,
-         detail = jsonb_build_object('tables', v_counts, 'tenants', v_tenants, 'cleared_tables', to_jsonb(coalesce(v_cleared, array[]::text[])))
+         detail = jsonb_build_object('tables', v_counts, 'tenants', v_tenants,
+                                     'cleared_tables', to_jsonb(coalesce(v_cleared, array[]::text[])),
+                                     'placeholder_logins', v_placeholders)
    where id = v_run_id;
 
   return jsonb_build_object(
@@ -365,6 +432,7 @@ begin
     'tables', v_counts,
     'tenants', coalesce(v_tenants, '[]'::jsonb),
     'cleared_tables', to_jsonb(coalesce(v_cleared, array[]::text[])),
+    'placeholder_logins', v_placeholders,
     'exported_at', v_meta ->> 'exported_at'
   );
 end;
@@ -373,11 +441,9 @@ $function$;
 revoke all on function public.platform_restore_validate(jsonb) from public;
 revoke all on function public.platform_restore_apply(jsonb, text, uuid) from public;
 revoke all on function public.platform_restore_tables() from public;
-revoke all on function public.platform_restore_order() from public;
 grant execute on function public.platform_restore_validate(jsonb) to service_role;
 grant execute on function public.platform_restore_apply(jsonb, text, uuid) to service_role;
 grant execute on function public.platform_restore_tables() to service_role;
-grant execute on function public.platform_restore_order() to service_role;
 
 grant select on public.platform_restore_snapshots to authenticated;
 grant select on public.platform_restore_runs to authenticated;

@@ -42,6 +42,7 @@ export type RestoreResult = {
   tables: Record<string, number>;
   tenants: Array<{ name: string; customers: number; lines: number; invoices: number }>;
   cleared_tables: string[];
+  placeholder_logins: number;
   exported_at: string | null;
 };
 
