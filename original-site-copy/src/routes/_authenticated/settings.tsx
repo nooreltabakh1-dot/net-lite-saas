@@ -1105,7 +1105,7 @@ function WhatsAppSection<T extends WaForm>({ f, setF }: { f: T; setF: (v: T) => 
       <label className="flex items-center justify-between gap-3 rounded-xl border p-3">
         <span className="text-sm">
           <span className="flex items-center gap-1.5 font-medium">الرد التلقائي بالذكاء الاصطناعي <InfoHint text="يرد على رسائل العملاء على واتساب بدلًا منك. لو رديت على عميل بنفسك من الموبايل، البوت يسكت معاه لوحده ويرجع بعد ٣٠ دقيقة من سكوتك." label="الرد التلقائي بالذكاء الاصطناعي" /></span>
-          <span className="block text-xs text-muted-foreground">مفتاح واحد بس: شغّله فيرد على العملاء، وقفله فيسكت. مش بيرد على الجروبات ولا على البث.</span>
+          <span className="block text-xs text-muted-foreground">مفتاح واحد للرقم كله: شغّله فيرد على العملاء، وقفله فيسكت. لو الرقم بيخدم أكتر من قسم، المفتاح بيقفل كل الأقسام اللي على نفس الرقم، والحالة اللي بتشوفها هي حالة الرقم. مش بيرد على الجروبات ولا على البث.</span>
         </span>
         <Switch
           checked={aiStatus.data?.enabled === true}
