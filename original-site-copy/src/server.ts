@@ -3,6 +3,7 @@ import { setPushWorkerEnvironment, setWorkerExecutionContext } from "./lib/push-
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { recordPlatformFailure, type WaitUntilHost } from "./lib/health-counter.server";
 
 type ServerEntry = {
   fetch: (request: Request, options?: unknown) => Promise<Response> | Response;
@@ -21,7 +22,11 @@ async function getServerEntry(): Promise<ServerEntry> {
 
 // h3 swallows in-handler throws into a normal 500 Response with body
 // {"unhandled":true,"message":"HTTPError"} — try/catch alone never fires for those.
-async function normalizeCatastrophicSsrResponse(response: Response): Promise<Response> {
+async function normalizeCatastrophicSsrResponse(
+  response: Response,
+  env?: unknown,
+  context?: unknown,
+): Promise<Response> {
   if (response.status < 500) return response;
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) return response;
@@ -30,6 +35,7 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
   if (!isH3SwallowedErrorBody(body)) return response;
 
   console.error(consumeLastCapturedError() ?? new Error(`h3 swallowed SSR error: ${body}`));
+  recordPlatformFailure(env, context as WaitUntilHost | undefined, "server-error");
   return new Response(renderErrorPage(), {
     status: 500,
     headers: { "content-type": "text/html; charset=utf-8" },
@@ -88,9 +94,10 @@ export default {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, options);
-      return withSecurityHeaders(withHtmlCachePolicy(await normalizeCatastrophicSsrResponse(response)));
+      return withSecurityHeaders(withHtmlCachePolicy(await normalizeCatastrophicSsrResponse(response, options, context)));
     } catch (error) {
       console.error(error);
+      recordPlatformFailure(options, context as WaitUntilHost | undefined, "server-error");
       return new Response(renderErrorPage(), {
         status: 500,
         headers: { "content-type": "text/html; charset=utf-8" },
@@ -120,6 +127,7 @@ export default {
       } catch (error) {
         const errorName = error instanceof Error ? error.name : "UnknownError";
         console.error("[Platform announcement Push queue] delivery failed", { errorName });
+        recordPlatformFailure(env, undefined, "background-job");
         message.retry({ delaySeconds: 10 });
       }
     }));
@@ -187,6 +195,7 @@ export default {
         if (result.status === "rejected") {
           const errorName = result.reason instanceof Error ? result.reason.name : "UnknownError";
           console.error(`[Scheduled ${name}] failed`, { errorName });
+          recordPlatformFailure(_env, context, "background-job");
         } else if (name === "Push delivery retries") {
           const value = result.value && typeof result.value === "object"
             ? result.value as Record<string, unknown> : {};
