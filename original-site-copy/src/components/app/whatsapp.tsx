@@ -5,7 +5,7 @@ import { copyText } from "./common";
 import { useWhatsApp } from "./use-whatsapp";
 import type { InvoiceWithRefs } from "@/lib/data";
 import { paymentMessage } from "@/lib/messages";
-import { whatsappChooserUrl, whatsappLink } from "@/lib/rules";
+import { isInsideNetLiteApp, whatsappChooserUrl, whatsappLink } from "@/lib/rules";
 
 /** Send a payment request on WhatsApp (directly through Net Lite, or opens the chat) and record that it was sent. */
 export function PaymentRequestButtons({ name, phone, invoices, customerId }: { name: string; phone: string; invoices: InvoiceWithRefs[]; customerId?: string }) {
@@ -31,6 +31,20 @@ export function PaymentRequestButtons({ name, phone, invoices, customerId }: { n
   );
 }
 
+/** Reads, once per session, whether this page is the Android app's own view. */
+function runningInsideApp(): boolean {
+  if (typeof document === "undefined") return false;
+  try {
+    if (isInsideNetLiteApp(document.referrer, sessionStorage.getItem("nl-app"))) {
+      sessionStorage.setItem("nl-app", "1");
+      return true;
+    }
+  } catch {
+    // Private mode or blocked storage: the browser path still works.
+  }
+  return false;
+}
+
 /**
  * The green WhatsApp button on a customer.
  *
@@ -41,7 +55,7 @@ export function PaymentRequestButtons({ name, phone, invoices, customerId }: { n
  */
 export function WhatsAppIconLink({ phone, text }: { phone: string; text?: string }) {
   const userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent;
-  const link = whatsappChooserUrl(phone, text, userAgent);
+  const link = whatsappChooserUrl(phone, text, userAgent, runningInsideApp());
   if (!link) return null;
   return (
     <a
