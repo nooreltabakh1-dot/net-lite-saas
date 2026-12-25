@@ -73,7 +73,10 @@ revoke all on function public.set_family_group_limits(uuid, integer, integer) fr
 grant execute on function public.set_family_group_limits(uuid, integer, integer) to authenticated;
 
 -- The groups page carries both numbers so the card can show the line's own
--- capacity and how full it is.
+-- capacity and how full it is. The OUT columns change, so the old signature
+-- has to go first.
+drop function if exists public.groups_page(text, text, integer, integer);
+
 create or replace function public.groups_page(
   p_tab text default 'all',
   p_search text default null,
@@ -193,15 +196,17 @@ BEGIN
   INTO result
   FROM public.family_groups g
   LEFT JOIN (
+    -- The count is everyone on the line who is not archived (a reserved
+    -- customer still occupies a place), while the data figure only counts
+    -- customers who are actually active, the same way the line's page does.
     SELECT s.family_number,
-           count(*) AS active_lines,
-           sum(greatest(0, coalesce(s.size_gb, 0))) AS allocated_gb
+           count(*) FILTER (WHERE c.status <> 'archived') AS active_lines,
+           sum(greatest(0, coalesce(s.size_gb, 0))) FILTER (WHERE c.status = 'active') AS allocated_gb
     FROM public.subscriptions s
     JOIN public.customers c ON c.tenant_id = s.tenant_id AND c.id = s.customer_id
     WHERE s.tenant_id = p_tenant_id
       AND coalesce(s.family_number, '') <> ''
       AND s.status = 'active'
-      AND c.status = 'active'
       AND s.package_type <> 'air'
     GROUP BY s.family_number
   ) u ON u.family_number = g.group_number
