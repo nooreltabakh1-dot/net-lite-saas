@@ -351,6 +351,35 @@ async function finishRow(
   if (error) console.error("[WhatsApp AI] completion record failed");
 }
 
+/**
+ * The reply text goes into the row before the send, not after it.
+ *
+ * Omdaa reports a send back as a from-me message on the same session, and the
+ * webhook recognises its own answer by comparing that echo with the replies in
+ * this table. Written after the send, the row was still empty while the echo
+ * arrived: the bot read its own answer as the merchant taking the conversation
+ * over and paused it for a quarter of an hour. On 25 December that is exactly
+ * what happened on the second answer of a live conversation - the handover row
+ * was written at 19:37:02.569 and the reply was recorded at 19:37:02.703, one
+ * hundred and thirty milliseconds too late.
+ *
+ * Best effort: a failed write leaves the old behaviour rather than failing the
+ * answer.
+ */
+async function recordPendingReply(
+  db: any,
+  tenantId: string,
+  providerMessageId: string,
+  reply: string,
+) {
+  const { error } = await db
+    .from("whatsapp_incoming_messages")
+    .update({ reply_body: reply })
+    .eq("tenant_id", tenantId)
+    .eq("provider_message_id", providerMessageId);
+  if (error) console.error("[WhatsApp AI] pending reply record failed");
+}
+
 export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   const { db, tenantId, sessionId, customer, text, providerMessageId } = deps;
   // One address for everything that leaves the bot: the chat id when the
@@ -558,7 +587,10 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
     // The provider's own words, every time: "ai_failed" alone names nothing.
     console.error("[WhatsApp AI] ai call failed", generated.detail);
     // A customer waiting in silence is the worst outcome we can produce, so a
-    // short holding line goes out even when the model never answered.
+    // short holding line goes out even when the model never answered. Its text
+    // is recorded first for the same reason as a real reply: the echo of this
+    // send must never read as the merchant taking over.
+    await recordPendingReply(db, tenantId, providerMessageId, HOLDING_REPLY);
     const held = await sendText(omdaaKey, sessionId, replyTarget, HOLDING_REPLY);
     await finishRow(db, tenantId, providerMessageId, {
       status: "failed",
@@ -569,9 +601,12 @@ export async function answerInboundMessage(deps: Deps): Promise<ReplyOutcome> {
   }
 
   const reply = generated.reply.slice(0, MAX_REPLY_CHARS);
+  await recordPendingReply(db, tenantId, providerMessageId, reply);
   const sent = await sendText(omdaaKey, sessionId, replyTarget, reply);
   if (!sent.ok) {
-    await finishRow(db, tenantId, providerMessageId, { status: "failed", error: sent.error });
+    // Nothing reached the customer, so the row keeps no reply text: history
+    // must never show the model an answer that was never delivered.
+    await finishRow(db, tenantId, providerMessageId, { status: "failed", error: sent.error, reply_body: null });
     return { replied: false, reason: sent.error === "send_uncertain" ? "send_uncertain" : "send_rejected" };
   }
 
