@@ -18,16 +18,18 @@ export function membersByGroup(customers: GroupCustomerWithLines[]): Map<string,
 
 export const FAMILY_GROUP_CAPACITY_GB = 200;
 
-export function familyGroupCapacity(members: GroupMember[]) {
+/** The line's own capacity; 200 GB only when the merchant has not set one. */
+export function familyGroupCapacity(members: GroupMember[], capacityGb: number | null | undefined = FAMILY_GROUP_CAPACITY_GB) {
+  const capacity = Number(capacityGb) > 0 ? Number(capacityGb) : FAMILY_GROUP_CAPACITY_GB;
   const allocatedGb = members.reduce((total, { s, c }) => {
     if (s.status !== "active" || c.status !== "active" || s.package_type === "air") return total;
     return total + Math.max(0, Number(s.size_gb) || 0);
   }, 0);
 
   return {
-    capacityGb: FAMILY_GROUP_CAPACITY_GB,
+    capacityGb: capacity,
     allocatedGb,
-    remainingGb: FAMILY_GROUP_CAPACITY_GB - allocatedGb,
+    remainingGb: capacity - allocatedGb,
   };
 }
 
