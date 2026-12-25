@@ -69,6 +69,24 @@ export function conversationKey(message: ParsedOmdaaMessage): string {
   return `pn:${phone}`;
 }
 
+/**
+ * Whether a number may answer at all.
+ *
+ * The switch belongs to a section, but a number serves every section assigned
+ * to it, and the customer writing to it does not know sections exist. So the
+ * number answers only when the switch is on for all of its sections: one
+ * section left off is the merchant saying this number must not reply. A
+ * section with no settings row has never been turned on and counts as off.
+ */
+export function aiEnabledForSections(
+  rows: { tenant_id: string; enabled: boolean }[],
+  sections: string[],
+): boolean {
+  if (!sections.length) return false;
+  const stored = new Map(rows.map((row) => [row.tenant_id, row.enabled === true]));
+  return sections.every((tenantId) => stored.get(tenantId) === true);
+}
+
 export type InboundDecision =
   | { action: "ignore"; reason: IgnoreReason }
   | { action: "reply" }

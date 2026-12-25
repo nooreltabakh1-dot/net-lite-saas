@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { conversationKey, decideInbound, normalizeWhatsappNumber, parseOmdaaEvent } from "./inbound";
+import {
+  aiEnabledForSections,
+  conversationKey,
+  decideInbound,
+  normalizeWhatsappNumber,
+  parseOmdaaEvent,
+} from "./inbound";
 
 const connected = { connectedPhone: "201001234567", aiEnabled: true, mixedMerchants: false };
 
@@ -356,5 +362,50 @@ describe("conversationKey", () => {
       data: { messageId: "m1", from: "201112223334", message: "أهلاً" },
     })!;
     expect(conversationKey(parsed)).toBe("pn:201112223334");
+  });
+});
+
+describe("aiEnabledForSections", () => {
+  const sections = ["section-a", "section-b"];
+
+  it("answers only when every section on the number has the switch on", () => {
+    expect(
+      aiEnabledForSections(
+        [
+          { tenant_id: "section-a", enabled: true },
+          { tenant_id: "section-b", enabled: true },
+        ],
+        sections,
+      ),
+    ).toBe(true);
+  });
+
+  it("stays quiet when the merchant turned it off in one of his sections", () => {
+    expect(
+      aiEnabledForSections(
+        [
+          { tenant_id: "section-a", enabled: false },
+          { tenant_id: "section-b", enabled: true },
+        ],
+        sections,
+      ),
+    ).toBe(false);
+  });
+
+  it("treats a section with no settings row as off", () => {
+    expect(aiEnabledForSections([{ tenant_id: "section-a", enabled: true }], sections)).toBe(false);
+  });
+
+  it("ignores a row for a section that is not on this number", () => {
+    expect(
+      aiEnabledForSections(
+        [
+          { tenant_id: "section-a", enabled: true },
+          { tenant_id: "section-b", enabled: true },
+          { tenant_id: "someone-else", enabled: false },
+        ],
+        sections,
+      ),
+    ).toBe(true);
   });
 });
