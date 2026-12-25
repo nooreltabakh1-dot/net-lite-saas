@@ -203,10 +203,6 @@ function AuthPage() {
   // submission, even after a retry produced a new token. That is what made every retry
   // resend the same stale token.
   const turnstileTokenRef = useRef("");
-  // When the current token was solved. A challenge that was solved a few seconds ago
-  // is still valid, so submit() can spend it instead of making the merchant wait for
-  // a second challenge before the password is even sent.
-  const turnstileTokenAtRef = useRef(0);
 
 
   const beginOwnerMfa = useCallback(async () => {
@@ -344,17 +340,14 @@ function AuthPage() {
         execution: "execute",
         callback: (token) => {
           turnstileTokenRef.current = token;
-          turnstileTokenAtRef.current = Date.now();
           const waiters = turnstileWaitersRef.current.splice(0);
           for (const resolve of waiters) resolve(token);
         },
         "expired-callback": () => {
           turnstileTokenRef.current = "";
-          turnstileTokenAtRef.current = 0;
         },
         "error-callback": () => {
           turnstileTokenRef.current = "";
-          turnstileTokenAtRef.current = 0;
         },
       });
     } catch {
@@ -424,7 +417,6 @@ function AuthPage() {
         settled = true;
         window.clearTimeout(retryTimer);
         window.clearTimeout(deadline);
-        turnstileTokenAtRef.current = Date.now();
         resolve(token);
       };
       const deadline = window.setTimeout(() => {
@@ -481,7 +473,6 @@ function AuthPage() {
 
   function refreshTurnstileToken() {
     turnstileTokenRef.current = "";
-    turnstileTokenAtRef.current = 0;
     if (!turnstileWidgetRef.current || !window.turnstile) return;
     try {
       window.turnstile.reset(turnstileWidgetRef.current);
@@ -489,17 +480,6 @@ function AuthPage() {
     } catch {
       // Nothing to do; the next submit takes a fresh token anyway.
     }
-  }
-
-  // A solved challenge is valid for five minutes and is only spent by the sign-in that
-  // uses it, so a token solved while the merchant was typing can be spent on submit.
-  // Anything older than four minutes is treated as stale and a new challenge runs.
-  const TURNSTILE_REUSE_MS = 4 * 60_000;
-  function reusableTurnstileToken(): string {
-    const token = turnstileTokenRef.current;
-    if (!token) return "";
-    if (Date.now() - turnstileTokenAtRef.current > TURNSTILE_REUSE_MS) return "";
-    return token;
   }
 
   async function submit(e: React.FormEvent) {
@@ -514,42 +494,25 @@ function AuthPage() {
     try {
       if (mode === "login") {
         if (!password) return void toast.error("اكتب كلمة المرور");
-        // The lock check and the captcha solve are independent, so they run side by side:
-        // the lock lookup no longer sits on top of the challenge wait, and a locked form
-        // still stops before the auth call.
-        const lockCheck = supabase.rpc("login_lock_status", { p_email: em }).catch(() => ({ data: null }));
-        let captchaToken = reusableTurnstileToken();
-        const captchaPromise = captchaToken ? Promise.resolve(captchaToken) : ensureTurnstileToken();
-        const { data: lockState } = await lockCheck;
-        const lock = lockState as { locked?: boolean; retry_after_seconds?: number } | null;
-        if (lock?.locked) {
-          void captchaPromise.catch(() => "");
-          return void toast.error(lockMessage(lock.retry_after_seconds ?? 0));
-        }
-        if (!captchaToken) {
-          try {
-            captchaToken = await captchaPromise;
-          } catch (captchaError) {
-            return void toast.error(captchaError instanceof Error ? captchaError.message : "تعذر التحقق من الحماية.");
+        // Checked before the auth call, so a locked form never reaches Supabase auth.
+        try {
+          const { data: lockState } = await supabase.rpc("login_lock_status", { p_email: em });
+          const lock = lockState as { locked?: boolean; retry_after_seconds?: number } | null;
+          if (lock?.locked) {
+            return void toast.error(lockMessage(lock.retry_after_seconds ?? 0));
           }
+        } catch { /* A failed check must not block a legitimate sign-in. */ }
+        let captchaToken = "";
+        try {
+          captchaToken = await ensureTurnstileToken();
+        } catch (captchaError) {
+          return void toast.error(captchaError instanceof Error ? captchaError.message : "تعذر التحقق من الحماية.");
         }
-        let { data: loginData, error } = await supabase.auth.signInWithPassword({
+        const { data: loginData, error } = await supabase.auth.signInWithPassword({
           email: em,
           password,
           options: { captchaToken },
         });
-        // A reused token can still be turned down by the verifier. That is not a wrong
-        // password, so solve a fresh challenge and try once more before saying anything.
-        if (error && /captcha/i.test(error.message)) {
-          try {
-            const freshToken = await ensureTurnstileToken();
-            ({ data: loginData, error } = await supabase.auth.signInWithPassword({
-              email: em,
-              password,
-              options: { captchaToken: freshToken },
-            }));
-          } catch { /* the error message below reports the failure */ }
-        }
         if (error) {
           refreshTurnstileToken();
           const wrongPassword = /invalid login credentials/i.test(error.message);
