@@ -17,8 +17,7 @@ import { Card, Field, Loading, PageHeader, Pill } from "@/components/app/common"
 import { ConfirmDialog } from "@/components/app/confirm";
 import { useRun } from "@/components/app/use-run";
 import { arabicError, refreshData, settingsQuery } from "@/lib/data";
-import { importBackup, importMerchantBackup, saveSettings } from "@/lib/actions";
-import { parseCSV } from "@/lib/csv";
+import { saveSettings } from "@/lib/actions";
 import { DEFAULT_BOOKING_TEMPLATE, DEFAULT_PAID_TEMPLATE, DEFAULT_PAYMENT_TEMPLATE } from "@/lib/messages";
 import { MerchantLegalSection } from "@/components/app/merchant-legal-section";
 import { MerchantBackupSection } from "@/components/app/merchant-backup-section";
@@ -87,8 +86,6 @@ function InfoHint({ text, label }: { text: string; label: string }) {
   );
 }
 
-type Payload = Record<string, any>;
-const LABELS: Record<string, string> = { packages: "الباقات", groups: "المجموعات", customers: "العملاء", subscriptions: "الاشتراكات", invoices: "الفواتير" };
 
 async function fetchTable(table: "customers" | "subscriptions" | "invoices" | "packages" | "family_groups") {
   const out: unknown[] = [];
@@ -237,10 +234,6 @@ function SettingsPage() {
     whatsapp_auto_paid: false,
     whatsapp_test_number: "",
   });
-  const [pending, setPending] = useState<{ name: string; payload: Payload } | null>(null);
-  const [importing, setImporting] = useState(false);
-  const [importError, setImportError] = useState<string | null>(null);
-  const [result, setResult] = useState<Record<string, Record<string, number>> | null>(null);
   const [exporting, setExporting] = useState(false);
   const [fullBackupBusy, setFullBackupBusy] = useState(false);
   const [pdfExporting, setPdfExporting] = useState(false);
@@ -349,91 +342,6 @@ function SettingsPage() {
       toast.error(arabicError(error));
     } finally {
       setSavingPlatformBilling(false);
-    }
-  }
-
-  async function readImportFile(file: File): Promise<string> {
-    // FileReader is used instead of File.text() for broader compatibility with
-    // Android file pickers and embedded browsers.
-    return await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => typeof reader.result === "string"
-        ? resolve(reader.result)
-        : reject(new Error("تعذر تحويل الملف إلى نص قابل للقراءة"));
-      reader.onerror = () => reject(new Error("تعذرت قراءة الملف من الجهاز. جرّب اختيار الملف مرة أخرى."));
-      reader.onabort = () => reject(new Error("تم إلغاء قراءة الملف قبل اكتمالها."));
-      reader.readAsText(file, "UTF-8");
-    });
-  }
-
-  async function onFile(file: File) {
-    setImportError(null);
-    setPending(null);
-    try {
-      if (!file.size) throw new Error("الملف فارغ");
-      if (file.size > 8 * 1024 * 1024) throw new Error("حجم الملف أكبر من الحد المسموح (8 ميجابايت)");
-      const fileName = file.name.toLowerCase();
-      if (!fileName.endsWith(".json") && !fileName.endsWith(".csv")) {
-        throw new Error("اختار ملف JSON للنسخة الاحتياطية أو CSV للباقات فقط");
-      }
-      const text = await readImportFile(file);
-      let payload: Payload;
-      if (fileName.endsWith(".csv")) {
-        const rows = parseCSV(text);
-        if (!rows.length || !("price" in rows[0]!)) throw new Error("ملف CSV غير معروف — المدعوم ملف الباقات بالأعمدة (name, price, size_gb, type)");
-        payload = { packages: rows };
-      } else {
-        const parsed: unknown = JSON.parse(text);
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-          throw new Error("محتوى ملف JSON غير صالح؛ يجب أن يحتوي على كائن النسخة الاحتياطية");
-        }
-        const source = parsed as Payload;
-        // Keep backup metadata (format and tenant_id) so the database can
-        // verify that a merchant is restoring their own export.
-        payload = {
-          ...source,
-          packages: source.packages ?? [],
-          family_lines: source.family_lines ?? source.family_groups ?? [],
-          customers: source.customers ?? [],
-          subscriptions: source.subscriptions ?? [],
-          invoices: source.invoices ?? [],
-          settings: source.settings ?? null,
-        };
-        for (const key of ["packages", "family_lines", "customers", "subscriptions", "invoices"]) {
-          if (!Array.isArray(payload[key])) throw new Error("تنسيق بيانات النسخة الاحتياطية غير صالح");
-        }
-        if (payload.settings !== null && (typeof payload.settings !== "object" || Array.isArray(payload.settings))) {
-          throw new Error("إعدادات النسخة الاحتياطية غير صالحة");
-        }
-        if (!Object.keys(payload).some((key) => ["packages", "family_lines", "customers", "subscriptions", "invoices"].includes(key) && Array.isArray(payload[key]) && payload[key].length > 0)) {
-          throw new Error("الملف لا يحتوي على بيانات قابلة للاستيراد");
-        }
-      }
-      setResult(null);
-      setPending({ name: file.name, payload });
-    } catch (e) {
-      const message = e instanceof SyntaxError ? "الملف ليس JSON صحيحًا أو محفوظًا بترميز غير مدعوم" : arabicError(e);
-      setImportError(message);
-      toast.error(message);
-    }
-  }
-
-  async function doImport() {
-    if (!pending) return;
-    setImporting(true);
-    setImportError(null);
-    try {
-      const r = platformOwner.data ? await importBackup(pending.payload) : await importMerchantBackup(pending.payload);
-      setResult(r);
-      setPending(null);
-      toast.success("تم الاستيراد بنجاح");
-      await refreshData(qc);
-    } catch (e) {
-      const message = arabicError(e);
-      setImportError(message);
-      toast.error(message);
-    } finally {
-      setImporting(false);
     }
   }
 
@@ -939,24 +847,6 @@ function SettingsPage() {
           </Button>
         </div>
         )}
-        <div className="space-y-2 border-t pt-4">
-          <p className="text-sm text-muted-foreground">{platformOwner.data ? "استيراد بيانات قديمة إلى مساحة المنصة." : "يمكن استيراد نسخة JSON أو ملف باقات CSV. ستُضاف السجلات الجديدة فقط، وتُتخطى السجلات الموجودة دون حذفها أو استبدالها."}</p>
-          <input id="backup-import-file" type="file" accept=".json,.csv,application/json,text/csv" disabled={importing} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void onFile(file); }} className="flex h-11 w-full rounded-xl border border-input bg-card px-3 py-1 text-base shadow-sm file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground md:text-sm" />
-          {importError && <p role="alert" className="text-sm text-destructive">{importError}</p>}
-        </div>
-        {result && (
-          <div className="rounded-xl bg-success-soft p-3 text-sm">
-            <p className="mb-1 font-semibold text-success">نتيجة الاستيراد</p>
-            <ul className="space-y-0.5">
-              {Object.entries(result).map(([k, v]) => (
-                <li key={k}>
-                  {LABELS[k] ?? k}: أُضيف {v["added"] ?? 0}، موجود مسبقًا {v["skipped"] ?? 0}
-                  {v["merged_vip_lines"] ? `، ودُمج ${v["merged_vip_lines"]} خط VIP تحت عملائهم` : ""}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
       </Section>}
 
 
@@ -969,21 +859,6 @@ function SettingsPage() {
         confirmLabel={deleteBusy ? "جارٍ الحذف..." : deleteProgressMessage ? "متابعة الحذف" : "نعم، احذف حسابي نهائيًا"}
         destructive
         onConfirm={deleteMerchantAccount}
-      />
-      <ConfirmDialog
-        open={!!pending}
-        onOpenChange={(v) => !v && setPending(null)}
-        title={`استيراد ${pending?.name ?? ""}؟`}
-        description={
-          pending
-            ? `سيتم استيراد: ${Object.entries(pending.payload)
-                .filter(([k, v]) => ["packages", "family_lines", "customers", "subscriptions", "invoices"].includes(k) && Array.isArray(v) && v.length > 0)
-                .map(([k, v]) => `${v.length} ${LABELS[k === "family_lines" ? "groups" : k] ?? k}`)
-                .join("، ")}. البيانات الموجودة لن تتكرر.`
-            : ""
-        }
-        confirmLabel="استيراد"
-        onConfirm={doImport}
       />
     </div>
   );
