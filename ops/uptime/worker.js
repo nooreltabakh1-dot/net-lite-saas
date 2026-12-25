@@ -5,15 +5,23 @@
 //   GET /status          current state as JSON (small, no key needed)
 //   GET /check?key=KEY   run a check now, store it, message if the state changed
 //   GET /test?key=KEY    send a test Telegram message without touching the state
+//   GET /usage?key=KEY   read the database usage level now and alert if needed
 //
 // Bindings:
-//   STATE                KV namespace: "current" state and the discovered "chat_id"
+//   STATE                KV namespace: "current" state, the discovered "chat_id"
+//                        and the last database usage reading
 //   SITE                 service binding to the net worker (same account)
 //   TELEGRAM_BOT_TOKEN   secret from @BotFather
 //   TELEGRAM_CHAT_ID     optional; found automatically from getUpdates
 //   TARGET               plain variable, the public address to check
-//   KEY                  admin key for the manual endpoints /check, /test and
-//                        /backup. When it is not set, those endpoints refuse
+//   SUPABASE_URL         plain variable, the project's REST address
+//   SUPABASE_PUBLISHABLE_KEY
+//                        plain variable, the public key the site already ships;
+//                        it can only call the usage-level function, which
+//                        answers ok, half or near and nothing else
+//   KEY                  admin key for the manual endpoints /check, /test,
+//                        /usage and /backup. When it is not set, those
+//                        endpoints refuse
 //                        every request instead of running unguarded.
 //
 // Why three ways to check: a Worker may not fetch another Worker on the same
@@ -351,6 +359,105 @@ async function sendTelegram(env, text) {
   }
 }
 
+// ---- Database usage against the free plan -------------------------------
+// The Supabase free plan stops writes when the database passes 500 MB, and the
+// site keeps looking healthy while invoices and customers fail to save. The
+// database answers one coarse question through a function that returns only a
+// level, never a byte count: ok, half (250 MB) or near (350 MB, 70%). This
+// worker asks at most once an hour and messages the owner when the answer
+// changes to a level that needs a decision, once a day at most.
+const USAGE_KEY = "db-usage";
+const USAGE_INTERVAL_MS = 60 * 60 * 1000;        // ask the database at most once an hour
+const USAGE_ALERT_GAP_MS = 20 * 60 * 60 * 1000;  // one message per level per day
+const USAGE_MESSAGES = {
+  half: "📦 قاعدة بيانات نت لايت وصلت نص الحد المجاني (٢٥٠ ميجا من ٥٠٠). لسه فيه مساحة، ومفيش حاجة اتأثرت. المطلوب بس إننا نتابع النمو ونخطط للترقية قبل ما تتملى.",
+  near: "⚠️ قاعدة بيانات نت لايت وصلت ٧٠٪ من الحد المجاني (٣٥٠ ميجا من ٥٠٠). لو عدّت ٥٠٠ ميجا الحفظ هيتوقف: الفواتير والعملاء مش هيتسجلوا والموقع هيفضل شكله شغال. ده وقت الترقية لخطة Pro بـ٢٥ دولار في الشهر.",
+};
+
+async function readDatabaseUsageLevel(env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) {
+    return { ok: false, reason: "usage check is not configured: SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY is missing" };
+  }
+  try {
+    const res = await fetch(env.SUPABASE_URL + "/rest/v1/rpc/platform_database_usage_level", {
+      method: "POST",
+      headers: {
+        apikey: env.SUPABASE_PUBLISHABLE_KEY,
+        authorization: "Bearer " + env.SUPABASE_PUBLISHABLE_KEY,
+        "content-type": "application/json",
+      },
+      body: "{}",
+      signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
+    });
+    if (!res.ok) return { ok: false, reason: "usage query answered HTTP " + res.status };
+    const level = (await res.text()).replace(/"/g, "").trim();
+    if (level !== "ok" && level !== "half" && level !== "near") {
+      return { ok: false, reason: "unexpected usage level: " + level.slice(0, 40) };
+    }
+    return { ok: true, level: level };
+  } catch (err) {
+    return { ok: false, reason: "usage query failed: " + (err && err.message ? err.message : String(err)) };
+  }
+}
+
+async function loadUsage(env) {
+  const raw = await env.STATE.get(USAGE_KEY);
+  const empty = { checkedAt: null, checkedAtMs: null, level: null, ok: null, reason: null, alertedLevel: null, alertedAt: null, alertedAtMs: null, alertResult: null };
+  if (!raw) return empty;
+  try {
+    return Object.assign(empty, JSON.parse(raw));
+  } catch (e) {
+    return empty;
+  }
+}
+
+// A failed reading never raises an alert and never replaces the last known
+// level: a probe that cannot reach the database is not evidence that the
+// database is full.
+async function checkDatabaseUsage(env, force) {
+  const prev = await loadUsage(env);
+  const at = Date.now();
+  if (!force && prev.checkedAtMs && at - prev.checkedAtMs < USAGE_INTERVAL_MS) return prev;
+
+  const read = await readDatabaseUsageLevel(env);
+  const next = {
+    checkedAt: nowIso(),
+    checkedAtMs: at,
+    ok: read.ok,
+    level: read.ok ? read.level : prev.level,
+    reason: read.ok ? null : read.reason,
+    alertedLevel: prev.alertedLevel || null,
+    alertedAt: prev.alertedAt || null,
+    alertedAtMs: prev.alertedAtMs || null,
+    alertResult: prev.alertResult || null,
+  };
+
+  if (!read.ok) {
+    await env.STATE.put(USAGE_KEY, JSON.stringify(next));
+    return next;
+  }
+
+  if (read.level === "ok") {
+    next.alertedLevel = null;
+    next.alertedAt = null;
+    next.alertedAtMs = null;
+    next.alertResult = null;
+    await env.STATE.put(USAGE_KEY, JSON.stringify(next));
+    return next;
+  }
+
+  const alreadySent = prev.alertedLevel === read.level && prev.alertedAtMs && at - prev.alertedAtMs < USAGE_ALERT_GAP_MS;
+  if (!alreadySent) {
+    const sent = await sendTelegram(env, USAGE_MESSAGES[read.level]);
+    next.alertedLevel = read.level;
+    next.alertedAt = nowIso();
+    next.alertedAtMs = at;
+    next.alertResult = sent && sent.sent ? "sent" : ("not sent: " + ((sent && (sent.reason || sent.error)) || "unknown"));
+  }
+  await env.STATE.put(USAGE_KEY, JSON.stringify(next));
+  return next;
+}
+
 async function runAndStore(env, targetOverride, force) {
   const target = targetOverride || env.TARGET || DEFAULT_TARGET;
   const prev = await loadState(env);
@@ -431,6 +538,9 @@ export default {
       return;
     }
     ctx.waitUntil(runAndStore(env, null));
+    // Same cron, one more question: how full the database is. It asks the
+    // database at most once an hour, so most of these calls only read KV.
+    ctx.waitUntil(checkDatabaseUsage(env, false));
   },
 
   async fetch(request, env) {
@@ -443,13 +553,20 @@ export default {
     if (url.pathname === "/status") {
       const state = await loadState(env);
       const rate = await loadRate(env);
-      return json(Object.assign({}, state, { now: nowIso(), telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), backupTriggerConfigured: Boolean(env.GITHUB_TOKEN), manualEndpointsEnabled: Boolean(env.KEY), rateLimits: { backupPerRunMinutes: 30, backupPerDay: BACKUP_PER_DAY, testPerHour: TEST_PER_HOUR, backupLastAt: rate.backupLastAt || null, backupCountToday: rate.backupDay === utcDay(nowIso()) ? (rate.backupCount || 0) : 0 } }));
+      const usage = await loadUsage(env);
+      return json(Object.assign({}, state, { databaseUsage: usage, now: nowIso(), telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), backupTriggerConfigured: Boolean(env.GITHUB_TOKEN), manualEndpointsEnabled: Boolean(env.KEY), rateLimits: { backupPerRunMinutes: 30, backupPerDay: BACKUP_PER_DAY, testPerHour: TEST_PER_HOUR, backupLastAt: rate.backupLastAt || null, backupCountToday: rate.backupDay === utcDay(nowIso()) ? (rate.backupCount || 0) : 0 } }));
     }
 
     if (url.pathname === "/check") {
       if (guarded) return json({ error: "forbidden" }, 403);
       const state = await runAndStore(env, url.searchParams.get("target"), url.searchParams.get("force"));
       return json(state);
+    }
+
+    if (url.pathname === "/usage") {
+      if (guarded) return json({ error: "forbidden" }, 403);
+      const usage = await checkDatabaseUsage(env, true);
+      return json(usage);
     }
 
     if (url.pathname === "/backup") {
