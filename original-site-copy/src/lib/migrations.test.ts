@@ -1,5 +1,5 @@
-import { readdirSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { existsSync, readdirSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 // The migrations are the schema's history, and a fresh database applies them in
@@ -10,7 +10,20 @@ import { describe, expect, it } from "vitest";
 // This runs inside the app's own test suite, which every pull request already
 // runs, so a new duplicate cannot reach main without a red build. Nothing here
 // touches a database: it reads the folder.
-const migrationsDir = fileURLToPath(new URL("../../supabase/migrations", import.meta.url));
+// The tests run from the app package (npm --workspace original-site-copy run
+// test), so the folder sits directly under the working directory. The second
+// path is there for a run started from the repository root.
+function findMigrationsDir(): string {
+  const candidates = [
+    path.resolve(process.cwd(), "supabase/migrations"),
+    path.resolve(process.cwd(), "original-site-copy/supabase/migrations"),
+  ];
+  const found = candidates.find((dir) => existsSync(dir));
+  if (!found) throw new Error(`Could not find the migrations folder. Looked in: ${candidates.join(", ")}`);
+  return found;
+}
+
+const migrationsDir = findMigrationsDir();
 
 // The pairs (and one triple) that were already there when this check was added.
 // Renaming an applied migration rewrites history and needs the owner's decision,
