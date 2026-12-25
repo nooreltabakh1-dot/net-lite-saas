@@ -14,6 +14,14 @@ enabled = true
 [triggers]
 crons = ["*/1 * * * *", "*/5 * * * *"]
 
+# The same KV namespace the uptime worker reads as STATE. The site writes one
+# counter per failure kind per hour here, and the uptime worker turns a high
+# count into a Telegram message. Two different bindings, one namespace, so the
+# two workers can share a number without an API call between them.
+[[kv_namespaces]]
+binding = "HEALTH"
+id = "1828c0d89312410ba74c55a9a12fa3c5"
+
 [[queues.producers]]
 binding = "PLATFORM_ANNOUNCEMENT_PUSH_QUEUE"
 queue = "net-lite-platform-announcement-push"
