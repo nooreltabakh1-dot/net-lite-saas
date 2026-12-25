@@ -219,7 +219,11 @@ function RootComponent() {
     const checkWhenVisible = () => {
       if (document.visibilityState === "visible") void checkMaintenance();
     };
-    const interval = window.setInterval(checkWhenVisible, 10_000);
+    // The maintenance decision is cached for a minute in platform-maintenance.ts,
+    // so asking more often than that only wakes the tab up for an answer it
+    // already has. The page also asks on every focus and visibility change,
+    // which is when a merchant actually returns to a tab.
+    const interval = window.setInterval(checkWhenVisible, 60_000);
     document.addEventListener("visibilitychange", checkWhenVisible);
     window.addEventListener("focus", checkWhenVisible);
     checkWhenVisible();
