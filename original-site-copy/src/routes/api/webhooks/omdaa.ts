@@ -148,11 +148,15 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           // The echo does not always carry the customer's number - sometimes it
           // carries an internal id - so the match is by text across the sections
           // on this number, not by the number the echo claims.
+          //
+          // Rows are read by reply text, not by status: a reply is written to the
+          // row before it is sent, because the echo arrives within milliseconds
+          // and a row still marked "processing" is exactly what it has to match.
           const sent = await db
             .from("whatsapp_incoming_messages")
             .select("reply_body")
             .in("tenant_id", sections)
-            .eq("status", "replied")
+            .not("reply_body", "is", null)
             .gte("created_at", new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString())
             .order("created_at", { ascending: false })
             .limit(20);
