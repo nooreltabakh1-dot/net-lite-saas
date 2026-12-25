@@ -205,7 +205,7 @@ function PlatformTenants() {
       {visible.map((merchant: any) => {
         const online = merchant.online;
         return <Card key={merchant.id} className="h-full p-0">
-          <a href={`/platform/tenants/${merchant.id}`} className="block space-y-3 rounded-xl p-3 text-start">
+          <Link to="/platform/tenants/$tenantId" params={{ tenantId: merchant.id }} className="block space-y-3 rounded-xl p-3 text-start">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Store className="size-4"/></span><div className="min-w-0"><h2 className="truncate font-bold">{merchant.account_name || merchant.business_name}</h2><p className="truncate text-[11px] text-muted-foreground">{merchant.account_email || "حساب التاجر"}</p></div></div>
               <Pill tone={online ? "success" : "muted"}>{online ? "متصل" : "غير متصل"}</Pill>
@@ -225,7 +225,7 @@ function PlatformTenants() {
               <div className="flex items-center gap-2 text-muted-foreground"><Clock3 className="size-4 shrink-0"/>{online ? "آخر ظهور: الآن" : "آخر ظهور: " + dateTime(merchant.last_seen_at)}</div>
               <div className="text-muted-foreground">حالة الاشتراكات: <strong className="text-foreground">{merchant.subscription_state === "subscribed" ? "يوجد نشاط مشترك" : merchant.subscription_state === "expired" ? "يوجد اشتراك منتهي" : "لا يوجد اشتراك مدفوع نشط"}</strong></div>
             </div>
-          </a>
+          </Link>
         </Card>;
       })}
     </div>}

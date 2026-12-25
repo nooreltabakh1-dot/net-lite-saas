@@ -297,8 +297,11 @@ function SettingsPage() {
       });
   }, [sq.data]);
 
-  if (sq.isLoading || platformOwner.isLoading || invoiceFeatureCheckLoading) return <Loading />;
-  if (platformOwner.isError) return <div className="p-6 text-center text-sm text-destructive">تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.</div>;
+  // These two conditions must NOT return here: the hooks below (backup status and
+  // the rest) only run once the queries settle, and returning early made React see
+  // a different number of hooks between renders — the page crashed on every load.
+  const pageLoading = sq.isLoading || platformOwner.isLoading || invoiceFeatureCheckLoading;
+  const pageOwnerError = platformOwner.isError;
 
   async function savePlatformBillingSettings(e: React.FormEvent) {
     e.preventDefault();
@@ -575,6 +578,9 @@ function SettingsPage() {
     }
   }
 
+  if (pageLoading) return <Loading />;
+  if (pageOwnerError) return <div className="p-6 text-center text-sm text-destructive">تعذر التحقق من صلاحيات الحساب. حدّث الصفحة أو سجّل الدخول مرة أخرى.</div>;
+
   return (
     <div className="space-y-4">
       <PageHeader title={platformOwner.data ? "إعدادات المنصة" : "الإعدادات"} />
@@ -593,7 +599,7 @@ function SettingsPage() {
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformWhatsapp")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><MessageCircle className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">رابط الواتساب</b><small className="block truncate text-xs leading-4 text-muted-foreground">ربط رقم المنصة، رقم تنبيهات المالك، وتشغيل أو إيقاف كل نوع رسالة</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformTemplates")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><MessageSquare className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">القوالب</b><small className="block truncate text-xs leading-4 text-muted-foreground">تعديل نصوص رسائل الواتساب ومعاينتها واستعادة الأصل</small></span></button>}
           {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("platformPayments")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><CreditCard className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">طريقة دفع اشتراك المنصة</b><small className="block truncate text-xs leading-4 text-muted-foreground">تعديل بيانات التحويل والتعليمات التي تظهر للتجار</small></span></button>}
-          {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("backup")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><FileText className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">النسخ الاحتياطي</b><small className="block truncate text-xs leading-4 text-muted-foreground">إدارة واستيراد النسخ الاحتياطية</small></span></button>}
+          {platformOwner.data === true && <button type="button" onClick={() => setActiveSection("backup")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><FileText className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">النسخ الاحتياطي</b><small className="block truncate text-xs leading-4 text-muted-foreground">نزّل نسخة كاملة وارفع نسخة للاسترجاع</small></span></button>}
           {platformOwner.data === false && <button type="button" onClick={() => setActiveSection("legal")} className="nl-liquid-card flex min-h-[54px] items-center gap-3 rounded-xl border bg-card px-3 py-2 text-start hover:bg-muted/60"><ShieldCheck className="size-5 shrink-0" /><span className="min-w-0"><b className="block text-sm leading-5">الشروط والأحكام ودليل الاستخدام</b><small className="block truncate text-xs leading-4 text-muted-foreground">راجع شروط المنصة أو تعرّف على وظيفة كل قسم</small></span></button>}
         </div>
       ) : <Button type="button" variant="outline" onClick={() => setActiveSection(activeSection === "password" ? "account" : null)}>

@@ -222,7 +222,7 @@ function PlatformSupport() {
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="font-bold">{row.kind === "report" && row.tenants?.id
-                ? <a href={`/platform/tenants/${row.tenants.id}`} className="rounded-sm text-primary underline-offset-4 hover:underline">{tenantName}</a>
+                ? <Link to="/platform/tenants/$tenantId" params={{ tenantId: row.tenants.id }} className="rounded-sm text-primary underline-offset-4 hover:underline">{tenantName}</Link>
                 : tenantName}</h2>
               <p className="text-xs text-muted-foreground" dir={row.kind === "deleted" ? "ltr" : undefined}>{subtitle}</p>
             </div>
