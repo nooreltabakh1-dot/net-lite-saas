@@ -458,6 +458,66 @@ async function checkDatabaseUsage(env, force) {
   return next;
 }
 
+// ---- The site's own failures --------------------------------------------
+// The uptime check notices a site that stops answering. It cannot see the
+// quieter failure: pages that answer with an error, or a background job that
+// stopped running. The app worker counts those into this same KV namespace, one
+// counter per kind per hour (health:server-error:2026-12-25T17), and this check
+// turns a high count into a Telegram message. A count that is missing means no
+// failure was recorded, which is the normal case, not a fault.
+const HEALTH_ALERT_KEY = "health-alert";
+const HEALTH_GAP_MS = 60 * 60 * 1000;            // at most one message an hour per kind
+const HEALTH_RULES = {
+  "server-error": { threshold: 5, text: "⚠️ نت لايت رجّع أخطاء للمستخدمين في آخر ساعة (٥ مرات أو أكتر). الموقع بيرد، بس فيه صفحات بتفشل. محتاج نبص على السجلات." },
+  "background-job": { threshold: 3, text: "⚠️ مهام نت لايت الخلفية فشلت في آخر ساعة (٣ مرات أو أكتر): الفواتير المجدولة أو الإشعارات ممكن تكون بتتأخر. محتاج نبص على السجلات." },
+};
+
+function healthHourKey(now) {
+  return new Date(now).toISOString().slice(0, 13);
+}
+
+async function loadHealthAlerts(env) {
+  const raw = await env.STATE.get(HEALTH_ALERT_KEY);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+async function checkPlatformHealth(env, force) {
+  const at = Date.now();
+  const hour = healthHourKey(at);
+  const sent = await loadHealthAlerts(env);
+  const result = { checkedAt: nowIso(), hour: hour, counts: {}, alerts: [] };
+
+  for (const kind of Object.keys(HEALTH_RULES)) {
+    const rule = HEALTH_RULES[kind];
+    let count = 0;
+    try {
+      count = Number(await env.STATE.get("health:" + kind + ":" + hour)) || 0;
+    } catch (e) {
+      count = 0;
+    }
+    result.counts[kind] = count;
+    if (count < rule.threshold) continue;
+
+    const last = sent[kind] && sent[kind].atMs ? sent[kind].atMs : 0;
+    if (!force && at - last < HEALTH_GAP_MS) {
+      result.alerts.push({ kind: kind, count: count, sent: false, reason: "already sent this hour" });
+      continue;
+    }
+    const message = await sendTelegram(env, rule.text + " (" + count + " في الساعة " + hour + ")");
+    sent[kind] = { at: nowIso(), atMs: at, count: count };
+    result.alerts.push({ kind: kind, count: count, sent: Boolean(message && message.sent), reason: (message && (message.reason || message.error)) || null });
+  }
+
+  await env.STATE.put(HEALTH_ALERT_KEY, JSON.stringify(sent));
+  return result;
+}
+
 async function runAndStore(env, targetOverride, force) {
   const target = targetOverride || env.TARGET || DEFAULT_TARGET;
   const prev = await loadState(env);
@@ -541,6 +601,8 @@ export default {
     // Same cron, one more question: how full the database is. It asks the
     // database at most once an hour, so most of these calls only read KV.
     ctx.waitUntil(checkDatabaseUsage(env, false));
+    // And the failures the site counted for itself in the last hour.
+    ctx.waitUntil(checkPlatformHealth(env, false));
   },
 
   async fetch(request, env) {
@@ -554,7 +616,12 @@ export default {
       const state = await loadState(env);
       const rate = await loadRate(env);
       const usage = await loadUsage(env);
-      return json(Object.assign({}, state, { databaseUsage: usage, now: nowIso(), telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), backupTriggerConfigured: Boolean(env.GITHUB_TOKEN), manualEndpointsEnabled: Boolean(env.KEY), rateLimits: { backupPerRunMinutes: 30, backupPerDay: BACKUP_PER_DAY, testPerHour: TEST_PER_HOUR, backupLastAt: rate.backupLastAt || null, backupCountToday: rate.backupDay === utcDay(nowIso()) ? (rate.backupCount || 0) : 0 } }));
+      const hour = healthHourKey(Date.now());
+      const platformFailures = {};
+      for (const kind of Object.keys(HEALTH_RULES)) {
+        platformFailures[kind] = Number(await env.STATE.get("health:" + kind + ":" + hour)) || 0;
+      }
+      return json(Object.assign({}, state, { databaseUsage: usage, platformFailures: platformFailures, now: nowIso(), telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), backupTriggerConfigured: Boolean(env.GITHUB_TOKEN), manualEndpointsEnabled: Boolean(env.KEY), rateLimits: { backupPerRunMinutes: 30, backupPerDay: BACKUP_PER_DAY, testPerHour: TEST_PER_HOUR, backupLastAt: rate.backupLastAt || null, backupCountToday: rate.backupDay === utcDay(nowIso()) ? (rate.backupCount || 0) : 0 } }));
     }
 
     if (url.pathname === "/check") {
@@ -567,6 +634,12 @@ export default {
       if (guarded) return json({ error: "forbidden" }, 403);
       const usage = await checkDatabaseUsage(env, true);
       return json(usage);
+    }
+
+    if (url.pathname === "/health") {
+      if (guarded) return json({ error: "forbidden" }, 403);
+      const health = await checkPlatformHealth(env, true);
+      return json(health);
     }
 
     if (url.pathname === "/backup") {
