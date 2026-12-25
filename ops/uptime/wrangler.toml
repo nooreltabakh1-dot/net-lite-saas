@@ -12,6 +12,11 @@ crons = ["*/5 * * * *", "17 2 * * *"]
 
 [vars]
 TARGET = "https://net.lite1.workers.dev"
+# The database usage check reads one function through the project's public API.
+# Both values are already public: the site ships the same key to every browser,
+# and the function it calls answers only ok, half or near.
+SUPABASE_URL = "https://jinagoojhznhrnsxexvb.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_DX2Q1mwSfm1V6kVfZl3Lgg_i7GgOlyx"
 
 [[kv_namespaces]]
 binding = "STATE"
