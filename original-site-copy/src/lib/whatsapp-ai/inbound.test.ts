@@ -117,6 +117,15 @@ describe("decideInbound guards", () => {
     expect(decideInbound(parsed!, connected)).toEqual({ action: "reply" });
   });
 
+  it("pauses the conversation when the merchant answers by hand with the switch off", () => {
+    // A merchant who replies from their phone has taken the conversation over.
+    // The pause has to be written then, even while the bot's switch is off:
+    // otherwise turning the switch back on answers a customer a human is
+    // already holding.
+    const parsed = parseOmdaaEvent(incoming({ fromMe: true, message: "أنا هرد عليه" }));
+    expect(decideInbound(parsed!, { ...connected, aiEnabled: false })).toEqual({ action: "handover" });
+  });
+
   it("does nothing at all while the merchant switch is off", () => {
     const parsed = parseOmdaaEvent(incoming());
     expect(decideInbound(parsed!, { ...connected, aiEnabled: false })).toEqual({
