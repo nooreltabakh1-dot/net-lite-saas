@@ -125,6 +125,20 @@ describe("decideInbound guards", () => {
     });
   });
 
+  it("reads the same message event however the provider spells it", () => {
+    // One spelling missing from the alias list is a message the bot never sees,
+    // so the name is folded before lookup: case, separators, and the plural
+    // "messages." all land on the same canonical name.
+    const base = { sessionId: "s", data: { messageId: "m", from: "201112223334", chatId: "201112223334", message: "hi" } };
+    for (const event of ["message.incoming", "messages.upsert", "MESSAGES_UPSERT", "message.upsert", "message:upsert", "messages-upsert"]) {
+      const parsed = parseOmdaaEvent({ ...base, event });
+      expect(parsed, event).not.toBeNull();
+      expect(parsed!.event, event).toBe("message.incoming");
+    }
+    // A status update is not a new message and must stay unread.
+    expect(parseOmdaaEvent({ ...base, event: "messages.update" })).toBeNull();
+  });
+
   it("refuses groups and broadcasts", () => {
     const group = parseOmdaaEvent({
       event: "message.incoming",
