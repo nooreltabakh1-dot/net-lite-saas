@@ -117,10 +117,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // twitter:image here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
-      // interactive-widget: the phone keyboard shrinks the page instead of covering
-      // it, so the browser's own scrolling can bring a field into view. Nothing
-      // on the page changes shape when the keyboard opens or closes.
-      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" },
+      // interactive-widget: the keyboard shrinks only the visual viewport, not the
+      // layout. That is what keeps a bottom navigation bar exactly where it is
+      // when the keyboard opens - a bar that rides up over the content is worse
+      // than one the keyboard covers. Anything that has to stay visible above
+      // the keyboard reads window.visualViewport itself: the assistant composer
+      // does, in components/assistant/chat.tsx, and falls back to sitting at the
+      // bottom of the screen when the browser has no visualViewport.
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual" },
       { title: "Net Lite – نت لايت | إدارة العملاء والاشتراكات" },
       { name: "description", content: "لوحة تحكم Net Lite لإدارة العملاء والباقات والتجديدات والفواتير والمديونيات." },
       { name: "theme-color", content: "#fff1f1" },

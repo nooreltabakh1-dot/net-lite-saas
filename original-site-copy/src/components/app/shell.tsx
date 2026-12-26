@@ -215,7 +215,7 @@ export function PlatformShell() {
         </SheetContent>
       </Sheet>
       <main className={cn("pb-28 lg:ms-72 lg:pb-8", isAssistantRoute && "pb-0 lg:pb-0")}>
-        <div className={isAssistantRoute ? "h-[calc(100svh-3.5rem)] max-w-none overflow-hidden px-0 py-0 md:px-0 md:py-0 lg:h-dvh" : "mx-auto max-w-7xl px-4 py-5 md:px-6 md:py-8"}>
+        <div className={isAssistantRoute ? "nl-assistant-screen h-[calc(100svh-3.5rem)] max-w-none overflow-hidden px-0 py-0 md:px-0 md:py-0 lg:h-dvh" : "mx-auto max-w-7xl px-4 py-5 md:px-6 md:py-8"}>
           <OfflineNotice />
           <Outlet />
         </div>
@@ -857,7 +857,7 @@ function TenantAppShell() {
       </header>
 
       <main className={cn("pb-28 lg:ms-64 lg:pb-10", isAssistantScreen && "pb-0 lg:pb-0")}>
-        <div className={cn("mx-auto max-w-5xl px-4 py-5 md:px-6 md:py-8", isAssistantScreen && "h-[calc(100svh-3.5rem)] max-w-none overflow-hidden px-0 py-0 md:px-0 md:py-0 lg:h-dvh")}>
+        <div className={cn("mx-auto max-w-5xl px-4 py-5 md:px-6 md:py-8", isAssistantScreen && "nl-assistant-screen h-[calc(100svh-3.5rem)] max-w-none overflow-hidden px-0 py-0 md:px-0 md:py-0 lg:h-dvh")}>
           {owner.isLoading || (owner.data === false && (tenantStatus.isLoading || deletionStatus.isLoading)) ? (
             <Loading />
           ) : owner.data === false && deletionStatus.isError ? (
