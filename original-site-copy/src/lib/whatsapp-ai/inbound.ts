@@ -292,9 +292,6 @@ export function decideInbound(
   if (state.connectedPhone && message.from === normalizeWhatsappNumber(state.connectedPhone)) {
     return { action: "ignore", reason: "own_number" };
   }
-  if (!state.aiEnabled) {
-    return { action: "ignore", reason: "ai_disabled" };
-  }
   if (state.mixedMerchants) {
     // One number serving two merchants cannot say which business a customer
     // wrote to, and answering with both would mix two businesses' data.
@@ -308,6 +305,14 @@ export function decideInbound(
     // A message the merchant sent from their own WhatsApp means a human is in
     // the conversation: hand the customer over instead of answering.
     return { action: "handover" };
+  }
+  // The switch is checked after the merchant's own message on purpose. A
+  // merchant who answers a customer by hand has taken that conversation over
+  // whatever the switch says, and the pause has to be written then: with the
+  // switch off the bot is silent anyway, but the moment the switch comes back
+  // on it would answer a conversation a human is already holding.
+  if (!state.aiEnabled) {
+    return { action: "ignore", reason: "ai_disabled" };
   }
   if (!isIncoming) {
     // An API send we did not record is not a merchant reply.
