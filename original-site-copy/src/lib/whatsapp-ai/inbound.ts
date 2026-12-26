@@ -20,7 +20,13 @@ const EVENT_ALIASES: Record<string, string> = {
   // rules, so the aliases map them onto the canonical ones.
   "messages.upsert": "message.incoming",
   "messages_upsert": "message.incoming",
+  "message.upsert": "message.incoming",
+  "message.upserted": "message.incoming",
+  "message.create": "message.incoming",
+  "message.created": "message.incoming",
+  "message.new": "message.incoming",
   "send_message": "message.sent",
+  "send.message": "message.sent",
   "message:received": "message.received",
   "message:incoming": "message.incoming",
   "message:send": "message.sent",
@@ -117,8 +123,14 @@ function firstString(...values: unknown[]): string {
 
 function normalizeEvent(value: unknown): string {
   if (typeof value !== "string") return "";
-  const trimmed = value.trim().toLowerCase();
-  return EVENT_ALIASES[trimmed] ?? trimmed;
+  // Providers spell the same event several ways: "MESSAGES_UPSERT",
+  // "messages.upsert", "message:upsert". One spelling missing from the list
+  // below is a message the bot never sees, so the name is folded to a single
+  // form before it is looked up: lowercase, separators to dots, and the plural
+  // "messages." to the singular the canonical names use.
+  const trimmed = value.trim().toLowerCase().replace(/[\s:_-]+/g, ".");
+  const folded = trimmed.startsWith("messages.") ? "message." + trimmed.slice("messages.".length) : trimmed;
+  return EVENT_ALIASES[folded] ?? folded;
 }
 
 /**
