@@ -58,7 +58,23 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         const { parseOmdaaEvent, decideInbound, conversationKey, aiEnabledForSections } = await import("@/lib/whatsapp-ai/inbound");
         const message = parseOmdaaEvent(payload);
         // Anything the bot does not understand is acknowledged, never retried.
-        if (!message) return json({ ok: true, ignored: "unsupported_event" });
+        if (!message) {
+          // A silent acknowledgement is how a bot goes quiet without a trace: the
+          // provider sees 200, nothing is stored, and the only clue is that no
+          // reply came. The event name and the shape of the body are enough to
+          // name the reason without recording anything the customer wrote.
+          const outer = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
+          const inner = (outer["data"] && typeof outer["data"] === "object" ? outer["data"] : {}) as Record<string, unknown>;
+          console.info(
+            "[WhatsApp webhook] ignored",
+            "unsupported_event",
+            "event",
+            String(outer["event"] ?? inner["event"] ?? "").slice(0, 40),
+            "keys",
+            Object.keys(outer).slice(0, 8).join(","),
+          );
+          return json({ ok: true, ignored: "unsupported_event" });
+        }
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const db = supabaseAdmin as any;
