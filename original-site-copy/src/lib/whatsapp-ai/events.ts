@@ -94,6 +94,14 @@ export const OMDAA_EVENTS: readonly CataloguedEvent[] = [
   { name: "presence.update", action: "ignored", reason: "presence" },
   { name: "CALL", action: "ignored", reason: "call" },
   { name: "call.update", action: "ignored", reason: "call" },
+  // Names the provider's own documentation lists that its dashboard picker
+  // does not show. They are not subscribed to, but a delivery that uses one is
+  // acknowledged by name instead of being reported as unknown.
+  { name: "session.open", action: "ignored", reason: "session_lifecycle" },
+  { name: "session.close", action: "ignored", reason: "session_lifecycle" },
+  { name: "session.qr", action: "ignored", reason: "session_qr" },
+  { name: "group.created", action: "ignored", reason: "group_update" },
+  { name: "call.received", action: "ignored", reason: "call" },
   // Platform events.
   { name: "APPLICATION_STARTUP", action: "ignored", reason: "application_startup" },
   { name: "test", action: "ignored", reason: "test_event" },
