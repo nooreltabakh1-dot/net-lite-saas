@@ -221,7 +221,22 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
         });
 
         if (decision.action === "ignore") {
-          console.info("[WhatsApp webhook] ignored", decision.reason, "sections", sections.length);
+          // "malformed" covers two different things: a message with no sender
+          // or id, and a message with no text (media, a reaction, a type the
+          // bot does not read). Naming which one it was is the difference
+          // between a dropped message nobody can explain and one line that
+          // says why.
+          const detail =
+            decision.reason === "malformed"
+              ? JSON.stringify({
+                  event: message.event,
+                  text: message.text ? "present" : "empty",
+                  from: message.from ? "present" : "missing",
+                  id: message.messageId ? "present" : "missing",
+                  chat: message.chatJid ? "present" : "missing",
+                })
+              : "";
+          console.info("[WhatsApp webhook] ignored", decision.reason, "sections", sections.length, detail);
           return json({ ok: true, ignored: decision.reason });
         }
 
