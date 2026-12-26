@@ -3,6 +3,24 @@ import { createFileRoute } from "@tanstack/react-router";
 /** Omdaa payloads are small; anything larger is not a message delivery. */
 const MAX_BODY_BYTES = 64 * 1024;
 
+/**
+ * The shape of a delivery body: key names and nesting, never values. It is what
+ * makes an unknown event identifiable in the log without recording anything a
+ * customer wrote.
+ */
+function describeBody(payload: unknown): string {
+  const shape = (value: unknown, depth: number): string => {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return typeof value;
+    if (depth >= 2) return "object";
+    const inner = value as Record<string, unknown>;
+    const keys = Object.keys(inner)
+      .slice(0, 10)
+      .map((key) => `${key}:${shape(inner[key], depth + 1)}`);
+    return `{${keys.join(",")}}`;
+  };
+  return shape(payload, 0).slice(0, 300);
+}
+
 function json(body: Record<string, unknown>, status = 200): Response {
   return Response.json(body, { status, headers: { "cache-control": "no-store" } });
 }
@@ -55,25 +73,35 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
           return json({ error: "invalid_json" }, 400);
         }
 
+        // Every delivery is named before it is judged. The provider's catalogue
+        // is listed in events.ts: a known event is either a message we answer or
+        // one we drop on purpose and say so, and an unknown one is logged with
+        // its own name and body shape. Nothing is acknowledged without a trace.
+        const { classifyEvent, eventNameOf } = await import("@/lib/whatsapp-ai/events");
+        const delivery = classifyEvent(eventNameOf(payload));
+        const bodyShape = describeBody(payload);
+        if (!delivery.known) {
+          console.error(
+            "[WhatsApp webhook] UNHANDLED EVENT",
+            JSON.stringify({ event: delivery.name, folded: delivery.folded, shape: bodyShape }),
+          );
+          return json({ ok: true, ignored: "unhandled_event" });
+        }
+        if (delivery.action === "ignored") {
+          console.info("[WhatsApp webhook] acknowledged", delivery.name, delivery.reason);
+          return json({ ok: true, ignored: delivery.reason });
+        }
+
         const { parseOmdaaEvent, decideInbound, conversationKey, aiEnabledForSections } = await import("@/lib/whatsapp-ai/inbound");
         const message = parseOmdaaEvent(payload);
-        // Anything the bot does not understand is acknowledged, never retried.
         if (!message) {
-          // A silent acknowledgement is how a bot goes quiet without a trace: the
-          // provider sees 200, nothing is stored, and the only clue is that no
-          // reply came. The event name and the shape of the body are enough to
-          // name the reason without recording anything the customer wrote.
-          const outer = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
-          const inner = (outer["data"] && typeof outer["data"] === "object" ? outer["data"] : {}) as Record<string, unknown>;
-          console.info(
-            "[WhatsApp webhook] ignored",
-            "unsupported_event",
-            "event",
-            String(outer["event"] ?? inner["event"] ?? "").slice(0, 40),
-            "keys",
-            Object.keys(outer).slice(0, 8).join(","),
+          // A message event we could not read: named, so a payload change shows
+          // up in the log instead of becoming a bot that answers nothing.
+          console.error(
+            "[WhatsApp webhook] message event unreadable",
+            JSON.stringify({ event: delivery.name, shape: bodyShape }),
           );
-          return json({ ok: true, ignored: "unsupported_event" });
+          return json({ ok: true, ignored: "unreadable_message_event" });
         }
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

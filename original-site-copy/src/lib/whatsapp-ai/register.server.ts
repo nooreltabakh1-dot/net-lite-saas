@@ -7,16 +7,10 @@
  * the connect flow can call it every time a merchant connects a number.
  */
 
+import { WEBHOOK_SUBSCRIPTIONS } from "./events";
+
 const OMDAA = "https://omdaa.com/api/v1";
 const WEBHOOK_PATH = "/api/webhooks/omdaa";
-
-/** Events the receiver understands. Others would only add delivery noise. */
-const WEBHOOK_EVENTS = [
-  "message.incoming",
-  "message.sent",
-  "session.connected",
-  "session.disconnected",
-] as const;
 
 export type WebhookRegistrationResult =
   | { registered: true }
@@ -63,7 +57,7 @@ export async function registerOmdaaAccountWebhook(): Promise<WebhookRegistration
         "Content-Type": "application/json",
         Accept: "application/json",
       },
-      body: JSON.stringify({ webhookUrl, secret, events: [...WEBHOOK_EVENTS] }),
+      body: JSON.stringify({ webhookUrl, secret, events: [...WEBHOOK_SUBSCRIPTIONS] }),
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) {

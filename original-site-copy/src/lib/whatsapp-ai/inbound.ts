@@ -1,3 +1,5 @@
+import { classifyEvent } from "./events";
+
 /**
  * Parsing and guard rules for inbound Omdaa (WhatsApp) webhook events.
  *
@@ -7,35 +9,11 @@
  * no provider call and no database write here, so the rules stay testable.
  */
 
-/** Event names Omdaa may send for a message that arrived at a session. */
-const INCOMING_EVENTS = new Set(["message.incoming", "message.received"]);
-
-/** Event names Omdaa may send for a message that left a session. */
-const OUTGOING_EVENTS = new Set(["message.sent", "message.send"]);
-
-/** Legacy `namespace:action` aliases Omdaa has used for the same events. */
-const EVENT_ALIASES: Record<string, string> = {
-  // The dashboard's event picker uses these Evolution-style names; the API's
-  // /webhooks/set documents the message.* names. Both must land on the same
-  // rules, so the aliases map them onto the canonical ones.
-  "messages.upsert": "message.incoming",
-  "messages_upsert": "message.incoming",
-  "message.upsert": "message.incoming",
-  "message.upserted": "message.incoming",
-  "message.create": "message.incoming",
-  "message.created": "message.incoming",
-  "message.new": "message.incoming",
-  "send_message": "message.sent",
-  "send.message": "message.sent",
-  "message:received": "message.received",
-  "message:incoming": "message.incoming",
-  "message:send": "message.sent",
-  "message:sent": "message.sent",
-};
-
 export type ParsedOmdaaMessage = {
-  /** Normalized event name, e.g. "message.incoming". */
+  /** Canonical event name, e.g. "message.incoming". */
   event: string;
+  /** Which way the message went, decided by the event catalogue. */
+  direction: "incoming" | "outgoing";
   /** Outer provider session id: the only key used to find the merchant. */
   sessionId: string;
   /** Provider message id used for the per-merchant dedupe key. */
@@ -121,18 +99,6 @@ function firstString(...values: unknown[]): string {
   return "";
 }
 
-function normalizeEvent(value: unknown): string {
-  if (typeof value !== "string") return "";
-  // Providers spell the same event several ways: "MESSAGES_UPSERT",
-  // "messages.upsert", "message:upsert". One spelling missing from the list
-  // below is a message the bot never sees, so the name is folded to a single
-  // form before it is looked up: lowercase, separators to dots, and the plural
-  // "messages." to the singular the canonical names use.
-  const trimmed = value.trim().toLowerCase().replace(/[\s:_-]+/g, ".");
-  const folded = trimmed.startsWith("messages.") ? "message." + trimmed.slice("messages.".length) : trimmed;
-  return EVENT_ALIASES[folded] ?? folded;
-}
-
 /**
  * Strips the WhatsApp JID suffixes (`@s.whatsapp.net`, `@g.us`, `:12`) and
  * normalizes Egyptian numbers to the `20…` form used for storage and
@@ -188,8 +154,11 @@ export function parseOmdaaEvent(raw: unknown): ParsedOmdaaMessage | null {
   const content = asRecord(message["content"]);
   const wire = asRecord(message["message"]);
 
-  const event = normalizeEvent(body["event"] ?? data["event"]);
-  if (!INCOMING_EVENTS.has(event) && !OUTGOING_EVENTS.has(event)) return null;
+  // The catalogue decides whether this is a message at all. Anything else is
+  // acknowledged by name at the route, so it never reaches the parser.
+  const classified = classifyEvent(body["event"] ?? data["event"]);
+  if (!classified.known) return null;
+  if (classified.action !== "incoming" && classified.action !== "outgoing") return null;
 
   const sender = asRecord(message["sender"]);
   const identity = asRecord(message["identity"]);
@@ -270,7 +239,8 @@ export function parseOmdaaEvent(raw: unknown): ParsedOmdaaMessage | null {
     key["fromMe"] === true;
 
   return {
-    event,
+    event: classified.canonical,
+    direction: classified.action,
     sessionId,
     messageId,
     from,
@@ -309,10 +279,7 @@ export function decideInbound(
     recentOwnReplies?: string[];
   },
 ): InboundDecision {
-  const isIncoming = INCOMING_EVENTS.has(message.event);
-  if (!isIncoming && !OUTGOING_EVENTS.has(message.event)) {
-    return { action: "ignore", reason: "unsupported_event" };
-  }
+  const isIncoming = message.direction === "incoming";
   if (!message.sessionId || !message.messageId || !message.from) {
     return { action: "ignore", reason: "malformed" };
   }
