@@ -234,6 +234,10 @@ export const Route = createFileRoute("/api/webhooks/omdaa")({
                   from: message.from ? "present" : "missing",
                   id: message.messageId ? "present" : "missing",
                   chat: message.chatJid ? "present" : "missing",
+                  // The keys and nesting of the raw body, so a message whose
+                  // text is empty names the field it actually arrived in
+                  // instead of needing another round of guessing.
+                  shape: bodyShape,
                 })
               : "";
           console.info("[WhatsApp webhook] ignored", decision.reason, "sections", sections.length, detail);
