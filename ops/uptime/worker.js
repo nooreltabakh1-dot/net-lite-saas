@@ -6,6 +6,7 @@
 //   GET /check?key=KEY   run a check now, store it, message if the state changed
 //   GET /test?key=KEY    send a test Telegram message without touching the state
 //   GET /usage?key=KEY   read the database usage level now and alert if needed
+//   GET /slow?key=KEY    read the slow-query level now and alert if needed
 //
 // Bindings:
 //   STATE                KV namespace: "current" state, the discovered "chat_id"
@@ -518,6 +519,96 @@ async function checkPlatformHealth(env, force) {
   return result;
 }
 
+// ---- Slow queries -------------------------------------------------------
+// The database answers one coarse question about its own statements: is any
+// query against the app's tables averaging half a second or more over at least
+// five calls. It returns a word, never a query text, a timing or a table name.
+// This worker asks at most once an hour on the cron it already runs and
+// messages the owner when the answer first turns slow, then once a day at
+// most. A failed reading never alerts.
+const SLOW_KEY = "slow-query";
+const SLOW_INTERVAL_MS = 60 * 60 * 1000;
+const SLOW_ALERT_GAP_MS = 20 * 60 * 60 * 1000;
+const SLOW_MESSAGE = "🐢 في استعلام في قاعدة بيانات نت لايت بقى بطيء: متوسطه نص ثانية أو أكتر على ٥ مرات على الأقل. الموقع لسه شغال، بس ده أول حاجة بتتعب لما التجار يكتروا. محتاج نبص على الاستعلام ده قبل ما حد يحس بالبطء.";
+
+async function readSlowQueryLevel(env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) {
+    return { ok: false, reason: "slow-query check is not configured: SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY is missing" };
+  }
+  try {
+    const res = await fetch(env.SUPABASE_URL + "/rest/v1/rpc/platform_slow_query_level", {
+      method: "POST",
+      headers: {
+        apikey: env.SUPABASE_PUBLISHABLE_KEY,
+        authorization: "Bearer " + env.SUPABASE_PUBLISHABLE_KEY,
+        "content-type": "application/json",
+      },
+      body: "{}",
+      signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
+    });
+    if (!res.ok) return { ok: false, reason: "slow-query check answered HTTP " + res.status };
+    const level = (await res.text()).replace(/"/g, "").trim();
+    if (level !== "ok" && level !== "slow") {
+      return { ok: false, reason: "unexpected slow-query level: " + level.slice(0, 40) };
+    }
+    return { ok: true, level: level };
+  } catch (err) {
+    return { ok: false, reason: "slow-query check failed: " + (err && err.message ? err.message : String(err)) };
+  }
+}
+
+async function loadSlowQuery(env) {
+  const raw = await env.STATE.get(SLOW_KEY);
+  const empty = { checkedAt: null, checkedAtMs: null, level: null, ok: null, reason: null, alertedAt: null, alertedAtMs: null, alertResult: null };
+  if (!raw) return empty;
+  try {
+    return Object.assign(empty, JSON.parse(raw));
+  } catch (e) {
+    return empty;
+  }
+}
+
+async function checkSlowQueries(env, force) {
+  const prev = await loadSlowQuery(env);
+  const at = Date.now();
+  if (!force && prev.checkedAtMs && at - prev.checkedAtMs < SLOW_INTERVAL_MS) return prev;
+
+  const read = await readSlowQueryLevel(env);
+  const next = {
+    checkedAt: nowIso(),
+    checkedAtMs: at,
+    ok: read.ok,
+    level: read.ok ? read.level : prev.level,
+    reason: read.ok ? null : read.reason,
+    alertedAt: prev.alertedAt || null,
+    alertedAtMs: prev.alertedAtMs || null,
+    alertResult: prev.alertResult || null,
+  };
+
+  if (!read.ok) {
+    await env.STATE.put(SLOW_KEY, JSON.stringify(next));
+    return next;
+  }
+
+  if (read.level === "ok") {
+    next.alertedAt = null;
+    next.alertedAtMs = null;
+    next.alertResult = null;
+    await env.STATE.put(SLOW_KEY, JSON.stringify(next));
+    return next;
+  }
+
+  const alreadySent = prev.alertedAtMs && at - prev.alertedAtMs < SLOW_ALERT_GAP_MS;
+  if (!alreadySent) {
+    const sent = await sendTelegram(env, SLOW_MESSAGE);
+    next.alertedAt = nowIso();
+    next.alertedAtMs = at;
+    next.alertResult = sent && sent.sent ? "sent" : ("not sent: " + ((sent && (sent.reason || sent.error)) || "unknown"));
+  }
+  await env.STATE.put(SLOW_KEY, JSON.stringify(next));
+  return next;
+}
+
 async function runAndStore(env, targetOverride, force) {
   const target = targetOverride || env.TARGET || DEFAULT_TARGET;
   const prev = await loadState(env);
@@ -601,6 +692,8 @@ export default {
     // Same cron, one more question: how full the database is. It asks the
     // database at most once an hour, so most of these calls only read KV.
     ctx.waitUntil(checkDatabaseUsage(env, false));
+    // The same hour, one more question: has any of the app's queries got slow.
+    ctx.waitUntil(checkSlowQueries(env, false));
     // And the failures the site counted for itself in the last hour.
     ctx.waitUntil(checkPlatformHealth(env, false));
   },
@@ -616,12 +709,13 @@ export default {
       const state = await loadState(env);
       const rate = await loadRate(env);
       const usage = await loadUsage(env);
+      const slowQueries = await loadSlowQuery(env);
       const hour = healthHourKey(Date.now());
       const platformFailures = {};
       for (const kind of Object.keys(HEALTH_RULES)) {
         platformFailures[kind] = Number(await env.STATE.get("health:" + kind + ":" + hour)) || 0;
       }
-      return json(Object.assign({}, state, { databaseUsage: usage, platformFailures: platformFailures, now: nowIso(), telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), backupTriggerConfigured: Boolean(env.GITHUB_TOKEN), manualEndpointsEnabled: Boolean(env.KEY), rateLimits: { backupPerRunMinutes: 30, backupPerDay: BACKUP_PER_DAY, testPerHour: TEST_PER_HOUR, backupLastAt: rate.backupLastAt || null, backupCountToday: rate.backupDay === utcDay(nowIso()) ? (rate.backupCount || 0) : 0 } }));
+      return json(Object.assign({}, state, { databaseUsage: usage, slowQueries: slowQueries, platformFailures: platformFailures, now: nowIso(), telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), backupTriggerConfigured: Boolean(env.GITHUB_TOKEN), manualEndpointsEnabled: Boolean(env.KEY), rateLimits: { backupPerRunMinutes: 30, backupPerDay: BACKUP_PER_DAY, testPerHour: TEST_PER_HOUR, backupLastAt: rate.backupLastAt || null, backupCountToday: rate.backupDay === utcDay(nowIso()) ? (rate.backupCount || 0) : 0 } }));
     }
 
     if (url.pathname === "/check") {
@@ -640,6 +734,12 @@ export default {
       if (guarded) return json({ error: "forbidden" }, 403);
       const health = await checkPlatformHealth(env, true);
       return json(health);
+    }
+
+    if (url.pathname === "/slow") {
+      if (guarded) return json({ error: "forbidden" }, 403);
+      const slow = await checkSlowQueries(env, true);
+      return json(slow);
     }
 
     if (url.pathname === "/backup") {
